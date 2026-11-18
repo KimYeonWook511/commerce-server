@@ -1,20 +1,19 @@
 {
   "rule_docs": [
-    "docs/spec-constitution.md",
-    "docs/package-structure-conventions.md",
-    "docs/exception-strategy.md",
-    "docs/optimistic-lock-design.md",
-    "docs/persistence-conventions.md",
-    "docs/test-code-conventions.md",
-    "docs/logging-conventions.md"
+    "docs/conventions/spec-constitution.md",
+    "docs/conventions/package-structure.md",
+    "docs/conventions/exception.md",
+    "docs/conventions/optimistic-lock.md",
+    "docs/conventions/persistence.md",
+    "docs/conventions/testing.md",
+    "docs/conventions/logging.md"
   ],
-  "commit_rule_docs": ["docs/commit-conventions.md"],
+  "commit_rule_docs": ["docs/conventions/commit.md"],
   "reference_docs": [
     "docs/api-spec.md",
     "docs/db-schema.md",
     "docs/architecture.md"
   ],
-  "run_root": "docs/specs",
   "methodologies": ["ddd", "bdd"],
   "merge": { "agent": "root_sync" },
   "workspace": {

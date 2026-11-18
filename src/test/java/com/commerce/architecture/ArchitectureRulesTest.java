@@ -130,7 +130,7 @@ class ArchitectureRulesTest {
     //    구현체에 묶인 구체 예외(org.springframework.orm·org.hibernate·jakarta.persistence)는
     //    application·domain·presentation 에 노출 금지. 특정 구현에 묶이지 않은 DAO 추상 예외
     //    (org.springframework.dao)는 application 허용, domain 은 그조차 금지.
-    //    번역은 안쪽이 그 예외에 따라 다르게 처리할 때만 (docs/exception-strategy.md·docs/optimistic-lock-design.md).
+    //    번역은 안쪽이 그 예외에 따라 다르게 처리할 때만 (docs/conventions/exception.md·docs/conventions/optimistic-lock.md).
     // ────────────────────────────────────────────────────────────
 
     @Test
@@ -151,7 +151,7 @@ class ArchitectureRulesTest {
         // 잡으면 회원이 할 수 있는 일이 없는 결함까지 "잠시 후 다시"로 접혀 안전망에 닿지 못한다.
         // 제약 이름을 볼 수 있는 것은 persistence adapter 뿐이므로 가르는 자리를 거기로 고정한다.
         // 낙관 락(OptimisticLockingFailureException)은 다르다 — 다시 하면 되는 일이라 번역하지 않고
-        // application 이 그대로 다룬다(docs/exception-strategy.md).
+        // application 이 그대로 다룬다(docs/conventions/exception.md).
         ArchRule rule = noClasses()
                 .that().resideInAnyPackage("..application..", "..domain..")
                 .should().dependOnClassesThat()

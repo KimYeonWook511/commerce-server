@@ -22,7 +22,7 @@ catch 자체는 없앨 수 없고(없애면 보상 흐름이 끊긴다), **위�
 3. catch가 경계 **안**이면 `REQUIRES_NEW`를 붙여도 `UnexpectedRollbackException`이 난다.
 
 > 용어: 이 문서의 "orchestrator"는 `application/usecase/`에 사는 클래스의 역할 이름이고, "tx 단위작업"은
-> `application/service/`(클래스명 `…Service`)다. 패키지 배치 기준은 `package-structure-conventions.md` 참조.
+> `application/service/`(클래스명 `…Service`)다. 패키지 배치 기준은 `package-structure.md` 참조.
 
 ---
 
@@ -254,7 +254,7 @@ class PaymentService {   // application/service/ — tx 단위작업, 독립 빈
 
 **다른 도메인까지 바꾸는 트랜잭션만 클래스를 따로 둔다.** 결제 안에서 끝나는 전이는 인스턴스가 여럿이든
 같은 도메인의 다른 타입을 함께 저장하든 이 한 클래스에 모은다 — 갈라 놓으면 클래스만 늘고 드러나는 것이
-없다. 배치 기준은 `docs/package-structure-conventions.md`가 단일 출처다.
+없다. 배치 기준은 `docs/conventions/package-structure.md`가 단일 출처다.
 
 ### 3.2 Adapter — saveAndFlush + 예외 변환
 
@@ -333,7 +333,7 @@ class ExecuteRefundUseCase {
 ```
 
 > **별도 클래스로 빼는 건 skip을 여러 Service가 공유할 때만.** 한 흐름에서만 쓰면 private이 더 단순하고,
-> "각 클래스가 자기 책임 코드를 자기 안에 명시한다"는 배치 원칙(`docs/package-structure-conventions.md`)에도
+> "각 클래스가 자기 책임 코드를 자기 안에 명시한다"는 배치 원칙(`docs/conventions/package-structure.md`)에도
 > 맞는다. 두 번째 사용처가 생기는 순간 추출하면 된다.
 
 ### 3.4 retry 정책 — skip과 같은 기준 (한 곳이면 private, 여러 곳이면 helper)

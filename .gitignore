@@ -64,11 +64,11 @@ docs/tasks/**/phases/**/step*-commit-output.txt
 docs/tasks/**/phases/**/workflow-checklist.json
 
 ### spec-harness 작업 공간 (정본은 추적, 진행 상태·실행 부산물만 무시) ###
-docs/specs/**/workflow-checklist.json
-docs/specs/**/phases/index.json
-docs/specs/**/phases/*/index.json
-docs/specs/**/phases/*/step*-ac-output.json
-docs/specs/**/phases/*/logs/
+docs/spec-harness/**/workflow-checklist.json
+docs/spec-harness/**/phases/index.json
+docs/spec-harness/**/phases/*/index.json
+docs/spec-harness/**/phases/*/step*-ac-output.json
+docs/spec-harness/**/phases/*/logs/
 
 ### 운영 서버 환경변수 ###
 .env.prod

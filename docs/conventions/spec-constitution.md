@@ -39,7 +39,7 @@ agent는 합리적 기본값으로 메우거나 추측으로 진행하지 않는
 끝나지 않는다. 그래서 "묻지 않고 가정"의 자유를 이 영역에서만 박탈한다.
 
 > 참고: 이 원칙은 *명세 단계의 게이트*다. "구현 시 이 영역을 어떻게 배치·구조화하는가"는
-> 아래 참조 규약(특히 `package-structure-conventions.md`)이 다룬다. 둘은 층위가 다르며 보완 관계다.
+> 아래 참조 규약(특히 `package-structure.md`)이 다룬다. 둘은 층위가 다르며 보완 관계다.
 
 ---
 
@@ -48,14 +48,14 @@ agent는 합리적 기본값으로 메우거나 추측으로 진행하지 않는
 아래 문서의 규칙은 일반 컨벤션이 아니라 **불가침 원칙**으로 취급한다. 위반하면 스타일 문제가
 아니라 설계가 틀린 것이다. 내용은 각 문서가 단일 출처이며, 여기서는 복사하지 않고 가리킨다.
 
-- **`package-structure-conventions.md`** — 4계층 레이어 의존 방향(`presentation → application →
+- **`package-structure.md`** — 4계층 레이어 의존 방향(`presentation → application →
   domain ← infrastructure`), Aggregate 경계, 트랜잭션 경계(`@Transactional`은 service만), 엔티티
   생성·상태 전이 규칙. ArchUnit으로 강제된다.
-- **`exception-strategy.md`** — 도메인 예외 / 기술 예외 구분, 경계에서의 예외 변환 규칙.
-- **`optimistic-lock-design.md`** — 낙관 락(`@Version`) 충돌의 트랜잭션 경계 밖 처리, 조건부 UPDATE로
+- **`exception.md`** — 도메인 예외 / 기술 예외 구분, 경계에서의 예외 변환 규칙.
+- **`optimistic-lock.md`** — 낙관 락(`@Version`) 충돌의 트랜잭션 경계 밖 처리, 조건부 UPDATE로
   금전 정합성을 지키는 동시성 설계.
-- **`persistence-conventions.md`** — 영속성 계층 규약.
-- **`test-code-conventions.md`** — 테스트 작성 규약.
+- **`persistence.md`** — 영속성 계층 규약.
+- **`testing.md`** — 테스트 작성 규약.
 
 새 규약을 불가침으로 올리거나 기존 항목을 격하하려면 이 목록을 수정한다(아래 "운영").
 

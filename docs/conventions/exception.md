@@ -8,7 +8,7 @@
 - **번역은 의무가 아니라 선별적이다**: 기술 예외 → 도메인 예외 번역은 **안쪽이 그 예외에 따라 다르게 처리해야 할 때만** `infrastructure/persistence/` adapter가 한다(유니크 위반 → 이미 존재/이중결제 차단 등). 순수 재시도처럼 그 예외를 따로 처리하지 않으면 번역하지 않고 DAO 추상 예외를 그대로 usecase가 잡거나 끝단 핸들러로 흘려보낸다. 판단축은 "안쪽이 그 예외를 실제로 다루는가"다.
 - **find-first 패턴**: 정상 흐름은 사전 `find`로 처리(멱등/중복 흡수). DB 무결성 위반(unique race, NOT NULL/FK/CHECK)은 catch하지 말고 `GlobalExceptionHandler` 안전망(500)에 위임한다. (단 그 위반을 특정 상황으로 구분해 처리해야 하면 adapter에서 도메인 예외로 번역해 4xx로 다룰 수 있다.)
 - **충돌이 잦은 시나리오**는 예외적으로 try-save-catch가 더 적합하다. 이때 DAO 추상 예외(`DuplicateKeyException` 등)를 잡는 건 허용되지만, 구현체에 묶인 구체 타입(`org.hibernate.*`·`org.springframework.orm.*`)은 직접 잡지 않는다 — 추상 상위를 잡으면 구체 하위가 다형적으로 걸린다.
-- **낙관 락(@Version) 충돌**: tx 경계 밖에서 정책(전파/skip/retry)을 정한다. **순수 재시도**면 usecase가 DAO 추상 예외 `OptimisticLockingFailureException`을 직접 잡아 새 tx로 재시도한다(번역 불필요). **충돌에 따라 다르게 처리**해야 하면 `infrastructure/persistence/` adapter가 `saveAndFlush`로 감지를 당겨 도메인 예외로 번역한다. 상세·근거는 `docs/optimistic-lock-design.md`가 단일 출처. (unique 위반과 달리 충돌은 정상 시나리오라 409 — 아래 "왜 500 vs 409" 참고.)
+- **낙관 락(@Version) 충돌**: tx 경계 밖에서 정책(전파/skip/retry)을 정한다. **순수 재시도**면 usecase가 DAO 추상 예외 `OptimisticLockingFailureException`을 직접 잡아 새 tx로 재시도한다(번역 불필요). **충돌에 따라 다르게 처리**해야 하면 `infrastructure/persistence/` adapter가 `saveAndFlush`로 감지를 당겨 도메인 예외로 번역한다. 상세·근거는 `docs/conventions/optimistic-lock.md`가 단일 출처. (unique 위반과 달리 충돌은 정상 시나리오라 409 — 아래 "왜 500 vs 409" 참고.)
   - **다시 하는 동안에는 다루지 않고, 소진되면 다룬다.** 재시도 중의 충돌은 그냥 다시 하면 되는 일이라 원형을 그대로 쓴다. 반면 횟수를 다 쓰면 회원에게 답을 줘야 하므로 그때는 도메인 예외로 옮긴다.
   - **재시도하는 자리는 트랜잭션 경계 밖이어야 한다.** 충돌은 커밋 시점에 터지므로, 트랜잭션을 여는 메서드 안에서 잡으면 도달하지 않는 코드가 된다. 이 저장소는 usecase가 트랜잭션을 열지 않고 service를 부르므로 그 자리가 곧 경계 밖이다 — **usecase에 트랜잭션을 붙이는 순간 이 전제가 깨진다.**
 - **보상 catch (catch 안 2차 작업)**: 1차 예외는 진입 즉시 `log.error()`(근본 원인 보존). 2차 성공 시 1차만 전파. 2차 실패·덜 중요하면 `log.warn()`+1차 전파. 2차 실패·치명적이면 `addSuppressed`로 둘 다 전파. **레벨: 1차=ERROR. 2차 실패는 덜 중요하면 WARN+1차 전파, 치명적이면 addSuppressed로 둘 다 전파.**
@@ -85,7 +85,7 @@ DataAccessException (부모 핸들러, COMMON-500-2)
 
 ## 낙관 락(@Version) 충돌 흐름
 
-`@Version` 기반 낙관 락 충돌(`OptimisticLockingFailureException` / `ObjectOptimisticLockingFailureException`)의 처리 정책이다. unique 위반(위)과 달리 충돌은 *정상적으로 발생할 수 있는* 시나리오이므로 다르게 다룬다. **상세·근거·코드 스케치는 `docs/optimistic-lock-design.md`가 단일 출처**이며, 본 절은 예외 처리 관점의 규칙만 요약한다.
+`@Version` 기반 낙관 락 충돌(`OptimisticLockingFailureException` / `ObjectOptimisticLockingFailureException`)의 처리 정책이다. unique 위반(위)과 달리 충돌은 *정상적으로 발생할 수 있는* 시나리오이므로 다르게 다룬다. **상세·근거·코드 스케치는 `docs/conventions/optimistic-lock.md`가 단일 출처**이며, 본 절은 예외 처리 관점의 규칙만 요약한다.
 
 ### 핵심 규칙
 
@@ -163,7 +163,7 @@ Infra adapter: DataAccessException catch → 도메인 예외 변환 (log.error)
 
 보상 트랜잭션·알림 발송처럼 catch 블록 안에서 2차 작업을 시도해야 할 때의 정책이다. 2차 시도가 또 예외를 던지면 1차 예외(근본 원인)가 가려지거나 보상 흐름 자체가 중단될 수 있다. 본 섹션은 그 경우의 일관된 처리 방식을 정의한다.
 
-전체 로깅 규칙(레벨 기준, 마스킹, 포맷 등)은 `docs/logging-conventions.md`를 참고한다.
+전체 로깅 규칙(레벨 기준, 마스킹, 포맷 등)은 `docs/conventions/logging.md`를 참고한다.
 
 ### 의사결정 트리
 
@@ -187,7 +187,7 @@ flowchart TD
 
 ### 설계 원칙
 
-catch 안에서 호출하는 skip 로직은 가급적 예외를 던지지 않게 설계한다. "조건 안 맞으면 조용히 skip"이라는 의도를 캡슐화해 호출처가 try-catch 없이 평탄하게 보상을 진행하도록 한다. **이 skip 로직은 보통 그것을 쓰는 흐름 하나에만 의미가 있으므로, 별도 클래스가 아니라 그 흐름을 가진 Service 안의 private 메서드로 둔다**(여러 Service가 공유할 때만 추출). 자세한 배치 기준은 `docs/optimistic-lock-design.md`·`docs/package-structure-conventions.md` 참조. Composite Exception은 catch 안 로직을 도저히 예외 없이 설계할 수 없는 치명적 경우에만 사용한다.
+catch 안에서 호출하는 skip 로직은 가급적 예외를 던지지 않게 설계한다. "조건 안 맞으면 조용히 skip"이라는 의도를 캡슐화해 호출처가 try-catch 없이 평탄하게 보상을 진행하도록 한다. **이 skip 로직은 보통 그것을 쓰는 흐름 하나에만 의미가 있으므로, 별도 클래스가 아니라 그 흐름을 가진 Service 안의 private 메서드로 둔다**(여러 Service가 공유할 때만 추출). 자세한 배치 기준은 `docs/conventions/optimistic-lock.md`·`docs/conventions/package-structure.md` 참조. Composite Exception은 catch 안 로직을 도저히 예외 없이 설계할 수 없는 치명적 경우에만 사용한다.
 
 ### 적용 예
 

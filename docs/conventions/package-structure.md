@@ -166,7 +166,7 @@ payment/infrastructure/
 - **`saveAndFlush` 사용처가 한곳에 모인다.** 전부 `persistence/`에 있어 "saveAndFlush는 persistence에서만
   허용"을 강제할 수 있다. **저장 메서드는 구현이 아니라 부르는 쪽이 무엇에 기대는지로 가른다** —
   충돌을 이 호출 안에서 확정할 것을 기대하면 `saveChecked`, 이 저장이 뒤 저장보다 먼저 나갈 것을
-  기대하면 `saveFlushed`, 아무것도 기대하지 않으면 `save`. 상세는 `docs/optimistic-lock-design.md` 1장.
+  기대하면 `saveFlushed`, 아무것도 기대하지 않으면 `save`. 상세는 `docs/conventions/optimistic-lock.md` 1장.
 - **락 전략이 adapter 시그니처로 드러난다.** `findByIdForUpdate`(비관 락)가 `persistence/`에.
 
 provider 묶음 주의: `naverpay` 같은 provider별 묶음은 좋지만, 그 안에서도

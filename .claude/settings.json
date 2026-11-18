@@ -8,7 +8,9 @@
       "Bash(git push * -f*)",
       "Bash(rm -rf*)",
       "Bash(rm -fr*)",
-      "Bash(rm -Rf*)"
+      "Bash(rm -Rf*)",
+      "Bash(gh api *protection*)",
+      "Bash(gh api *Protection*)"
     ]
   },
   "enabledPlugins": {

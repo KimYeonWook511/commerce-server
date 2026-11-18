@@ -1,6 +1,6 @@
 # 아키텍처
 
-이 문서는 백엔드가 전체적으로 어떻게 구성되고 요청이 어떻게 흐르는지를 보여주는 지도다. "코드를 어디에 둘까"의 배치 규칙은 `docs/package-structure-conventions.md`가 정의하고, 이 문서는 "무엇이 어디에 있고 요청이 어떻게 흐르는가"를 다룬다.
+이 문서는 백엔드가 전체적으로 어떻게 구성되고 요청이 어떻게 흐르는지를 보여주는 지도다. "코드를 어디에 둘까"의 배치 규칙은 `docs/conventions/package-structure.md`가 정의하고, 이 문서는 "무엇이 어디에 있고 요청이 어떻게 흐르는가"를 다룬다.
 
 구조는 4계층 레이어드(`presentation → application → domain ← infrastructure`)이며, 모든 의존은 안쪽 domain을 향한다. 계층 간 경계는 port/adapter로 다스린다.
 
@@ -50,7 +50,7 @@ src/main/java/com/commerce/
     └── notification/    # 알림 채널 구현
 ```
 
-배치 기준 요약(상세·근거는 `docs/package-structure-conventions.md` 단일 출처):
+배치 기준 요약(상세·근거는 `docs/conventions/package-structure.md` 단일 출처):
 
 - **무엇이 유스케이스를 깨우든(HTTP·cron·batch·message) 진입점은 전부 inbound adapter** → `presentation/` 아래에 두고 얇게 위임한다. `@Scheduled`/배치 Job/`@KafkaListener`를 application Service에 직접 달지 않는다.
 - **인터페이스(port)는 안쪽 레이어에, 구현체는 바깥 레이어에** — 항상 다른 레이어로 가른다. 캐시·messaging producer 등 "외부 기능"은 `application/port/` + `infrastructure/`, "도메인 모델 영속성"은 `domain/repository/` + `infrastructure/persistence/`.
@@ -94,7 +94,7 @@ Port 인터페이스 설계 원칙:
 
 ## 서비스·유스케이스를 가르는 축과 네이밍
 
-**서비스는 도메인 경계로 가른다**(→ PR#305). 한 도메인 안에서 끝나는 트랜잭션은 한 클래스에 모으고, **다른 도메인까지 바꾸는 것만** 클래스를 따로 둔다 — 같은 클래스에 두면 "여기 이미 저쪽을 만지네" 하고 둘째가 들어와 밖에 닿는 자리라는 뜻을 잃는다. **유스케이스는 조회 조건으로 가른다** — 대상을 고르는 조건이 다르면 다른 유스케이스다. 기준 본문의 단일 출처는 `docs/package-structure-conventions.md`.
+**서비스는 도메인 경계로 가른다**(→ PR#305). 한 도메인 안에서 끝나는 트랜잭션은 한 클래스에 모으고, **다른 도메인까지 바꾸는 것만** 클래스를 따로 둔다 — 같은 클래스에 두면 "여기 이미 저쪽을 만지네" 하고 둘째가 들어와 밖에 닿는 자리라는 뜻을 잃는다. **유스케이스는 조회 조건으로 가른다** — 대상을 고르는 조건이 다르면 다른 유스케이스다. 기준 본문의 단일 출처는 `docs/conventions/package-structure.md`.
 
 - 네이밍은 **역할별 접미사**를 따른다 (→ PR#248):
   - `application/usecase/`(흐름 조립·정책 선택, tx 없음) → **`…UseCase`** (`ConfirmApprovalUseCase`, `ReconcileRefundUseCase`)
@@ -198,7 +198,7 @@ Port 인터페이스 설계 원칙:
 - **`order`** — 주문 생성·취소·만료. 생성은 멱등 키로 중복 방어. 만료는 Spring Batch로 스케줄링하되, 승인을 부른 뒤의 결제가 걸린 주문은 `BlockingPaymentChecker` port로 만료 대상에서 제외해 만료-대사 경합(돈은 빠졌는데 주문 취소)을 막는다(→ PR#237·PR#305). 승인을 아직 부르지 않은 결제는 만료 반영이 같은 트랜잭션에서 함께 종결하며, 이를 위해 payment의 리포지토리·도메인을 직접 다룬다 — 결제완료 주문 취소와 같은 형태다(→ PR#344). 생성 tx 내에서 `CartItemRemover` port로 주문된 항목만 cart에서 제거한다.
   - 사용자 취소: **PAID만 받는다**(→ PR#342). 결제 전 주문은 취소 가능 판정에 걸려 거부되고 정리는 만료 배치가 전담한다 — 결제창을 연 채 취소하면 승인 반려와 보상 환불이 정상 흐름에서 열리기 때문이다. 그 판정은 결제완료 취소 관문에 있던 상태 가드를 order aggregate로 옮긴 것이며, 멱등 재생 판정 뒤·승인 결과 미상 검사 앞이라는 호출 위치가 계약이다. **PAID 취소는 품목과 수량을 지정해 일부만 할 수 있다**(→ PR#340) — 주문 품목이 취소수량을 들고 잔여수량을 계산해 답하며, 잔여수량 판정·취소 값어치 계산·상태 전이가 모두 order aggregate 안에서 끝난다. 취소 한 번이 어느 품목 몇 개였는지는 주문 품목의 자식으로 남기고 환불은 루트 식별자로만 가리킨다. 결제 전 취소 관문은 사용자 경로가 닫히면서 호출처를 잃어 제거했고, 결제 전 취소 전이 자체는 만료 배치가 계속 쓴다(→ PR#342). 조율 usecase(tx 없음)가 단위작업 service(tx)를 호출해 한 tx 안에 `환불 의도 생성 + order.cancel() + 재고 복구`를 원자적으로 커밋하고, 커밋 후 best-effort 결제사 환불을 실행한다. 실패·불확실·중단은 환불 발송 배치와 대사에 위임한다(환불 보장은 영속된 의도 + 후처리). 응답에는 이번 환불액과 남은 취소 가능 금액이 함께 나가고, 같은 취소 멱등키가 다시 오면 앞서 만든 환불의 결과를 그대로 돌려준다(→ PR#305). 주문 행은 fetch join 없이 단일 행 락으로 잠가 락 범위를 좁힌다(→ PR#258). order.application이 stock service와 payment의 리포지토리·유스케이스에 의존(기존 order→stock 패턴과 동일).
 - **`cart`** — 장바구니 항목 추가(UPSERT)·조회(최신 가격 재조립·구매 불가 마킹)·수량 변경·삭제. 주문-cart 연동은 `CartItemRemover` port(order 소유)를 cart adapter가 구현해 의존 방향을 보존한다.
-- **`payment`** — 결제 시작·승인 확정·환불·결제사 호출 기록, 그리고 결제·환불 대사. 도메인은 **두 aggregate root**로 갈린다(→ PR#305): `Payment`(승인 생명주기와 그 주문의 활성 슬롯) + `Refund`(결제를 식별자로 참조하고 자기 전이 메서드와 자기 낙관 락을 갖는다). 한 결제에 환불이 여러 건 생길 수 있어 부분환불을 담을 수 있다. 결제 예약(reservation)은 사라졌고 그 역할(신원 확인·결제창 준비물)을 결제 행이 물려받았으며, 레거시 결제 경로와 그 테이블은 제거됐다. 승인·환불 호출은 응답 원본까지 **결제사 호출 기록** 한 곳에 남는다. 결과 불명은 UNKNOWN으로 흔적을 보존하고 그 주문의 새 결제 시작을 `PAYMENT_RESULT_PENDING`(409)로 막는다. 결정 근거는 `docs/adr/`, 예외·충돌 처리는 `docs/exception-strategy.md`·`docs/optimistic-lock-design.md`.
+- **`payment`** — 결제 시작·승인 확정·환불·결제사 호출 기록, 그리고 결제·환불 대사. 도메인은 **두 aggregate root**로 갈린다(→ PR#305): `Payment`(승인 생명주기와 그 주문의 활성 슬롯) + `Refund`(결제를 식별자로 참조하고 자기 전이 메서드와 자기 낙관 락을 갖는다). 한 결제에 환불이 여러 건 생길 수 있어 부분환불을 담을 수 있다. 결제 예약(reservation)은 사라졌고 그 역할(신원 확인·결제창 준비물)을 결제 행이 물려받았으며, 레거시 결제 경로와 그 테이블은 제거됐다. 승인·환불 호출은 응답 원본까지 **결제사 호출 기록** 한 곳에 남는다. 결과 불명은 UNKNOWN으로 흔적을 보존하고 그 주문의 새 결제 시작을 `PAYMENT_RESULT_PENDING`(409)로 막는다. 결정 근거는 `docs/adr/`, 예외·충돌 처리는 `docs/conventions/exception.md`·`docs/conventions/optimistic-lock.md`.
   - 결제사 경계: 나가는 인터페이스는 **결제사 이름 없는 port 하나**(승인·환불·이력 조회)이고, 결제사 전용 타입은 `infrastructure/pg/<결제사>/` 안에서만 나온다. 어댑터는 예외를 던지지 않고 결제사 응답을 **됐다 / 모른다 / 다시 시도할 수 있는 실패 / 다시 시도할 수 없는 실패** 넷으로 접어 도메인에 넘긴다 — 두 실패를 가르지 않으면 다시 보낼지 사람에게 넘길지 정할 수 없다. 응답을 받기 전에 전송 계층에서 먼저 갈리며(읽기 타임아웃·5xx는 "모른다"), 어느 응답 코드가 어느 갈래인지는 코드가 단일 출처다. 다시 물어볼 시점 같은 판단은 어댑터 밖(도메인 정책)에 둬 결제사가 늘어도 대사가 안 바뀐다.
   - 트랜잭션 경계: 결제사 호출은 항상 트랜잭션 밖이고, **부르기 직전 상태 전이를 따로 커밋한 뒤에** 부른다. 유스케이스는 흐름만 조립하고 트랜잭션을 열지 않는다. 승인 결과가 결제 도메인 밖(주문)까지 바꾸는 자리만 전용 서비스로 갈라 두고, 결제·환불 하나의 전이는 각 도메인의 한 클래스에 모은다(환불 쪽은 성공 확정만 결제를 함께 갱신한다). 그 메서드들은 다른 트랜잭션 서비스를 부르지 않고 리포지토리와 도메인 객체를 직접 다룬다.
   - 락: 결제와 환불이 각자 낙관 락을 갖고, 가르는 기준은 **결제가 든 금액이 바뀌는가**다. 환불을 만들면 돌려주기로 한 금액이, 그 환불이 성공으로 확정되면 실제로 돌아간 금액이 올라 결제 버전이 바뀐다. 앞엣것이 동시 요청 방어다(진 쪽은 환불까지 함께 롤백된다). 그 둘 말고 환불 상태 전이는 결제 버전을 올리지 않는다 — 올리면 대사가 도는 동안 회원의 환불 요청이 충돌로 밀린다. 확정은 환불 건당 한 번뿐이라 그 해악이 되풀이되지 않는다.
@@ -221,11 +221,11 @@ log.info("승인 확정 paymentId={} orderId={} approvedAmount={}", ...);
 - **Domain**: 로그 없음 (순수 도메인 보호, SLF4J 의존 금지)
 - **Infrastructure**: 외부 시스템 경계 요청/소비 시작·완료 (INFO), 실패·retry (WARN/ERROR)
 
-로깅 컨벤션 전체(레벨 기준, 레이어별 책임, 예외 로깅 표준, 민감 정보 마스킹, 메시지 패턴 등)의 단일 진실의 원천은 `docs/logging-conventions.md`다.
+로깅 컨벤션 전체(레벨 기준, 레이어별 책임, 예외 로깅 표준, 민감 정보 마스킹, 메시지 패턴 등)의 단일 진실의 원천은 `docs/conventions/logging.md`다.
 
 ### 도메인 이벤트 INFO 로그 적용 범위
 
-도메인 상태를 전환하는 유스케이스 Service는 완료 시점에 INFO 로그를 남긴다. 단순 조회·위임 서비스(상태 전환 없음)는 INFO 로그를 두지 않는다. 어떤 컴포넌트에 적용돼 있는지의 정확한 목록은 코드가 단일 출처이며, 적용 기준·메시지 패턴의 단일 진실의 원천은 `docs/logging-conventions.md`다.
+도메인 상태를 전환하는 유스케이스 Service는 완료 시점에 INFO 로그를 남긴다. 단순 조회·위임 서비스(상태 전환 없음)는 INFO 로그를 두지 않는다. 어떤 컴포넌트에 적용돼 있는지의 정확한 목록은 코드가 단일 출처이며, 적용 기준·메시지 패턴의 단일 진실의 원천은 `docs/conventions/logging.md`다.
 
 ---
 
@@ -233,7 +233,7 @@ log.info("승인 확정 paymentId={} orderId={} approvedAmount={}", ...);
 
 Application Service의 트랜잭션 경계와 영속화 호출 방식은 method-level `@Transactional`과 `repository.save(entity)` 명시 호출 원칙을 따른다(→ PR#166). 정책 본문·근거·트레이드오프는 ADR을 단일 출처로 한다.
 
-낙관적 락(@Version) 충돌 처리는 아래 경계 규칙을 따른다. 근거·상세는 `docs/optimistic-lock-design.md`(또는 해당 ADR)를 단일 출처로 한다.
+낙관적 락(@Version) 충돌 처리는 아래 경계 규칙을 따른다. 근거·상세는 `docs/conventions/optimistic-lock.md`(또는 해당 ADR)를 단일 출처로 한다.
 
 - **트랜잭션 경계 안에서는 충돌을 catch하지 않는다.** 변환된 도메인 예외를 전파시켜 깨끗이 rollback한다. 경계 안에서 catch하면 `REQUIRES_NEW`라도 `UnexpectedRollbackException`이 난다.
 - **충돌의 skip/retry/전파 결정(정책)은 트랜잭션 경계 밖**(usecase)에서 한다. 같은 tx 단위작업(`service` 패키지)을 호출 맥락에 따라 전파(→409)·skip(보상)·retry(고경합)로 재사용한다. skip·retry 모두 **한 곳이면 그 Service의 private 메서드, 여러 곳이면 helper**(`OptimisticRetry`, `support`/`common`)로 둔다 — 별도 `policy` 패키지는 만들지 않는다.
@@ -255,7 +255,7 @@ application Filter는 `FilterRegistrationBean`으로 명시 등록하고 `Ordere
 
 순서가 구조적으로 중요하다: `TraceIdFilter`·`AccessLogFilter`가 `TokenAuthenticationFilter`보다 바깥(먼저)에 있어, 인증 실패(401) 요청에도 traceId와 접근 로그가 남는다.
 
-인증된 요청의 `memberId`는 인증 Filter가 MDC에 넣고(populate) 이후 도메인 로그와 접근 로그에 자동 포함된다. MDC 정리는 스코프 경계 기준 두 규칙을 따른다: (a) 최외곽 요청 Filter가 요청 끝 `finally`에서 `MDC.clear()`로 스레드 스코프를 통째 비우고(모든 안쪽 스코프가 풀린 지점이라 안전, 스레드 풀 잔류 방지), (b) 최외곽이 아닌 nested 스코프(도메인 유스케이스 키, 비동기 경계 복원분)는 자신이 push한 키만 제거한다(운영 코드에서 nested `MDC.clear()` 금지 — 바깥·형제 스코프 키를 함께 날림). 이 모델은 최외곽 Filter가 MDC를 만지는 가장 바깥으로 유지됨을 전제한다. 구체 정리 규칙은 `docs/logging-conventions.md`가 단일 출처다.
+인증된 요청의 `memberId`는 인증 Filter가 MDC에 넣고(populate) 이후 도메인 로그와 접근 로그에 자동 포함된다. MDC 정리는 스코프 경계 기준 두 규칙을 따른다: (a) 최외곽 요청 Filter가 요청 끝 `finally`에서 `MDC.clear()`로 스레드 스코프를 통째 비우고(모든 안쪽 스코프가 풀린 지점이라 안전, 스레드 풀 잔류 방지), (b) 최외곽이 아닌 nested 스코프(도메인 유스케이스 키, 비동기 경계 복원분)는 자신이 push한 키만 제거한다(운영 코드에서 nested `MDC.clear()` 금지 — 바깥·형제 스코프 키를 함께 날림). 이 모델은 최외곽 Filter가 MDC를 만지는 가장 바깥으로 유지됨을 전제한다. 구체 정리 규칙은 `docs/conventions/logging.md`가 단일 출처다.
 
 ### 비동기 경계 traceId 전파
 
@@ -265,15 +265,15 @@ HTTP 요청 traceId는 스레드 로컬 MDC라 비동기 경계에서 자동 전
 - **Outbox**: 원본 traceId를 `tbl_outbox_event.trace_id`에 저장한 뒤 relay 시 MDC로 복원해 Kafka 헤더로 전파한다.
 - **`@TransactionalEventListener`**: 이벤트 객체에 traceId를 동봉한다. 현재 사용처 0건(`order-idempotency-cache-simplification`에서 제거, 향후 도입 시 갱신).
 
-각 경계의 의사코드 수준 흐름과 운영 정책(스케줄러 로그 제외 범위 등)은 `docs/logging-conventions.md`와 해당 ADR(→ PR#149·PR#157), 관련 task architecture가 출처다.
+각 경계의 의사코드 수준 흐름과 운영 정책(스케줄러 로그 제외 범위 등)은 `docs/conventions/logging.md`와 해당 ADR(→ PR#149·PR#157), 관련 task architecture가 출처다.
 
 ---
 
 ## 예외 처리 정책
 
-예외 처리 정책(find-first, 안전망 계층, 보상 catch 2차 예외 처리)은 `docs/exception-strategy.md`를 참고한다.
+예외 처리 정책(find-first, 안전망 계층, 보상 catch 2차 예외 처리)은 `docs/conventions/exception.md`를 참고한다.
 
-로깅 컨벤션(레이어별 로그 책임, 레벨 기준, 예외 로깅 표준, 민감 정보 마스킹 등)은 `docs/logging-conventions.md`를 참고한다.
+로깅 컨벤션(레이어별 로그 책임, 레벨 기준, 예외 로깅 표준, 민감 정보 마스킹 등)은 `docs/conventions/logging.md`를 참고한다.
 
 환경별 appender·encoder·rolling·마스킹 등 로깅 인프라 설정의 단일 진실의 원천은 `src/main/resources/logback-spring.xml`이다. `application-{local,prod,test}.yml`에는 `logging:` 섹션을 두지 않는다.
 

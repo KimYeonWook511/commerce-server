@@ -12,11 +12,11 @@ Codex가 이 저장소의 PR을 리뷰할 때 따르는 지침이다. 리뷰 코
 
 ### 참조 문서 (단일 출처)
 
-- **민감정보 노출·로깅** — `docs/logging-conventions.md`
-- **레이어 경계·의존 방향** — `docs/package-structure-conventions.md`
-- **도메인 모델링** — `docs/package-structure-conventions.md` (정적 팩토리로만 생성·public setter 금지·상태 변경은 도메인 메서드·cross-aggregate는 ID 참조)
-- **트랜잭션 위치·역할 접미사** — `docs/package-structure-conventions.md`
-- **예외 처리·find-first** — `docs/exception-strategy.md`
-- **낙관 락(@Version) 충돌 처리** — `docs/optimistic-lock-design.md`
-- **영속성·마이그레이션** — `docs/persistence-conventions.md`
-- **테스트 코드** — `docs/test-code-conventions.md`
+- **민감정보 노출·로깅** — `docs/conventions/logging.md`
+- **레이어 경계·의존 방향** — `docs/conventions/package-structure.md`
+- **도메인 모델링** — `docs/conventions/package-structure.md` (정적 팩토리로만 생성·public setter 금지·상태 변경은 도메인 메서드·cross-aggregate는 ID 참조)
+- **트랜잭션 위치·역할 접미사** — `docs/conventions/package-structure.md`
+- **예외 처리·find-first** — `docs/conventions/exception.md`
+- **낙관 락(@Version) 충돌 처리** — `docs/conventions/optimistic-lock.md`
+- **영속성·마이그레이션** — `docs/conventions/persistence.md`
+- **테스트 코드** — `docs/conventions/testing.md`

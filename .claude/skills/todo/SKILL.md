@@ -47,7 +47,7 @@ description: Use when the user wants a prioritized list of pending work pulled f
 
 묶음의 기본 입장은 **보수적** — 의심스러우면 분리.
 
-판단 전에 `docs/commit-conventions.md` 의 "커밋 단위 기준" 섹션을 읽어 분리 원칙을 확인한다. PR 단위도 동일한 원칙을 적용한다.
+판단 전에 `docs/conventions/commit.md` 의 "커밋 단위 기준" 섹션을 읽어 분리 원칙을 확인한다. PR 단위도 동일한 원칙을 적용한다.
 
 **묶을 만한 조건** (하나 이상 명확히 해당):
 
