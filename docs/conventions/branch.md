@@ -1,53 +1,54 @@
 # 브랜치 컨벤션
 
-이 문서는 현재 Repo에서 사용하는 브랜치 이름 규칙을 정의한다.
+## 브랜치 종류
 
-## 허용 브랜치 타입
+git flow를 따른다.
 
-- `feature/<name>`: 새로운 기능 개발
-- `fix/<name>`: 버그 수정
-- `docs/<name>`: 문서 작업
-- `chore/<name>`: 설정, 도구, 운영성 작업
-- `refactor/<name>`: 동작 변화 없는 구조 개선
-- `test/<name>`: 테스트 추가 또는 수정
+| 브랜치 | 담는 것 | 따는 곳 → 머지하는 곳 |
+| --- | --- | --- |
+| `main` | 운영에 배포된 코드. push되면 CD 워크플로(`.github/workflows/cd.yml`)가 운영에 배포한다 | - |
+| `develop` | 다음 배포에 들어갈 코드 | - |
+| 작업 브랜치(`feature/<name>` 등) | 기능·수정·문서·설정 작업 하나 | develop → develop (squash) |
+| `release/<버전>` | 배포 준비 | develop → main (merge commit) |
+| `hotfix/<name>` | 운영 긴급 수정 | main → main과 develop (merge commit) |
 
-## 기본 원칙
+`main`·`develop`은 GitHub branch protection이 보호한다(PR 필수, 관리자 예외 없음, force push·삭제 금지). 머지 방식이 왜 갈리는지와 머지 명령은 [pull-request.md](pull-request.md)에 있다.
 
-- 브랜치 이름은 `<type>/<name>` 형식을 따른다.
-- `/` 뒤의 `name`은 kebab-case를 사용한다.
-- 하나의 브랜치는 하나의 작업 의도를 표현한다.
-- 기능 내부 `phase`는 작업 분해 단위로만 사용하고, 브랜치 이름에는 넣지 않는다.
-- 브랜치는 `develop`에서 분기하고, PR도 `develop`을 base로 생성한다.
-- `main`·`develop`은 GitHub branch protection이 보호한다(PR 필수, 관리자 예외 없음, force push·삭제 금지).
+---
 
-## 예시
+## 작업 브랜치 이름
 
-- `feature/skill-test`
-- `fix/auth-token-expiry`
-- `docs/dev-start-guide`
-- `chore/codex-harness-engineering`
-- `chore/claude-code-harness-engineering`
-- `refactor/payment-service`
-- `test/auth-controller`
+- `<type>/<name>` 형식이고 `name`은 kebab-case다. 예: `feature/order-cancel`, `fix/auth-token-expiry`
+- `type`은 `feature`·`fix`·`docs`·`chore`·`refactor`·`test` 중 하나다. 고르는 기준은 [commit.md](commit.md)의 타입 표와 같다. 단 `feat` 커밋을 담는 브랜치는 `feature/`로 쓴다.
+- 브랜치 하나에는 작업 의도 하나만 담는다. spec-harness의 phase 번호는 브랜치 이름에 넣지 않는다.
 
-## worktree로 브랜치 생성하기
+---
 
-브랜치 생성 시 반드시 `git worktree add`를 사용한다. `git switch -c`, `git checkout -b`는 사용하지 않는다.
+## worktree
 
-worktree 방식은 현재 작업 중인 브랜치를 checkout하지 않고 별도 디렉토리에서 새 브랜치를 독립적으로 작업할 수 있다.
-
-worktree 디렉토리는 repo 루트의 `worktrees/` 아래에 생성한다. `worktrees/`는 `.gitignore`에 등록되어 있다.
+브랜치는 `git worktree add`로 만든다. 지금 체크아웃을 바꾸지 않고 별도 폴더에서 작업할 수 있기 때문이다. `git switch -c`와 `git checkout -b`는 쓰지 않는다.
 
 ```bash
-# 브랜치 생성 (develop 기준)
 git worktree add worktrees/<type>-<name> -b <type>/<name> develop
-
-# 예시
-git worktree add worktrees/feature-new-feature -b feature/new-feature develop
-git worktree add worktrees/fix-auth-bug -b fix/auth-bug develop
-
-# 작업 후 정리
-git worktree remove worktrees/feature-new-feature
+cd worktrees/<type>-<name>
 ```
 
-worktree 디렉토리명은 브랜치 이름의 `/`를 `-`로 바꾼 형태를 사용한다. (`feature/new-feature` → `feature-new-feature`)
+폴더 이름은 브랜치 이름의 `/`를 `-`로 바꾼 것이다(`feature/order-cancel` → `worktrees/feature-order-cancel`). `worktrees/`는 `.gitignore`에 있다. 머지한 뒤 정리는 [pull-request.md](pull-request.md)의 "머지한 뒤"를 따른다.
+
+---
+
+## 배포 (release)
+
+1. develop에서 `release/<버전>`을 딴다. 버전은 `MAJOR.MINOR.PATCH` 형식이다(예: `release/1.2.0`).
+2. 배포 전에 고칠 것이 있으면 release 브랜치에서 고친다. 새 기능은 넣지 않는다.
+3. release 브랜치에서 base `main`으로 PR을 올려 merge commit으로 머지한다. main에 push되면 CD가 운영에 배포한다.
+4. main의 머지 커밋에 태그를 붙인다: `git fetch origin && git tag v<버전> origin/main && git push origin v<버전>`
+5. release 브랜치에서 고친 것이 있으면 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다.
+
+---
+
+## 긴급 수정 (hotfix)
+
+1. main에서 `hotfix/<name>`을 딴다.
+2. 고친 뒤 base `main`으로 PR을 올려 merge commit으로 머지한다. 태그는 PATCH를 하나 올린 버전으로 붙인다.
+3. 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다. develop에도 같은 수정이 들어가야 다음 배포에서 되살아나지 않는다.

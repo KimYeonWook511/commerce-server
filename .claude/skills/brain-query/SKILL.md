@@ -1,13 +1,13 @@
 ---
 name: brain-query
-description: Use when 현재 repo(commerce-server 등)에서 작업하다가 과거 결정·트레이드오프·도메인 이해·장애·계약을 commerce-brain 에서 찾아봐야 할 때 — "brain 에서 찾아줘", "brain-query", "이거 전에 어떻게 결정했지", "왜 이렇게 했더라", 또는 의사결정 중 맥락이 부족할 때. commerce-brain 의 wiki(필요시 raw)를 읽어 **인용과 함께** 답한다. read-only — commerce-brain 을 수정하지 않는다.
+description: Use when 현재 repo 에서 작업하다가 과거 결정·트레이드오프·도메인 이해·장애·계약을 brain 저장소에서 찾아봐야 할 때 — "brain 에서 찾아줘", "brain-query", "이거 전에 어떻게 결정했지", "왜 이렇게 했더라", 또는 의사결정 중 맥락이 부족할 때. brain 저장소의 wiki(필요시 raw)를 읽어 **인용과 함께** 답한다. read-only — brain 저장소를 수정하지 않는다.
 ---
 
 # brain-query
 
-commerce-brain 에 누적된 결정·도메인 이해·장애·계약을 조회해, 현재 repo 세션의 의사결정 컨텍스트에 활용한다.
+brain 저장소에 누적된 결정·도메인 이해·장애·계약을 조회해, 현재 repo 세션의 의사결정 컨텍스트에 활용한다.
 
-이 skill 은 **read-only**. wiki·raw·index.md·log.md 등 어느 파일도 수정하지 않는다. 새 통찰이 생기면 wiki 에 직접 쓰지 않고 [[brain-save]] 로 raw 에 떨궈 ingest 가 올린다(commerce-brain 의 단일 진실 원천 규칙).
+이 skill 은 **read-only**. wiki·raw·index.md·log.md 등 어느 파일도 수정하지 않는다. 새 통찰이 생기면 wiki 에 직접 쓰지 않고 [[brain-save]] 로 raw 에 떨궈 ingest 가 올린다(brain 저장소의 단일 진실 원천 규칙).
 
 ## 0. 연결 해결 — 메인 repo 루트의 `.brain`
 brain-save 와 동일하게 **메인 repo 루트**의 `.brain` 하나를 본다(worktree 에서 실행해도 메인 것 하나; 머신 전역 파일·환경변수 안 씀):
@@ -66,7 +66,7 @@ glossary 로 키워드를 canonical 로 정규화한다(예: 사용자가 "토�
 ## 6. 빈 답 처리
 - 후보 0개 → 솔직히 알린다. raw(`raw/sessions/`, `raw/meetings/`, `raw/specs/`)에 있는지 마지막 확인.
 - raw 에도 없으면 "관련 내용을 못 찾았다." 추측으로 채우지 않는다.
-- raw 엔 있는데 wiki 에 없으면 "아직 ingest 안 됨 — commerce-brain 세션에서 ingest 하면 wiki 로 올라온다" 안내.
+- raw 엔 있는데 wiki 에 없으면 "아직 ingest 안 됨 — brain 저장소 세션에서 ingest 하면 wiki 로 올라온다" 안내.
 
 ## 7. 새 통찰 (직접 저장 금지)
 답이 단순 조회가 아니라 *여러 페이지를 종합한 새 통찰* 이면, wiki 에 직접 쓰지 않고 안내만: "[[brain-save]] 로 raw 에 떨구면 ingest 가 wiki 로 올린다." (에이전트 JSON 모드에선 반환만.)
