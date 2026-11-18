@@ -44,7 +44,7 @@
 | 레벨 | 사용 기준 |
 |------|----------|
 | **ERROR** | 5xx 시스템 예외(DB 무결성, DataAccess 부모, NPE 등), 보상 흐름의 1차 예외, 외부 호출 완전 실패로 거래가 종료된 경우 |
-| **WARN** | **운영 주목이 필요한** 4xx(반복 401·403, 결제 검증 실패 등), 보상 흐름의 2차 예외(덜 중요), 외부 호출 retry, `OptimisticLockingFailureException` 409 (낙관 락 충돌 — 정상 시나리오라 stack 없이 빈도만 주목, `docs/optimistic-lock-design.md`·`docs/exception-strategy.md`) |
+| **WARN** | **운영 주목이 필요한** 4xx(반복 401·403, 결제 검증 실패 등), 보상 흐름의 2차 예외(덜 중요), 외부 호출 retry, `OptimisticLockingFailureException` 409 (낙관 락 충돌 — 정상 시나리오라 stack 없이 빈도만 주목, `docs/conventions/optimistic-lock.md`·`docs/conventions/exception.md`) |
 | **INFO** | 도메인 비즈니스 이벤트 — 상태 전환(주문 생성/취소, 결제 승인/취소, 회원 가입, 재고 차감/복구 등) |
 | **DEBUG** | 외부 API 요청·응답 본문, SQL 파라미터, 로컬·테스트 진단, Filter body 캐싱 옵션. **5장의 마스킹 패턴이 그대로 적용된다**(password·token 평문 노출 차단) |
 
@@ -119,7 +119,7 @@ e.printStackTrace();
 ```
 
 ### 1차/2차 예외 규약
-보상 catch 안에서의 1차/2차 예외 처리 규약은 [exception-strategy.md "보상 catch 2차 예외 처리"](exception-strategy.md) 절을 참조한다. 본 문서에서는 레벨만 요약한다.
+보상 catch 안에서의 1차/2차 예외 처리 규약은 [exception.md "보상 catch 2차 예외 처리"](exception.md) 절을 참조한다. 본 문서에서는 레벨만 요약한다.
 
 - **1차 예외**: catch 진입 즉시 `log.error()` — 근본 원인 보존
 - **2차 예외 (덜 중요)**: `log.warn()` + 1차 예외 전파
@@ -285,6 +285,6 @@ MDC 키는 공통 로그 컨텍스트 유틸(`common.log`)에서 단일 관리�
 
 ## 10. 참조
 
-- 예외 처리 정책 (find-first, 안전망 계층, 보상 catch 2차 예외 처리): [exception-strategy.md](exception-strategy.md)
-- 백엔드 구조와 의존성: [architecture.md](architecture.md)
-- 테스트 컨벤션: [test-code-conventions.md](test-code-conventions.md)
+- 예외 처리 정책 (find-first, 안전망 계층, 보상 catch 2차 예외 처리): [exception.md](exception.md)
+- 백엔드 구조와 의존성: [architecture.md](../architecture.md)
+- 테스트 컨벤션: [testing.md](testing.md)

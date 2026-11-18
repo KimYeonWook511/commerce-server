@@ -155,7 +155,7 @@ PR #<번호> "<제목>" review 코멘트 N개를 발견했습니다.
 
 1. 코드 변경 적용 (Edit / Write 사용)
 2. 테스트 실행으로 회귀 없음 확인 (`./gradlew test` 등)
-3. 해당 review 항목 단독 커밋 — **반드시 `docs/commit-conventions.md` 형식을 준수한다.** 타입(`feat`, `fix`, `refactor`, `test`, `docs`, `chore`)과 subject 문체(`~한다`)를 확인하고, 어떤 review에 대한 대응인지 subject 한 줄에 압축해 표현한다. body는 작성하지 않는다(자동화 commit 예외 룰).
+3. 해당 review 항목 단독 커밋 — **반드시 `docs/conventions/commit.md` 형식을 준수한다.** 타입(`feat`, `fix`, `refactor`, `test`, `docs`, `chore`)과 subject 문체(`~한다`)를 확인하고, 어떤 review에 대한 대응인지 subject 한 줄에 압축해 표현한다. body는 작성하지 않는다(자동화 commit 예외 룰).
 
 **modify 인 경우**:
 
@@ -264,7 +264,7 @@ gh api graphql -f query='
 ## 주의사항
 
 - **사용자 결정 없이 임의로 accept/reject하지 마라.** 이유: review 의견은 코드 정책 결정이므로 사용자가 판단해야 한다. 결정은 7단계 협의에서 일괄로 받는다.
-- **commit 메시지는 반드시 `docs/commit-conventions.md` 형식을 준수하라.** 이유: 프로젝트 컨벤션 위반은 PR 단계에서 다시 정리해야 한다.
+- **commit 메시지는 반드시 `docs/conventions/commit.md` 형식을 준수하라.** 이유: 프로젝트 컨벤션 위반은 PR 단계에서 다시 정리해야 한다.
 - **모든 적용 단계(8-1)는 로컬 commit까지만 진행하고, push / 답변 / resolve는 보고 단계(8-2)의 사용자 OK 후 일괄 처리(8-3)에서만 실행하라.** 이유: 적용 도중 push가 섞이면 사용자가 한 묶음으로 검토할 수 없고, 의도와 다른 변경이 원격으로 새는 것을 막을 수 없다. local commit은 reset/amend로 쉽게 정리되지만 push 이후에는 PR 타임라인에 영구 흔적이 남는다.
 - **적용 단계(8-1)에서 사용자 중간 확인을 받지 마라.** 이유: 항목마다 확인을 받으면 흐름이 끊기고 보고 단계의 단일 OK 게이트 의의가 사라진다. 확인은 보고 단계에서 한 번에 받는다.
 - **accept 시 테스트 통과 없이 commit하지 마라.** 이유: 회귀가 있는 변경이 commit으로 굳어지면 정리하기 번거롭다.

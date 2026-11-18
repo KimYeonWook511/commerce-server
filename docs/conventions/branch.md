@@ -18,6 +18,7 @@
 - 하나의 브랜치는 하나의 작업 의도를 표현한다.
 - 기능 내부 `phase`는 작업 분해 단위로만 사용하고, 브랜치 이름에는 넣지 않는다.
 - 브랜치는 `develop`에서 분기하고, PR도 `develop`을 base로 생성한다.
+- `main`·`develop`은 GitHub branch protection이 보호한다(PR 필수, 관리자 예외 없음, force push·삭제 금지).
 
 ## 예시
 

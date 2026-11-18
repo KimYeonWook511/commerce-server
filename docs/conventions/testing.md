@@ -12,7 +12,7 @@
 - **네이밍**: 영어 메서드명 `행위_조건_결과` + 한국어 `@DisplayName`. Infra 테스트 클래스명은 구현체(Adapter)명 따름.
 - **구조**: 모든 테스트 Given-When-Then. 한 테스트 한 행위. AssertJ `assertThat` 체이닝, 예외는 `assertThatThrownBy`.
 - **격리**: 테스트 간 영향 없게. 통합은 `@Transactional` 금지 + `tearDown` 삭제. 슬라이스는 `@Transactional` 롤백. 비동기 검증은 Awaitility.
-- **동시성**: 타이밍을 운/`Thread.sleep`/latch속도맞추기에 의존 금지. 불변식 단언 또는 결정론적 통제만. race 무대 컴포넌트는 진짜를 쓰고 결과를 stub으로 강제하지 않는다. 낙관 락 충돌은 winner를 단언하지 말고 불변식("성공 전이 정확히 1건" 등)으로 검증 — 충돌 정책 의미는 `docs/optimistic-lock-design.md`.
+- **동시성**: 타이밍을 운/`Thread.sleep`/latch속도맞추기에 의존 금지. 불변식 단언 또는 결정론적 통제만. race 무대 컴포넌트는 진짜를 쓰고 결과를 stub으로 강제하지 않는다. 낙관 락 충돌은 winner를 단언하지 말고 불변식("성공 전이 정확히 1건" 등)으로 검증 — 충돌 정책 의미는 `docs/conventions/optimistic-lock.md`.
 
 ---
 
@@ -142,7 +142,7 @@ src/test/java/
 
 > 낙관 락(`@Version`)은 JPA 레벨 동작이라 슬라이스(H2)에서도 충돌 발생/버전 증가를 검증할 수 있다.
 > 비관 락(`FOR UPDATE`)·격리 수준·데드락은 실제 DB 스케줄러에 의존하므로 통합(Testcontainers)으로 검증한다.
-> 단, 충돌 정책(skip/retry/전파)이 application 흐름에서 의도대로 갈리는지는 application 동시성 테스트가 본다(아래 동시성 규칙·`docs/optimistic-lock-design.md`).
+> 단, 충돌 정책(skip/retry/전파)이 application 흐름에서 의도대로 갈리는지는 application 동시성 테스트가 본다(아래 동시성 규칙·`docs/conventions/optimistic-lock.md`).
 
 ---
 
@@ -424,7 +424,7 @@ Spring Boot 3.4 부터 `@MockBean` / `@SpyBean` 이 deprecated 되었고 `@Mocki
 - **mock 응답은 thread-safe하게 작성한다.** 외부 상태(`AtomicInteger` 등)를 참조하면 동시 호출 안전성을 직접 챙긴다.
 - N thread 동시 진입, 모든 종료 후 **인터리빙 무관 불변식**만 단언한다.
 - 예: "재고는 음수 안 됨", "성공은 정확히 1건", "결제 완료 시 PG cancel 0회".
-- 낙관 락(`@Version`) 충돌도 같은 패턴으로 검증한다 — 같은 행을 동시 전이할 때 누가 이기는지는 비결정론적이므로 winner를 단언하지 말고, "성공 전이는 정확히 1건", "충돌 시 보상의 마킹은 skip되되 PG 환불은 계속(끊기지 않음)" 같은 **불변식**을 단언한다. 충돌 정책(skip/retry/전파)의 의미는 `docs/optimistic-lock-design.md`가 단일 출처.
+- 낙관 락(`@Version`) 충돌도 같은 패턴으로 검증한다 — 같은 행을 동시 전이할 때 누가 이기는지는 비결정론적이므로 winner를 단언하지 말고, "성공 전이는 정확히 1건", "충돌 시 보상의 마킹은 skip되되 PG 환불은 계속(끊기지 않음)" 같은 **불변식**을 단언한다. 충돌 정책(skip/retry/전파)의 의미는 `docs/conventions/optimistic-lock.md`가 단일 출처.
 - `CountDownLatch`는 "타이밍 맞추기" 가 아니라 "모든 thread 동시 시작 / 종료 대기" 동기화 장치로만 쓴다.
 
 **2. 결정론적 제어 패턴 (예외적)** — 특정 race 시나리오를 회귀로 박제
@@ -446,7 +446,7 @@ Spring Boot 3.4 부터 `@MockBean` / `@SpyBean` 이 deprecated 되었고 `@Mocki
 
 ### 테스트로 해결할 일이 아닌 경우
 
-타이밍에 따라 결과가 달라진다는 건 그 로직이 race에 노출돼 있다는 신호다. 답은 "모든 타이밍을 테스트하자" 가 아니라 **"타이밍과 무관하게 만들자"** 다. 낙관 락(`@Version`) / 비관 락(`FOR UPDATE`) / 유니크 제약 / 원자적·조건부 UPDATE(`SET qty = qty - 1 WHERE qty >= 1`, `SET status='X' WHERE status='Y'`) / 트랜잭션 경계 재설계로 위험한 인터리빙을 **불가능하게 설계**한다(이 선택 기준은 `docs/optimistic-lock-design.md`). 테스트는 그 설계가 작동하는지 불변식으로 확인하는 역할이다.
+타이밍에 따라 결과가 달라진다는 건 그 로직이 race에 노출돼 있다는 신호다. 답은 "모든 타이밍을 테스트하자" 가 아니라 **"타이밍과 무관하게 만들자"** 다. 낙관 락(`@Version`) / 비관 락(`FOR UPDATE`) / 유니크 제약 / 원자적·조건부 UPDATE(`SET qty = qty - 1 WHERE qty >= 1`, `SET status='X' WHERE status='Y'`) / 트랜잭션 경계 재설계로 위험한 인터리빙을 **불가능하게 설계**한다(이 선택 기준은 `docs/conventions/optimistic-lock.md`). 테스트는 그 설계가 작동하는지 불변식으로 확인하는 역할이다.
 
 ---
 
