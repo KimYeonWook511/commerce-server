@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Use when the user wants a prioritized list of pending work pulled from multiple sources (TODO.md, GitHub issues, ad-hoc thoughts) — triggered by "해야할 일 알려줘", "할 일 정리해줘", "todo", "/todo", "지금 뭐부터 하면 좋아?", or similar. Reads TODO.md and `gh issue list`, combines with any ad-hoc items the user includes in the message body, then lists items with weight + priority, proposes PR-level groupings, and recommends an execution order with reasons. The user decides what to actually work on — this skill just structures the input for that decision.
+description: Use when the user wants a prioritized list of pending work pulled from multiple sources (TODO.md memo, the PRD roadmap, GitHub issues, ad-hoc thoughts) — triggered by "해야할 일 알려줘", "할 일 정리해줘", "todo", "/todo", "지금 뭐부터 하면 좋아?", or similar. Reads TODO.md, the PRD roadmap in the feature spec repository, and `gh issue list`, combines with any ad-hoc items the user includes in the message body, then lists items with weight + priority, proposes PR-level groupings, and recommends an execution order with reasons. The user decides what to actually work on — this skill just structures the input for that decision.
 ---
 
 # todo
@@ -11,13 +11,14 @@ description: Use when the user wants a prioritized list of pending work pulled f
 
 ## 데이터 소스
 
-호출 시 다음 셋을 모아서 다룬다.
+호출 시 다음 넷을 모아서 다룬다.
 
-1. `TODO.md` — Feature 단위 로드맵. 로컬에만 있는 파일 (`.git/info/exclude` 로 추적 제외)
-2. `gh issue list --state open --limit 50` — GitHub open issues
-3. **사용자가 호출 메시지 본문에 자유롭게 적은 ad-hoc 항목** — "이런 것도 추가하고 싶어" / "방금 생각났는데 X도 해야 함" 같은 텍스트. 형식 자유
+1. `TODO.md` — 사용자가 형식 없이 적는 메모. 로컬에만 있는 파일이다(`.git/info/exclude`로 추적 제외).
+2. **PRD 로드맵** — 기능 spec 저장소의 `prd/README.md` "로드맵" 절. 제품 차원에서 정한 다음 기능이다. 기능 spec 저장소의 경로는 메인 저장소 루트의 `.spec-harness/local.json`에 있는 `docs_repo`를 먼저 보고, 없으면 메인 저장소 루트 옆의 `../commerce-docs`를 찾는다. 둘 다 없으면 이 소스를 건너뛴다.
+3. `gh issue list --state open --limit 50` — GitHub open issues
+4. **사용자가 호출 메시지 본문에 자유롭게 적은 ad-hoc 항목** — "이런 것도 추가하고 싶어" / "방금 생각났는데 X도 해야 함" 같은 텍스트. 형식 자유
 
-세 소스 모두 비어 있을 수도 있다. 그 경우 가용한 것만으로 진행한다.
+모든 소스가 비어 있을 수도 있다. 그 경우 가용한 것만으로 진행한다.
 
 ## 절차
 
@@ -25,11 +26,12 @@ description: Use when the user wants a prioritized list of pending work pulled f
 
 ```text
 1. Read TODO.md
-2. Bash: gh issue list --state open --limit 50
-3. 사용자 메시지 본문에서 ad-hoc 항목 식별
+2. Read <기능 spec 저장소>/prd/README.md 의 로드맵 절
+3. Bash: gh issue list --state open --limit 50
+4. 사용자 메시지 본문에서 ad-hoc 항목 식별
 ```
 
-각 항목의 **출처를 추적**한다 (TODO.md Feature N / issue #N / ad-hoc). 출력에서 표기.
+각 항목의 **출처를 추적**한다 (TODO.md / PRD 로드맵 단계 / issue #N / ad-hoc). 출력에서 표기.
 
 ### 2. 항목 정리
 
@@ -77,7 +79,7 @@ description: Use when the user wants a prioritized list of pending work pulled f
 
 응답은 4 섹션으로 구성한다.
 
-작업 리스트는 **출처별로 그룹핑**한다 (`TODO.md` / `GitHub issue` / `ad-hoc`). 출처가 없는 그룹은 섹션 자체를 생략.
+작업 리스트는 **출처별로 그룹핑**한다 (`TODO.md` / `PRD 로드맵` / `GitHub issue` / `ad-hoc`). 출처가 없는 그룹은 섹션 자체를 생략.
 
 ```markdown
 ## 1. 작업 리스트
@@ -87,6 +89,14 @@ description: Use when the user wants a prioritized list of pending work pulled f
   - 설명: ...
   - 작업량: 작음 / 보통 / 큼
   - 우선순위: 높음 / 중간 / 낮음
+
+(반복)
+
+### PRD 로드맵
+- **항목명** (단계: 다음 / 그다음 / 후보)
+  - 설명: ...
+  - 작업량: ...
+  - 우선순위: ...
 
 (반복)
 
@@ -130,7 +140,8 @@ description: Use when the user wants a prioritized list of pending work pulled f
 
 - **read-only.** TODO.md, issue, 어떤 파일도 수정하지 않는다. 산출물은 응답뿐.
 - **gh CLI 인증 전제.** `gh` 명령어가 없거나 `gh auth status` 실패 시 issue 소스를 건너뛰고 그 사실을 출력에 명시.
-- **TODO.md 가 없으면** 해당 소스 건너뛰고 명시.
+- **TODO.md 나 기능 spec 저장소가 없으면** 해당 소스를 건너뛰고 명시.
+- 같은 일이 PRD 로드맵과 이슈에 함께 있으면 한 항목으로 합치고 출처를 둘 다 적는다.
 - **묶음 = 1 PR.** Epic 같은 큰 관심사 묶음을 만들지 않는다. 묶을 만한 조합이 없으면 "묶을 만한 조합 없음" 으로 솔직히 표시.
 - **우선순위는 시급도가 아니라 중요도.** 단순 deadline 이 아닌 시스템 전체·중장기 방향에서의 주요도를 판단한다.
 - **판단 logic 을 고정하지 않는다.** 작업량·우선순위 모두 매번 현재 맥락에서 판단. 사용자가 보기에 어색하면 redirect 받아 다시 판단.
