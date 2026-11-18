@@ -56,6 +56,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - 표준 기술 용어(멱등, 낙관 락)는 그대로 쓰고, 흔하지 않은 비유나 압축 표현("격리선", "벤더 중립")은 풀어 쓴다.
 - 영문 용어 뒤 조사는 붙여 쓴다(`race가`, `mock으로`). 의존명사와 일반 명사는 띄어 쓴다(`mock 응답`, `thread 간`).
 - 도구 호출 인자와 파일 내용의 한국어는 `\uXXXX`로 이스케이프하지 않는다(`json.dump`는 `ensure_ascii=False`).
+- README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. spec 문서와 ADR은 각자의 템플릿 서식을 따른다.
 - 문서를 고쳤으면 머지 전에 `doc-review` skill로 검사한다.
 
 ## spec-harness
