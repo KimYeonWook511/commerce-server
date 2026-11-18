@@ -1,8 +1,8 @@
 # 테스트 컨벤션
 
-## 핵심 원칙 (요약)
+## 핵심 원칙
 
-> 코딩 시 반드시 지킬 보편 원칙이다. 동시성 테스트·TestSupport·태그 등 상세는 아래 본문이 단일 출처다.
+자세한 기준은 아래 본문에 있다.
 
 - **항상 테스트 동반**: 기능 추가 시 테스트 작성, 동작 수정 시 관련 테스트 갱신. 명시 지시 없으면 생략 금지.
 - **레이어별 종류**: Domain=단위(Mock 금지, 순수 객체). Application=단위(Repository·Port만 Mock)+통합 병행. Presentation=`@WebMvcTest` 슬라이스(Service는 `@MockitoBean`). Infrastructure=`@DataJpaTest` 슬라이스+통합. `@SpringBootTest`(전체 컨텍스트)는 지양.
@@ -21,13 +21,13 @@
 - 새로운 기능을 추가하면 반드시 테스트를 함께 작성한다.
 - 기존 동작을 수정하면 관련 테스트를 함께 갱신한다.
 - 명시적으로 지시받지 않았다면 테스트를 생략하지 않는다.
-- `@SpringBootTest`는 전체 컨텍스트를 로드하므로 사용을 지양하고, 목적에 맞는 슬라이스 테스트나 단위 테스트를 우선 사용한다.
+- `@SpringBootTest`는 전체 컨텍스트를 로드하므로 사용을 지양하고 목적에 맞는 슬라이스 테스트나 단위 테스트를 우선 사용한다.
 
 ---
 
 ## 테스트 패키지 구조
 
-테스트 패키지는 **프로덕션 패키지 구조를 미러링**한다(`application/{usecase,service}`, `infrastructure/{persistence,cache,...}` 등). 아래는 구조 예시이며, 실제 클래스 목록은 코드가 단일 출처다.
+테스트 패키지는 **프로덕션 패키지 구조를 미러링**한다(`application/{usecase,service}`, `infrastructure/{persistence,cache,...}` 등). 아래는 구조 예시이며 실제 클래스 목록은 코드가 단일 출처다.
 
 ```
 src/test/java/
@@ -157,7 +157,7 @@ src/test/java/
 6순위 — Infrastructure 통합 테스트        (실제 DB 고유 특성 검증, 느림)
 ```
 
-통합 테스트는 비용이 크므로 핵심 경로 위주로만 작성하고, 비즈니스 로직 검증은 반드시 단위 테스트로 커버한다.
+통합 테스트는 비용이 크므로 핵심 경로 위주로만 작성하고 비즈니스 로직 검증은 반드시 단위 테스트로 커버한다.
 
 ---
 
@@ -177,7 +177,7 @@ static void registerProperties(DynamicPropertyRegistry registry) {
 }
 ```
 
-**예외는 하나다 — 마이그레이션을 단계까지 지정해 돌리는 검증.** 공유 컨테이너는 첫 컨텍스트에서 마이그레이션을 최신까지 적용하므로 특정 스크립트 **직전** 상태를 만들 수 없고, 그 컨테이너의 계정에는 검증용 데이터베이스를 새로 만들 권한도 없다. 그 테스트만 자기 컨테이너를 띄우고, 왜 공유할 수 없는지를 테스트 문서 주석에 남긴다. 다른 이유로 전용 컨테이너를 만들지 않는다.
+**예외는 하나다 — 마이그레이션을 단계까지 지정해 돌리는 검증.** 공유 컨테이너는 첫 컨텍스트에서 마이그레이션을 최신까지 적용하므로 특정 스크립트 **직전** 상태를 만들 수 없고 그 컨테이너의 계정에는 검증용 데이터베이스를 새로 만들 권한도 없다. 그 테스트만 자기 컨테이너를 띄우고 왜 공유할 수 없는지를 테스트 문서 주석에 남긴다. 다른 이유로 전용 컨테이너를 만들지 않는다.
 
 ### 2. 테스트 격리 — `PersistenceCleanupTestSupport`
 
@@ -197,7 +197,7 @@ static void registerProperties(DynamicPropertyRegistry registry) {
 PAYMENT(10) → OUTBOX(20) → ORDER(30) → STOCK(40) → PRODUCT(50) → MEMBER(60)
 ```
 
-테스트는 사용한 도메인의 support만 `tearDown`에 선언하면 되고, 삭제 순서는 신경 쓰지 않아도 된다.
+테스트는 사용한 도메인의 support만 `tearDown`에 선언하면 되고 삭제 순서는 신경 쓰지 않아도 된다.
 
 ### 3. 구현체 교체 시 테스트 보호 — `XxxPersistenceTestSupport`
 
@@ -230,14 +230,14 @@ orderPersistence.count()
 
 - 각 테스트가 `@DynamicPropertySource` 로 필요한 컨테이너(MySQL/Redis/Kafka)만 명시 선언한다
 - 공통 베이스 클래스로 통합하면 (a) 모든 통합 테스트가 모든 컨테이너에 묶이거나 (b) 컨테이너 조합별 분기 베이스 클래스 트리가 생긴다 — 둘 다 의존 범위가 흐려진다
-- 명시 선언 패턴이 각 테스트의 의존 범위를 한눈에 드러내고, 변경 영향 추적이 쉽다
+- 명시 선언 패턴이 각 테스트의 의존 범위를 한눈에 드러내고 변경 영향 추적이 쉽다
 - `TestcontainersSupport` 의 정적 메서드 (`registerMySql`, `registerRedis`, `registerKafka`) 호출로 반복 비용은 충분히 낮다
 
 ---
 
 ## 태그 규칙
 
-`@Tag`로 테스트를 분류하고, `build.gradle`에서 태그별로 실행을 분리한다. 태그는 **두 축**으로 구성된다.
+`@Tag`로 테스트를 분류하고 `build.gradle`에서 태그별로 실행을 분리한다. 태그는 **두 축**으로 구성된다.
 
 **환경 요구 축** — 어떤 환경이 있어야 돌릴 수 있는가
 - `docker`: Testcontainers (MySQL/Redis/Kafka) 가 필요한 테스트
@@ -258,28 +258,11 @@ orderPersistence.count()
 | `batch` | 격리 | Spring Batch 통합 | `./gradlew batchTest` |
 | `learning` | 격리 | 학습/디버그 (`@Disabled`) | 실행 안 됨 |
 
-### task 정의 (disjoint)
+### task와 CI
 
-한 클래스는 정확히 0 또는 1개 task 에서 실행되도록 `includeTags`/`excludeTags` 가 구성된다.
+한 클래스는 task 하나에서만 실행되거나 어디서도 실행되지 않는다. 각 task의 `includeTags`·`excludeTags`는 `build.gradle`이 정본이다. 기본 `test` task는 단위·슬라이스 테스트만 돌려 Docker가 필요 없고 가장 빠르다.
 
-| task | includeTags | excludeTags |
-|---|---|---|
-| `test` | — | docker, sandbox, concurrency, batch, learning |
-| `integrationTest` | docker | concurrency, batch, sandbox, learning |
-| `concurrencyTest` | concurrency | learning |
-| `batchTest` | batch | learning |
-| `sandboxTest` | sandbox | concurrency, batch, learning |
-
-기본 `test` 태스크는 단위/슬라이스 테스트만 실행한다 (도커 불필요, 가장 빠름).
-
-### CI 자동 검증 범위
-
-CI 는 다음 두 잡을 병렬로 실행한다.
-
-- `unit-slice`: `./gradlew test`
-- `integration`: `./gradlew integrationTest batchTest`
-
-`concurrencyTest`, `sandboxTest` 는 CI 미포함 (수동 실행 정책 유지).
+CI가 무엇을 돌리는지는 `.github/workflows/ci.yml`이 정본이다. 지금은 `test`와 `integrationTest`·`batchTest`를 돌리고 `concurrencyTest`·`sandboxTest`는 돌리지 않는다.
 
 `docker + concurrency` 등 격리 축 태그가 함께 부여된 클래스는 격리 task 쪽으로만 매칭되므로 환경 축이 docker 라도 자동 검증에서 빠진다. 동시성/배치/sandbox 관련 코드를 변경하면 영향 범위에 맞춰 수동으로 `./gradlew concurrencyTest` / `./gradlew sandboxTest` 를 직접 실행해 검증한다.
 
@@ -290,7 +273,7 @@ CI 는 다음 두 잡을 병렬로 실행한다.
 - **자격증명·API URL 이 없으면 실패한다.** `sandboxTest` 를 돌린 것은 확인하겠다는 뜻인데 전부 skip 되면 아무것도 안 부르고 빌드가 성공한다. 확인이 안 됐다는 사실을 모르는 것이 가장 나쁘다. 무엇이 없어 못 불렀는지 단언 메시지에 담는다.
 - **오래 가지 않는 값(샌드박스 테스트용 결제 번호 등)이 없으면 그 테스트만 skip 한다.** 한 번 쓰면 소모되거나 일정 기간 뒤 사라지므로 비어 있는 것이 정상이다. JUnit `assumeTrue` 로 건너뛰고 리포트에 skipped 로 남긴다. 그런 값을 쓰는 확인은 상설 검증이 아니라 **결제 번호를 새로 만든 뒤 그 유효 기간 안에** 쓰는 도구로 여긴다.
 
-결제 번호를 소모하는 확인(승인·취소를 실제로 태우는 것)은 **명시적 게이트 뒤에** 둔다. 매번 사람이 결제창 인증을 마쳐야 하므로 평소에는 skip 되어야 하고, 돈을 움직이는 호출이라 의도 없이 도는 일이 없어야 한다. 게이트는 환경변수 하나로 두고 기본값을 꺼진 상태로 남긴다.
+결제 번호를 소모하는 확인(승인·취소를 실제로 태우는 것)은 **명시적 게이트 뒤에** 둔다. 매번 사람이 결제창 인증을 마쳐야 하므로 평소에는 skip 되어야 하고 돈을 움직이는 호출이라 의도 없이 도는 일이 없어야 한다. 게이트는 환경변수 하나로 두고 기본값을 꺼진 상태로 남긴다.
 
 실패 갈래는 결제 번호를 소모하지 않아 반복 실행이 된다. 매핑에서 위험한 쪽도 실패 코드이므로 그쪽을 두텁게 둔다.
 
@@ -298,7 +281,7 @@ CI 는 다음 두 잡을 병렬로 실행한다.
 
 ## 학습용 테스트 격리 정책
 
-학습/실험 목적의 테스트 코드는 운영 검증 대상이 아니지만, 회고와 향후 의사결정 참고용으로 보존한다. 다음 규칙을 따른다.
+학습/실험 목적의 테스트 코드는 운영 검증 대상이 아니지만 회고와 향후 의사결정 참고용으로 보존한다. 다음 규칙을 따른다.
 
 - `@Tag("learning")` + `@Disabled("학습용 — {간단한 회고 문맥}. 운영 검증 대상 아님")` 부여
 - `@Disabled` 메시지에 무엇을 학습/실험했는지, 결론이 무엇이었는지 한 줄로 기록한다 (코드 자체가 회고 문서 역할을 겸함)
@@ -309,22 +292,9 @@ CI 는 다음 두 잡을 병렬로 실행한다.
 
 ---
 
-## Schema 생성 실패 감지 (`halt_on_error`)
-
-`hibernate.hbm2ddl.halt_on_error: true`를 `application-local.yml`에만 적용한다.
-
-- **효과**: `ddl-auto`의 schema 생성/alter 실패가 silent로 넘어가지 않고 부팅 단계에서 즉시 실패하여 회귀를 노출한다.
-- **적용 환경**: `local`
-- **적용 제외 환경**:
-  - `test` — Testcontainer fresh MySQL 부팅 시 `ALTER TABLE ... DROP FOREIGN KEY ...`가 `IF EXISTS` 없이 실행되어 무해 실패가 발생하고 `halt_on_error`와 충돌하므로 제외. test 환경의 schema 회귀 감지는 결제 동시성 통합 테스트의 데이터 invariant(예: 동시 승인 후 `성공한 결제 = 정확히 1건`)로 대체한다(해당 테스트 위치는 코드가 단일 출처).
-  - `prod` — 운영 미가동 + 추후 Flyway 도입과 함께 `ddl-auto: validate`로 전환되면 의미가 사라진다.
-- **Fragility**: local의 `halt_on_error` 적용은 `ddl-auto: update` 전제에 의존한다. local ddl-auto가 `create-drop`/`create`로 변경되면 같은 ALTER FK DROP 충돌이 재발하므로 `halt_on_error` 적용 여부를 함께 재검토해야 한다.
-
----
-
 ## 테스트 네이밍 규칙
 
-영어 메서드명 + 한국어 `@DisplayName` 조합을 사용한다. IDE/터미널 깨짐 이슈가 없고, 영문 코드베이스와 일관성을 유지하면서 `@DisplayName`으로 가독성을 확보한다.
+영어 메서드명 + 한국어 `@DisplayName` 조합을 사용한다. IDE/터미널 깨짐 이슈가 없고 영문 코드베이스와 일관성을 유지하면서 `@DisplayName`으로 가독성을 확보한다.
 
 ```java
 @Test
@@ -424,18 +394,18 @@ Spring Boot 3.4 부터 `@MockBean` / `@SpyBean` 이 deprecated 되었고 `@Mocki
 - **mock 응답은 thread-safe하게 작성한다.** 외부 상태(`AtomicInteger` 등)를 참조하면 동시 호출 안전성을 직접 챙긴다.
 - N thread 동시 진입, 모든 종료 후 **인터리빙 무관 불변식**만 단언한다.
 - 예: "재고는 음수 안 됨", "성공은 정확히 1건", "결제 완료 시 PG cancel 0회".
-- 낙관 락(`@Version`) 충돌도 같은 패턴으로 검증한다 — 같은 행을 동시 전이할 때 누가 이기는지는 비결정론적이므로 winner를 단언하지 말고, "성공 전이는 정확히 1건", "충돌 시 보상의 마킹은 skip되되 PG 환불은 계속(끊기지 않음)" 같은 **불변식**을 단언한다. 충돌 정책(skip/retry/전파)의 의미는 `docs/conventions/optimistic-lock.md`가 단일 출처.
+- 낙관 락(`@Version`) 충돌도 같은 패턴으로 검증한다 — 같은 행을 동시 전이할 때 누가 이기는지는 비결정론적이므로 winner를 단언하지 말고 "성공 전이는 정확히 1건", "충돌 시 보상의 마킹은 skip되되 PG 환불은 계속(끊기지 않음)" 같은 **불변식**을 단언한다. 충돌 정책(skip/retry/전파)의 의미는 `docs/conventions/optimistic-lock.md`가 단일 출처.
 - `CountDownLatch`는 "타이밍 맞추기" 가 아니라 "모든 thread 동시 시작 / 종료 대기" 동기화 장치로만 쓴다.
 
 **2. 결정론적 제어 패턴 (예외적)** — 특정 race 시나리오를 회귀로 박제
 
 - 알려진 race 버그를 잠그는 용도에만 사용한다.
-- **응답을 강제하지 않는다.** 응답은 진짜 컴포넌트가 결정하고, 외부 통제로는 **순서/타이밍만** 확정한다.
+- **응답을 강제하지 않는다.** 응답은 진짜 컴포넌트가 결정하고 외부 통제로는 **순서/타이밍만** 확정한다.
 - 도구:
   - `@MockitoSpyBean` + `willAnswer`에서 `callRealMethod()`를 호출하면서 latch로 timing만 통제
   - 트랜잭션 수동 begin/commit으로 commit 순서 확정
 - **결과 단언의 한계**: 데드락 / 락 타임아웃처럼 DB 스케줄러에 결과가 달린 경우, 어느 thread가 winner가 될지 결정론적으로 단언할 수 없다. 이때는 **window 자체는 결정론적으로 강제**하되 **결과는 invariant로 단언**한다. "양쪽 다 성공할 수는 없다", "재고 총합은 보존된다" 같은 식. `assertThatThrownBy`로 특정 예외를 결정론적으로 단언하면 flaky가 된다.
-- 패턴 형태: latch로 "양쪽 thread가 각자 첫 락을 잡을 때까지 대기"라는 window만 결정론적으로 강제하고, 결과는 `errors.isNotEmpty()` / `orderCount < 2` 같은 invariant로 단언한다(어느 쪽이 이기는지는 단언하지 않는다).
+- 패턴 형태: latch로 "양쪽 thread가 각자 첫 락을 잡을 때까지 대기"라는 window만 결정론적으로 강제하고 결과는 `errors.isNotEmpty()` / `orderCount < 2` 같은 invariant로 단언한다(어느 쪽이 이기는지는 단언하지 않는다).
 
 ### 금지
 
