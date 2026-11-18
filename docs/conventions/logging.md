@@ -1,19 +1,19 @@
 # 로깅 컨벤션
 
-이 문서는 백엔드 application 로그(`com.commerce.*`)의 작성·운영 규칙을 정의한다. Epic "운영용 로깅 체계 도입"의 기준 문서이며, 후속 작업(logback 설정, MDC Filter, 도메인 로깅 보강 등)이 이 문서의 정책을 따른다.
+백엔드 application 로그(`com.commerce.*`)를 쓰고 운영하는 규칙이다. `logback-spring.xml`과 MDC 처리 코드는 이 규칙을 따른다.
 
 ---
 
-## 핵심 원칙 (요약)
+## 핵심 원칙
 
-> 코딩 시 반드시 지킬 보편 원칙이다. 레벨표·마스킹·비동기 전파 등 상세는 아래 본문이 단일 출처다.
+자세한 기준은 아래 본문에 있다.
 
 - **레벨**: 5xx 시스템 예외·보상 1차 = ERROR. 운영 주목 4xx(반복 401/403, 결제 검증 실패)·보상 2차·외부 retry·`OptimisticLockingFailureException`(409) = WARN. 도메인 상태 전환(주문 생성/취소, 결제 승인 등) = INFO. **일상 4xx(재고 부족 등)는 무로그.**
 - **포맷**: SLF4J placeholder `{}`만 사용. 문자열 concat(`"... " + id`) 금지. 예외는 마지막 인자로 넘겨 stack 자동 출력(`log.error("주문 실패 orderId={}", id, e)`). `e.getMessage()`만 넣기·`e.printStackTrace()` 금지.
 - **레이어 책임**: Controller·Domain은 로그 없음. Application은 유스케이스 INFO. Infrastructure는 외부 호출 실패·retry. 예외 로깅은 `GlobalExceptionHandler`가 일괄(Application/Adapter는 직접 안 남김, 보상 catch 1·2차는 예외).
 - **마스킹**: 식별자는 `memberId`로 통일. 이메일은 원칙적 무로그(불가피하면 `a***@b.com`). password·token은 평문·해시 모두 금지. `Authorization` 헤더는 제거 또는 `Bearer ***`.
 - **로거·메시지**: `@Slf4j`(Lombok) 사용, 로거명은 클래스 FQN. 메시지 본문은 한국어, 식별자(`orderId` 등)는 영어. 이벤트는 "명사형+상태"(`주문 생성`, `결제 승인 완료`).
-- **MDC**: Filter가 `traceId`·`memberId` push. 정리는 스코프 경계에 따라 2-규칙이다 — 최외곽 요청 필터가 요청 끝에 `MDC.clear()`로 스레드 스코프를 통째 정리하고, 그 안쪽 nested 스코프(도메인 키·비동기 경계 복원분)는 자신이 push한 키만 remove한다. 비동기 경계(Kafka/Outbox)는 명시 전파.
+- **MDC**: Filter가 `traceId`·`memberId` push. 정리는 스코프 경계에 따라 2-규칙이다 — 최외곽 요청 필터가 요청 끝에 `MDC.clear()`로 스레드 스코프를 통째 정리하고 그 안쪽 nested 스코프(도메인 키·비동기 경계 복원분)는 자신이 push한 키만 remove한다. 비동기 경계(Kafka/Outbox)는 명시 전파.
 
 ---
 
@@ -28,10 +28,9 @@
 - 출력 포맷 (콘솔 텍스트 / 파일 JSON)
 
 ### 정하지 않는 것
-- `logback-spring.xml` 설정 구체값 (환경별 ROOT 레벨 수치, appender 구성, 파일 롤링 정책 등) — 별도 후속 작업
-- traceId Filter·MDC 도입 구현 — 별도 후속 작업
-- 중앙 로그 수집 인프라(ELK, Loki 등) — Epic 비목표
-- 로그 보관 기간 구체 일수 — 운영 파이프라인 작업에서 결정
+- `logback-spring.xml`의 구체 설정값(환경별 ROOT 레벨, appender 구성, 파일 롤링 정책 등). 설정 파일이 정본이다.
+- 중앙 로그 수집 인프라(ELK, Loki 등)
+- 로그 보관 기간의 구체 일수. 아직 정하지 않았다.
 
 ### 본 문서의 적용 대상
 - **대상**: 우리 application 로그 (`com.commerce.*`)
@@ -49,10 +48,10 @@
 | **DEBUG** | 외부 API 요청·응답 본문, SQL 파라미터, 로컬·테스트 진단, Filter body 캐싱 옵션. **5장의 마스킹 패턴이 그대로 적용된다**(password·token 평문 노출 차단) |
 
 ### 4xx 처리 원칙
-일상 비즈니스 4xx(재고 부족, 존재하지 않는 상품 조회, 이미 사용된 쿠폰 등)는 로그를 남기지 않는다. `GlobalExceptionHandler`가 일괄 판단해 운영 모니터링이 필요한 건만 WARN으로 분류한다. WARN 대상 4xx 잠정 목록은 4장 참조.
+일상 비즈니스 4xx(재고 부족, 존재하지 않는 상품 조회, 이미 사용된 쿠폰 등)는 로그를 남기지 않는다. `GlobalExceptionHandler`가 일괄 판단해 운영 모니터링이 필요한 건만 WARN으로 분류한다. WARN 대상 4xx 목록은 4장에 있다.
 
 ### 환경별 ROOT 레벨 원칙
-구체 수치(local=DEBUG, prod=INFO 등)는 `logback-spring.xml`이 단일 진실의 원천이다. 본 문서는 다음 원칙만 정의한다.
+구체 수치(local=DEBUG, prod=INFO 등)는 `logback-spring.xml`이 정본이다. 이 문서는 원칙만 정한다.
 
 - **local·test**: 더 상세하게 (디버깅·테스트 실패 원인 분석)
 - **prod**: 더 조용하게 (디스크·노이즈 최소화)
@@ -68,7 +67,7 @@
 | **Presentation (Controller)** | 직접 로그 남기지 않음 (얇은 위임 레이어) | — |
 | **Application (Service)** | 유스케이스 시작·완료의 도메인 이벤트 INFO. 핵심 파라미터를 의미 있는 필드로 표현 | `log.info("주문 생성 orderId={} memberId={} itemCount={}", ...)` |
 | **Domain** | 로그 없음 (순수 도메인 보호, SLF4J 의존 금지) | — |
-| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG | `log.warn("naverpay http 5xx retry attempt={}", ...)` |
+| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` |
 
 ### body 처리
 운영 액세스 로그에는 요청·응답 body를 남기지 않는다. 디버깅이 필요한 경우 Filter 옵션으로 DEBUG 레벨에서 켤 수 있게 한다(운영 OFF, 로컬 ON).
@@ -97,11 +96,11 @@
 | 외부 호출 retry | WARN | ❌ | attempt, target, message |
 | `OptimisticLockingFailureException` | WARN | ❌ | code(`COMMON-409-1`), traceId |
 
-### WARN 대상 4xx 운영 모니터링 목록 (잠정)
+### WARN 대상 4xx
 - 인증·인가 반복 실패 (401·403 연속) — 부정 의심
 - 결제 검증·서명 실패 — PG 연동 이슈 추적
 
-그 외 도메인 예외는 `GlobalExceptionHandler`의 분류에 따라 무로그로 처리한다. 구체 목록은 후속 작업에서 재확인한다.
+그 밖의 도메인 예외는 `GlobalExceptionHandler`의 분류에 따라 로그를 남기지 않는다.
 
 ### 예외 인자 처리 (SLF4J 관례)
 SLF4J는 마지막 인자가 `Throwable`이면 자동으로 stack trace를 출력한다. 이 관례를 따른다.
@@ -118,12 +117,8 @@ log.error("...", e.toString());
 e.printStackTrace();
 ```
 
-### 1차/2차 예외 규약
-보상 catch 안에서의 1차/2차 예외 처리 규약은 [exception.md "보상 catch 2차 예외 처리"](exception.md) 절을 참조한다. 본 문서에서는 레벨만 요약한다.
-
-- **1차 예외**: catch 진입 즉시 `log.error()` — 근본 원인 보존
-- **2차 예외 (덜 중요)**: `log.warn()` + 1차 예외 전파
-- **2차 예외 (치명적)**: Composite Exception(`addSuppressed`)으로 1차·2차 둘 다 전파
+### 1차·2차 예외
+보상 catch 안의 1차·2차 예외를 어떻게 남기고 전파하는지는 [exception.md](exception.md)의 "보상 catch 안의 2차 작업" 절이 정본이다. 레벨은 위 표와 같다.
 
 ---
 
@@ -201,7 +196,7 @@ log.info("주문 생성 orderId=" + orderId);
 | `주문 생성` | 주문 entity 생성 완료 |
 | `결제 승인 완료` | Payment SUCCEEDED 전환 |
 | `재고 차감 실패` | 재고 부족 등으로 차감 실패 |
-| `naverpay http 5xx retry attempt=2` | PG 호출 재시도 진입 |
+| `결제사 호출 5xx 재시도 attempt=2` | 결제사 호출을 다시 시도 |
 
 ---
 
@@ -213,39 +208,39 @@ Filter가 요청 진입 시 다음을 MDC에 push한다.
 - `traceId`: 요청 단위 추적 ID (모든 요청)
 - `memberId`: 사용자 식별자 (인증된 경우만)
 
-MDC 키는 공통 로그 컨텍스트 유틸(`common.log`)에서 단일 관리한다(키 문자열을 산발적으로 하드코딩하지 않는다). 정확한 클래스는 코드가 단일 출처다.
+MDC 키는 공통 로그 컨텍스트 유틸(`common.log`)에서 단일 관리한다(키 문자열을 산발적으로 하드코딩하지 않는다). 정확한 클래스는 코드가 기준이다.
 
 ### 정리
 
 정리 책임은 "내가 스레드의 요청 스코프 경계인가?"를 기준으로 2-규칙으로 나뉜다.
 
-- **(a) 최외곽 요청 필터 = 스레드 스코프 정리.** 요청 스레드의 가장 바깥 필터가 `finally`에서 `MDC.clear()`로 그 스레드의 MDC를 통째 비운다. 모든 안쪽 스코프가 풀린 요청 종료 지점이라 남의 키를 조기 삭제하지 않으며, 스레드 풀 반납 전 잔류를 막는 최종 보루다. 이 규칙은 그 필터가 MDC를 만지는 최외곽으로 유지될 때 성립한다(더 바깥에 MDC 키를 push하는 필터를 두면 재검토).
+- **(a) 최외곽 요청 필터 = 스레드 스코프 정리.** 요청 스레드의 가장 바깥 필터가 `finally`에서 `MDC.clear()`로 그 스레드의 MDC를 통째 비운다. 모든 안쪽 스코프가 풀린 요청 종료 지점이라 남의 키를 조기 삭제하지 않으며 스레드 풀 반납 전 잔류를 막는 최종 보루다. 이 규칙은 그 필터가 MDC를 만지는 최외곽으로 유지될 때 성립한다(더 바깥에 MDC 키를 push하는 필터를 두면 재검토).
 - **(b) nested 스코프 = 자신이 push한 키만 remove.** 최외곽이 아닌 곳에서 push한 키(유스케이스의 `orderId`·`pgPaymentId`, 비동기 경계(Kafka/Outbox)에서 복원한 `traceId`)는 자신이 push한 키만 `finally`에서 remove한다. 여기서 `clear()`를 부르면 바깥·형제 스코프의 살아있는 키를 날린다.
 
 운영 코드에서 nested 스코프의 `MDC.clear()`는 금지한다. `clear()`는 (a)의 최외곽 필터에서만 쓴다. 단 테스트 격리용 `MDC.clear()`(`@BeforeEach`/`@AfterEach`)는 허용한다 — 겹침 계약을 지킬 필요 없이 스레드 로컬을 비우는 용도다.
 
 ### 도메인 확장
-`orderId`, `pgPaymentId` 등 도메인 식별자는 유스케이스 진입 시 push하고 종료 시 remove한다. 도메인별로 후속 작업에서 확장된다.
+`orderId`, `pgPaymentId` 같은 도메인 식별자는 유스케이스에 들어올 때 push하고 끝날 때 remove한다.
 
 ### 비동기·이벤트 경계의 traceId 전파
 
-동기 HTTP 흐름은 같은 스레드라 MDC traceId가 자동 유지된다. 스레드·프로세스·시간 경계를 넘는 비동기 흐름은 **traceId를 명시적으로 실어 보내고 받는 쪽에서 복원**해야 한다. 아래는 경계별 *정책*이며, 구현(클래스·메서드·Bean 등록)은 코드가 단일 출처다.
+동기 HTTP 흐름은 같은 스레드라 MDC traceId가 자동 유지된다. 스레드·프로세스·시간 경계를 넘는 비동기 흐름은 **traceId를 명시적으로 실어 보내고 받는 쪽에서 복원**해야 한다. 아래는 경계별 *정책*이며 구현(클래스·메서드·Bean 등록)은 코드가 단일 출처다.
 
 #### 적용 경계
 
-**Kafka 경계** — producer가 MDC의 traceId를 메시지 헤더(`X-Trace-Id`)에 싣고, consumer가 그 헤더를 읽어 MDC에 복원한다. 헤더가 없거나 유효하지 않으면 신규 UUID를 발급한다. 처리 종료 후(에러 핸들러·DLT 발행 완료 이후) 자신이 push한 traceId만 정리한다. DLT 발행도 같은 경로를 타므로 traceId가 자동 전파된다.
+**Kafka 경계** — producer가 MDC의 traceId를 메시지 헤더(`X-Trace-Id`)에 싣고 consumer가 그 헤더를 읽어 MDC에 복원한다. 헤더가 없거나 유효하지 않으면 신규 UUID를 발급한다. 처리 종료 후(에러 핸들러·DLT 발행 완료 이후) 자신이 push한 traceId만 정리한다. DLT 발행도 같은 경로를 타므로 traceId가 자동 전파된다.
 
-**Outbox 경계** — relay 스케줄러에는 원본 HTTP 요청 컨텍스트가 없다. 그래서 **outbox 이벤트 생성 시점의 traceId를 DB 컬럼에 저장**해 두고, relay 시점에 복원한다. 복원은 MDC가 비어 있을 때만 하고(이미 유효한 traceId가 있으면 보존), 자신이 push한 경우에만 정리한다. 저장된 traceId가 없으면(NULL) MDC를 건드리지 않고, 발행 단계의 신규 UUID fallback에 맡긴다.
+**Outbox 경계** — relay 스케줄러에는 원본 HTTP 요청 컨텍스트가 없다. 그래서 **outbox 이벤트 생성 시점의 traceId를 DB 컬럼에 저장**해 두고 relay 시점에 복원한다. 복원은 MDC가 비어 있을 때만 하고(이미 유효한 traceId가 있으면 보존), 자신이 push한 경우에만 정리한다. 저장된 traceId가 없으면(NULL) MDC를 건드리지 않고 발행 단계의 신규 UUID fallback에 맡긴다.
 
-**`@TransactionalEventListener(AFTER_COMMIT)` 경계** — 현재 사용처 0건(architecture.md 참조). 도입 시 원칙: 동기 listener는 같은 요청 스레드라 MDC가 이미 있으므로 건드리지 않는다(건드리면 후속 access log에서 traceId 유실 위험). 비동기 listener는 이벤트 객체에 traceId를 동봉하고 진입 시 MDC가 비어 있을 때만 push, push한 경우에만 정리한다(Outbox 경계와 동일 원칙).
+**`@TransactionalEventListener(AFTER_COMMIT)` 경계** — 지금은 쓰는 곳이 없다. 도입할 때의 원칙: 동기 listener는 같은 요청 스레드라 MDC가 이미 있으므로 건드리지 않는다(건드리면 후속 access log에서 traceId 유실 위험). 비동기 listener는 이벤트 객체에 traceId를 동봉하고 진입 시 MDC가 비어 있을 때만 push, push한 경우에만 정리한다(Outbox 경계와 동일 원칙).
 
-> 공통 메커니즘: **MDC가 비어 있을 때만 push하고, 자신이 push한 키만 finally에서 remove한다.** 이미 있는 traceId는 보존한다. 이 규칙이 경계마다 반복되는 이유는 "남의 traceId를 덮어쓰거나 지우지 않기" 위해서다.
+> 공통 메커니즘: **MDC가 비어 있을 때만 push하고 자신이 push한 키만 finally에서 remove한다.** 이미 있는 traceId는 보존한다. 이 규칙이 경계마다 반복되는 이유는 "남의 traceId를 덮어쓰거나 지우지 않기" 위해서다.
 
 #### 미적용 경계 (의식적 제외 — 누락 아님)
 
 다음은 traceId를 **의도적으로** 적용하지 않는다. 공통 이유는 "요청 단위 추적이 아니라 여러 독립 거래를 묶는 배치성 작업"이라 실행 단위 traceId가 오히려 의미를 희석하기 때문이다.
 
-- **Outbox relay 스케줄러 자체 로그**: 한 번 실행에서 여러 독립 이벤트를 배치 처리한다. 스케줄러 로그는 운영 통계 성격(`selected=5 published=3`)이고, 개별 이벤트는 각자 outbox에 저장된 traceId로 추적된다.
+- **Outbox relay 스케줄러 자체 로그**: 한 번 실행에서 여러 독립 이벤트를 배치 처리한다. 스케줄러 로그는 운영 통계 성격(`selected=5 published=3`)이고 개별 이벤트는 각자 outbox에 저장된 traceId로 추적된다.
 - **Spring Batch**: chunk/item/job 중 어느 단위에 traceId를 부여할지 모호하다. 운영상 필요하면 별도 작업으로 분리한다.
 - **`@Async`**: 현재 미사용. 도입 시 `TaskDecorator` 방식으로 별도 작업한다.
 
@@ -262,7 +257,7 @@ MDC 키는 공통 로그 컨텍스트 유틸(`common.log`)에서 단일 관리�
 | 출력 채널 | 포맷 | 이유 |
 |----------|------|------|
 | **콘솔 (stdout)** | 텍스트 (`%d %level [%logger] [%X{traceId}] - %msg`) | 사람이 읽기 쉬움. local 개발 + 컨테이너 stdout 캡처 |
-| **파일** | JSON (one-line per event) | 구조화된 로그. 후속 수집 파이프라인 도입 시 파싱 비용 0 |
+| **파일** | JSON (이벤트 하나에 한 줄) | 구조화된 로그라 나중에 수집 파이프라인을 붙여도 따로 파싱하지 않아도 된다 |
 
 환경별 활성(어떤 환경에서 콘솔/파일 중 무엇을 켤지)은 `logback-spring.xml`에서 결정한다. 본 문서는 두 채널의 포맷 정책만 정의한다.
 
@@ -285,6 +280,6 @@ MDC 키는 공통 로그 컨텍스트 유틸(`common.log`)에서 단일 관리�
 
 ## 10. 참조
 
-- 예외 처리 정책 (find-first, 안전망 계층, 보상 catch 2차 예외 처리): [exception.md](exception.md)
+- 예외 처리 정책(find-first, 안전망 계층, 보상 catch 안의 2차 작업): [exception.md](exception.md)
 - 백엔드 구조와 의존성: [architecture.md](../architecture.md)
 - 테스트 컨벤션: [testing.md](testing.md)
