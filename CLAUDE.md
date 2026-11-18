@@ -10,12 +10,16 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - 격리 테스트: `./gradlew concurrencyTest`, `./gradlew sandboxTest`
 - 로컬 실행: `docker compose -f docker-compose.local.yml up -d` 후 `./gradlew bootRun --args='--spring.profiles.active=local'`
 
+---
+
 ## 핵심 규칙
 
 1. 답변은 한국어로, 코드 식별자는 영어로 쓴다.
 2. 불명확하면 구현 전에 묻는다. 쓰이지 않는 코드를 미리 만들지 않는다.
 3. 머지된 작업 기록은 고치지 않는다. 대상은 `docs/tasks/`, `docs/spec-harness/**/_archive/`, `docs/ddd/` 회고, 기존 ADR이다(supersede할 때는 옛 ADR의 Status만 바꾼다). 머지 뒤에 바뀐 내용은 루트 문서로 남긴다.
 4. 코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다. 근거가 필요하면 문장으로 적는다.
+
+---
 
 ## 작업별로 따를 문서
 
@@ -34,10 +38,14 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 | 결제·인증·데이터 모델·상태 전이 | `docs/conventions/spec-constitution.md` |
 | ADR 작성 | `docs/adr/README.md` |
 
+---
+
 ## 보호 장치
 
 - `main`·`develop`은 GitHub branch protection이 보호한다. 변경은 피처 브랜치에서 PR로만 반영한다.
 - 되돌릴 수 없는 명령과 보호 설정 변경은 `.claude/settings.json`의 `permissions.deny`가 막는다. 막힌 작업을 다른 경로로 돌아가지 않는다.
+
+---
 
 ## 루트 문서
 
@@ -51,6 +59,8 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - 코드가 위 내용을 바꾸면 같은 작업 안에서 해당 문서를 현재 상태로 갱신한다. 갱신할 때는 기억으로 다시 쓰지 말고 현재 파일과 바뀐 코드를 둘 다 보고 이번 변경분만 고친다.
 - spec-harness로 작업 중이면 루트 문서 갱신은 Root Sync 단계에서 한 번에 한다.
 
+---
+
 ## 문서 작성
 
 - 표준 기술 용어(멱등, 낙관 락)는 그대로 쓰고, 흔하지 않은 비유나 압축 표현("격리선", "벤더 중립")은 풀어 쓴다.
@@ -58,6 +68,8 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - 도구 호출 인자와 파일 내용의 한국어는 `\uXXXX`로 이스케이프하지 않는다(`json.dump`는 `ensure_ascii=False`).
 - README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. spec 문서와 ADR은 각자의 템플릿 서식을 따른다.
 - 문서를 고쳤으면 머지 전에 `doc-review` skill로 검사한다.
+
+---
 
 ## spec-harness
 
