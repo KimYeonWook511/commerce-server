@@ -1,6 +1,6 @@
 ---
 name: brain-save
-description: Use when 현재 작업 세션의 결정·트레이드오프·막힌 점·배운 것·미해결 쟁점을 commerce-brain 에 raw 로 남길 때 — "brain 에 저장", "brain-save", "기록해줘", "정리해서 남겨줘", 세션 종료/PR 머지 시점에 남길 가치가 있을 때. 현재 repo(commerce-backend 등)의 세션 핵심을 commerce-brain 의 `raw/sessions/<platform>/` 에 주제 단위 마크다운으로 쓰고, 다른 agent 검토를 거쳐 `raw:` 커밋·push 한다. raw→wiki 정리(ingest)는 commerce-brain 세션의 책임이며 이 skill 은 거기까지 하지 않는다.
+description: Use when 현재 작업 세션의 결정·트레이드오프·막힌 점·배운 것·미해결 쟁점을 commerce-brain 에 raw 로 남길 때 — "brain 에 저장", "brain-save", "기록해줘", "정리해서 남겨줘", 세션 종료/PR 머지 시점에 남길 가치가 있을 때. 현재 repo(commerce-server 등)의 세션 핵심을 commerce-brain 의 `raw/sessions/<platform>/` 에 주제 단위 마크다운으로 쓰고, 다른 agent 검토를 거쳐 `raw:` 커밋·push 한다. raw→wiki 정리(ingest)는 commerce-brain 세션의 책임이며 이 skill 은 거기까지 하지 않는다.
 ---
 
 # brain-save
@@ -46,7 +46,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
    `--show-toplevel`(현재 트리 루트)이 아니라 `--git-common-dir`(메인의 .git) 기준이라, worktree 에서 실행해도 항상 메인 루트를 얻는다.
 2. `{repo_root}/.brain` 이 있으면 → `platform`, `brain_path` 를 읽고 끝. (worktree 에서 실행해도 메인의 `.brain` 을 그대로 읽으므로 재탐색 없음.)
 3. 없으면 만든다(메인 루트에):
-   - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-backend` → `backend`). 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
+   - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-frontend` → `frontend`). 단 `commerce-server`는 `backend`다 — 이름을 바꾸기 전의 기록이 `raw/sessions/backend/`에 있다. 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
    - `brain_path`: `{repo_root}/../commerce-brain`, `{repo_root}/../../commerce-brain` 자동 탐색 → 못 찾으면 사용자에게 한 번 묻는다.
    - 유효성: `{brain_path}/CLAUDE.md` 존재 확인. 없으면 잘못된 경로 — 다시 묻는다.
    - 확정된 두 값을 `{repo_root}/.brain` 에 쓴다 (형식은 `키=값`):
@@ -133,7 +133,7 @@ mkdir -p {brain_path}/raw/sessions/<platform>
 경로: `{brain_path}/raw/sessions/<platform>/YYYY-MM-DD-<slug>.md`. 주제가 여러 개면 파일도 여러 개 쓴다.
 
 ## 8. 커밋·push (raw: 컨벤션)
-`cd` 로 이동하지 않는다 — `git -C {brain_path}` 로 cwd 를 바꾸지 않고 brain repo 에만 커밋한다(현재 작업 디렉토리는 commerce-backend 그대로 유지):
+`cd` 로 이동하지 않는다 — `git -C {brain_path}` 로 cwd 를 바꾸지 않고 brain repo 에만 커밋한다(현재 작업 디렉토리는 그대로 유지):
 ```bash
 git -C {brain_path} add raw/sessions/<platform>/<파일들>
 git -C {brain_path} commit -m "raw: <platform> <slug>"   # 여러 파일이면 대표 주제로, 본문에 목록

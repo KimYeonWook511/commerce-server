@@ -6,7 +6,7 @@ plugins {
 
 group = 'com.commerce'
 version = '0.0.1-SNAPSHOT'
-description = 'commerce-backend'
+description = 'commerce-server'
 
 java {
     toolchain {

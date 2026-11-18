@@ -1,6 +1,6 @@
 # ADR 컨벤션
 
-이 문서는 commerce-backend에서 ADR(Architecture Decision Record)을 작성·관리하는 규칙을 정의한다.
+이 문서는 commerce-server에서 ADR(Architecture Decision Record)을 작성·관리하는 규칙을 정의한다.
 
 ADR은 `docs/adr/`에 **결정 1개 = 파일 1개**로 보관하고, `log4brains preview`로 검색 가능한 사이트에서 본다. 도구 설치·빌드 방법은 아래 "log4brains로 보기"를 참고한다.
 

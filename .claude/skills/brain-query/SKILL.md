@@ -1,6 +1,6 @@
 ---
 name: brain-query
-description: Use when 현재 repo(commerce-backend 등)에서 작업하다가 과거 결정·트레이드오프·도메인 이해·장애·계약을 commerce-brain 에서 찾아봐야 할 때 — "brain 에서 찾아줘", "brain-query", "이거 전에 어떻게 결정했지", "왜 이렇게 했더라", 또는 의사결정 중 맥락이 부족할 때. commerce-brain 의 wiki(필요시 raw)를 읽어 **인용과 함께** 답한다. read-only — commerce-brain 을 수정하지 않는다.
+description: Use when 현재 repo(commerce-server 등)에서 작업하다가 과거 결정·트레이드오프·도메인 이해·장애·계약을 commerce-brain 에서 찾아봐야 할 때 — "brain 에서 찾아줘", "brain-query", "이거 전에 어떻게 결정했지", "왜 이렇게 했더라", 또는 의사결정 중 맥락이 부족할 때. commerce-brain 의 wiki(필요시 raw)를 읽어 **인용과 함께** 답한다. read-only — commerce-brain 을 수정하지 않는다.
 ---
 
 # brain-query
@@ -56,7 +56,7 @@ glossary 로 키워드를 canonical 로 정규화한다(예: 사용자가 "토�
   {
     "answer": "...",
     "citations": [
-      { "page": "[[wiki/decisions/...]]", "status": "accepted", "platform": "backend", "sources": ["[[raw/sessions/backend/...]]", {"repo":"commerce-backend","path":"..."}] }
+      { "page": "[[wiki/decisions/...]]", "status": "accepted", "platform": "backend", "sources": ["[[raw/sessions/backend/...]]", {"repo":"commerce-server","path":"..."}] }
     ]
   }
   ```
