@@ -1,16 +1,16 @@
 ---
 name: brain-save
-description: Use when 현재 작업 세션의 결정·트레이드오프·막힌 점·배운 것·미해결 쟁점을 commerce-brain 에 raw 로 남길 때 — "brain 에 저장", "brain-save", "기록해줘", "정리해서 남겨줘", 세션 종료/PR 머지 시점에 남길 가치가 있을 때. 현재 repo(commerce-server 등)의 세션 핵심을 commerce-brain 의 `raw/sessions/<platform>/` 에 주제 단위 마크다운으로 쓰고, 다른 agent 검토를 거쳐 `raw:` 커밋·push 한다. raw→wiki 정리(ingest)는 commerce-brain 세션의 책임이며 이 skill 은 거기까지 하지 않는다.
+description: Use when 현재 작업 세션의 결정·트레이드오프·막힌 점·배운 것·미해결 쟁점을 brain 저장소에 raw 로 남길 때 — "brain 에 저장", "brain-save", "기록해줘", "정리해서 남겨줘", 세션 종료/PR 머지 시점에 남길 가치가 있을 때. 현재 repo 의 세션 핵심을 brain 저장소의 `raw/sessions/<platform>/` 에 주제 단위 마크다운으로 쓰고, 다른 agent 검토를 거쳐 `raw:` 커밋·push 한다. raw→wiki 정리(ingest)는 brain 저장소 세션의 책임이며 이 skill 은 거기까지 하지 않는다.
 ---
 
 # brain-save
 
-현재 repo 세션의 핵심을 commerce-brain 의 `raw/sessions/<platform>/` 에 영구 기록한다.
+현재 repo 세션의 핵심을 brain 저장소의 `raw/sessions/<platform>/` 에 영구 기록한다.
 
 핵심 원칙 두 가지:
 - **다 담는다, 거르는 건 ingest 의 몫.** raw 는 압축 요약이 아니다. 결정·이유·대안·트레이드오프·막힌 점·놓친 것을 충분히 담는다. 단 하나의 필터: **"6개월 뒤 다른 팀원이 비슷한 상황에서 써먹을 게 있나(전이되는 지식인가)?"** — *명백히* 없으면(그 순간으로 끝나는 일회성 처리) 뺀다. 조금이라도 애매하면 담는다. 애매한 건 사람이 버릴 게 아니라 ingest 가 거른다.
   - 기준선: *환경·운영적 우연*(일시적 실패, 재시도하니 됨, 세션 사용량 같은 외부 제약, 규약 위반 고침 같은 단순 처리)은 코드·설계에 대해 아무것도 안 알려주므로 **뺀다**. *코드·설계·인프라 구성에서 비롯된 원인*은 "왜 멈췄나·원인·해결"이 다음 사람에게 전이되므로 **담는다**. (괄호는 감 잡기용 예시일 뿐 — 단어에 매달리지 말고 "전이되는가"로 판단.)
-- **commerce-brain 안에서만으로 읽혀야 한다.** raw 는 자기가 태어난 repo(코드·세션 대화)에 의존하면 안 된다(아래 §결합 끊기). commerce-brain 은 여러 repo 가 모이는 공용 공간이라, 특정 repo 를 봐야만 이해되는 raw 는 brain 안에서 고립된 섬이 된다.
+- **brain 저장소 안에서만으로 읽혀야 한다.** raw 는 자기가 태어난 repo(코드·세션 대화)에 의존하면 안 된다(아래 §결합 끊기). brain 저장소는 여러 repo 가 모이는 공용 공간이라, 특정 repo 를 봐야만 이해되는 raw 는 brain 안에서 고립된 섬이 된다.
 
 wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 — 이 skill 은 거기까지 의식하지 않는다.
 
@@ -30,8 +30,8 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
 
 ## 전제
 - raw 는 **불변 원본**. 거친 메모·날것 OK. 문장 다듬기는 강요하지 않는다(단, 결합은 끊는다).
-- 규약(파일명·frontmatter·정본 모드)의 정본은 **commerce-brain 의 `CLAUDE.md`**. 이 skill 은 규약을 복붙하지 않고 실행 시 그 파일을 읽어 따른다.
-- 이 skill 은 commerce-brain 의 `raw/sessions/<platform>/` 바깥에는 쓰지 않는다.
+- 규약(파일명·frontmatter·정본 모드)의 정본은 **brain 저장소의 `CLAUDE.md`**. 이 skill 은 규약을 복붙하지 않고 실행 시 그 파일을 읽어 따른다.
+- 이 skill 은 brain 저장소의 `raw/sessions/<platform>/` 바깥에는 쓰지 않는다.
 
 ## 0. 연결 해결 — 메인 repo 루트의 `.brain` 하나로 (worktree 어디서 실행해도 메인 것 하나만 봄)
 
@@ -45,7 +45,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
    `--show-toplevel`(현재 트리 루트)이 아니라 `--git-common-dir`(메인의 .git) 기준이라, worktree 에서 실행해도 항상 메인 루트를 얻는다.
 2. `{repo_root}/.brain` 이 있으면 → `platform`, `brain_path` 를 읽고 끝. (worktree 에서 실행해도 메인의 `.brain` 을 그대로 읽으므로 재탐색 없음.)
 3. 없으면 만든다(메인 루트에):
-   - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-frontend` → `frontend`). 단 `commerce-server`는 `backend`다 — 이름을 바꾸기 전의 기록이 `raw/sessions/backend/`에 있다. 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
+   - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-<platform>` → `<platform>`). 단 `commerce-server`는 `backend`다 — 이름을 바꾸기 전의 기록이 `raw/sessions/backend/`에 있다. 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
    - `brain_path`: `{repo_root}/../commerce-brain`, `{repo_root}/../../commerce-brain` 자동 탐색 → 못 찾으면 사용자에게 한 번 묻는다.
    - 유효성: `{brain_path}/CLAUDE.md` 존재 확인. 없으면 잘못된 경로 — 다시 묻는다.
    - 확정된 두 값을 `{repo_root}/.brain` 에 쓴다 (형식은 `키=값`):
@@ -57,7 +57,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
 
 > 위치 기준이 메인 repo 루트라, 메인이든 worktree 든 어느 하위 디렉토리든 항상 같은 `.brain` 하나를 본다.
 
-## 1. commerce-brain CLAUDE.md 읽기
+## 1. brain 저장소의 CLAUDE.md 읽기
 `{brain_path}/CLAUDE.md` 를 Read 해서 raw 파일명 규칙·frontmatter schema·정본 모드를 확인한다.
 
 ## 2. 주제 분해 — 파일 개수는 "결" 단위
@@ -82,7 +82,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
 - `한 일`(활동 로그)·`다음 단계`(todo) 같은 섹션은 두지 않는다 — 지식 가치가 약하고 시간이 지나면 의미가 사라진다. 남길 것은 "무엇을 왜 결정했나"와 "무엇이 아직 열려 있나"다.
 - "결정한 것"의 *이유·대안·트레이드오프*가 raw 의 본체다. 결론만 적지 말고 왜 그 결론인지를 담는다.
 
-### 결합 끊기 — commerce-brain 안에서만으로 읽히게 (필수)
+### 결합 끊기 — brain 저장소 안에서만으로 읽히게 (필수)
 raw 는 *그 파일 하나만 열어도, 그것이 나온 repo 코드나 세션 대화 없이* 이해되어야 한다. 두 종류 결합을 끊는다:
 
 - **(가) 세션 결합** — 그 대화에서만 통하던 것: 임시 약어(`C1`, `P0`), "아까 그거", "위에서 말한", "첫 번째 케이스". → 의미를 드러내는 표현으로 푼다. 순서·심각도는 "(가장 심각)"처럼 말로.
@@ -91,13 +91,13 @@ raw 는 *그 파일 하나만 열어도, 그것이 나온 repo 코드나 세션 
   - *코드 맥락 가정* ("그 메서드", "이 클래스", "방금 고친 그 함수"): 무엇을 하는 것인지 역할을 한 번 푼다.
   - *repo 상태 전제* ("방금 PR 에서 바꾼 그거"): 무엇을 어떻게 바꿨는지 내용을 적는다.
 
-판별: **다른 플랫폼 팀원(예: ios 개발자)이 commerce-brain 에서 이 파일을 열었을 때, 그 repo 를 안 보고도 무슨 결정을 왜 했는지 이해되는가.** 이게 안 되면 그 raw 는 brain 안의 고립된 섬이다.
+판별: **다른 플랫폼 팀원(예: ios 개발자)이 brain 저장소에서 이 파일을 열었을 때, 그 repo 를 안 보고도 무슨 결정을 왜 했는지 이해되는가.** 이게 안 되면 그 raw 는 brain 안의 고립된 섬이다.
 
 ### 추출 빈약 시 폴백
 세션이 길거나 압축돼 핵심 추출이 모호하면 **임의로 채우지 말고** 사용자에게 직접 묻는다("이번 세션에서 꼭 남길 핵심 결정/막힌 점이 뭐였는지 짚어줘"). 추측으로 메운 raw 는 더 해롭다.
 
 ## 4. frontmatter
-commerce-brain CLAUDE.md 의 `raw/sessions/` 컨벤션에 맞춰 자동 채운다:
+brain 저장소 CLAUDE.md 의 `raw/sessions/` 컨벤션에 맞춰 자동 채운다:
 ```yaml
 platform: <0단계에서 확정>
 author: <git config user.name (없으면 user.email)>
@@ -145,7 +145,7 @@ git -C {brain_path} push
 저장·push 후 무엇을 했는지 알린다 — 사전 확인은 받지 않지만, 비가역(push) 동작이므로 사람이 즉시 알아챌 수 있게 한다.
 > 저장 완료: `{brain_path}/raw/sessions/<platform>/<파일들>`
 > 커밋: `raw: <platform> <slug>` (push 됨)
-> commerce-brain 세션에서 `ingest` 하면 wiki 로 정리된다. (raw 는 append-only — 잘못됐으면 그 파일만 지우면 된다.)
+> brain 저장소 세션에서 `ingest` 하면 wiki 로 정리된다. (raw 는 append-only — 잘못됐으면 그 파일만 지우면 된다.)
 
 ## 주의사항
 - **wiki/ · index.md · log.md · _tag-glossary.md · _skipped.md 는 절대 만지지 않는다.** ingest 의 책임.
