@@ -13,7 +13,7 @@ commerce-brain 에 누적된 결정·도메인 이해·장애·계약을 조회�
 brain-save 와 동일하게 **메인 repo 루트**의 `.brain` 하나를 본다(worktree 에서 실행해도 메인 것 하나; 머신 전역 파일·환경변수 안 씀):
 1. 메인 루트: `git_common=$(git rev-parse --git-common-dir)` → `repo_root=$(cd "$(dirname "$git_common")" && pwd)`. (`--show-toplevel` 이 아니라 `--git-common-dir` 기준이라 worktree 에서도 메인 루트를 얻는다.)
 2. `{repo_root}/.brain` 있으면 `platform`, `brain_path` 를 읽는다 (형식은 `키=값` — `platform=backend`, `brain_path=../commerce-brain`).
-3. 없으면 만든다: `platform` 은 `{repo_root}` 폴더명에서 자동, `brain_path` 는 `../commerce-brain`·`../../commerce-brain` 자동 탐색 → 못 찾으면 한 번 묻기. 유효성은 `{brain_path}/CLAUDE.md` 존재로 확인 후 `{repo_root}/.brain` 에 기록.
+3. 없으면 brain-save §0의 규칙대로 만든다(`commerce-server`는 `backend`).
 4. `.brain` 은 gitignore 대상. 메인 루트에 하나만 — worktree 마다 흩어지지 않는다.
 
 (query 에서 `platform` 은 *답을 거를 때만* 선택적으로 쓴다 — 질문이 특정 플랫폼에 한정되면 필터로, 아니면 전 플랫폼 검색. 현재 repo 의 platform 을 기본 힌트로 삼되 강제하지 않는다.)
