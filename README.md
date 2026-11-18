@@ -1,4 +1,4 @@
-# commerce-backend
+# commerce-server
 
 ## Documents
 
