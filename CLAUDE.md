@@ -28,13 +28,11 @@ Java, Spring Boot, Gradle, MySQL, JPA(Hibernate) 백엔드 프로젝트.
 
 ## 브랜치 보호 (main · develop)
 
-`main`·`develop`은 보호 브랜치다. 직접 변경하지 않고 **피처 브랜치 → PR 머지**로만 반영한다. 차단 명령·플래그와 3중 방어 구조(hook → 이 규칙 → 서버 branch protection)는 `docs/claude/hooks/pre-tool-use-policy.md`를 따른다. agent가 PR을 머지할 수 있는 시점은 `.spec-harness/config.json`의 `merge.agent`가 정한다.
-
-특히 hook이 막지 못하는 다음은 hook·서버 상태와 무관하게 **항상** 지킨다.
+`main`·`develop`은 GitHub branch protection이 보호한다(PR 필수, 관리자 포함, force push·삭제 금지). 직접 변경하지 않고 **피처 브랜치 → PR 머지**로만 반영한다. agent가 PR을 머지할 수 있는 시점은 `.spec-harness/config.json`의 `merge.agent`가 정한다. 되돌릴 수 없는 로컬 명령(`git reset --hard`, force push, `rm -rf`)은 `.claude/settings.json`의 `permissions.deny`가 막는다.
 
 - GitHub API 직접 쓰기(`gh api`·`curl`)로 차단을 우회하지 않는다.
-- hook·서버 보호를 끄거나 `--admin` 머지로 차단을 무시하지 않는다.
-- hook이 막은 작업을 다른 경로로 우회하지 않는다 — 막힌 작업은 PR 흐름으로 다시 진행한다.
+- 서버 보호나 deny 규칙을 끄거나 `--admin` 머지로 차단을 무시하지 않는다.
+- 막힌 작업을 다른 경로로 우회하지 않는다 — 막힌 작업은 PR 흐름으로 다시 진행한다.
 
 올바른 흐름: 피처 분기(`docs/branch-conventions.md`) → 작업·push → `gh pr create`(`docs/pr-conventions.md`) → PR 머지.
 
@@ -128,5 +126,4 @@ Java, Spring Boot, Gradle, MySQL, JPA(Hibernate) 백엔드 프로젝트.
 명세·하네스 운영
 - SDD 하네스: `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 마켓플레이스 주소와 활성 여부는 `.claude/settings.json`이, 이 저장소의 규칙 문서·방법론·작업 공간 형식은 `.spec-harness/config.json`이 선언한다.
 - 레거시 task 문서 운영 가이드(동결): `docs/tasks/README.md`
-- Claude Code hook 구조: `docs/claude/hooks/overview.md`
 - Claude Code skill 문서: `docs/claude/skills/*`
