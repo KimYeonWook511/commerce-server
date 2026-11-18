@@ -19,7 +19,6 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
 **"merge 전에 한 번"이 아니라, 의미 있는 결정·토론이 매듭지어진 직후 그때그때 저장한다.** 이유는 LLM context 구조 때문이다:
 
 - 대화는 한정된 context window 에 담기고, 길어져 꽉 차기 직전 **auto-compact** 가 과거 turn 들을 *요약으로 압축*하고 원본을 버린다. compact 후에는 결정의 *이유·대안·트레이드오프*(= raw 의 본체)가 결론만 남기고 증발한다.
-- 작은 모델(예: sonnet)로 바꾸면 compact 가 더 일찍·공격적으로 일어난다.
 - 따라서 merge 까지 긴 토론을 들고 가면, brain-save 가 호출될 때쯤엔 추출할 원본이 이미 뭉개진 뒤다.
 
 **원칙:**
@@ -139,7 +138,6 @@ git -C {brain_path} add raw/sessions/<platform>/<파일들>
 git -C {brain_path} commit -m "raw: <platform> <slug>"   # 여러 파일이면 대표 주제로, 본문에 목록
 git -C {brain_path} push
 ```
-- **`{brain_path}` 는 셸 변수가 아니라 경로를 그대로 적는다** (`git -C ../commerce-brain add ...`). 브랜치 보호 hook 은 명령을 실행 전에 문자열로 검사하는데, `git -C $BRAIN` 처럼 변수로 적으면 그 경로가 어느 저장소인지 판정할 수 없어 **현재 repo 로 간주하고 차단**한다. 경로가 길어도 변수로 담지 않는다.
 - **raw 외에는 stage 하지 않는다** (`wiki/`·`index.md` 등 절대 금지 — wiki 변경의 정상 경로는 `ingest:` 커밋뿐).
 - push 충돌 시 `git -C {brain_path} pull --rebase` 후 재시도(raw 는 append-only 라 내용 충돌은 사실상 없다).
 
