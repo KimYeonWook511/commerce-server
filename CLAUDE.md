@@ -42,7 +42,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 
 ## 보호 장치
 
-- `main`·`develop`은 GitHub branch protection이 보호한다. 변경은 피처 브랜치에서 PR로만 반영한다.
+- `main`·`develop`은 GitHub branch protection이 보호한다. 변경은 다른 브랜치에서 PR로만 반영한다.
 - 되돌릴 수 없는 명령과 보호 설정 변경은 `.claude/settings.json`의 `permissions.deny`가 막는다. 막힌 작업을 다른 경로로 돌아가지 않는다.
 
 ---
@@ -74,4 +74,4 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 ## spec-harness
 
 - `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 설정은 `.spec-harness/config.json`에, 작업 공간은 `docs/spec-harness/`에 있다.
-- 이 저장소 안에서 끝나는 작업은 `run`으로 한다. docs 저장소(commerce-docs)에 동결된 기능 spec을 구현할 때는 `implement`를 쓰고, 가져온 기능 spec은 읽기만 한다.
+- 이 저장소 안에서 끝나는 작업은 `run`으로 한다. 기능 spec 저장소에 동결된 기능 spec을 구현할 때는 `implement`를 쓰고, 가져온 기능 spec은 읽기만 한다.
