@@ -117,6 +117,7 @@ load-test/
 
 ```bash
 docker compose -f docker-compose.local.yml up -d
+docker compose -f load-test/docker-compose.yml up -d
 set -a; source .env.local; set +a
 docker exec commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
   -e "DROP DATABASE IF EXISTS commerce_loadtest; CREATE DATABASE commerce_loadtest"
@@ -161,7 +162,7 @@ k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/popular-prod
 
 ### 5. 재고 대조
 
-k6가 끝나면 바로 실행한다. 결제 안 된 주문은 60분 뒤 만료 배치가 재고를 되돌리므로 늦으면 대조가 어긋난다.
+k6가 끝나면 바로, 시드를 넣은 셸에서 실행한다. 결제 안 된 주문은 60분 뒤 만료 배치가 재고를 되돌리므로 늦으면 대조가 어긋난다.
 
 ```bash
 docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -t commerce_loadtest < load-test/verify-popular-order.sql
