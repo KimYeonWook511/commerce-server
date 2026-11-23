@@ -1,7 +1,7 @@
 -- 인기 상품 주문 시나리오(scenarios/popular-product-order.js)의 시드. seed-products.sql 다음에 넣는다.
 
--- 인기 상품의 초기 재고. 주문 시도 수가 이 값을 넘어야 측정 도중 품절이 일어난다.
-SET @initial_stock = 10000;
+-- 인기 상품의 초기 재고. 측정 동안 품절되지 않게 주문 수(약 5만 4천 건)보다 넉넉히 둔다.
+SET @initial_stock = 100000;
 
 -- 워밍업 구간에서 주문 경로를 미리 데우는 상품. 인기 상품과 다른 재고 행을 잠근다.
 INSERT INTO tbl_product (name, price, status, created_at, updated_at)
