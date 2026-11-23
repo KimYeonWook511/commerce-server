@@ -19,7 +19,8 @@
 - [ ] `./gradlew test`
 - [ ] `./gradlew integrationTest`
 - [ ] `./gradlew batchTest`
-- [ ] 격리 task(`concurrencyTest`, `sandboxTest`):
+- [ ] `./gradlew concurrencyTest`
+- [ ] `./gradlew sandboxTest`
 - [ ] 실행하지 않았다. 사유:
 
 ## 확인
