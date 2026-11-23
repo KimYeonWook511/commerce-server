@@ -20,6 +20,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -33,6 +34,8 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "tbl_order", uniqueConstraints = {
 	@UniqueConstraint(name = "uk_order_member_idempotency", columnNames = {"member_id", "idempotency_key"})
+}, indexes = {
+	@Index(name = "idx_order_member_id_id", columnList = "member_id,id")
 })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Getter

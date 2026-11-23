@@ -122,6 +122,7 @@ COLUMNS:
 
 INDEX:
 - `uk_order_member_idempotency (member_id, idempotency_key) UNIQUE`
+- `idx_order_member_id_id (member_id, id)` — 회원 주문 목록을 최신순으로 잘라 읽는다
 
 비고:
 - `member_id` 는 FK 제약을 두지 않는다. `fk_order_member_id` 가 V4 migration 으로 제거됐다 (→ PR#166 후속 트랙).

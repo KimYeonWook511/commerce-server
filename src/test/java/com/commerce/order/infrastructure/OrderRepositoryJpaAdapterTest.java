@@ -128,6 +128,30 @@ class OrderRepositoryJpaAdapterTest {
 		return order;
 	}
 
+	@DisplayName("회원 주문 페이지는 그 회원의 주문만 커서보다 앞선 것부터 최신순으로 품목과 함께 읽는다")
+	@Test
+	void findPageByMemberIdWithItems_returnsMemberOrdersBeforeCursorLatestFirst() {
+		// given
+		Member member = memberRepository.save(createMember());
+		Member other = memberRepository.save(createMember());
+		Product product = productRepository.save(createProduct());
+		Order first = orderRepository.save(createInitOrder(member, product));
+		Order second = orderRepository.save(createInitOrder(member, product));
+		Order third = orderRepository.save(createInitOrder(member, product));
+		orderRepository.save(createInitOrder(other, product));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		List<Order> firstPage = orderRepository.findPageByMemberIdWithItems(member.getId(), null, 2);
+		List<Order> nextPage = orderRepository.findPageByMemberIdWithItems(member.getId(), second.getId(), 2);
+
+		// then
+		assertThat(firstPage).extracting(Order::getId).containsExactly(third.getId(), second.getId());
+		assertThat(nextPage).extracting(Order::getId).containsExactly(first.getId());
+		assertThat(nextPage.getFirst().getOrderItems()).hasSize(1);
+	}
+
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
 		return Member.createUser("order-repo-" + suffix + "@example.com", "password123", "u" + suffix);
