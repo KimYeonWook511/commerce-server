@@ -104,6 +104,6 @@
 
 ## 참고
 
-- 시나리오: `load-test/scenarios/popular-product-order.js`
+- 시나리오: `load-test/scenarios/popular-product-order.js`. 이 스크립트는 이후 트래픽 가정 방식으로 바뀌었다. 같은 조건으로 다시 재려면 커밋 `4caa0ea`의 스크립트와 시드를 쓴다.
 - 시드·대조: `load-test/seed-popular-order.sql`, `load-test/verify-popular-order.sql`
 - 이 결과는 로컬 머신 사양에 의존하므로 절대 수치보다 개선 전후 상대 비교에 활용한다.
