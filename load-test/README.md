@@ -118,7 +118,7 @@ load-test/
 | 시나리오 | 파일 | 목적 | threshold |
 |---|---|---|---|
 | 상품 목록 조회 | `scenarios/product-list.js` | 트래픽 가정의 조회 속도(기준·여유 확인)에서 `GET /products` 응답 측정 | 200 밖의 응답 < 1% |
-| 인기 상품 주문 | `scenarios/popular-product-order.js` | 상품 하나의 재고 행에 주문이 몰릴 때 주문 응답과 상품 조회가 어떻게 되는지 측정. 트래픽 가정이 아니라 한계 조건(회원 100명이 쉬지 않고 주문)이다 | 200·201·409 `STOCK-409` 밖의 응답 < 1%, 측정 도중 품절 발생. 재고 대조는 `verify-popular-order.sql` |
+| 인기 상품 주문 | `scenarios/popular-product-order.js` | 트래픽 가정의 주문·조회 속도(기준·여유 확인)에서 인기 상품 하나에 주문이 몰릴 때 주문 응답과 상품 조회 측정 | 200·201 밖의 응답 < 1%. 재고 대조는 `verify-popular-order.sql` |
 
 ---
 
@@ -142,13 +142,15 @@ load-test/
 docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest < load-test/seed-popular-order.sql
 ```
 
-k6는 준비 단계에서 회원 100명을 가입시키고, 아래 구간을 차례로 돈다. 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
+k6는 준비 단계에서 회원 1,000명을 가입시키고, 회원들이 돌아가며 주문한다. 재고는 품절되지 않게 넉넉히 둔다. 아래 구간을 차례로 돌고, 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
 
 | 구간 | 시간 | 요청 | 보는 metric |
 |---|---|---|---|
 | 워밍업 | 0~30초 | 조회 초당 50건, 워밍업 상품 주문 초당 5건 | 보지 않는다 |
-| 대조 | 30초~1분 30초 | 조회 초당 50건 | `browse_baseline_duration` |
-| 경합 | 1분 30초~3분 30초 | 조회 초당 50건 + 회원 100명이 인기 상품을 쉬지 않고 주문 | `browse_contention_duration`, `order_success_duration`, `order_sold_out_duration`, `order_success`, `order_sold_out`, `order_unexpected` |
+| 기준 | 30초~1분 30초 | 인기 상품 주문 초당 300건 + 조회 초당 1,000건 | `order_base_duration`, `browse_base_duration` |
+| 여유 확인 | 1분 30초~2분 30초 | 인기 상품 주문 초당 600건 + 조회 초당 2,000건 | `order_double_duration`, `browse_double_duration` |
+
+조회 속도가 상품 목록 조회 측정과 같아서, 두 결과의 조회 응답 시간을 비교하면 주문 때문에 조회가 얼마나 느려졌는지 알 수 있다.
 
 ### 재고 대조
 

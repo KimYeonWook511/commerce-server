@@ -1,72 +1,53 @@
-// 인기 상품 하나에 주문이 몰릴 때 주문과 상품 조회가 어떻게 되는지 잰다.
-// 시드(seed-popular-order.sql)를 넣은 측정용 DB에 띄운 앱을 대상으로 한다. 절차는 README의 "인기 상품 주문 측정".
+// 트래픽 가정(README "트래픽 가정")의 주문·조회 속도에서, 인기 상품 하나에 주문이 몰릴 때
+// 주문과 상품 조회가 어떻게 응답하는지 잰다.
 import http from 'k6/http';
 import { fail } from 'k6';
 import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const ORDER_VUS = 100;
-const BROWSE_RATE = 50;
+// 재고 잠금 경합은 상품 행에서 생기므로 회원 수는 결과에 영향이 없다. 회원들이 돌아가며 주문한다.
+const MEMBER_COUNT = 1000;
 
-const browseBaselineDuration = new Trend('browse_baseline_duration', true);
-const browseContentionDuration = new Trend('browse_contention_duration', true);
-const orderSuccessDuration = new Trend('order_success_duration', true);
-const orderSoldOutDuration = new Trend('order_sold_out_duration', true);
+const browseBaseDuration = new Trend('browse_base_duration', true);
+const browseDoubleDuration = new Trend('browse_double_duration', true);
+const orderBaseDuration = new Trend('order_base_duration', true);
+const orderDoubleDuration = new Trend('order_double_duration', true);
 const orderSuccess = new Counter('order_success');
-const orderSoldOut = new Counter('order_sold_out');
 const orderUnexpected = new Counter('order_unexpected');
 const browseUnexpected = new Counter('browse_unexpected');
 const unexpectedResponses = new Rate('unexpected_responses');
 
-// 품절 거절(409)은 이 측정에서 정상 응답이다.
-http.setResponseCallback(http.expectedStatuses(200, 201, 409));
+// 재고를 넉넉히 둬 품절이 없으므로 409도 비정상 응답이다.
+http.setResponseCallback(http.expectedStatuses(200, 201));
 
-const browse = (fn, startTime, duration) => ({
+const arrival = (fn, rate, startTime, duration, maxVUs) => ({
   executor: 'constant-arrival-rate',
   exec: fn,
-  rate: BROWSE_RATE,
+  rate,
   timeUnit: '1s',
   duration,
   startTime,
-  preAllocatedVUs: 50,
-  maxVUs: 300,
+  preAllocatedVUs: Math.min(100, maxVUs),
+  maxVUs,
 });
 
 export const options = {
-  setupTimeout: '2m',
+  setupTimeout: '5m',
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
   scenarios: {
-    // 워밍업: JVM과 DB 버퍼를 데운다. 이 구간 수치는 보지 않는다.
-    warmup_browse: browse('browseWarmup', '0s', '30s'),
-    warmup_order: {
-      executor: 'constant-arrival-rate',
-      exec: 'orderWarmup',
-      rate: 5,
-      timeUnit: '1s',
-      duration: '30s',
-      startTime: '0s',
-      preAllocatedVUs: 5,
-      maxVUs: 20,
-    },
-    // 대조: 주문 없이 조회만 보낸다.
-    browse_baseline: browse('browseBaseline', '30s', '1m'),
-    // 경합: 조회를 같은 속도로 유지하면서 회원들이 인기 상품을 쉬지 않고 주문한다.
-    // 주문에 sleep을 두지 않는다. 재고 행 하나에 최대 압력이 걸릴 때를 재는 것이 목적이다.
-    browse_contention: browse('browseContention', '1m30s', '2m'),
-    order_contention: {
-      executor: 'constant-vus',
-      exec: 'orderPopular',
-      vus: ORDER_VUS,
-      duration: '2m',
-      startTime: '1m30s',
-    },
+    // 워밍업: JVM과 DB 버퍼, 주문 경로를 데운다. 이 구간 수치는 보지 않는다.
+    warmup_browse: arrival('browseWarmup', 50, '0s', '30s', 200),
+    warmup_order: arrival('orderWarmup', 5, '0s', '30s', 50),
+    base_browse: arrival('browseBase', 1000, '30s', '1m', 2000),
+    base_order: arrival('orderBase', 300, '30s', '1m', 3000),
+    double_browse: arrival('browseDouble', 2000, '1m30s', '1m', 2000),
+    double_order: arrival('orderDouble', 600, '1m30s', '1m', 3000),
   },
-  // 응답 시간은 판정하지 않는다. 기능이 바뀌어도 지켜져야 하는 것과 측정이 성립했는지만 본다.
+  // 응답 시간은 판정하지 않고 기록한다.
   thresholds: {
     unexpected_responses: ['rate<0.01'],
     order_success: ['count>0'],
-    order_sold_out: ['count>0'],
   },
 };
 
@@ -75,20 +56,27 @@ export function setup() {
   const popular = products.find((p) => p.name === '인기 상품');
   const warmup = products.find((p) => p.name === '워밍업 상품');
   if (!popular || !warmup) {
-    fail('시드가 없다. 측정용 DB에 seed-popular-order.sql을 넣었는지 확인한다');
+    fail('시드가 없다. 측정용 DB에 seed-products.sql과 seed-popular-order.sql을 넣었는지 확인한다');
   }
 
   const tokens = [];
-  for (let i = 1; i <= ORDER_VUS; i++) {
-    const res = http.post(
-      `${BASE_URL}/auth/signup`,
-      JSON.stringify({ email: `loadtest${i}@example.com`, password: 'password123', username: `lt${i}` }),
-      { headers: { 'Content-Type': 'application/json' } },
-    );
-    if (res.status !== 201) {
-      fail(`회원 가입 실패 status=${res.status}. 측정용 DB를 초기화하지 않고 다시 돌렸는지 확인한다`);
+  const batchSize = 50;
+  for (let start = 1; start <= MEMBER_COUNT; start += batchSize) {
+    const requests = [];
+    for (let i = start; i < start + batchSize && i <= MEMBER_COUNT; i++) {
+      requests.push([
+        'POST',
+        `${BASE_URL}/auth/signup`,
+        JSON.stringify({ email: `loadtest${i}@example.com`, password: 'password123', username: `lt${i}` }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ]);
     }
-    tokens.push(res.json('data.accessToken'));
+    for (const res of http.batch(requests)) {
+      if (res.status !== 201) {
+        fail(`회원 가입 실패 status=${res.status}. 측정용 DB를 초기화하지 않고 다시 돌렸는지 확인한다`);
+      }
+      tokens.push(res.json('data.accessToken'));
+    }
   }
 
   return { popularProductId: popular.productId, warmupProductId: warmup.productId, tokens };
@@ -96,9 +84,9 @@ export function setup() {
 
 function getProducts() {
   const res = http.get(`${BASE_URL}/products`);
-  const unexpected = res.status !== 200;
-  unexpectedResponses.add(unexpected);
-  if (unexpected) {
+  const bad = res.status !== 200;
+  unexpectedResponses.add(bad);
+  if (bad) {
     browseUnexpected.add(1);
     logUnexpected(res);
   }
@@ -109,53 +97,53 @@ export function browseWarmup() {
   getProducts();
 }
 
-export function browseBaseline() {
-  browseBaselineDuration.add(getProducts().timings.duration);
+export function browseBase() {
+  browseBaseDuration.add(getProducts().timings.duration);
 }
 
-export function browseContention() {
-  browseContentionDuration.add(getProducts().timings.duration);
+export function browseDouble() {
+  browseDoubleDuration.add(getProducts().timings.duration);
 }
 
 function postOrder(data, productId) {
-  const token = data.tokens[exec.vu.idInTest % data.tokens.length];
-  return http.post(
+  const iteration = exec.scenario.iterationInTest;
+  const res = http.post(
     `${BASE_URL}/orders`,
     JSON.stringify({ items: [{ productId, quantity: 1 }] }),
     {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'Idempotency-Key': `${exec.scenario.name}-${exec.scenario.iterationInTest}`,
+        Authorization: `Bearer ${data.tokens[iteration % data.tokens.length]}`,
+        'Idempotency-Key': `${exec.scenario.name}-${iteration}`,
       },
     },
   );
-}
-
-export function orderWarmup(data) {
-  const res = postOrder(data, data.warmupProductId);
-  const unexpected = res.status !== 201;
-  unexpectedResponses.add(unexpected);
-  if (unexpected) {
+  const bad = res.status !== 201;
+  unexpectedResponses.add(bad);
+  if (bad) {
     orderUnexpected.add(1);
     logUnexpected(res);
   }
+  return res;
 }
 
-export function orderPopular(data) {
+export function orderWarmup(data) {
+  postOrder(data, data.warmupProductId);
+}
+
+export function orderBase(data) {
   const res = postOrder(data, data.popularProductId);
   if (res.status === 201) {
     orderSuccess.add(1);
-    orderSuccessDuration.add(res.timings.duration);
-    unexpectedResponses.add(false);
-  } else if (res.status === 409 && responseCode(res) === 'STOCK-409') {
-    orderSoldOut.add(1);
-    orderSoldOutDuration.add(res.timings.duration);
-    unexpectedResponses.add(false);
-  } else {
-    orderUnexpected.add(1);
-    unexpectedResponses.add(true);
-    logUnexpected(res);
+    orderBaseDuration.add(res.timings.duration);
+  }
+}
+
+export function orderDouble(data) {
+  const res = postOrder(data, data.popularProductId);
+  if (res.status === 201) {
+    orderSuccess.add(1);
+    orderDoubleDuration.add(res.timings.duration);
   }
 }
 
