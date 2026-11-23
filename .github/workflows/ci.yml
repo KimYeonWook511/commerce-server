@@ -79,7 +79,8 @@ jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflo
       - name: gradlew 실행 권한 부여
         run: chmod +x gradlew
 
-      # Testcontainers 기반 통합 테스트와 Spring Batch 통합 테스트를 같은 잡에서 실행
-      # batch 클래스 수 적어 별도 잡 분리는 오버헤드가 더 큼
-      - name: 통합/배치 테스트 실행
-        run: ./gradlew integrationTest batchTest --no-daemon
+      # Testcontainers 기반 통합 테스트와 Spring Batch·동시성 테스트를 같은 잡에서 실행
+      # batch·동시성 클래스 수가 적어 별도 잡 분리는 오버헤드가 더 큼
+      - name: 통합/배치/동시성 테스트 실행
+        run: ./gradlew integrationTest batchTest concurrencyTest --no-daemon
+
