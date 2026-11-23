@@ -51,6 +51,13 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		""")
 	List<Long> findActiveOrderKeysPastApprovalCallIn(@Param("orderIds") Collection<Long> orderIds);
 
+	@Query("""
+		SELECT p FROM Payment p
+		WHERE p.orderId IN :orderIds
+		  AND p.id = (SELECT MAX(latest.id) FROM Payment latest WHERE latest.orderId = p.orderId)
+		""")
+	List<Payment> findLatestByOrderIdIn(@Param("orderIds") Collection<Long> orderIds);
+
 	// 임계 시각과 회차 범위는 코드가 간격표에서 계산해 넘긴다. 그래야 조회에 등호와 부등호만 남아
 	// (status, reconcile_count, last_reconcile_at) 인덱스가 그대로 먹는다.
 	// 부른 지 대사 유예가 지난 건만 고른다 — 요청 흐름이 아직 응답을 기다리는 중일 수 있다.
