@@ -254,7 +254,7 @@ orderPersistence.count()
 |---|---|---|---|
 | `docker` | 환경 | Testcontainers 사용 | `./gradlew integrationTest` |
 | `sandbox` | 환경 | 외부 sandbox API | `./gradlew sandboxTest` (수동) |
-| `concurrency` | 격리 | 동시성 / 데드락 | `./gradlew concurrencyTest` (수동) |
+| `concurrency` | 격리 | 동시성 / 데드락 | `./gradlew concurrencyTest` |
 | `batch` | 격리 | Spring Batch 통합 | `./gradlew batchTest` |
 | `learning` | 격리 | 학습/디버그 (`@Disabled`) | 실행 안 됨 |
 
@@ -262,9 +262,7 @@ orderPersistence.count()
 
 한 클래스는 task 하나에서만 실행되거나 어디서도 실행되지 않는다. 각 task의 `includeTags`·`excludeTags`는 `build.gradle`이 정본이다. 기본 `test` task는 단위·슬라이스 테스트만 돌려 Docker가 필요 없고 가장 빠르다.
 
-CI가 무엇을 돌리는지는 `.github/workflows/ci.yml`이 정본이다. 지금은 `test`와 `integrationTest`·`batchTest`를 돌리고 `concurrencyTest`·`sandboxTest`는 돌리지 않는다.
-
-`docker + concurrency` 등 격리 축 태그가 함께 부여된 클래스는 격리 task 쪽으로만 매칭되므로 환경 축이 docker 라도 자동 검증에서 빠진다. 동시성/배치/sandbox 관련 코드를 변경하면 영향 범위에 맞춰 수동으로 `./gradlew concurrencyTest` / `./gradlew sandboxTest` 를 직접 실행해 검증한다.
+CI가 무엇을 돌리는지는 `.github/workflows/ci.yml`이 정본이다. 지금은 `test`와 `integrationTest`·`batchTest`·`concurrencyTest`를 돌리고 `sandboxTest`는 돌리지 않는다.
 
 `sandboxTest` 는 외부 PG sandbox 를 실제로 호출한다. **PG 어댑터나 응답 코드 표를 고쳤을 때** 손으로 돌린다 — 다른 테스트는 결제사를 흉내 낸 응답을 쓰므로, 명세를 잘못 읽었다면 그 흉내도 똑같이 틀린 채로 통과한다.
 
