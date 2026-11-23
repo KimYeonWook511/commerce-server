@@ -21,7 +21,7 @@
 
 모든 시나리오가 이 절차를 따른다. 개발용 DB가 아니라 측정용 DB `commerce_loadtest`를 매번 새로 만들어 쓴다. `GET /products`가 상품을 전부 돌려주므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다.
 
-명령은 저장소 루트에서 실행한다.
+명령은 저장소 루트에서 실행한다. worktree에서 작업 중이어도 docker compose는 메인 체크아웃에서 실행한다. worktree에서 띄우면 데이터 폴더가 worktree 안에 새로 생겨 평소 데이터와 따로 논다.
 
 ### 1. 인프라 기동과 측정용 DB 초기화
 
@@ -62,11 +62,11 @@ docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --defa
 k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/<시나리오 파일>
 ```
 
-다른 서버를 재려면 `BASE_URL=http://host.docker.internal:8080 k6 run ...`처럼 `BASE_URL`을 준다. 요약의 `dropped_iterations`가 0보다 크면 요청을 정해진 속도로 보내지 못한 것이다. 결과에 함께 적는다.
+앱 주소가 `http://localhost:8080`이 아니면 `BASE_URL=<주소> k6 run ...`처럼 `BASE_URL`을 준다. 요약의 `dropped_iterations`가 0보다 크면 요청을 정해진 속도로 보내지 못한 것이다. 결과에 함께 적는다.
 
 ### 5. Grafana에서 결과 확인
 
-`http://localhost:13000` 접속 → 공식 k6 대시보드 자동 로드. 실행 중 또는 실행 후 시계열 그래프로 응답시간·TPS·VU 추이 확인.
+`http://localhost:13000`에 접속하면 공식 k6 대시보드가 자동으로 뜬다. 실행 중이나 실행 뒤에 응답 시간·초당 요청 수·VU 추이를 시계열 그래프로 본다.
 
 ### 6. 종료
 
