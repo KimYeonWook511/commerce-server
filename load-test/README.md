@@ -12,66 +12,70 @@
 
 ## 사전 준비
 
-### 1. k6 설치
-
-```bash
-brew install k6
-```
-
-설치 확인: `k6 version` (v0.50 이상 권장)
-
-### 2. 백엔드 로컬 실행
-
-```bash
-# 인프라 실행
-docker compose -f docker-compose.local.yml up -d
-
-# 백엔드 실행
-./gradlew bootRun
-```
-
-기본 포트: `http://localhost:8080`
-
-### 3. 상품 데이터 등록
-
-`GET /products`는 DB의 상품 데이터를 반환한다. 데이터가 비어있으면 baseline 측정이 무의미하므로 사전에 일정 개수의 상품을 등록한다 (관리자 API 또는 SQL 직접 삽입).
+- k6: `brew install k6` (v0.50 이상 권장, 확인: `k6 version`)
+- Java 21: 백엔드를 jar로 띄울 때 쓴다
 
 ---
 
-## 실행 방법
+## 측정 절차
 
-### 1. 부하 테스트 인프라 기동
+모든 시나리오가 이 절차를 따른다. 개발용 DB가 아니라 측정용 DB `commerce_loadtest`를 매번 새로 만들어 쓴다. `GET /products`가 상품을 전부 돌려주므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다.
+
+명령은 저장소 루트에서 실행한다. worktree에서 작업 중이어도 docker compose는 메인 체크아웃에서 실행한다. worktree에서 띄우면 데이터 폴더가 worktree 안에 새로 생겨 평소 데이터와 따로 논다.
+
+### 1. 인프라 기동과 측정용 DB 초기화
 
 ```bash
+docker compose -f docker-compose.local.yml up -d
 docker compose -f load-test/docker-compose.yml up -d
+set -a; source .env.local; set +a
+docker exec commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
+  -e "DROP DATABASE IF EXISTS commerce_loadtest; CREATE DATABASE commerce_loadtest"
 ```
 
-- InfluxDB: `localhost:18086`
-- Grafana: `http://localhost:13000` (anonymous viewer)
+InfluxDB는 `localhost:18086`, Grafana는 `http://localhost:13000`(로그인 없이 보기 권한)이다.
 
-### 2. k6 시나리오 실행
+### 2. 측정용 DB로 백엔드 실행
+
+같은 셸에서 실행한다. Flyway가 스키마를 만든다.
+
+`bootRun`이 아니라 jar로 띄운다. `bootRun`은 시작을 빠르게 하려고 JIT 최적화를 끄는 옵션(`-XX:TieredStopAtLevel=1`)을 붙이고 devtools를 함께 올려서, 오래 도는 측정에서 운영보다 느리게 나온다.
 
 ```bash
-k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/product-list.js
+./gradlew bootJar
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)  # macOS. 다른 OS는 Java 21 경로로 맞춘다
+LOCAL_DB_NAME=commerce_loadtest "$JAVA_HOME/bin/java" -jar build/libs/commerce-server-*.jar --spring.profiles.active=local
 ```
 
-다른 `BASE_URL`로 측정하려면:
+### 3. 시드 투입
+
+앱이 뜬 뒤 다른 셸에서 실행한다. 조회용 상품 100개가 들어간다. 시나리오에 따로 넣을 시드가 있으면 이어서 넣는다(아래 시나리오별 절). 문자셋을 지정하지 않으면 클라이언트 기본값(latin1)으로 읽혀 한글 상품명이 깨진다.
 
 ```bash
-BASE_URL=http://host.docker.internal:8080 k6 run --out influxdb=... load-test/scenarios/product-list.js
+set -a; source .env.local; set +a
+docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest < load-test/seed-products.sql
 ```
 
-### 3. Grafana에서 결과 확인
+### 4. k6 실행
 
-`http://localhost:13000` 접속 → 공식 k6 대시보드 자동 로드. 실행 중 또는 실행 후 시계열 그래프로 응답시간·TPS·VU 추이 확인.
+```bash
+k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/<시나리오 파일>
+```
 
-### 4. 인프라 종료
+앱 주소가 `http://localhost:8080`이 아니면 `BASE_URL=<주소> k6 run ...`처럼 `BASE_URL`을 준다. 요약의 `dropped_iterations`가 0보다 크면 요청을 정해진 속도로 보내지 못한 것이다. 결과에 함께 적는다.
+
+### 5. Grafana에서 결과 확인
+
+`http://localhost:13000`에 접속하면 공식 k6 대시보드가 자동으로 뜬다. 실행 중이나 실행 뒤에 응답 시간·초당 요청 수·VU 추이를 시계열 그래프로 본다.
+
+### 6. 종료
+
+앱은 실행한 셸에서 Ctrl+C로 내린다.
 
 ```bash
 docker compose -f load-test/docker-compose.yml down
+docker compose -f docker-compose.local.yml down
 ```
-
-볼륨까지 삭제하려면 `down -v` (다음 측정 시 Grafana·InfluxDB 상태 초기화).
 
 ---
 
@@ -87,7 +91,7 @@ load-test/
 │   │   └── dashboards/dashboards.yml      # dashboard provider 설정
 │   └── dashboards/
 │       └── k6-load-testing-results.json   # Grafana 공식 #2587 대시보드
-├── seed-products.sql                      # 상품 목록 조회 baseline용 상품 시드
+├── seed-products.sql                      # 모든 시나리오가 쓰는 조회용 상품 시드
 ├── seed-popular-order.sql                 # 인기 상품 주문 측정용 시드
 ├── verify-popular-order.sql               # 인기 상품 주문 측정 뒤 재고 대조
 ├── scenarios/                             # k6 시나리오 스크립트
@@ -113,55 +117,32 @@ load-test/
 
 | 시나리오 | 파일 | 목적 | threshold |
 |---|---|---|---|
-| 상품 목록 조회 baseline | `scenarios/product-list.js` | `GET /products` 단순 부하 측정 | p95 < 200ms, error < 1% |
+| 상품 목록 조회 | `scenarios/product-list.js` | 트래픽 가정의 조회 속도(기준·여유 확인)에서 `GET /products` 응답 측정 | 200 밖의 응답 < 1% |
 | 인기 상품 주문 | `scenarios/popular-product-order.js` | 상품 하나의 재고 행에 주문이 몰릴 때 주문 응답과 상품 조회가 어떻게 되는지 측정. 트래픽 가정이 아니라 한계 조건(회원 100명이 쉬지 않고 주문)이다 | 200·201·409 `STOCK-409` 밖의 응답 < 1%, 측정 도중 품절 발생. 재고 대조는 `verify-popular-order.sql` |
+
+---
+
+## 상품 목록 조회 측정
+
+측정 절차 3단계에서 `seed-products.sql`만 넣고, 4단계에서 `scenarios/product-list.js`를 실행한다.
+
+| 구간 | 시간 | 요청 | 보는 metric |
+|---|---|---|---|
+| 워밍업 | 0~30초 | 조회 초당 50건 | 보지 않는다 |
+| 기준 | 30초~1분 30초 | 조회 초당 1,000건 | `browse_base_duration` |
+| 여유 확인 | 1분 30초~2분 30초 | 조회 초당 2,000건 | `browse_double_duration` |
 
 ---
 
 ## 인기 상품 주문 측정
 
-`scenarios/popular-product-order.js`는 개발용 DB가 아니라 측정용 DB `commerce_loadtest`를 매번 새로 만들어 쓴다. `GET /products`가 상품을 전부 돌려주므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다.
-
-명령은 저장소 루트에서 실행한다.
-
-### 1. 측정용 DB 초기화
+측정 절차 3단계에서 `seed-products.sql` 다음에 `seed-popular-order.sql`을 넣고, 4단계에서 `scenarios/popular-product-order.js`를 실행한다. 이 시드는 워밍업 상품과 인기 상품(초기 재고는 파일 맨 위 `@initial_stock`)을 넣는다.
 
 ```bash
-docker compose -f docker-compose.local.yml up -d
-docker compose -f load-test/docker-compose.yml up -d
-set -a; source .env.local; set +a
-docker exec commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
-  -e "DROP DATABASE IF EXISTS commerce_loadtest; CREATE DATABASE commerce_loadtest"
-```
-
-### 2. 측정용 DB로 백엔드 실행
-
-같은 셸에서 실행한다. Flyway가 스키마를 만든다.
-
-`bootRun`이 아니라 jar로 띄운다. `bootRun`은 시작을 빠르게 하려고 JIT 최적화를 끄는 옵션(`-XX:TieredStopAtLevel=1`)을 붙이고 devtools를 함께 올려서, 오래 도는 측정에서 운영보다 느리게 나온다. jar는 Java 21로 실행한다.
-
-```bash
-./gradlew bootJar
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)  # macOS. 다른 OS는 Java 21 경로로 맞춘다
-LOCAL_DB_NAME=commerce_loadtest "$JAVA_HOME/bin/java" -jar build/libs/commerce-server-*.jar --spring.profiles.active=local
-```
-
-### 3. 시드 투입
-
-앱이 뜬 뒤 다른 셸에서 실행한다. 조회용 상품 100개, 워밍업 상품, 인기 상품(초기 재고는 파일 맨 위 `@initial_stock`)이 들어간다. 문자셋을 지정하지 않으면 클라이언트 기본값(latin1)으로 읽혀 한글 상품명이 깨지고, k6가 상품을 찾지 못한다.
-
-```bash
-set -a; source .env.local; set +a
 docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest < load-test/seed-popular-order.sql
 ```
 
-### 4. k6 실행
-
-```bash
-k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/popular-product-order.js
-```
-
-준비 단계에서 회원 100명을 가입시키고, 아래 구간을 차례로 돈다. 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
+k6는 준비 단계에서 회원 100명을 가입시키고, 아래 구간을 차례로 돈다. 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
 
 | 구간 | 시간 | 요청 | 보는 metric |
 |---|---|---|---|
@@ -169,9 +150,7 @@ k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/popular-prod
 | 대조 | 30초~1분 30초 | 조회 초당 50건 | `browse_baseline_duration` |
 | 경합 | 1분 30초~3분 30초 | 조회 초당 50건 + 회원 100명이 인기 상품을 쉬지 않고 주문 | `browse_contention_duration`, `order_success_duration`, `order_sold_out_duration`, `order_success`, `order_sold_out`, `order_unexpected` |
 
-`dropped_iterations`가 0보다 크면 조회를 정해진 속도로 보내지 못한 것이다. 결과에 함께 적는다.
-
-### 5. 재고 대조
+### 재고 대조
 
 k6가 끝나면 바로, 시드를 넣은 셸에서 실행한다. 결제 안 된 주문은 60분 뒤 만료 배치가 재고를 되돌리므로 늦으면 대조가 어긋난다.
 
