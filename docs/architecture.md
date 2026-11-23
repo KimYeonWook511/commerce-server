@@ -300,6 +300,7 @@ HTTP 요청 traceId는 스레드 로컬 MDC라 비동기 경계에서 자동 전
 
 - 영속 데이터는 MySQL에 저장한다.
 - 토큰은 Redis에 저장한다. 주문 생성·주문 취소·결제 시작의 멱등성은 Redis 에 in-flight 마커만 저장 (TTL 60초). 멱등성 진실은 DB unique 제약이다. Redis 장애 시 infra adapter 가 전용 기술 예외로 변환, application 이 catch 해 DB unique 안전망 경로로 fallback 진행 (단독 요청 정상 응답 가능). 결제 도메인은 자기 선점 port를 따로 두어 주문 도메인 것을 주입받지 않는다 — 어느 도메인 것도 아닌 공용 층을 만들지 않는다(→ PR#305).
+- Redis 명령은 200ms까지만 기다리고, 연결이 끊긴 동안에는 바로 실패시킨다. Redis가 멈춰도 요청 스레드가 오래 묶이지 않고 위의 DB 경로나 503으로 빨리 넘어가게 하기 위해서다(→ PR#391).
 - 재고 복구 이벤트는 Outbox 모듈을 중심으로 Kafka로 전달한다.
 - 외부 결제는 결제사 이름 없는 port 하나로 나가고, 네이버페이 구현체는 `payment/infrastructure/pg/naverpay`에 가둔다.
 
