@@ -5,11 +5,13 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.common.security.annotation.AuthenticatedMemberId;
@@ -22,6 +24,9 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderListResult;
+import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.OrderCancelLine;
 import com.commerce.order.presentation.http.request.OrderCancelRequest;
 import com.commerce.order.presentation.http.request.OrderCreateRequest;
@@ -40,8 +45,31 @@ public class OrderController {
 	 */
 	private static final int IDEMPOTENCY_KEY_MAX_LENGTH = 64;
 
+	private static final int MAX_PAGE_SIZE = 50;
+
 	private final CreateOrderUseCase createOrderUseCase;
 	private final CancelOrderUseCase cancelOrderUseCase;
+	private final OrderQueryService orderQueryService;
+
+	@GetMapping
+	public ResponseEntity<ApiResponse<OrderListResult>> getMyOrders(
+		@AuthenticatedMemberId Long memberId,
+		@RequestParam(required = false) Long cursor,
+		@RequestParam(defaultValue = "20") int size
+	) {
+		if ((cursor != null && cursor < 1) || size < 1 || size > MAX_PAGE_SIZE) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
+		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrders(memberId, cursor, size)));
+	}
+
+	@GetMapping("/{orderId}")
+	public ResponseEntity<ApiResponse<OrderDetailResult>> getMyOrder(
+		@AuthenticatedMemberId Long memberId,
+		@PathVariable Long orderId
+	) {
+		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrder(memberId, orderId)));
+	}
 
 	@PostMapping
 	public ResponseEntity<ApiResponse<OrderCreateResult>> createOrder(

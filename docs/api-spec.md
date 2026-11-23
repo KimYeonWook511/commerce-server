@@ -804,6 +804,111 @@
 - `409 OPTIMISTIC_LOCK_CONFLICT`: 앞선 환불의 확정과 겹쳐 결제 행 경합이 났습니다. 아무 상태도 바뀌지 않으며 다시 시도하면 됩니다. 같은 키가 처리 중인 것과는 다른 실패입니다 — 이쪽은 서로 다른 요청이 같은 결제 행을 다툰 것입니다.
 - PG 환불 실행 실패·불확실은 취소 접수를 무르지 않습니다(`refundStatus=IN_PROGRESS`, 대사가 마무리).
 
+### `GET /orders`
+
+설명:
+- 로그인한 회원의 주문을 최신순으로 조회합니다.
+- 커서 방식으로 나눠 보냅니다. 다음 페이지는 응답의 `nextCursor`를 `cursor`로 보내 받습니다. 목록을 넘기는 사이 새 주문이 생겨도 같은 주문이 두 번 나오거나 빠지지 않습니다.
+- `paymentStatus`는 그 주문의 마지막 결제 시도 상태입니다. 결제를 시작하지 않은 주문은 `null`입니다.
+
+요청:
+- Query Parameter
+  - `cursor`: 선택, 양수. 이 주문 ID보다 앞선 주문부터 줍니다. 없으면 가장 최근 주문부터입니다.
+  - `size`: 선택, 1 이상 50 이하. 기본값 20
+
+응답:
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "OK",
+  "data": {
+    "orders": [
+      {
+        "orderId": 12,
+        "status": "PAID",
+        "totalPrice": 20000,
+        "orderedAt": "2026-11-23T12:30",
+        "productName": "첫 품목의 상품 이름",
+        "itemCount": 2,
+        "paymentStatus": "SUCCEEDED"
+      }
+    ],
+    "nextCursor": 12
+  }
+}
+```
+
+- `productName`: 첫 품목의 상품 이름. 지금 상품 이름을 읽으므로 주문 뒤에 이름이 바뀌었으면 바뀐 이름이 나옵니다. 삭제된 상품도 이름을 줍니다.
+- `itemCount`: 품목 수
+- `nextCursor`: 더 읽을 주문이 없으면 `null`
+- `status`: 주문 상태. `INIT`(결제 전), `PAID`(결제 완료. 부분취소돼도 남은 품목이 있으면 이 값), `CANCELED`(모든 품목이 취소됐거나 결제 없이 만료됨)
+- `orderedAt`: 주문 시각. 분까지 줍니다.
+- `paymentStatus`: 결제 상태. 승인을 기다리는 결제와 결과를 모르는 결제는 회원이 할 일이 같아 `PENDING` 하나로 줍니다.
+
+  | 값 | 뜻 | 내부 결제 상태 |
+  | --- | --- | --- |
+  | `READY` | 결제 대기 | `READY` |
+  | `PENDING` | 확인 중 | `IN_PROGRESS` · `UNKNOWN` |
+  | `SUCCEEDED` | 완료 | `SUCCEEDED` |
+  | `FAILED` | 실패 | `FAILED` |
+  | `REJECTED` | 받아들이지 않음 | `REJECTED` |
+  | `EXPIRED` | 중단 | `EXPIRED` |
+
+실패 응답:
+- `400 INVALID_REQUEST`: `cursor`가 양수가 아니거나 `size`가 1~50을 벗어남
+
+### `GET /orders/{orderId}`
+
+설명:
+- 로그인한 회원의 주문 하나를 품목·결제 정보와 함께 조회합니다.
+- 다른 회원의 주문은 없는 주문과 같은 응답을 받아 있는지조차 드러나지 않습니다.
+
+요청:
+- Path
+  - `orderId`: 주문 ID
+
+응답:
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "OK",
+  "data": {
+    "orderId": 12,
+    "status": "PAID",
+    "totalPrice": 20000,
+    "orderedAt": "2026-11-23T12:30",
+    "items": [
+      {
+        "orderItemId": 31,
+        "productId": 5,
+        "productName": "상품 이름",
+        "unitPrice": 10000,
+        "quantity": 2,
+        "cancelledQuantity": 1
+      }
+    ],
+    "payment": {
+      "status": "SUCCEEDED",
+      "approvedAmount": 20000,
+      "refundSucceededAmount": 10000,
+      "refundStatus": "SUCCEEDED"
+    }
+  }
+}
+```
+
+- `items`: 담은 순서대로 줍니다. `unitPrice`는 주문 시점 단가이고, `cancelledQuantity`는 지금까지 취소된 수량입니다. 부분취소(`POST /orders/{orderId}/cancel`)에 보낼 `orderItemId`를 여기서 얻습니다.
+- `payment`: 마지막 결제 시도의 정보. 결제를 시작하지 않은 주문은 `null`입니다.
+  - `status`: `GET /orders`의 `paymentStatus`와 같은 값
+  - `approvedAmount`: 승인된 금액. 승인 전이면 0
+  - `refundSucceededAmount`: 실제로 돌아간 환불 금액의 누계. 주문 취소 응답의 `refundedAmount`는 그 취소 한 건의 금액이라 뜻이 다릅니다
+  - `refundStatus`: 열린 환불이 없으면 `null`. 돌려주기로 한 금액이 다 돌아갔으면 `SUCCEEDED`, 아직 남았으면 `PENDING`. 사람이 처리해야 하는 환불도 `PENDING`입니다. 같은 뜻을 주문 취소 응답은 `COMPLETED`·`IN_PROGRESS`로 줍니다
+
+실패 응답:
+- `404 ORDER_NOT_FOUND`: 주문이 없거나 다른 회원의 주문
+
 ## 결제
 
 ### `POST /payments`
