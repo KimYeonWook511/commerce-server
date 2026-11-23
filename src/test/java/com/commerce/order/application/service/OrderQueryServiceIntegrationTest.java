@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,19 +22,22 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.common.jpa.JpaConfig;
-import com.commerce.order.application.dto.OrderRefundStatus;
-import com.commerce.order.application.dto.OrderSummaryResult;
 import com.commerce.order.application.dto.OrderDetailResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.dto.OrderPaymentStatus;
+import com.commerce.order.application.dto.OrderRefundStatus;
+import com.commerce.order.application.dto.OrderSummaryResult;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.infrastructure.persistence.OrderRepositoryAdapter;
+import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
@@ -41,23 +45,29 @@ import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.infrastructure.persistence.OrderPaymentReaderAdapter;
 import com.commerce.payment.infrastructure.persistence.PaymentRepositoryAdapter;
+import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.infrastructure.persistence.ProductNameReaderAdapter;
 import com.commerce.product.infrastructure.persistence.ProductRepositoryAdapter;
+import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
 /**
  * 주문 조회가 상품·결제를 실제 쿼리로 엮어 읽는지 MySQL로 확인한다. 주문 수에 따라 쿼리가 늘지 않는지는
  * 실제로 나간 문장 수로만 드러난다.
+ *
+ * <p>테스트 트랜잭션을 끄고 준비 데이터를 저장마다 커밋한다. 서비스가 운영처럼 자기 트랜잭션을 열고 닫아야
+ * 그 경계 밖의 지연 로딩이 드러난다.
  */
 @Tag("docker")
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Import({
 	JpaConfig.class,
@@ -66,7 +76,11 @@ import jakarta.persistence.EntityManagerFactory;
 	ProductRepositoryAdapter.class,
 	ProductNameReaderAdapter.class,
 	PaymentRepositoryAdapter.class,
-	OrderPaymentReaderAdapter.class
+	OrderPaymentReaderAdapter.class,
+	PersistenceCleanupTestSupport.class,
+	OrderPersistenceTestSupport.class,
+	PaymentPersistenceTestSupport.class,
+	ProductPersistenceTestSupport.class
 })
 class OrderQueryServiceIntegrationTest {
 
@@ -90,14 +104,28 @@ class OrderQueryServiceIntegrationTest {
 	private PaymentRepository paymentRepository;
 
 	@Autowired
-	private EntityManager entityManager;
+	private EntityManagerFactory entityManagerFactory;
 
 	@Autowired
-	private EntityManagerFactory entityManagerFactory;
+	private PersistenceCleanupTestSupport cleanup;
+
+	@Autowired
+	private OrderPersistenceTestSupport orderPersistence;
+
+	@Autowired
+	private PaymentPersistenceTestSupport paymentPersistence;
+
+	@Autowired
+	private ProductPersistenceTestSupport productPersistence;
 
 	// 회원은 식별자로만 참조하고 외래 키가 없어 실제 행 없이 가상 식별자를 쓴다.
 	private static long nextMemberId = 9000L;
 	private static long nextRefundId = 9000L;
+
+	@AfterEach
+	void tearDown() {
+		cleanup.deleteAllInBatch(orderPersistence, paymentPersistence, productPersistence);
+	}
 
 	@DisplayName("목록 조회의 쿼리 수는 주문 수와 상관없이 같다")
 	@Test
@@ -106,7 +134,6 @@ class OrderQueryServiceIntegrationTest {
 		long manyMemberId = ++nextMemberId;
 		saveOrdersWithPayment(fewMemberId, 1);
 		saveOrdersWithPayment(manyMemberId, 5);
-		flushAndClear();
 
 		long fewQueries = countQueries(() -> orderQueryService.getMyOrders(fewMemberId, null, 20));
 		long manyQueries = countQueries(() -> orderQueryService.getMyOrders(manyMemberId, null, 20));
@@ -120,11 +147,12 @@ class OrderQueryServiceIntegrationTest {
 		long memberId = ++nextMemberId;
 		Order unpaid = saveOrder(memberId, product("상품"));
 		Order expired = saveOrder(memberId, product("상품"));
-		Payment expiredPayment = paymentRepository.save(startedPayment(expired));
+		Payment expiredPayment = startedPayment(expired);
 		expiredPayment.expire(PaymentCloseCode.ORDER_EXPIRED);
+		paymentRepository.save(expiredPayment);
 		expired.cancelBeforePayment();
+		orderRepository.save(expired);
 		Order cancelled = saveFullyCancelledOrderAfterRetry(memberId);
-		flushAndClear();
 
 		OrderListResult result = orderQueryService.getMyOrders(memberId, null, 20);
 
@@ -141,7 +169,6 @@ class OrderQueryServiceIntegrationTest {
 	void getMyOrder_whenRefundNotYetSucceeded_returnsPendingRefund() {
 		long memberId = ++nextMemberId;
 		Order cancelled = saveFullyCancelledOrderAfterRetry(memberId);
-		flushAndClear();
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, cancelled.getId());
 
@@ -156,7 +183,6 @@ class OrderQueryServiceIntegrationTest {
 	void getMyOrder_whenNoPayment_leavesPaymentNull() {
 		long memberId = ++nextMemberId;
 		Order order = saveOrder(memberId, product("결제 전 상품"));
-		flushAndClear();
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
 
@@ -169,12 +195,8 @@ class OrderQueryServiceIntegrationTest {
 	void getMyOrder_whenRestarted_returnsLatestAttempt() {
 		long memberId = ++nextMemberId;
 		Order order = saveOrder(memberId, product("상품"));
-		Payment first = paymentRepository.save(startedPayment(order));
-		first.expire(PaymentCloseCode.SUPERSEDED);
-		// 앞 결제가 주문 자리를 놓은 것이 먼저 반영돼야 새 결제가 그 자리를 잡는다
-		entityManager.flush();
+		saveAbandonedPayment(order);
 		paymentRepository.save(startedPayment(order));
-		flushAndClear();
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
 
@@ -190,7 +212,6 @@ class OrderQueryServiceIntegrationTest {
 		payment.markInProgress("pg-unknown-" + order.getId(), NOW);
 		payment.markUnknown();
 		paymentRepository.save(payment);
-		flushAndClear();
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
 
@@ -207,7 +228,6 @@ class OrderQueryServiceIntegrationTest {
 		payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "refund-" + order.getId());
 		payment.recordRefundSuccess(4_000);
 		paymentRepository.save(payment);
-		flushAndClear();
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
 
@@ -224,7 +244,7 @@ class OrderQueryServiceIntegrationTest {
 		Product product = product("삭제된 상품");
 		Order order = saveOrder(memberId, product);
 		product.softDelete();
-		flushAndClear();
+		productRepository.save(product);
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
 
@@ -237,7 +257,6 @@ class OrderQueryServiceIntegrationTest {
 		long ownerId = ++nextMemberId;
 		long otherId = ++nextMemberId;
 		Order order = saveOrder(ownerId, product("상품"));
-		flushAndClear();
 
 		assertThatThrownBy(() -> orderQueryService.getMyOrder(otherId, order.getId()))
 			.isInstanceOf(OrderException.class)
@@ -247,15 +266,21 @@ class OrderQueryServiceIntegrationTest {
 	/** 첫 결제를 중단하고 다시 시작해 승인받은 뒤 전부 취소했다. 환불은 결제사 응답을 아직 받지 못했다 */
 	private Order saveFullyCancelledOrderAfterRetry(long memberId) {
 		Order order = saveOrder(memberId, product("상품"));
-		Payment abandoned = paymentRepository.save(startedPayment(order));
-		abandoned.expire(PaymentCloseCode.SUPERSEDED);
-		entityManager.flush();
+		saveAbandonedPayment(order);
 		Payment payment = succeededPayment(order);
 		payment.openRefund(Optional.empty(), order.getTotalPrice(), RefundReason.ORDER_CANCELED, "refund-" + order.getId());
+		paymentRepository.save(payment);
 		order.completePayment();
 		// 환불 행은 이 조회와 상관없어 저장하지 않고, 취소 내역에는 가상의 환불 식별자를 남긴다.
 		order.applyCancellation(order.planCancellation(List.of()), ++nextRefundId);
-		return order;
+		return orderRepository.save(order);
+	}
+
+	/** 결제를 시작했다가 새 결제에 자리를 내주고 끝났다. 저장이 커밋돼야 새 결제가 그 주문 자리를 잡는다 */
+	private void saveAbandonedPayment(Order order) {
+		Payment abandoned = startedPayment(order);
+		abandoned.expire(PaymentCloseCode.SUPERSEDED);
+		paymentRepository.save(abandoned);
 	}
 
 	private void saveOrdersWithPayment(long memberId, int count) {
@@ -263,8 +288,7 @@ class OrderQueryServiceIntegrationTest {
 			Order order = Order.create(memberId);
 			order.addOrderItem(product("상품 A").getId(), 1, 5_000);
 			order.addOrderItem(product("상품 B").getId(), 1, 5_000);
-			orderRepository.save(order);
-			paymentRepository.save(succeededPayment(order));
+			paymentRepository.save(succeededPayment(orderRepository.save(order)));
 		}
 	}
 
@@ -284,23 +308,18 @@ class OrderQueryServiceIntegrationTest {
 			"PK-" + suffix, "IDEM-" + suffix, order.getTotalPrice());
 	}
 
+	/** 승인까지 마친 결제. 저장하지 않는다 */
 	private Payment succeededPayment(Order order) {
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-" + order.getId(), NOW);
 		payment.succeed(order.getTotalPrice(), "pg-tx-" + order.getId());
-		return paymentRepository.save(payment);
-	}
-
-	private void flushAndClear() {
-		entityManager.flush();
-		entityManager.clear();
+		return payment;
 	}
 
 	private long countQueries(Runnable query) {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.clear();
 		query.run();
-		entityManager.clear();
 		return statistics.getPrepareStatementCount();
 	}
 }
