@@ -1,19 +1,24 @@
 package com.commerce.order.presentation.http;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -33,6 +38,16 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderItemResult;
+import com.commerce.order.application.dto.OrderListResult;
+import com.commerce.order.application.dto.OrderPaymentResult;
+import com.commerce.order.application.dto.OrderPaymentStatus;
+import com.commerce.order.application.dto.OrderRefundStatus;
+import com.commerce.order.application.dto.OrderSummaryResult;
+import com.commerce.order.application.service.OrderQueryService;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.OrderCancelLine;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.common.security.filter.TokenAuthenticationFilter;
@@ -60,7 +75,94 @@ class OrderControllerTest {
 	private CancelOrderUseCase cancelOrderUseCase;
 
 	@MockitoBean
+	private OrderQueryService orderQueryService;
+
+	@MockitoBean
 	private TokenValidator tokenValidator;
+
+	@DisplayName("내 주문 목록은 커서와 크기를 받아 목록과 다음 커서를 준다")
+	@Test
+	void getMyOrders_whenValidRequest_returnsOrders() throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrders(1L, 30L, 2)).willReturn(new OrderListResult(
+			List.of(new OrderSummaryResult(20L, OrderStatus.PAID, 10_000, LocalDateTime.of(2026, 11, 23, 12, 0),
+				"상품", 2, OrderPaymentStatus.SUCCEEDED)),
+			20L));
+
+		mockMvc.perform(get("/orders")
+				.header("Authorization", "Bearer access-token")
+				.param("cursor", "30")
+				.param("size", "2"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.orders[0].orderId").value(20))
+			.andExpect(jsonPath("$.data.orders[0].status").value("PAID"))
+			.andExpect(jsonPath("$.data.orders[0].orderedAt").value("2026-11-23T12:00"))
+			.andExpect(jsonPath("$.data.orders[0].productName").value("상품"))
+			.andExpect(jsonPath("$.data.orders[0].itemCount").value(2))
+			.andExpect(jsonPath("$.data.orders[0].paymentStatus").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data.nextCursor").value(20));
+	}
+
+	@DisplayName("크기를 보내지 않으면 20건씩 읽는다")
+	@Test
+	void getMyOrders_whenSizeMissing_usesDefaultSize() throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrders(1L, null, 20)).willReturn(new OrderListResult(List.of(), null));
+
+		mockMvc.perform(get("/orders").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk());
+
+		then(orderQueryService).should().getMyOrders(1L, null, 20);
+	}
+
+	@DisplayName("크기가 1~50을 벗어나거나 커서가 양수가 아니면 400으로 거절한다")
+	@ParameterizedTest(name = "cursor={0}, size={1}")
+	@CsvSource({"'', 0", "'', 51", "0, 20", "-1, 20"})
+	void getMyOrders_whenOutOfRange_returnsBadRequest(String cursor, String size) throws Exception {
+		stubForToken();
+
+		mockMvc.perform(get("/orders")
+				.header("Authorization", "Bearer access-token")
+				.param("cursor", cursor)
+				.param("size", size))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("COMMON-400"));
+
+		then(orderQueryService).should(never()).getMyOrders(anyLong(), any(), anyInt());
+	}
+
+	@DisplayName("주문 상세는 품목과 결제 정보를 준다")
+	@Test
+	void getMyOrder_whenFound_returnsDetail() throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrder(1L, 10L)).willReturn(new OrderDetailResult(
+			10L, OrderStatus.PAID, 10_000, LocalDateTime.of(2026, 11, 23, 12, 0),
+			List.of(new OrderItemResult(11L, 100L, "상품", 5_000, 2, 1)),
+			new OrderPaymentResult(OrderPaymentStatus.SUCCEEDED, 10_000, 5_000, OrderRefundStatus.SUCCEEDED)));
+
+		mockMvc.perform(get("/orders/10").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.orderId").value(10))
+			.andExpect(jsonPath("$.data.items[0].orderItemId").value(11))
+			.andExpect(jsonPath("$.data.items[0].productName").value("상품"))
+			.andExpect(jsonPath("$.data.items[0].cancelledQuantity").value(1))
+			.andExpect(jsonPath("$.data.orderedAt").value("2026-11-23T12:00"))
+			.andExpect(jsonPath("$.data.payment.status").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data.payment.approvedAmount").value(10000))
+			.andExpect(jsonPath("$.data.payment.refundSucceededAmount").value(5000))
+			.andExpect(jsonPath("$.data.payment.refundStatus").value("SUCCEEDED"));
+	}
+
+	@DisplayName("없거나 남의 주문이면 404로 답한다")
+	@Test
+	void getMyOrder_whenNotFound_returnsNotFound() throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrder(1L, 10L)).willThrow(new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
+
+		mockMvc.perform(get("/orders/10").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("ORDER-404"));
+	}
 
 	@DisplayName("유효한 주문 생성 요청이면 201을 반환한다")
 	@Test

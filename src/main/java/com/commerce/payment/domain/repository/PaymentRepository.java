@@ -61,6 +61,9 @@ public interface PaymentRepository {
 	 */
 	Set<Long> findOrderIdsWithPaymentPastApprovalCall(Collection<Long> orderIds);
 
+	/** 주어진 주문마다 가장 나중에 시작한 결제 하나 */
+	List<Payment> findLatestByOrderIds(Collection<Long> orderIds);
+
 	/**
 	 * 승인을 호출하고 응답을 기다리는 결제 중 대사 대상.
 	 * 회차별로 나눠 고르고 임계 시각은 코드가 간격표에서 계산해 넘긴다 — 간격 계산을 조회에 넣으면

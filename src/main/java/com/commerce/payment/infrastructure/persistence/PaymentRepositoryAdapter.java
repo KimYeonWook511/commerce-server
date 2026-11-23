@@ -128,6 +128,14 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
 	}
 
 	@Override
+	public List<Payment> findLatestByOrderIds(Collection<Long> orderIds) {
+		if (orderIds.isEmpty()) {
+			return List.of();
+		}
+		return jpaPaymentRepository.findLatestByOrderIdIn(orderIds);
+	}
+
+	@Override
 	public List<ReconcileTarget> findInProgressReconcileTargets(
 		LocalDateTime requestedBefore,
 		int minReconcileCount,
