@@ -8,6 +8,8 @@
 - **환경**: 로컬 (운영 환경 측정·CI 통합은 별도 트랙)
 - **목적**: 주요 API의 baseline 측정, 병목 분석, before/after 비교를 통한 개선 검증
 
+---
+
 ## 사전 준비
 
 ### 1. k6 설치
@@ -33,6 +35,8 @@ docker compose -f docker-compose.local.yml up -d
 ### 3. 상품 데이터 등록
 
 `GET /products`는 DB의 상품 데이터를 반환한다. 데이터가 비어있으면 baseline 측정이 무의미하므로 사전에 일정 개수의 상품을 등록한다 (관리자 API 또는 SQL 직접 삽입).
+
+---
 
 ## 실행 방법
 
@@ -69,6 +73,8 @@ docker compose -f load-test/docker-compose.yml down
 
 볼륨까지 삭제하려면 `down -v` (다음 측정 시 Grafana·InfluxDB 상태 초기화).
 
+---
+
 ## 디렉토리 구조
 
 ```
@@ -81,16 +87,89 @@ load-test/
 │   │   └── dashboards/dashboards.yml      # dashboard provider 설정
 │   └── dashboards/
 │       └── k6-load-testing-results.json   # Grafana 공식 #2587 대시보드
+├── seed-products.sql                      # 상품 목록 조회 baseline용 상품 시드
+├── seed-popular-order.sql                 # 인기 상품 주문 측정용 시드
+├── verify-popular-order.sql               # 인기 상품 주문 측정 뒤 재고 대조
 ├── scenarios/                             # k6 시나리오 스크립트
-│   └── product-list.js
+│   ├── product-list.js
+│   └── popular-product-order.js
 └── results/                               # 측정 결과 기록 (YYYY-MM-DD-<scenario>.md)
 ```
 
+---
+
 ## 시나리오 목록
 
-| 시나리오 | 파일 | 목적 | 가설 SLO |
+| 시나리오 | 파일 | 목적 | threshold |
 |---|---|---|---|
 | 상품 목록 조회 baseline | `scenarios/product-list.js` | `GET /products` 단순 부하 측정 | p95 < 200ms, error < 1% |
+| 인기 상품 주문 | `scenarios/popular-product-order.js` | 상품 하나의 재고 행에 주문이 몰릴 때 주문 응답과 상품 조회가 어떻게 되는지 측정 | 200·201·409 `STOCK-409` 밖의 응답 < 1%, 측정 도중 품절 발생. 재고 대조는 `verify-popular-order.sql` |
+
+---
+
+## 인기 상품 주문 측정
+
+`scenarios/popular-product-order.js`는 개발용 DB가 아니라 측정용 DB `commerce_loadtest`를 매번 새로 만들어 쓴다. `GET /products`가 상품을 전부 돌려주므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다.
+
+명령은 저장소 루트에서 실행한다.
+
+### 1. 측정용 DB 초기화
+
+```bash
+docker compose -f docker-compose.local.yml up -d
+set -a; source .env.local; set +a
+docker exec commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
+  -e "DROP DATABASE IF EXISTS commerce_loadtest; CREATE DATABASE commerce_loadtest"
+```
+
+### 2. 측정용 DB로 백엔드 실행
+
+같은 셸에서 실행한다. Flyway가 스키마를 만든다.
+
+`bootRun`이 아니라 jar로 띄운다. `bootRun`은 시작을 빠르게 하려고 JIT 최적화를 끄는 옵션(`-XX:TieredStopAtLevel=1`)을 붙이고 devtools를 함께 올려서, 오래 도는 측정에서 운영보다 느리게 나온다. jar는 Java 21로 실행한다.
+
+```bash
+./gradlew bootJar
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)  # macOS. 다른 OS는 Java 21 경로로 맞춘다
+LOCAL_DB_NAME=commerce_loadtest "$JAVA_HOME/bin/java" -jar build/libs/commerce-server-*.jar --spring.profiles.active=local
+```
+
+### 3. 시드 투입
+
+앱이 뜬 뒤 다른 셸에서 실행한다. 조회용 상품 100개, 워밍업 상품, 인기 상품(초기 재고는 파일 맨 위 `@initial_stock`)이 들어간다. 문자셋을 지정하지 않으면 클라이언트 기본값(latin1)으로 읽혀 한글 상품명이 깨지고, k6가 상품을 찾지 못한다.
+
+```bash
+set -a; source .env.local; set +a
+docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest < load-test/seed-popular-order.sql
+```
+
+### 4. k6 실행
+
+```bash
+k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/popular-product-order.js
+```
+
+준비 단계에서 회원 100명을 가입시키고, 아래 구간을 차례로 돈다. 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
+
+| 구간 | 시간 | 요청 | 보는 metric |
+|---|---|---|---|
+| 워밍업 | 0~30초 | 조회 초당 50건, 워밍업 상품 주문 초당 5건 | 보지 않는다 |
+| 대조 | 30초~1분 30초 | 조회 초당 50건 | `browse_baseline_duration` |
+| 경합 | 1분 30초~3분 30초 | 조회 초당 50건 + 회원 100명이 인기 상품을 쉬지 않고 주문 | `browse_contention_duration`, `order_success_duration`, `order_sold_out_duration`, `order_success`, `order_sold_out`, `order_unexpected` |
+
+`dropped_iterations`가 0보다 크면 조회를 정해진 속도로 보내지 못한 것이다. 결과에 함께 적는다.
+
+### 5. 재고 대조
+
+k6가 끝나면 바로 실행한다. 결제 안 된 주문은 60분 뒤 만료 배치가 재고를 되돌리므로 늦으면 대조가 어긋난다.
+
+```bash
+docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -t commerce_loadtest < load-test/verify-popular-order.sql
+```
+
+`sold_within_initial`·`remaining_not_negative`·`stock_balanced`가 모두 1이고 `not_init_orders`가 0이어야 한다. `success_orders`는 k6의 `order_success`와 같아야 한다.
+
+---
 
 ## 결과 기록 형식
 
@@ -103,20 +182,26 @@ load-test/
 - 관찰 사항 (응답시간 분포 특징, 병목 후보)
 - (선택) Grafana 스크린샷 경로
 
+---
+
 ## 시나리오 작성 규칙
 
 - **하나의 스크립트 = 하나의 가설**: 한 시나리오가 한 가지 질문에 답하도록 설계
 - **`group`으로 단계 묶기**: 다단계 플로우는 `group`으로 묶어 단계별 응답시간 분리
-- **think time(`sleep`)**: 현실적 트래픽 패턴을 위해 요청 간 sleep 포함
-- **`thresholds` 명시**: SLO를 `thresholds`로 표현. 첫 측정 시에는 가설 SLO로 시작하고 baseline 결과에 따라 조정
+- **think time(`sleep`)**: 현실적 트래픽 패턴을 위해 요청 간 sleep 포함. 경합처럼 최대 압력을 재는 시나리오는 빼고 그 이유를 스크립트에 적는다
+- **`thresholds` 명시**: 기능이 바뀌어도 지켜져야 하는 것(정합성, 비정상 응답 비율)을 `thresholds`로 둔다. 처음 재는 시나리오는 응답 시간을 판정하지 않고 기록하며, 응답 시간 기준은 그 결과를 근거로 다음 회차부터 둔다
 - **`BASE_URL` 환경 변수**: 환경별로 override 가능하도록 `__ENV.BASE_URL` 사용
 - **HTTP status check**: `check`로 응답 검증
+
+---
 
 ## 환경 한계
 
 - 본 환경의 측정 결과는 **로컬 머신 사양에 의존**한다. 절대 수치보다 **개선 전/후 상대 비교**에 활용한다.
 - Grafana는 anonymous viewer가 활성화된 **로컬 전용** 설정이다. 운영 환경에 그대로 사용하지 않는다.
 - 운영 환경 측정·모니터링 인프라·CI 자동 실행은 본 트랙의 범위 밖이다.
+
+---
 
 ## 트러블슈팅
 
@@ -138,6 +223,8 @@ k6 native InfluxDB v1 output은 현재 유효하다. 향후 deprecation 시 `xk6
 
 - 호스트에서 k6 실행: `localhost:8080` 기본값 사용
 - Docker 컨테이너에서 k6 실행: `host.docker.internal:8080` (Mac/Windows) 또는 호스트 IP (Linux)
+
+---
 
 ## 참고
 
