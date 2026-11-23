@@ -2,9 +2,11 @@
 제목은 문제나 요청을 설명하는 문장으로 쓰고 `feat:` 같은 접두어를 붙이지 않는다.
 예: 주문 취소 시 결제 진행 경합 방어가 없다
 
-분류는 라벨로 한다. 커밋 타입과는 이렇게 대응한다.
-feat → enhancement, fix → bug, refactor → refactor, docs → documentation, chore → tooling
-구현 전에 방향이나 정책부터 정해야 하면 discussion을 함께 붙인다.
+분류는 라벨로 한다. 종류 라벨 하나를 붙이고, 커밋 타입과는 이렇게 대응한다.
+feat → enhancement, fix → bug, refactor → refactor, docs → documentation, test → test, chore → tooling
+아래 라벨은 필요하면 종류 라벨에 더한다.
+- discussion: 구현 전에 방향이나 정책부터 정해야 한다. 방향에 따라 종류가 갈리면 이것만 붙이고, 방향을 정한 뒤 종류 라벨을 더한다
+- performance: 성능·부하에 관한 일이다
 -->
 
 ## 배경
