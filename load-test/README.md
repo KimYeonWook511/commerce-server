@@ -103,7 +103,7 @@ load-test/
 | 시나리오 | 파일 | 목적 | threshold |
 |---|---|---|---|
 | 상품 목록 조회 baseline | `scenarios/product-list.js` | `GET /products` 단순 부하 측정 | p95 < 200ms, error < 1% |
-| 인기 상품 주문 | `scenarios/popular-product-order.js` | 상품 하나의 재고 행에 주문이 몰릴 때 주문 응답과 상품 조회가 어떻게 되는지 측정 | 200·201·409 `STOCK-409` 밖의 응답 < 1%, 측정 도중 품절 발생. 재고 대조는 `verify-popular-order.sql` |
+| 인기 상품 주문 | `scenarios/popular-product-order.js` | 상품 하나의 재고 행에 주문이 몰릴 때 주문 응답과 상품 조회가 어떻게 되는지 측정. 트래픽 가정이 아니라 한계 조건(회원 100명이 쉬지 않고 주문)이다 | 200·201·409 `STOCK-409` 밖의 응답 < 1%, 측정 도중 품절 발생. 재고 대조는 `verify-popular-order.sql` |
 
 ---
 
@@ -177,6 +177,7 @@ docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --defa
 측정 결과는 `results/YYYY-MM-DD-<scenario>.md`로 작성한다. 포함 항목:
 
 - 측정 환경 (k6 버전, 백엔드·DB 사양, 상품 데이터 개수)
+- 트래픽 가정과 근거. 한계를 찾는 측정이면 그렇다고 적는다
 - 설정 (vus, duration, thresholds)
 - 측정 결과 (p50, p95, p99, TPS, 에러율, 총 요청 수)
 - threshold 통과 여부
@@ -189,7 +190,8 @@ docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --defa
 
 - **하나의 스크립트 = 하나의 가설**: 한 시나리오가 한 가지 질문에 답하도록 설계
 - **`group`으로 단계 묶기**: 다단계 플로우는 `group`으로 묶어 단계별 응답시간 분리
-- **think time(`sleep`)**: 현실적 트래픽 패턴을 위해 요청 간 sleep 포함. 경합처럼 최대 압력을 재는 시나리오는 빼고 그 이유를 스크립트에 적는다
+- **부하는 트래픽 가정에서**: 요청 속도·인원은 목표로 하는 서비스 규모에서 끌어낸 트래픽 가정으로 정한다. 어디서 무너지는지 찾는 한계 측정은 시나리오 목록에 그렇다고 밝힌다
+- **think time(`sleep`)**: 현실적 트래픽 패턴을 위해 요청 간 sleep 포함
 - **`thresholds` 명시**: 기능이 바뀌어도 지켜져야 하는 것(정합성, 비정상 응답 비율)을 `thresholds`로 둔다. 처음 재는 시나리오는 응답 시간을 판정하지 않고 기록하며, 응답 시간 기준은 그 결과를 근거로 다음 회차부터 둔다
 - **`BASE_URL` 환경 변수**: 환경별로 override 가능하도록 `__ENV.BASE_URL` 사용
 - **HTTP status check**: `check`로 응답 검증
