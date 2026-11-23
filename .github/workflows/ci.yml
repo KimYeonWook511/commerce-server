@@ -6,7 +6,7 @@ on:
 
 jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflow에 여러 job 가능
   # 이 PR이 코드를 바꿨는지 판정한다. 문서·AI 도구 설정만 바꾼 PR은 아래 두 테스트 잡을 건너뛴다.
-  # 두 테스트 잡의 name은 브랜치 보호의 필수 체크 이름이라 바꾸지 않는다. 건너뛴 잡은 성공으로 보고된다.
+  # 두 테스트 잡의 name은 브랜치 보호의 필수 체크 이름이다. 바꾸면 브랜치 보호 설정의 필수 체크도 함께 바꿔야 한다. 건너뛴 잡은 성공으로 보고된다.
   changes:
     name: 변경 경로 판정
     runs-on: ubuntu-latest
@@ -59,9 +59,9 @@ jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflo
       - name: 단위/슬라이스 테스트 실행
         run: ./gradlew test --no-daemon
 
-  # 통합 + 배치 테스트: Docker/Testcontainers 가 필요한 잡. unit-slice 와 병렬로 돈다.
+  # 통합·배치·동시성 테스트: Docker/Testcontainers 가 필요한 잡. unit-slice 와 병렬로 돈다.
   integration:
-    name: 통합/배치 테스트
+    name: 통합 테스트
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
