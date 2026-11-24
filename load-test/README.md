@@ -118,7 +118,7 @@ load-test/
 | 시나리오 | 파일 | 목적 | threshold |
 |---|---|---|---|
 | 상품 목록 조회 | `scenarios/product-list.js` | 트래픽 가정의 조회 속도(기준·여유 확인)에서 `GET /products` 응답 측정 | 200 밖의 응답 < 1% |
-| 인기 상품 주문 | `scenarios/popular-product-order.js` | 트래픽 가정의 주문·조회 속도(기준·여유 확인)에서 인기 상품 하나에 주문이 몰릴 때 주문 응답과 상품 조회 측정 | 200·201 밖의 응답 < 1%. 재고 대조는 `verify-popular-order.sql` |
+| 인기 상품 주문 | `scenarios/popular-product-order.js` | 트래픽 가정의 주문·조회 속도(기준·여유 확인)에서 인기 상품 하나에 주문이 몰릴 때 주문 응답과 상품 조회 측정. 측정 중에 품절이 나는 경우도 잰다 | 200·201(품절 측정은 재고 부족 409 포함) 밖의 응답 < 1%. 재고 대조는 `verify-popular-order.sql` |
 
 ---
 
@@ -142,7 +142,7 @@ load-test/
 docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest < load-test/seed-popular-order.sql
 ```
 
-k6는 준비 단계에서 회원 1,000명을 가입시키고, 회원들이 돌아가며 주문한다. 재고는 품절되지 않게 넉넉히 둔다. 아래 구간을 차례로 돌고, 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
+k6는 준비 단계에서 회원 1,000명을 가입시키고, 회원들이 돌아가며 주문한다. 기본은 재고를 품절되지 않게 넉넉히 둔다. 아래 구간을 차례로 돌고, 응답 시간은 구간별 metric으로 나뉘어 요약에 나온다.
 
 | 구간 | 시간 | 요청 | 보는 metric |
 |---|---|---|---|
@@ -152,6 +152,18 @@ k6는 준비 단계에서 회원 1,000명을 가입시키고, 회원들이 돌�
 
 조회 속도가 상품 목록 조회 측정과 같아서, 두 결과의 조회 응답 시간을 비교하면 주문 때문에 조회가 얼마나 느려졌는지 알 수 있다.
 
+### 품절 측정
+
+측정 중에 품절이 날 때를 재려면 초기 재고를 9,000으로 넣고 `SOLD_OUT=1`로 실행한다. 기준 구간 도중에 품절되고, 그 뒤 주문은 재고 부족 409(`STOCK-409`)를 받는다. 이 409는 정상 응답으로 세고, 응답 시간은 `sold_out_base_duration`·`sold_out_double_duration`에 따로 나온다.
+
+```bash
+{ echo "SET @initial_stock = 9000;"; cat load-test/seed-popular-order.sql; } | \
+  docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 commerce_loadtest
+SOLD_OUT=1 k6 run --out influxdb=http://localhost:18086/k6 load-test/scenarios/popular-product-order.js
+```
+
+품절 전후를 나눠 보려면 InfluxDB에서 `sold_out_base_duration`의 첫 기록 시각으로 기준 구간을 자른다.
+
 ### 재고 대조
 
 k6가 끝나면 바로, 시드를 넣은 셸에서 실행한다. 결제 안 된 주문은 60분 뒤 만료 배치가 재고를 되돌리므로 늦으면 대조가 어긋난다.
@@ -160,7 +172,7 @@ k6가 끝나면 바로, 시드를 넣은 셸에서 실행한다. 결제 안 된 
 docker exec -i commerce-mysql-local mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -t commerce_loadtest < load-test/verify-popular-order.sql
 ```
 
-`sold_within_initial`·`remaining_not_negative`·`stock_balanced`가 모두 1이고 `not_init_orders`가 0이어야 한다. `success_orders`는 k6의 `order_success`와 같아야 한다.
+`sold_within_initial`·`remaining_not_negative`·`stock_balanced`가 모두 1이고 `not_init_orders`가 0이어야 한다. `success_orders`는 k6의 `order_success`와 같아야 한다. 품절 측정은 `success_orders`가 초기 재고와 같고 `remaining_stock`이 0이어야 한다.
 
 ---
 
