@@ -3,7 +3,6 @@ package com.commerce.stock.application.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.commerce.stock.domain.Stock;
 import com.commerce.stock.domain.repository.StockRepository;
 import com.commerce.stock.domain.exception.StockErrorCode;
 import com.commerce.stock.domain.exception.StockException;
@@ -18,10 +17,18 @@ public class DecreaseStockService {
 
 	@Transactional
 	public void decrease(Long productId, int quantity) {
-		// 주문/복구 흐름의 실제 재고 변경은 동시 요청 정합성을 위해 비관적 락으로 처리한다.
-		Stock stock = stockRepository.findByProductIdWithPessimisticLock(productId)
-			.orElseThrow(() -> new StockException(StockErrorCode.STOCK_NOT_FOUND));
+		if (quantity <= 0) {
+			throw new StockException(StockErrorCode.INVALID_DECREASE_QUANTITY);
+		}
 
-		stock.decrease(quantity);
+		// 수량 확인과 차감을 UPDATE 한 번으로 한다. UPDATE가 잡은 행 잠금은 커밋까지 유지돼 동시 차감은 한 줄로 선다.
+		if (stockRepository.decreaseIfEnough(productId, quantity) == 1) {
+			return;
+		}
+
+		if (stockRepository.findByProductId(productId).isEmpty()) {
+			throw new StockException(StockErrorCode.STOCK_NOT_FOUND);
+		}
+		throw new StockException(StockErrorCode.OUT_OF_STOCK);
 	}
 }

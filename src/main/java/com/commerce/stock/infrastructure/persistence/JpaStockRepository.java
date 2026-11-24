@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,4 +24,9 @@ public interface JpaStockRepository extends JpaRepository<Stock, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from Stock s where s.productId in :productIds")
 	List<Stock> findAllByProductIdInWithPessimisticLock(@Param("productIds") List<Long> productIds);
+
+	@Modifying
+	@Query("update Stock s set s.quantity = s.quantity - :quantity, s.version = s.version + 1, "
+		+ "s.updatedAt = local datetime where s.productId = :productId and s.quantity >= :quantity")
+	int decreaseIfEnough(@Param("productId") Long productId, @Param("quantity") int quantity);
 }
