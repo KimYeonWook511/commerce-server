@@ -22,6 +22,7 @@ import com.commerce.product.domain.Product;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
+import com.commerce.stock.application.service.CheckStockService;
 import com.commerce.stock.application.service.DecreaseStockService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class CreateOrderService {
 	private final MemberRepository memberRepository;
 	private final ProductRepository productRepository;
 	private final OrderRepository orderRepository;
+	private final CheckStockService checkStockService;
 	private final DecreaseStockService decreaseStockService;
 	private final CartItemRemover cartItemRemover;
 
@@ -65,6 +67,11 @@ public class CreateOrderService {
 			.collect(Collectors.toMap(Product::getId, Function.identity()));
 		if (productsById.size() != productIds.size()) {
 			throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
+		}
+
+		// 품절된 상품 주문은 주문 저장과 재고 잠금 전에 돌려보낸다.
+		for (OrderCreateItem item : command.getItems()) {
+			checkStockService.ensureAvailable(item.getProductId(), item.getQuantity());
 		}
 
 		Order order = Order.create(command.getMemberId(), command.getIdempotencyKey());

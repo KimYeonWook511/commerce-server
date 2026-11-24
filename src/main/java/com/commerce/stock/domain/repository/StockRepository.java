@@ -9,6 +9,8 @@ public interface StockRepository {
 
 	Optional<Stock> findByProductId(Long productId);
 
+	Optional<Integer> findQuantityByProductId(Long productId);
+
 	Optional<Stock> findByProductIdWithPessimisticLock(Long productId);
 
 	List<Stock> findAllByProductIdInWithPessimisticLock(List<Long> productIds);

@@ -3,10 +3,13 @@ package com.commerce.order.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
 
 import java.util.List;
@@ -36,6 +39,7 @@ import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
+import com.commerce.stock.application.service.CheckStockService;
 import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.domain.exception.StockErrorCode;
 import com.commerce.stock.domain.exception.StockException;
@@ -51,6 +55,9 @@ class CreateOrderServiceTest {
 
 	@Mock
 	private OrderRepository orderRepository;
+
+	@Mock
+	private CheckStockService checkStockService;
 
 	@Mock
 	private DecreaseStockService decreaseStockService;
@@ -111,6 +118,27 @@ class CreateOrderServiceTest {
 		inOrder.verify(cartItemRemover).removeByMemberAndProducts(1L, List.of(10L, 11L));
 		inOrder.verify(decreaseStockService).decrease(10L, 2);
 		inOrder.verify(decreaseStockService).decrease(11L, 1);
+	}
+
+	@DisplayName("잠금 없는 재고 확인에서 품절이면 주문을 저장하지 않고 재고도 잠그지 않는다")
+	@Test
+	void execute_whenPreCheckFindsOutOfStock_skipOrderAndStockLock() {
+		// given
+		Member member = createMember(1L);
+		OrderCreateCommand command = createCommand(1L, "idem-key",
+			List.of(OrderCreateItem.builder().productId(10L).quantity(2).build()));
+		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+		given(productRepository.findAllById(List.of(10L))).willReturn(List.of(createProduct(10L, "product-1", 1000)));
+		willThrow(new StockException(StockErrorCode.OUT_OF_STOCK))
+			.given(checkStockService).ensureAvailable(10L, 2);
+
+		// when & then
+		assertThatThrownBy(() -> createOrderService.execute(command))
+			.isInstanceOf(StockException.class)
+			.satisfies(ex -> assertThat(((StockException)ex).getErrorCode())
+				.isEqualTo(StockErrorCode.OUT_OF_STOCK));
+		then(orderRepository).should(never()).save(any(Order.class));
+		then(decreaseStockService).should(never()).decrease(anyLong(), anyInt());
 	}
 
 	@DisplayName("회원이 존재하지 않으면 예외를 던진다")
