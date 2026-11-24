@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -83,6 +85,32 @@ class CreateOrderServiceTest {
 		assertThat(result.getOrderId()).isEqualTo(100L);
 		then(decreaseStockService).should().decrease(10L, 2);
 		then(cartItemRemover).should().removeByMemberAndProducts(1L, List.of(10L));
+	}
+
+	@DisplayName("재고는 주문 저장과 장바구니 정리 뒤에 상품 ID 순서로 차감한다")
+	@Test
+	void execute_decreaseStockLastInProductIdOrder() {
+		// given
+		Member member = createMember(1L);
+		OrderCreateCommand command = createCommand(1L, "idem-key", List.of(
+			OrderCreateItem.builder().productId(11L).quantity(1).build(),
+			OrderCreateItem.builder().productId(10L).quantity(2).build()
+		));
+		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+		given(productRepository.findAllById(List.of(10L, 11L))).willReturn(List.of(
+			createProduct(10L, "product-1", 1000),
+			createProduct(11L, "product-2", 2000)
+		));
+
+		// when
+		createOrderService.execute(command);
+
+		// then
+		InOrder inOrder = inOrder(orderRepository, cartItemRemover, decreaseStockService);
+		inOrder.verify(orderRepository).save(any(Order.class));
+		inOrder.verify(cartItemRemover).removeByMemberAndProducts(1L, List.of(10L, 11L));
+		inOrder.verify(decreaseStockService).decrease(10L, 2);
+		inOrder.verify(decreaseStockService).decrease(11L, 1);
 	}
 
 	@DisplayName("회원이 존재하지 않으면 예외를 던진다")

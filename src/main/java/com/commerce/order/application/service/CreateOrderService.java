@@ -75,13 +75,17 @@ public class CreateOrderService {
 				throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
 			}
 
-			decreaseStockService.decrease(product.getId(), item.getQuantity());
 			order.addOrderItem(product.getId(), item.getQuantity(), product.getPrice());
 		}
 
 		orderRepository.save(order);
 
 		cartItemRemover.removeByMemberAndProducts(command.getMemberId(), productIds);
+
+		// 재고 행 잠금은 커밋까지 유지되므로, 인기 상품 주문이 한 줄로 서는 시간을 줄이려고 마지막에 잠근다.
+		for (OrderCreateItem item : command.getItems()) {
+			decreaseStockService.decrease(item.getProductId(), item.getQuantity());
+		}
 
 		log.info("주문 생성 orderId={} memberId={} itemCount={}",
 			order.getId(), command.getMemberId(), command.getItems().size());
