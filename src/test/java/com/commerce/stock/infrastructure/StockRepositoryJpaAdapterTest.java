@@ -52,6 +52,20 @@ class StockRepositoryJpaAdapterTest {
 		assertThat(result.getQuantity()).isEqualTo(10);
 	}
 
+	@DisplayName("상품 ID로 재고 수량만 조회한다")
+	@Test
+	void findQuantityByProductId_whenStockExists_returnQuantity() {
+		// given
+		Product product = productRepository.save(createProduct("quantity-stock-product"));
+		stockRepository.save(createStock(product, 7));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when & then
+		assertThat(stockRepository.findQuantityByProductId(product.getId())).contains(7);
+		assertThat(stockRepository.findQuantityByProductId(-1L)).isEmpty();
+	}
+
 	@DisplayName("비관적 락 조회 조건에 맞는 재고를 조회한다")
 	@Test
 	void findByProductIdWithPessimisticLock_whenStockExists_returnStock() {

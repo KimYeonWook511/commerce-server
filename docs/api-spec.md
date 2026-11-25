@@ -729,6 +729,10 @@
 
 실패 응답:
 - `400 INVALID_REQUEST`: `Idempotency-Key` 헤더 누락 또는 빈 값
+- `404 MEMBER-404`: 회원이 없음
+- `404 PRODUCT-404`: 주문한 상품 중 없는 상품이 있음
+- `404 STOCK-404`: 주문한 상품 중 재고 정보가 없는 상품이 있음
+- `409 STOCK-409`: 주문한 상품 중 재고가 모자란 상품이 있음. 주문은 만들어지지 않습니다.
 - `409 ORDER_IDEMPOTENCY_IN_PROGRESS`: 같은 `Idempotency-Key` 로 다른 요청이 처리 중. 클라이언트는 backoff 후 재시도 권장.
 
 ### `POST /orders/{orderId}/cancel`

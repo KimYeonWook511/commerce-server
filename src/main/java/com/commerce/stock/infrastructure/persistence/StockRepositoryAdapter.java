@@ -22,6 +22,11 @@ public class StockRepositoryAdapter implements StockRepository {
 	}
 
 	@Override
+	public Optional<Integer> findQuantityByProductId(Long productId) {
+		return jpaStockRepository.findQuantityByProductId(productId);
+	}
+
+	@Override
 	public Optional<Stock> findByProductIdWithPessimisticLock(Long productId) {
 		return jpaStockRepository.findByProductIdWithPessimisticLock(productId);
 	}

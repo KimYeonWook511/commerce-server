@@ -22,6 +22,7 @@ import com.commerce.product.domain.Product;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
+import com.commerce.stock.application.service.CheckStockService;
 import com.commerce.stock.application.service.DecreaseStockService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class CreateOrderService {
 	private final MemberRepository memberRepository;
 	private final ProductRepository productRepository;
 	private final OrderRepository orderRepository;
+	private final CheckStockService checkStockService;
 	private final DecreaseStockService decreaseStockService;
 	private final CartItemRemover cartItemRemover;
 
@@ -67,6 +69,11 @@ public class CreateOrderService {
 			throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
 		}
 
+		// 품절된 상품 주문은 주문 저장과 재고 잠금 전에 돌려보낸다.
+		for (OrderCreateItem item : command.getItems()) {
+			checkStockService.ensureAvailable(item.getProductId(), item.getQuantity());
+		}
+
 		Order order = Order.create(command.getMemberId(), command.getIdempotencyKey());
 
 		for (OrderCreateItem item : command.getItems()) {
@@ -75,13 +82,17 @@ public class CreateOrderService {
 				throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
 			}
 
-			decreaseStockService.decrease(product.getId(), item.getQuantity());
 			order.addOrderItem(product.getId(), item.getQuantity(), product.getPrice());
 		}
 
 		orderRepository.save(order);
 
 		cartItemRemover.removeByMemberAndProducts(command.getMemberId(), productIds);
+
+		// 재고 행 잠금은 커밋까지 유지되므로, 인기 상품 주문이 한 줄로 서는 시간을 줄이려고 마지막에 잠근다.
+		for (OrderCreateItem item : command.getItems()) {
+			decreaseStockService.decrease(item.getProductId(), item.getQuantity());
+		}
 
 		log.info("주문 생성 orderId={} memberId={} itemCount={}",
 			order.getId(), command.getMemberId(), command.getItems().size());

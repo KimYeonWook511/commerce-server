@@ -16,6 +16,9 @@ public interface JpaStockRepository extends JpaRepository<Stock, Long> {
 
 	Optional<Stock> findByProductId(Long productId);
 
+	@Query("select s.quantity from Stock s where s.productId = :productId")
+	Optional<Integer> findQuantityByProductId(@Param("productId") Long productId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from Stock s where s.productId = :productId")
 	Optional<Stock> findByProductIdWithPessimisticLock(@Param("productId") Long productId);

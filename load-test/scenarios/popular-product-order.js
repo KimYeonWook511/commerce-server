@@ -8,18 +8,23 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 // 재고 잠금 경합은 상품 행에서 생기므로 회원 수는 결과에 영향이 없다. 회원들이 돌아가며 주문한다.
 const MEMBER_COUNT = 1000;
+// SOLD_OUT=1이면 재고를 적게 넣어 측정 중에 품절이 나는 경우를 잰다. 이때는 재고 부족 409가 정상 응답이다.
+const SOLD_OUT = __ENV.SOLD_OUT === '1';
+const OUT_OF_STOCK_CODE = 'STOCK-409';
 
 const browseBaseDuration = new Trend('browse_base_duration', true);
 const browseDoubleDuration = new Trend('browse_double_duration', true);
 const orderBaseDuration = new Trend('order_base_duration', true);
 const orderDoubleDuration = new Trend('order_double_duration', true);
+const soldOutBaseDuration = new Trend('sold_out_base_duration', true);
+const soldOutDoubleDuration = new Trend('sold_out_double_duration', true);
 const orderSuccess = new Counter('order_success');
+const orderSoldOut = new Counter('order_sold_out');
 const orderUnexpected = new Counter('order_unexpected');
 const browseUnexpected = new Counter('browse_unexpected');
 const unexpectedResponses = new Rate('unexpected_responses');
 
-// 재고를 넉넉히 둬 품절이 없으므로 409도 비정상 응답이다.
-http.setResponseCallback(http.expectedStatuses(200, 201));
+http.setResponseCallback(SOLD_OUT ? http.expectedStatuses(200, 201, 409) : http.expectedStatuses(200, 201));
 
 const arrival = (fn, rate, startTime, duration, maxVUs) => ({
   executor: 'constant-arrival-rate',
@@ -118,7 +123,7 @@ function postOrder(data, productId) {
       },
     },
   );
-  const bad = res.status !== 201;
+  const bad = res.status !== 201 && !isSoldOut(res);
   unexpectedResponses.add(bad);
   if (bad) {
     orderUnexpected.add(1);
@@ -127,24 +132,30 @@ function postOrder(data, productId) {
   return res;
 }
 
+function isSoldOut(res) {
+  return SOLD_OUT && res.status === 409 && responseCode(res) === OUT_OF_STOCK_CODE;
+}
+
+function recordOrder(res, successDuration, soldOutDuration) {
+  if (res.status === 201) {
+    orderSuccess.add(1);
+    successDuration.add(res.timings.duration);
+  } else if (isSoldOut(res)) {
+    orderSoldOut.add(1);
+    soldOutDuration.add(res.timings.duration);
+  }
+}
+
 export function orderWarmup(data) {
   postOrder(data, data.warmupProductId);
 }
 
 export function orderBase(data) {
-  const res = postOrder(data, data.popularProductId);
-  if (res.status === 201) {
-    orderSuccess.add(1);
-    orderBaseDuration.add(res.timings.duration);
-  }
+  recordOrder(postOrder(data, data.popularProductId), orderBaseDuration, soldOutBaseDuration);
 }
 
 export function orderDouble(data) {
-  const res = postOrder(data, data.popularProductId);
-  if (res.status === 201) {
-    orderSuccess.add(1);
-    orderDoubleDuration.add(res.timings.duration);
-  }
+  recordOrder(postOrder(data, data.popularProductId), orderDoubleDuration, soldOutDoubleDuration);
 }
 
 function responseCode(res) {
