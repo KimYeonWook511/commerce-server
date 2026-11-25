@@ -14,6 +14,7 @@
 
 - k6: `brew install k6` (v0.50 이상 권장, 확인: `k6 version`)
 - Java 21: 백엔드를 jar로 띄울 때 쓴다
+- Docker Desktop을 쓰면 설정에서 Resource Saver를 끈다. 켜져 있으면 Docker가 쉬다 깨어난 뒤 앱과 컨테이너 사이의 왕복이 두 배쯤 느려지고 Docker Desktop을 다시 시작할 때까지 그대로라, 같은 코드도 측정마다 처리 속도가 크게 달라진다
 
 ---
 
