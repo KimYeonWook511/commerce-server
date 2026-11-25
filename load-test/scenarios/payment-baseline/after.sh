@@ -12,8 +12,10 @@ stop_fake_pg() {
   fi
 }
 
+# 대조가 중간에 실패해도 가짜 결제사가 남지 않게 한다. 남으면 다음 회차의 before.sh가 포트 점유로 멈춘다.
+trap stop_fake_pg EXIT
+
 if [ "${2:-}" = "--abort" ]; then
-  stop_fake_pg
   exit 0
 fi
 
@@ -61,8 +63,6 @@ SELECT 'refund_requested_amount', COALESCE(SUM(amount), 0) FROM tbl_refund;
 SELECT 'refund_succeeded_amount', COALESCE(SUM(amount), 0) FROM tbl_refund WHERE status = 'SUCCEEDED';
 SELECT 'refund_not_settled', COUNT(*) FROM tbl_refund WHERE status <> 'SUCCEEDED';
 SQL
-
-stop_fake_pg
 
 python3 -I - "$OUT" <<'PY'
 import json, re, sys
