@@ -192,6 +192,7 @@ run_once() {
   rm -f "$out/app.log"
 
   echo "[$(date +%T)] $label k6_exit=$k6_exit app_errors=$errors"
+  if [ "$k6_exit" -ne 0 ]; then FAILED+=("$label"); fi
   if [ -f "$out/verify.txt" ]; then cat "$out/verify.txt"; fi
 }
 
@@ -217,6 +218,8 @@ for round in $(seq 1 "$ROUNDS"); do
   done
 done
 
+# 한 회차의 k6가 실패해도 번갈아 재는 나머지 회차는 끝까지 돌리고, 끝에서 실패로 알린다.
+FAILED=()
 for i in "${!LABELS[@]}"; do
   run_once "${LABELS[$i]}" "${RUN_JARS[$i]}"
 done
@@ -224,3 +227,7 @@ done
 echo
 echo "결과: $LOAD_TEST_DIR/runs/"
 echo "구간 수치: python3 load-test/slice.py ${LABELS[*]}"
+if [ ${#FAILED[@]} -gt 0 ]; then
+  echo "k6가 실패한 회차(threshold 미달 등): ${FAILED[*]}. 각 회차의 k6.txt를 확인한다" >&2
+  exit 1
+fi
