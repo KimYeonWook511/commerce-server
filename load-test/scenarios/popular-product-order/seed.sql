@@ -1,8 +1,8 @@
 -- 인기 상품 주문 시나리오의 시드. load-test/seed/products.sql 다음에 넣는다.
 
 -- 인기 상품의 초기 재고. 기본값은 측정 동안 품절되지 않게 주문 수(약 5만 4천 건)보다 넉넉히 둔 값이다.
--- 품절 측정은 이 파일 앞에 `SET @initial_stock = 9000;`을 붙여 넣는다.
-SET @initial_stock = COALESCE(@initial_stock, 100000);
+-- 품절 측정(SOLD_OUT=1)은 기준 구간 도중에 품절되도록 9,000으로 넣는다. run.sh가 -e SOLD_OUT=1을 @SOLD_OUT으로 넘긴다.
+SET @initial_stock = COALESCE(@initial_stock, IF(@SOLD_OUT = '1', 9000, 100000));
 
 -- 워밍업 구간에서 주문 경로를 미리 데우는 상품. 인기 상품과 다른 재고 행을 잠근다.
 INSERT INTO tbl_product (name, price, status, created_at, updated_at)
