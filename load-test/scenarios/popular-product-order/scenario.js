@@ -1,19 +1,28 @@
-// 트래픽 가정(README "트래픽 가정")의 주문·조회 속도에서, 인기 상품 하나에 주문이 몰릴 때
+// 트래픽 가정(load-test/README.md "트래픽 가정")의 주문·조회 속도에서, 인기 상품 하나에 주문이 몰릴 때
 // 주문과 상품 조회가 어떻게 응답하는지 잰다.
 import http from 'k6/http';
 import { fail } from 'k6';
 import exec from 'k6/execution';
-import { Counter, Rate, Trend } from 'k6/metrics';
+import { Counter, Trend } from 'k6/metrics';
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+import {
+  arrival,
+  BASE_URL,
+  listProducts,
+  logUnexpected,
+  responseCode,
+  SUMMARY_TREND_STATS,
+  unexpectedResponses,
+} from '../../lib/common.js';
+
+export { browseWarmup, browseBase, browseDouble } from '../../lib/common.js';
+
 // 재고 잠금 경합은 상품 행에서 생기므로 회원 수는 결과에 영향이 없다. 회원들이 돌아가며 주문한다.
 const MEMBER_COUNT = 1000;
-// SOLD_OUT=1이면 재고를 적게 넣어 측정 중에 품절이 나는 경우를 잰다. 이때는 재고 부족 409가 정상 응답이다.
+// SOLD_OUT=1이면 시드가 재고를 적게 넣어 측정 중에 품절이 난다. 이때는 재고 부족 409가 정상 응답이다.
 const SOLD_OUT = __ENV.SOLD_OUT === '1';
 const OUT_OF_STOCK_CODE = 'STOCK-409';
 
-const browseBaseDuration = new Trend('browse_base_duration', true);
-const browseDoubleDuration = new Trend('browse_double_duration', true);
 const orderBaseDuration = new Trend('order_base_duration', true);
 const orderDoubleDuration = new Trend('order_double_duration', true);
 const soldOutBaseDuration = new Trend('sold_out_base_duration', true);
@@ -21,25 +30,12 @@ const soldOutDoubleDuration = new Trend('sold_out_double_duration', true);
 const orderSuccess = new Counter('order_success');
 const orderSoldOut = new Counter('order_sold_out');
 const orderUnexpected = new Counter('order_unexpected');
-const browseUnexpected = new Counter('browse_unexpected');
-const unexpectedResponses = new Rate('unexpected_responses');
 
 http.setResponseCallback(SOLD_OUT ? http.expectedStatuses(200, 201, 409) : http.expectedStatuses(200, 201));
 
-const arrival = (fn, rate, startTime, duration, maxVUs) => ({
-  executor: 'constant-arrival-rate',
-  exec: fn,
-  rate,
-  timeUnit: '1s',
-  duration,
-  startTime,
-  preAllocatedVUs: Math.min(100, maxVUs),
-  maxVUs,
-});
-
 export const options = {
   setupTimeout: '5m',
-  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+  summaryTrendStats: SUMMARY_TREND_STATS,
   scenarios: {
     // 워밍업: JVM과 DB 버퍼, 주문 경로를 데운다. 이 구간 수치는 보지 않는다.
     warmup_browse: arrival('browseWarmup', 50, '0s', '30s', 200),
@@ -57,11 +53,11 @@ export const options = {
 };
 
 export function setup() {
-  const products = http.get(`${BASE_URL}/products`).json('data') || [];
+  const products = listProducts();
   const popular = products.find((p) => p.name === '인기 상품');
   const warmup = products.find((p) => p.name === '워밍업 상품');
   if (!popular || !warmup) {
-    fail('시드가 없다. 측정용 DB에 seed-products.sql과 seed-popular-order.sql을 넣었는지 확인한다');
+    fail('시드가 없다. 측정용 DB에 load-test/seed/products.sql과 이 시나리오의 seed.sql을 넣었는지 확인한다');
   }
 
   const tokens = [];
@@ -85,29 +81,6 @@ export function setup() {
   }
 
   return { popularProductId: popular.productId, warmupProductId: warmup.productId, tokens };
-}
-
-function getProducts() {
-  const res = http.get(`${BASE_URL}/products`);
-  const bad = res.status !== 200;
-  unexpectedResponses.add(bad);
-  if (bad) {
-    browseUnexpected.add(1);
-    logUnexpected(res);
-  }
-  return res;
-}
-
-export function browseWarmup() {
-  getProducts();
-}
-
-export function browseBase() {
-  browseBaseDuration.add(getProducts().timings.duration);
-}
-
-export function browseDouble() {
-  browseDoubleDuration.add(getProducts().timings.duration);
 }
 
 function postOrder(data, productId) {
@@ -156,21 +129,4 @@ export function orderBase(data) {
 
 export function orderDouble(data) {
   recordOrder(postOrder(data, data.popularProductId), orderDoubleDuration, soldOutDoubleDuration);
-}
-
-function responseCode(res) {
-  try {
-    return res.json('code');
-  } catch (e) {
-    return null;
-  }
-}
-
-// 비정상 응답이 몰리면 로그가 넘치므로 VU당 처음 몇 건만 남긴다.
-let loggedUnexpected = 0;
-function logUnexpected(res) {
-  if (loggedUnexpected < 3) {
-    loggedUnexpected++;
-    console.warn(`unexpected scenario=${exec.scenario.name} status=${res.status} code=${responseCode(res)}`);
-  }
 }
