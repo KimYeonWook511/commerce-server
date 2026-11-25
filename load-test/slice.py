@@ -2,12 +2,13 @@
 
 사용: python3 load-test/slice.py <회차> [<회차> ...] [--split-metric sold_out_base_duration]
 
-구간은 트래픽 가정의 시나리오 구성(기준 60초 → 여유 확인 60초)을 따른다.
-- 여유 확인 구간 시작은 이름이 _double_duration으로 끝나는 metric의 첫 기록 시각이다.
+구간은 트래픽 가정의 시나리오 구성(기준 60초 → 여유 확인 60초)을 따르고, 요청을 보낸 시각으로 나눈다.
+k6는 응답을 받은 시각에 걸린 시간을 기록하므로 보낸 시각은 "기록 시각 - 걸린 시간"이다.
+응답 시각으로 나누면 줄이 쌓여 응답이 늦은 회차일수록 경계가 뒤로 밀린다.
+- 여유 확인 구간 시작은 이름이 _double_duration으로 끝나는 metric 중 가장 먼저 보낸 요청의 시각이다.
 - 기준 구간은 그 60초 앞부터다. 기준 구간을 앞뒤로 나누는 시각은 기본이 30초 뒤이고,
-  --split-metric을 주면 그 metric의 첫 기록 시각(예: 품절 응답이 처음 나온 때)이다.
-- 여유 확인 구간에 보낸 요청은 구간이 끝난 뒤에도 응답이 오므로 30초를 더 본다.
-  처리 속도는 이 구간의 응답 수를 60초로 나눈 값이다.
+  --split-metric을 주면 그 metric 중 가장 먼저 보낸 요청의 시각(예: 품절 응답을 받은 첫 요청)이다.
+- 여유 확인 metric은 그 구간에 보낸 요청만 기록하므로 전부 센다. 처리 속도는 그 건수를 60초로 나눈 값이다.
 """
 import argparse
 import json
@@ -17,37 +18,39 @@ import urllib.parse
 import urllib.request
 
 STAGE_MS = 60_000
-DRAIN_MS = 30_000
 
 
 def query(url, q):
-    params = urllib.parse.urlencode({'db': 'k6', 'q': q, 'epoch': 'ms'})
+    params = urllib.parse.urlencode({'db': 'k6', 'q': q, 'epoch': 'ms', 'chunked': 'true', 'chunk_size': 20000})
     with urllib.request.urlopen(f'{url}/query?{params}') as res:
-        body = json.load(res)
+        lines = res.read().decode().splitlines()
     rows = []
-    for result in body.get('results', []):
-        if 'error' in result:
-            sys.exit(f"InfluxDB 오류: {result['error']}")
-        for series in result.get('series', []):
-            rows.extend(series['values'])
+    for line in lines:
+        for result in json.loads(line).get('results', []):
+            if 'error' in result:
+                sys.exit(f"InfluxDB 오류: {result['error']}")
+            for series in result.get('series', []):
+                rows.extend(series['values'])
     return rows
 
 
-def first_time(url, metric, run):
-    rows = query(url, f"SELECT first(value) FROM \"{metric}\" WHERE run='{run}'")
-    return rows[0][0] if rows else None
+def samples(url, metric, run):
+    """(보낸 시각 ms, 걸린 시간 ms) 목록."""
+    rows = query(url, f"SELECT value FROM \"{metric}\" WHERE run='{run}'")
+    return [(t - v, v) for t, v in rows]
 
 
-def stats(url, metric, run, start, end):
-    rows = query(
-        url,
-        f"SELECT count(value), percentile(value,50), percentile(value,95), percentile(value,99) "
-        f"FROM \"{metric}\" WHERE run='{run}' AND time >= {start}ms AND time < {end}ms",
-    )
-    if not rows or rows[0][1] is None:
+def percentile(sorted_values, p):
+    # InfluxDB의 percentile()과 같은 nearest rank 방식
+    i = int(len(sorted_values) * p / 100 + 0.5) - 1
+    return sorted_values[min(max(i, 0), len(sorted_values) - 1)]
+
+
+def stats(durations):
+    if not durations:
         return None
-    _, count, p50, p95, p99 = rows[0]
-    return {'n': count, 'p50': p50, 'p95': p95, 'p99': p99}
+    values = sorted(durations)
+    return {'n': len(values), 'p50': percentile(values, 50), 'p95': percentile(values, 95), 'p99': percentile(values, 99)}
 
 
 def fmt_ms(v):
@@ -59,7 +62,7 @@ def fmt_ms(v):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('runs', nargs='+', help='run.sh가 붙인 회차 이름(run 태그)')
-    parser.add_argument('--split-metric', help='기준 구간을 이 metric의 첫 기록 시각에서 앞뒤로 나눈다')
+    parser.add_argument('--split-metric', help='기준 구간을 이 metric 중 가장 먼저 보낸 요청의 시각에서 앞뒤로 나눈다')
     parser.add_argument('--influx', default=os.environ.get('INFLUX_URL', 'http://localhost:18086'))
     args = parser.parse_args()
 
@@ -70,26 +73,30 @@ def main():
 
     columns = {}
     for run in args.runs:
-        double_starts = [t for t in (first_time(args.influx, m, run) for m in metrics if m.endswith('_double_duration')) if t]
-        if not double_starts:
+        data = {m: samples(args.influx, m, run) for m in metrics}
+        double_sent = [start for m in metrics if m.endswith('_double_duration') for start, _ in data[m]]
+        if not double_sent:
             sys.exit(f'회차 {run}의 여유 확인 구간 기록이 없다')
-        double_start = min(double_starts)
+        double_start = min(double_sent)
         base_start = double_start - STAGE_MS
         split = base_start + STAGE_MS // 2
         if args.split_metric:
-            split = first_time(args.influx, args.split_metric, run) or split
-        segments = {
-            '기준 앞': (base_start, split),
-            '기준 뒤': (split, double_start),
-            '여유 확인': (double_start, double_start + STAGE_MS + DRAIN_MS),
-        }
+            split_sent = [start for start, _ in samples(args.influx, args.split_metric, run)]
+            split = min(split_sent) if split_sent else split
+
         cells = {}
         if args.split_metric:
-            cells[(args.split_metric, '기준 시작부터 첫 기록까지')] = f'{(split - base_start) / 1000:.0f}초'
+            cells[(args.split_metric, '기준 시작부터 첫 요청까지')] = f'{(split - base_start) / 1000:.0f}초'
         for metric in metrics:
-            names = ['여유 확인'] if metric.endswith('_double_duration') else ['기준 앞', '기준 뒤']
-            for name in names:
-                s = stats(args.influx, metric, run, *segments[name])
+            if metric.endswith('_double_duration'):
+                segments = {'여유 확인': [d for _, d in data[metric]]}
+            else:
+                segments = {
+                    '기준 앞': [d for start, d in data[metric] if start < split],
+                    '기준 뒤': [d for start, d in data[metric] if start >= split],
+                }
+            for name, durations in segments.items():
+                s = stats(durations)
                 if s is None:
                     continue
                 cells[(metric, f'{name} 건수')] = f"{s['n']:,}"

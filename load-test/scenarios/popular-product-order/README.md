@@ -25,7 +25,7 @@ load-test/run.sh popular-product-order -e SOLD_OUT=1
 python3 load-test/slice.py <회차> --split-metric sold_out_base_duration
 ```
 
-`SOLD_OUT=1`이면 시드가 인기 상품 재고를 9,000으로 넣어 기준 구간 도중에 품절되고, 그 뒤 주문은 재고 부족 409(`STOCK-409`)를 받는다. 이 409는 정상 응답으로 세고, 응답 시간은 `sold_out_base_duration`·`sold_out_double_duration`에 따로 나온다. `--split-metric sold_out_base_duration`은 기준 구간을 품절 응답이 처음 나온 시각에서 나눠 품절 전후를 따로 보여 준다.
+`SOLD_OUT=1`이면 시드가 인기 상품 재고를 9,000으로 넣어 기준 구간 도중에 품절되고, 그 뒤 주문은 재고 부족 409(`STOCK-409`)를 받는다. 이 409는 정상 응답으로 세고, 응답 시간은 `sold_out_base_duration`·`sold_out_double_duration`에 따로 나온다. `--split-metric sold_out_base_duration`은 기준 구간을 품절 응답을 받은 첫 요청의 시각에서 나눠 품절 전후를 따로 보여 준다.
 
 초기 재고를 다른 값으로 재려면 `-e INITIAL_STOCK=<수량>`을 준다.
 

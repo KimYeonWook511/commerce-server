@@ -70,13 +70,13 @@ load-test/run.sh popular-product-order --jar before=/tmp/before.jar --jar after=
 
 ### 3. 구간 수치 뽑기
 
-`slice.py`가 회차들의 응답 시간을 InfluxDB에서 구간(기준 앞 30초·뒤 30초, 여유 확인)별로 잘라 건수·p50·p95·p99와 여유 확인 구간의 초당 처리 건수를 표로 뽑는다. `run.sh`가 끝나며 회차 이름을 넣은 명령을 보여 준다.
+`slice.py`가 회차들의 응답 시간을 InfluxDB에서 구간(기준 앞 30초·뒤 30초, 여유 확인)별로 요청을 보낸 시각에 따라 잘라 건수·p50·p95·p99와 여유 확인 구간의 초당 처리 건수를 표로 뽑는다. `run.sh`가 끝나며 회차 이름을 넣은 명령을 보여 준다.
 
 ```bash
 python3 load-test/slice.py <회차> [<회차> ...]
 ```
 
-`--split-metric <metric>`을 주면 기준 구간을 30초 대신 그 metric이 처음 기록된 시각에서 나눈다. 시계열 그래프는 Grafana(`http://localhost:13000`)의 k6 대시보드에서 본다.
+`--split-metric <metric>`을 주면 기준 구간을 30초 대신 그 metric 중 가장 먼저 보낸 요청의 시각에서 나눈다. 시계열 그래프는 Grafana(`http://localhost:13000`)의 k6 대시보드에서 본다.
 
 ### 4. 종료
 
