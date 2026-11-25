@@ -189,15 +189,30 @@ run_once() {
   if [ -f "$out/verify.txt" ]; then cat "$out/verify.txt"; fi
 }
 
+label_used() {
+  [ -e "$LOAD_TEST_DIR/runs/$1" ] && return 0
+  curl -sfG "$INFLUX_URL/query" --data-urlencode db=k6 \
+    --data-urlencode "q=SELECT count(value) FROM http_reqs WHERE run='$1'" | grep -q '"series"'
+}
+
+# 같은 이름으로 다시 재면 InfluxDB에 옛 회차와 새 회차가 한 태그로 섞이므로, 시작 전에 모두 확인한다.
 LABELS=()
+RUN_JARS=()
 for round in $(seq 1 "$ROUNDS"); do
   for entry in "${JARS[@]}"; do
-    jar_label=${entry%%=*}
-    label="$LABEL_PREFIX-$jar_label"
+    label="$LABEL_PREFIX-${entry%%=*}"
     [ "$ROUNDS" -gt 1 ] && label="$label-r$round"
-    run_once "$label" "${entry#*=}"
+    if label_used "$label"; then
+      echo "회차 이름 ${label}을 이미 썼다. --label로 다른 이름을 준다" >&2
+      exit 1
+    fi
     LABELS+=("$label")
+    RUN_JARS+=("${entry#*=}")
   done
+done
+
+for i in "${!LABELS[@]}"; do
+  run_once "${LABELS[$i]}" "${RUN_JARS[$i]}"
 done
 
 echo
