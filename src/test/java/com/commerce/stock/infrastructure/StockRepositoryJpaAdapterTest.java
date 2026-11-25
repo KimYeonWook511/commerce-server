@@ -66,42 +66,6 @@ class StockRepositoryJpaAdapterTest {
 		assertThat(stockRepository.findQuantityByProductId(-1L)).isEmpty();
 	}
 
-	@DisplayName("재고가 충분하면 조건부 UPDATE로 차감하고 version을 올린다")
-	@Test
-	void decreaseIfEnough_whenEnough_decreaseAndIncreaseVersion() {
-		// given
-		Product product = productRepository.save(createProduct("enough-stock-product"));
-		Stock saved = stockRepository.save(createStock(product, 10));
-		entityManager.flush();
-		entityManager.clear();
-
-		// when
-		int updated = stockRepository.decreaseIfEnough(product.getId(), 4);
-
-		// then
-		Stock result = stockRepository.findByProductId(product.getId()).orElseThrow();
-		assertThat(updated).isEqualTo(1);
-		assertThat(result.getQuantity()).isEqualTo(6);
-		assertThat(result.getVersion()).isEqualTo(saved.getVersion() + 1);
-	}
-
-	@DisplayName("재고가 모자라면 조건부 UPDATE가 아무 행도 바꾸지 않는다")
-	@Test
-	void decreaseIfEnough_whenNotEnough_updateNothing() {
-		// given
-		Product product = productRepository.save(createProduct("short-stock-product"));
-		stockRepository.save(createStock(product, 3));
-		entityManager.flush();
-		entityManager.clear();
-
-		// when
-		int updated = stockRepository.decreaseIfEnough(product.getId(), 4);
-
-		// then
-		assertThat(updated).isZero();
-		assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getQuantity()).isEqualTo(3);
-	}
-
 	@DisplayName("비관적 락 조회 조건에 맞는 재고를 조회한다")
 	@Test
 	void findByProductIdWithPessimisticLock_whenStockExists_returnStock() {

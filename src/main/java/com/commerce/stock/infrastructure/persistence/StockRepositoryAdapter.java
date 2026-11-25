@@ -37,11 +37,6 @@ public class StockRepositoryAdapter implements StockRepository {
 	}
 
 	@Override
-	public int decreaseIfEnough(Long productId, int quantity) {
-		return jpaStockRepository.decreaseIfEnough(productId, quantity);
-	}
-
-	@Override
 	public Stock save(Stock stock) {
 		return jpaStockRepository.save(stock);
 	}
