@@ -126,6 +126,11 @@ k6_env_args() {
   done
 }
 
+# 시나리오 스크립트에는 -e 값과 측정용 DB 정보를 환경 변수로 넘긴다.
+hook_env() {
+  env ${VARS[@]+"${VARS[@]}"} LOADTEST_DB=$LOADTEST_DB MYSQL_CONTAINER=$MYSQL_CONTAINER BASE_URL=$BASE_URL "$@"
+}
+
 APP_PID=
 stop_app() {
   if [ -n "$APP_PID" ] && kill -0 "$APP_PID" 2>/dev/null; then
@@ -134,9 +139,18 @@ stop_app() {
   fi
   APP_PID=
 }
+# 시나리오의 before.sh가 띄운 것(예: 가짜 결제사)이 중간에 멈춰도 남지 않게 한다.
+HOOK_OUT=
+stop_hooks() {
+  if [ -n "$HOOK_OUT" ]; then
+    "$SCENARIO_DIR/after.sh" "$HOOK_OUT" --abort > /dev/null 2>&1 || true
+    HOOK_OUT=
+  fi
+}
 on_exit() {
   local status=$?
   stop_app
+  stop_hooks
   exit "$status"
 }
 trap on_exit EXIT
@@ -155,7 +169,17 @@ run_once() {
 
   mysql_exec -e "DROP DATABASE IF EXISTS $LOADTEST_DB; CREATE DATABASE $LOADTEST_DB"
 
-  LOCAL_DB_NAME=$LOADTEST_DB "$JAVA" -jar "$jar" --spring.profiles.active=local > "$out/app.log" 2>&1 &
+  # before.sh가 출력한 KEY=VALUE 줄은 앱 환경 변수로 넘긴다(예: 결제사 주소를 가짜 결제사로).
+  local app_env=()
+  if [ -x "$SCENARIO_DIR/before.sh" ]; then
+    HOOK_OUT=$out
+    while IFS= read -r line; do
+      [[ "$line" =~ ^[A-Z_][A-Z0-9_]*= ]] && app_env+=("$line")
+    done < <(hook_env "$SCENARIO_DIR/before.sh" "$out")
+  fi
+
+  env ${app_env[@]+"${app_env[@]}"} LOCAL_DB_NAME=$LOADTEST_DB \
+    "$JAVA" -jar "$jar" --spring.profiles.active=local > "$out/app.log" 2>&1 &
   APP_PID=$!
   local i
   for i in $(seq 1 90); do
@@ -184,6 +208,14 @@ run_once() {
     mysql_exec -t "$LOADTEST_DB" < "$SCENARIO_DIR/verify.sql" > "$out/verify.txt"
   fi
 
+  # after.sh는 시나리오에 맞는 대조를 하고 before.sh가 띄운 것을 내린다. 대조가 틀리면 0이 아닌 값으로 끝난다.
+  local after_exit=0
+  if [ -n "$HOOK_OUT" ]; then
+    hook_env "$SCENARIO_DIR/after.sh" "$out" > "$out/after.txt" 2>&1 || after_exit=$?
+    HOOK_OUT=
+    echo "after_exit=$after_exit" >> "$out/meta.txt"
+  fi
+
   stop_app
   local errors
   errors=$(grep -c ' ERROR ' "$out/app.log" || true)
@@ -192,8 +224,9 @@ run_once() {
   rm -f "$out/app.log"
 
   echo "[$(date +%T)] $label k6_exit=$k6_exit app_errors=$errors"
-  if [ "$k6_exit" -ne 0 ]; then FAILED+=("$label"); fi
+  if [ "$k6_exit" -ne 0 ] || [ "$after_exit" -ne 0 ]; then FAILED+=("$label"); fi
   if [ -f "$out/verify.txt" ]; then cat "$out/verify.txt"; fi
+  if [ -f "$out/after.txt" ]; then cat "$out/after.txt"; fi
 }
 
 label_used() {
@@ -228,6 +261,6 @@ echo
 echo "결과: $LOAD_TEST_DIR/runs/"
 echo "구간 수치: python3 load-test/slice.py ${LABELS[*]}"
 if [ ${#FAILED[@]} -gt 0 ]; then
-  echo "k6가 실패한 회차(threshold 미달 등): ${FAILED[*]}. 각 회차의 k6.txt를 확인한다" >&2
+  echo "실패한 회차(k6 threshold 미달이나 대조 불일치): ${FAILED[*]}. 각 회차의 k6.txt와 after.txt를 확인한다" >&2
   exit 1
 fi
