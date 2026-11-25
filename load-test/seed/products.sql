@@ -1,4 +1,4 @@
--- 모든 시나리오가 함께 쓰는 조회용 상품 시드. 측정용 DB를 새로 만들고 앱이 마이그레이션을 끝낸 뒤 넣는다.
+-- 모든 시나리오가 함께 쓰는 조회용 상품 시드. 측정용 DB를 새로 만들고 앱이 마이그레이션을 끝낸 뒤 맨 먼저 넣는다.
 -- GET /products 응답 크기를 회차마다 같게 하려고 상품 수와 가격을 고정한다.
 
 INSERT INTO tbl_product (name, price, status, created_at, updated_at)
