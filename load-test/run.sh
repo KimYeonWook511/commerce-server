@@ -74,11 +74,11 @@ mysql_exec() {
 
 # 사전 확인
 docker ps --format '{{.Names}}' | grep -qx "$MYSQL_CONTAINER" \
-  || { echo "$MYSQL_CONTAINER가 떠 있지 않다. docker-compose.local.yml을 먼저 올린다" >&2; exit 1; }
+  || { echo "${MYSQL_CONTAINER}가 떠 있지 않다. docker-compose.local.yml을 먼저 올린다" >&2; exit 1; }
 curl -sf -o /dev/null "$INFLUX_URL/ping" \
   || { echo "InfluxDB($INFLUX_URL)에 닿지 않는다. load-test/docker-compose.yml을 먼저 올린다" >&2; exit 1; }
 if curl -s -o /dev/null "$BASE_URL"; then
-  echo "$BASE_URL에 이미 무언가 떠 있다. 측정할 앱만 띄우도록 먼저 내린다" >&2; exit 1
+  echo "${BASE_URL}에 이미 무언가 떠 있다. 측정할 앱만 띄우도록 먼저 내린다" >&2; exit 1
 fi
 
 measure_rtt_us() {
