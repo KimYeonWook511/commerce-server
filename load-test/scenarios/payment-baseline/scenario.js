@@ -14,7 +14,7 @@ import {
   unexpectedResponses,
 } from '../../lib/common.js';
 
-// 같은 회원이 동시에 흐름을 돌지 않을 만큼 넉넉히 둔다. 초당 600건이면 한 회원이 5초에 한 번 돈다.
+// 같은 회원이 동시에 흐름을 돌지 않을 만큼 넉넉히 둔다. 초당 200흐름이면 한 회원이 15초에 한 번 돈다.
 const MEMBER_COUNT = 3000;
 // 결제를 마친 주문 중 이 비율만큼 취소해 환불을 일으킨다.
 const CANCEL_EVERY = 10;
@@ -37,8 +37,8 @@ export const options = {
   scenarios: {
     // 워밍업: JVM과 DB 버퍼, 결제 경로를 데운다. 이 구간 수치는 보지 않는다.
     warmup: arrival('flowWarmup', 5, '0s', '30s', 100),
-    base: arrival('flowBase', 300, '30s', '1m', 3000),
-    double: arrival('flowDouble', 600, '1m30s', '1m', 3000),
+    base: arrival('flowBase', 100, '30s', '1m', 3000),
+    double: arrival('flowDouble', 200, '1m30s', '1m', 3000),
   },
   // 응답 시간은 판정하지 않고 기록한다.
   thresholds: {

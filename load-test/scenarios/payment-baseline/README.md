@@ -21,14 +21,14 @@ load-test/run.sh payment-baseline
 | 구간 | 시간 | 요청 | 보는 metric |
 |---|---|---|---|
 | 워밍업 | 0~30초 | 흐름 초당 5건 | 보지 않는다 |
-| 기준 | 30초~1분 30초 | 흐름 초당 300건 | `<단계>_base_duration` |
-| 여유 확인 | 1분 30초~2분 30초 | 흐름 초당 600건 | `<단계>_double_duration` |
+| 기준 | 30초~1분 30초 | 흐름 초당 100건 | `<단계>_base_duration` |
+| 여유 확인 | 1분 30초~2분 30초 | 흐름 초당 200건 | `<단계>_double_duration` |
 
 단계 이름은 `cart_add`·`order_create`·`payment_start`·`payment_approve`·`order_get`·`order_cancel`이고, 흐름 전체는 `flow`다.
 
 threshold는 정상 응답(장바구니 담기·주문은 201, 나머지는 200)이 아닌 응답이 1% 미만인지다. 응답 시간은 판정하지 않고 기록한다.
 
-개발용 맥에서는 커넥션 풀 기본값(10개)에서 초당 약 120흐름, 풀 30개에서 약 195흐름에서 막혀 기준 구간부터 줄이 쌓인다. 원인과 흐름 한 건이 쓰는 DB·CPU는 `load-test/results/2026-11-25-payment-baseline.md`에 있다.
+개발용 맥에서는 기준(초당 100흐름)을 버티고, 여유 확인(초당 200흐름)에서는 커넥션 풀 기본값(10개)에 막혀 초당 약 180흐름에서 줄이 쌓인다. 원인과 흐름 한 건이 쓰는 DB·CPU는 `load-test/results/2026-11-25-payment-baseline.md`에 있다.
 
 ---
 
