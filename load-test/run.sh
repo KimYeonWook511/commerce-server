@@ -134,7 +134,13 @@ stop_app() {
   fi
   APP_PID=
 }
-trap stop_app EXIT INT TERM
+on_exit() {
+  local status=$?
+  stop_app
+  exit "$status"
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM
 
 run_once() {
   local label=$1 jar=$2
