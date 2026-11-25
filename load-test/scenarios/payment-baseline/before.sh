@@ -7,7 +7,7 @@ LOAD_TEST_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 PORT=${FAKE_PG_PORT:-18090}
 
 if curl -s -o /dev/null "http://127.0.0.1:$PORT/__stats"; then
-  echo "가짜 결제사 포트 $PORT에 이미 무언가 떠 있다" >&2
+  echo "가짜 결제사 포트 ${PORT}에 이미 무언가 떠 있다" >&2
   exit 1
 fi
 
