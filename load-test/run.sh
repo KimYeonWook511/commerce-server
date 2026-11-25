@@ -170,12 +170,17 @@ run_once() {
   mysql_exec -e "DROP DATABASE IF EXISTS $LOADTEST_DB; CREATE DATABASE $LOADTEST_DB"
 
   # before.sh가 출력한 KEY=VALUE 줄은 앱 환경 변수로 넘긴다(예: 결제사 주소를 가짜 결제사로).
+  # 실패하면 앱을 띄우지 않는다. 그대로 띄우면 예를 들어 진짜 결제사 주소로 부하가 나간다.
   local app_env=()
   if [ -x "$SCENARIO_DIR/before.sh" ]; then
     HOOK_OUT=$out
+    if ! hook_env "$SCENARIO_DIR/before.sh" "$out" > "$out/before.env"; then
+      echo "before.sh가 실패해 측정을 멈춘다: $out" >&2
+      exit 1
+    fi
     while IFS= read -r line; do
       [[ "$line" =~ ^[A-Z_][A-Z0-9_]*= ]] && app_env+=("$line")
-    done < <(hook_env "$SCENARIO_DIR/before.sh" "$out")
+    done < "$out/before.env"
   fi
 
   env ${app_env[@]+"${app_env[@]}"} LOCAL_DB_NAME=$LOADTEST_DB \
