@@ -9,15 +9,16 @@ SELECT
   sold.quantity <= m.initial_stock AS sold_within_initial,
   s.quantity >= 0 AS remaining_not_negative,
   sold.quantity + s.quantity = m.initial_stock AS stock_balanced,
-  -- 0이 아니면 만료 배치가 이미 돌아 재고가 되돌아간 것이다. 대조 결과를 믿을 수 없다.
-  sold.not_init_orders
+  -- 0이 아니면 만료 배치가 이미 돌아 주문을 취소하고 재고를 되돌린 것이다. 대조 결과를 믿을 수 없다.
+  -- 결제까지 하는 시나리오(popular-product-payment)는 주문이 결제 완료(PAID)가 되므로 취소만 센다.
+  sold.canceled_orders
 FROM loadtest_meta m
 JOIN tbl_stock s ON s.product_id = m.popular_product_id
 CROSS JOIN (
   SELECT
     COUNT(DISTINCT o.id) AS order_count,
     COALESCE(SUM(oi.quantity), 0) AS quantity,
-    COUNT(DISTINCT CASE WHEN o.status <> 'INIT' THEN o.id END) AS not_init_orders
+    COUNT(DISTINCT CASE WHEN o.status = 'CANCELED' THEN o.id END) AS canceled_orders
   FROM tbl_order_item oi
   JOIN tbl_order o ON o.id = oi.order_id
   JOIN loadtest_meta lm ON oi.product_id = lm.popular_product_id
