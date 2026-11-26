@@ -315,7 +315,7 @@ def render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, desc
         bump = f'\n\nCodex의 해결 안 된 지적(P0 {p0}건, P1 {p1}건) 때문에 점수 단계 `{base_level}`에서 `{level}`로 올렸다.'
     note = ''
     if accepted_removed:
-        note = f'\n\n새 커밋이 push돼 `{ACCEPTED_LABEL}` 라벨을 뗐다. 새 diff를 확인한 뒤 다시 단다.'
+        note = f'\n\n이 커밋은 `{ACCEPTED_LABEL}` 라벨을 단 때의 커밋이 아니라 라벨을 뗐다. diff를 확인한 뒤 다시 단다.'
     review_line = '이 커밋의 Codex 리뷰가 끝났다' if reviewed else 'Codex 리뷰가 이 커밋을 아직 보지 않았다'
     pre_pr_ok, pre_pr_text = pre_pr
     if not pre_pr_ok:
@@ -410,7 +410,7 @@ def evaluate(repo, number, dry_run, action, event_label):
     # risk-accepted는 그 라벨을 단 때의 커밋에만 쓴다. 그 커밋을 댓글에 기록하고, 다음 경우에는 뗀다.
     # - 새 커밋이 push됐다(synchronize), 또는 기록된 커밋이 지금 head가 아니다
     # - 기록이 없는데 이번 이벤트가 그 라벨을 단 것이 아니다. 라벨을 단 작업이 기록 전에 취소된 경우다
-    existing = None if dry_run else find_comment(repo, number)
+    existing = find_comment(repo, number)
     recorded = re.search(r'risk-accepted-sha:(\w+)', existing['body']) if existing else None
     just_accepted = action == 'labeled' and event_label == ACCEPTED_LABEL
     labels = {l['name'] for l in pr['labels']}
@@ -420,7 +420,7 @@ def evaluate(repo, number, dry_run, action, event_label):
         stale = (action == 'synchronize'
                  or (recorded and recorded.group(1) != head)
                  or (not recorded and not just_accepted))
-        if stale and not dry_run:
+        if stale:
             accepted_removed = True
             labels.discard(ACCEPTED_LABEL)
         else:
