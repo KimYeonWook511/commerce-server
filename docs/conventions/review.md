@@ -128,7 +128,7 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 0~15 | `risk:low` | 통과. 머지를 막지 않는다 | Codex 리뷰만 |
 | 16~35 | `risk:medium` | `risk-accepted` 라벨이 있으면 통과 | 사람이 diff를 확인하고 라벨을 단다 |
 | 36~60 | `risk:high` | `risk-accepted` 라벨이 있으면 통과 | `@codex security review` 댓글로 보안 리뷰를 요청하고, 확인한 뒤 라벨을 단다 |
-| 61~100 | `risk:critical` | `risk-accepted` 라벨과 PR 본문의 ADR 링크가 둘 다 있으면 통과. ADR은 `docs/adr/`의 날짜로 시작하는 결정 문서여야 한다 | 근거 ADR을 링크하고 확인한 뒤 라벨을 단다 |
+| 61~100 | `risk:critical` | `risk-accepted` 라벨과 PR 본문의 ADR 링크가 둘 다 있으면 통과. ADR은 `docs/adr/`의 날짜로 시작하는 결정 문서여야 하고, 그 PR에서 함께 써도 된다 | 근거 ADR을 링크하고 확인한 뒤 라벨을 단다 |
 
 Codex 리뷰가 그 커밋을 아직 보지 않았으면 라벨이 있어도 `risk-gate`는 대기로 남는다. Codex 리뷰가 끝나기 전에 단 `risk-accepted`는 CI가 떼므로, 리뷰가 끝난 뒤 지적까지 보고 단다. Codex 리뷰가 오래 끝나지 않으면 PR에 `@codex review` 댓글로 다시 요청한다.
 
