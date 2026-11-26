@@ -19,8 +19,7 @@ description: PR을 만들기 직전에 develop 대비 전체 diff를 한 번 리
 ```bash
 git status --short
 git fetch origin develop
-git rev-parse --abbrev-ref origin/HEAD   # origin/develop이 아니면 다음 줄을 실행한다
-git remote set-head origin --auto
+[ "$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null)" = origin/develop ] || git remote set-head origin --auto
 git log --oneline origin/develop..HEAD
 git diff --stat origin/develop...HEAD
 ```
