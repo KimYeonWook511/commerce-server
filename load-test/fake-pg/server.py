@@ -4,7 +4,7 @@
 
 결제창이 없으므로 결제 번호(paymentId)는 k6가 만든다. 번호 안에 결제 키·금액·회원 번호를 담아
 (`FAKE.<merchantPayKey>.<금액>.<회원 번호>`) 승인 요청이 오면 번호를 풀어 답한다.
-승인·취소 기록은 메모리에 남기고 GET /__stats로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
+승인·취소 기록은 메모리에 남기고 GET /__stats(건수)와 GET /__approved(승인한 결제 키)로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
 """
 import json
 import os
@@ -24,8 +24,9 @@ def fault_config(endpoint):
     def env(name, default):
         return os.environ.get(f'FAKE_PG_{endpoint}_{name}', default)
     return {
-        # 모든 요청에 더하는 지연
+        # 모든 요청에 더하는 지연. DELAY_MAX_MS가 더 크면 그 사이에서 요청마다 무작위로 고른다
         'delay_ms': int(env('DELAY_MS', '0')),
+        'delay_max_ms': int(env('DELAY_MAX_MS', env('DELAY_MS', '0'))),
         # 처리한 뒤 답하지 않고 붙잡는 비율. 우리 서버는 읽기 제한 시간에 끊겨 결과를 모르게 된다
         'hang_rate': float(env('HANG_RATE', '0')),
         'hang_ms': int(env('HANG_MS', '70000')),
@@ -213,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
                 payload = dict(stats)
             payload['faults_config'] = FAULTS
             self.send_json(200, payload)
+        elif self.path == '/__approved':
+            # 승인한 결제의 결제 키. 측정 뒤 DB가 결제사 승인을 실패로 처리한 결제가 없는지 대조하는 데 쓴다
+            with lock:
+                keys = [p['merchantPayKey'] for p in payments.values()]
+            self.send_json(200, keys)
         else:
             self.send_json(404, {'message': 'not found'})
 
@@ -234,8 +240,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         fault = FAULTS[endpoint]
-        if fault['delay_ms']:
-            time.sleep(fault['delay_ms'] / 1000)
+        delay_ms = random.uniform(fault['delay_ms'], max(fault['delay_ms'], fault['delay_max_ms']))
+        if delay_ms:
+            time.sleep(delay_ms / 1000)
         roll = random.random()
         if roll < fault['error_rate']:
             with lock:
