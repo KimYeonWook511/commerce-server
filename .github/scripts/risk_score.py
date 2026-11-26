@@ -392,6 +392,7 @@ def evaluate(repo, number, dry_run, action, event_label):
     """한 번 계산해 남긴다. Codex 리뷰를 더 기다릴 필요가 없는지와 head 커밋을 돌려준다.
 
     pre-PR 리뷰 기록이 없으면 Codex 리뷰와 상관없이 실패이므로 기다리지 않는다. 기록을 채우면 PR 본문 수정으로 다시 돈다.
+    risk-accepted 라벨이 인정되면 판정이 Codex 리뷰를 기다리지 않으므로 역시 기다리지 않는다.
     """
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     head = pr['head']['sha']
@@ -431,7 +432,7 @@ def evaluate(repo, number, dry_run, action, event_label):
 
     if dry_run:
         print(body)
-        return reviewed or not pre_pr[0], head
+        return reviewed or ACCEPTED_LABEL in labels or not pre_pr[0], head
     if accepted_removed:
         remove_label(repo, number, ACCEPTED_LABEL)
     apply_labels(repo, number, labels, level)
@@ -440,7 +441,7 @@ def evaluate(repo, number, dry_run, action, event_label):
         'state': state, 'context': STATUS_CONTEXT, 'description': description[:140],
         'target_url': pr['html_url']})
     print(f'risk score {total}, level {level}, risk-gate {state}')
-    return reviewed or not pre_pr[0], head
+    return reviewed or ACCEPTED_LABEL in labels or not pre_pr[0], head
 
 
 def main():
