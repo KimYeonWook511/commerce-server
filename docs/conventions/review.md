@@ -12,7 +12,7 @@ PR 리뷰는 PR을 올리기 전(pre-PR)과 올린 뒤(post-PR) 두 단계로 �
 
 ## pre-PR 리뷰
 
-PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. spec-harness로 만든 PR도 포함해 모든 PR이 대상이다. 커밋마다 하지 않는다. PR을 올린 뒤 지적을 고쳐 다시 push한 커밋은 post-PR 리뷰가 본다.
+PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. spec-harness 플러그인으로 만든 PR도 포함해 모든 PR이 대상이다. 커밋마다 하지 않는다. PR을 올린 뒤 지적을 고쳐 다시 push한 커밋은 post-PR 리뷰가 본다.
 
 이 저장소의 `pre-pr-review` skill이 아래 순서를 실행한다.
 

@@ -59,4 +59,4 @@ git diff --stat origin/develop...HEAD
 echo <리뷰한 커밋> > "$(git rev-parse --git-path pre-pr-review)"
 ```
 
-PR 본문은 PR 템플릿대로 쓴다. 고치지 않은 지적과 issue로 넘긴 지적은 "참고"에 한 줄씩 적는다.
+PR 본문은 PR 템플릿대로 쓴다.
