@@ -5,7 +5,7 @@ description: PR에 달린 review 코멘트를 수집해 사용자와 항목별�
 
 # PR Review Resolve Workflow
 
-이 skill은 PR에 달린 review 코멘트(예: Gemini Code Assist)를 일괄 처리할 때 사용한다.
+이 skill은 PR에 달린 review 코멘트(주로 Codex)를 일괄 처리할 때 사용한다. 리뷰 단계와 risk score는 `docs/conventions/review.md`가 정한다.
 
 - 모든 review 코멘트 수집 (root review + inline)
 - 사용자와 항목별로 처리 방향 협의 (accept / reject / modify)
@@ -50,6 +50,22 @@ gh pr view "$PR_NUMBER" --json number,title,state >/dev/null 2>&1
 ```
 
 실패 시 "PR #<번호>를 찾을 수 없습니다" 메시지로 종료한다.
+
+### 3-1. Codex 리뷰가 끝났는지 확인
+
+Codex는 push마다 자동으로 리뷰한다. 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 리뷰 수나 반응(👍)으로 판단하지 않는다. 끝나지 않았으면 기다린다.
+
+```bash
+HEAD=$(gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid)
+gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+  -q '.[] | select(.body | contains("codex-review-state")) | .body' \
+  | python3 -c '
+import json, re, sys
+m = re.search(r"codex-review-state:v1 (\{.*?\}) -->", sys.stdin.read())
+review = json.loads(m.group(1))["code_review"] if m else {}
+done = review.get("commit_sha") == sys.argv[1] and review.get("status") == "completed"
+print("끝남" if done else "아직", review)' "$HEAD"
+```
 
 ### 4. Review 코멘트 수집
 
@@ -260,6 +276,8 @@ gh api graphql -f query='
 ```
 
 미해결 thread가 남아 있으면 사용자에게 알린다.
+
+risk score 댓글(`<!-- risk-score -->`가 든 CI 댓글)은 리뷰 지적이 아니므로 처리 대상에서 뺀다. Codex 재리뷰는 push마다 자동으로 돌아 따로 요청하지 않는다. 코드를 고치지 않고 thread만 닫았으면(reject) CI가 risk score를 다시 계산하지 않으므로, PR 본문을 고치거나 라벨을 바꿔 다시 계산하게 한다.
 
 ## 주의사항
 
