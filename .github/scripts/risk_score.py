@@ -252,40 +252,10 @@ def codex_state(repo, number, head_sha):
     return reviewed, p0, p1
 
 
-# --- pre-PR 리뷰 기록 -----------------------------------------------------------------------------
-# .claude/hooks/require-pre-pr-review.py도 이 함수로 PR 본문을 읽는다.
-
-PRE_PR_SECTION = re.compile(r'^## pre-PR 리뷰[ \t]*$(.*?)(?=^## |\Z)', re.M | re.S)
-REVIEWED_COMMIT = re.compile(r'리뷰한 커밋:[ \t]*`?([0-9a-f]{7,40})\b')
-
-
-def pre_pr_record(body):
-    """PR 본문의 "## pre-PR 리뷰" 절에서 리뷰한 커밋을 꺼낸다. (커밋, 없을 때의 이유)."""
-    section = PRE_PR_SECTION.search(re.sub(r'<!--.*?-->', '', body or '', flags=re.S))
-    if not section:
-        return None, 'PR 본문에 `## pre-PR 리뷰` 절이 없다'
-    commit = REVIEWED_COMMIT.search(section.group(1))
-    if not commit:
-        return None, '`리뷰한 커밋:`에 커밋 해시가 없다'
-    return commit.group(1), None
-
-
-def pre_pr_check(repo, number, body):
-    """(통과 여부, 설명). 리뷰한 커밋이 이 PR의 커밋이어야 통과한다."""
-    sha, reason = pre_pr_record(body)
-    if not sha:
-        return False, reason
-    if not any(c['sha'].startswith(sha) for c in paged(f'/repos/{repo}/pulls/{number}/commits')):
-        return False, f'리뷰한 커밋 `{sha[:7]}`이 이 PR의 커밋이 아니다'
-    return True, f'커밋 `{sha[:7]}`에서 리뷰했다'
-
-
 # --- 판정과 출력 -----------------------------------------------------------------------------------
 
-def decide(level, accepted, adr_linked, reviewed, pre_pr_ok):
+def decide(level, accepted, adr_linked, reviewed):
     """risk-gate 상태와 설명."""
-    if not pre_pr_ok:
-        return 'failure', 'pre-PR 리뷰 기록이 없거나 맞지 않다'
     if not reviewed and not accepted:
         return 'pending', 'Codex 리뷰가 이 커밋을 아직 보지 않았다'
     if level == 'low':
@@ -307,7 +277,7 @@ ACTIONS = {
 }
 
 
-def render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, description, accepted_removed, accepted_sha):
+def render(axes, total, base_level, level, p0, p1, reviewed, state, description, accepted_removed, accepted_sha):
     rows = '\n'.join(
         f'| {a.name} | {a.score} / {a.cap} | ' + ('<br>'.join(f'+{p} {r}' for p, r in a.reasons if p) or '-') + ' |'
         for a in axes)
@@ -318,9 +288,6 @@ def render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, desc
     if accepted_removed:
         note = f'\n\n이 커밋은 `{ACCEPTED_LABEL}` 라벨을 단 때의 커밋이 아니라 라벨을 뗐다. diff를 확인한 뒤 다시 단다.'
     review_line = '이 커밋의 Codex 리뷰가 끝났다' if reviewed else 'Codex 리뷰가 이 커밋을 아직 보지 않았다'
-    pre_pr_ok, pre_pr_text = pre_pr
-    if not pre_pr_ok:
-        pre_pr_text += '. 이 저장소의 `pre-pr-review` skill로 리뷰하고 PR 본문의 `## pre-PR 리뷰` 절을 채운다'
     accepted_marker = f'\n<!-- risk-accepted-sha:{accepted_sha} -->' if accepted_sha else ''
     return f'''{COMMENT_MARKER}{accepted_marker}
 ## Risk score: {total} / 100 · `risk:{level}`
@@ -330,7 +297,6 @@ def render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, desc
 {rows}{bump}
 
 - **risk-gate**: {state} — {description}
-- **pre-PR 리뷰**: {pre_pr_text}
 - **Codex**: {review_line}. 해결 안 된 지적 P0 {p0}건, P1 {p1}건
 - **할 일**: {ACTIONS[level]}{note}
 
@@ -398,8 +364,7 @@ POLL_SECONDS = 30
 def evaluate(repo, number, dry_run, action, event_label):
     """한 번 계산해 남긴다. Codex 리뷰를 더 기다릴 필요가 없는지와 head 커밋을 돌려준다.
 
-    pre-PR 리뷰 기록이 없으면 Codex 리뷰와 상관없이 실패이므로 기다리지 않는다. 기록을 채우면 PR 본문 수정으로 다시 돈다.
-    risk-accepted 라벨이 인정되면 판정이 Codex 리뷰를 기다리지 않으므로 역시 기다리지 않는다.
+    risk-accepted 라벨이 인정되면 판정이 Codex 리뷰를 기다리지 않으므로 기다리지 않는다.
     """
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     head = pr['head']['sha']
@@ -433,13 +398,12 @@ def evaluate(repo, number, dry_run, action, event_label):
         else:
             accepted_sha = recorded.group(1) if recorded else head
     linked = adr_linked(repo, pr.get('body'), head)
-    pre_pr = pre_pr_check(repo, number, pr.get('body'))
-    state, description = decide(level, ACCEPTED_LABEL in labels, linked, reviewed, pre_pr[0])
-    body = render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, description, accepted_removed, accepted_sha)
+    state, description = decide(level, ACCEPTED_LABEL in labels, linked, reviewed)
+    body = render(axes, total, base_level, level, p0, p1, reviewed, state, description, accepted_removed, accepted_sha)
 
     if dry_run:
         print(body)
-        return reviewed or ACCEPTED_LABEL in labels or not pre_pr[0], head
+        return reviewed or ACCEPTED_LABEL in labels, head
     if accepted_removed:
         remove_label(repo, number, ACCEPTED_LABEL)
     apply_labels(repo, number, labels, level)
@@ -448,7 +412,7 @@ def evaluate(repo, number, dry_run, action, event_label):
         'state': state, 'context': STATUS_CONTEXT, 'description': description[:140],
         'target_url': pr['html_url']})
     print(f'risk score {total}, level {level}, risk-gate {state}')
-    return reviewed or ACCEPTED_LABEL in labels or not pre_pr[0], head
+    return reviewed or ACCEPTED_LABEL in labels, head
 
 
 def main():

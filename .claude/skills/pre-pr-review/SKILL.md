@@ -1,11 +1,11 @@
 ---
 name: pre-pr-review
-description: PR을 만들기 직전에 develop 대비 전체 diff를 한 번 리뷰하고, 지적마다 처리를 정해 PR 본문의 "pre-PR 리뷰" 절을 채우는 skill. "PR 올리기 전에 리뷰", "pre-PR 리뷰", "pre-pr-review", PR을 만들려는 때 쓴다. PR을 연 뒤 달린 리뷰 코멘트 처리는 pr-review-resolve skill이다.
+description: PR을 만들기 직전에 develop 대비 전체 diff를 한 번 리뷰하고, 지적마다 처리를 정한 뒤 리뷰한 커밋을 기록하는 skill. "PR 올리기 전에 리뷰", "pre-PR 리뷰", "pre-pr-review", PR을 만들려는 때 쓴다. PR을 연 뒤 달린 리뷰 코멘트 처리는 pr-review-resolve skill이다.
 ---
 
 # pre-PR 리뷰
 
-규칙은 `docs/conventions/review.md`의 "pre-PR 리뷰"에 있다. 이 skill은 그 순서대로 실행한다. PR 본문에 이 리뷰의 기록이 없으면 `gh pr create`는 hook이, 머지는 CI의 `risk-gate`가 막는다.
+규칙은 `docs/conventions/review.md`의 "pre-PR 리뷰"에 있다. 이 skill은 그 순서대로 실행한다. 마지막 단계의 기록이 없으면 hook이 `gh pr create`를 막는다.
 
 ---
 
@@ -51,21 +51,12 @@ git diff --stat origin/develop...HEAD
 
 ---
 
-## 5. PR 본문의 "pre-PR 리뷰" 절을 채운다
+## 5. 리뷰한 커밋을 기록한다
 
-PR 템플릿의 `## pre-PR 리뷰` 절을 아래 모양으로 채운다. hook과 CI는 `리뷰한 커밋:` 뒤의 해시가 이 브랜치의 커밋인지 확인한다. hook은 `--body`에 직접 쓴 본문과 `--body-file` 파일만 읽으므로, PR은 둘 중 하나로 만든다.
+1단계에서 적어 둔 커밋을 이 worktree의 git 폴더에 남긴다. 저장소에는 올라가지 않는다. hook은 이 커밋이 이 브랜치에만 있는 커밋인지 보고 `gh pr create`를 통과시킨다. 리뷰 뒤 지적을 고친 커밋이 더 붙어도 된다.
 
-```markdown
-## pre-PR 리뷰
-
-- 리뷰한 커밋: a1b2c3d
-- 강도: medium
-
-| 지적 | 결정 | 근거 |
-| --- | --- | --- |
-| `OrderService`에서 재고 복구가 취소 트랜잭션 밖에 있음 | 고침 (e4f5a6b) | |
-| 승인 전에 커밋하는 순서가 이상함 | 안 고침 | 결제사 호출 전에 결정을 남기는 설계다. `docs/adr/…` |
-| 로그 키 이름이 도메인마다 다름 | issue #412 | 이 PR 범위 밖 |
+```bash
+echo <리뷰한 커밋> > "$(git rev-parse --git-path pre-pr-review)"
 ```
 
-지적이 없었으면 표 대신 `- 지적 없음`을 적는다. "테스트"·"확인" 절도 2단계 결과로 채운다.
+PR 본문은 PR 템플릿대로 쓴다. 고치지 않은 지적과 issue로 넘긴 지적은 "참고"에 한 줄씩 적는다.

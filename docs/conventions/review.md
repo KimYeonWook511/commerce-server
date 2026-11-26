@@ -19,27 +19,28 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 1. 바뀐 범위에 맞는 테스트를 돌린다. 어느 테스트를 돌릴지는 [testing.md](testing.md)와 PR 템플릿의 "테스트" 항목을 따른다.
 2. 바뀐 문서가 있으면 이 저장소의 `doc-review` skill로 검사한다.
 3. `/code-review`로 diff를 리뷰한다. 기본 강도는 `medium`이고, [spec-constitution.md](spec-constitution.md)의 위험영역(결제·인증·데이터 모델·상태 전이)을 바꾸면 `high`로 한다. 아래 점수 기준 1축의 인증·인가, 결제·환불·금액, 데이터 모델·상태 전이 항목이나 Flyway 마이그레이션 추가에 걸리면 바꾼 것으로 본다. ultra는 쓰지 않는다. 대조 기준은 Codex와 같은 `AGENTS.md`의 Review guidelines다.
-4. 지적마다 처리를 정하고(아래 "지적 처리"), PR 본문의 `## pre-PR 리뷰` 절에 기록한다.
+4. 지적마다 처리를 정한다(아래 "지적 처리").
+5. 리뷰한 커밋을 기록한다(아래 "기록과 확인").
 
 ### 지적 처리
 
 지적마다 셋 중 하나로 정한다.
 
-| 결정 | 할 일 | PR 본문에 적을 것 |
-| --- | --- | --- |
-| 고침 | 지적별로 따로 커밋하고 관련 테스트를 다시 돌린다 | `고침 (커밋 해시)` |
-| 안 고침 | 고치지 않는다 | 이유. 기록된 설계대로라서 안 고치면 그 기록(spec 문서·ADR·issue) 링크 |
-| issue | 이 PR 범위 밖이면 issue를 만든다 | `issue #번호`와 범위 밖인 이유 |
+| 결정 | 할 일 |
+| --- | --- |
+| 고침 | 지적별로 따로 커밋하고 관련 테스트를 다시 돌린다 |
+| 안 고침 | 이유를 PR 본문 "참고"에 적는다. 기록된 설계대로라서 안 고치면 그 기록(spec 문서·ADR·issue)을 링크한다 |
+| issue | 이 PR 범위 밖이면 issue를 만들고 번호를 PR 본문 "참고"에 적는다 |
 
 고친 뒤 `/code-review`를 다시 돌리지 않는다. 고치다가 설계가 바뀌었으면(예: 트랜잭션 경계나 상태 전이 순서를 바꿨으면) 리뷰부터 다시 하고 "리뷰한 커밋"을 새 커밋으로 바꾼다.
 
 ### 기록과 확인
 
-PR 본문의 `## pre-PR 리뷰` 절에 리뷰한 커밋, 강도, 지적별 결정을 적는다. 형식은 `pre-pr-review` skill에 있다.
+리뷰가 끝나면 리뷰한 커밋을 worktree의 git 폴더(`git rev-parse --git-path pre-pr-review`)에 남긴다. 저장소에는 올라가지 않는다.
 
-- Claude Code가 이 기록 없이 `gh pr create`를 실행하면 hook(`.claude/hooks/require-pre-pr-review.py`)이 막는다.
-- GitHub 화면이나 터미널에서 직접 만든 PR은 생성을 막을 수 없다. 대신 CI의 `risk-gate`가 기록이 없거나 "리뷰한 커밋"이 이 PR의 커밋이 아니면 실패해 머지를 막는다. 기록을 채워 PR 본문을 고치면 다시 계산한다.
-- 기록은 스스로 적는 것이라 리뷰를 꼼꼼히 했는지까지는 증명하지 못한다. 막는 것은 리뷰를 잊고 건너뛰는 것이다.
+- Claude Code가 `gh pr create`를 실행하면 hook(`.claude/hooks/require-pre-pr-review.py`)이 이 기록을 본다. 기록이 없거나 기록된 커밋이 이 브랜치에만 있는 커밋이 아니면 막는다. 리뷰 뒤 지적을 고친 커밋이 더 붙은 것은 막지 않는다.
+- 이 hook은 Claude Code로 만드는 PR만 막는다. GitHub 화면이나 터미널에서 직접 만든 PR은 막지 못한다. 여럿이 개발하게 되면 리뷰를 CI로 옮긴다. PR을 draft로 열면 AI 리뷰가 돌고, 지적을 고친 뒤 ready로 바꾸게 하고, 그 리뷰를 필수 체크로 둔다.
+- 기록은 스스로 남기는 것이라 리뷰를 꼼꼼히 했는지까지는 증명하지 못한다. 막는 것은 리뷰를 잊고 건너뛰는 것이다.
 
 ---
 
@@ -54,11 +55,11 @@ PR 본문의 `## pre-PR 리뷰` 절에 리뷰한 커밋, 강도, 지적별 결�
 
 ### risk score
 
-CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 점수를 계산한다. PR을 열 때와 push·라벨 변경·PR 본문 수정 때 돌고, Codex 리뷰가 그 커밋을 아직 안 봤으면 리뷰가 끝날 때까지 최대 20분 기다렸다가 다시 계산한다. pre-PR 리뷰 기록이 없으면 어차피 실패라 기다리지 않는다. Codex 지적 thread를 코드 수정 없이 닫기만 했으면 다시 계산되지 않으므로, PR 본문을 고치거나 라벨을 바꿔 다시 계산하게 한다.
+CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 점수를 계산한다. PR을 열 때와 push·라벨 변경·PR 본문 수정 때 돌고, Codex 리뷰가 그 커밋을 아직 안 봤으면 리뷰가 끝날 때까지 최대 20분 기다렸다가 다시 계산한다. Codex 지적 thread를 코드 수정 없이 닫기만 했으면 다시 계산되지 않으므로, PR 본문을 고치거나 라벨을 바꿔 다시 계산하게 한다.
 
 워크플로와 점수 스크립트는 PR이 아니라 develop의 것으로 돈다(`pull_request_target`). PR이 이 둘을 고쳐도 그 PR의 판정에는 쓰이지 않고, 머지된 뒤부터 쓰인다.
 
-- PR 댓글 하나에 축별 점수와 근거, 합계, 단계, pre-PR 리뷰 기록 확인 결과, 할 일을 적고 계산할 때마다 고친다.
+- PR 댓글 하나에 축별 점수와 근거, 합계, 단계, 할 일을 적고 계산할 때마다 고친다.
 - `risk:low`·`risk:medium`·`risk:high`·`risk:critical` 라벨 중 하나를 단다.
 - `risk-gate` 상태 체크로 머지를 막지 않아도 되는지 낸다. 자동으로 머지하지 않는다. develop 브랜치 보호에 `risk-gate`를 필수 체크로 둔다.
 
@@ -119,7 +120,7 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 
 #### 단계와 머지 판단
 
-이 저장소는 혼자 운영해 자기 PR을 승인할 수 없으므로, 사람이 확인했다는 표시를 `risk-accepted` 라벨로 한다. CI는 라벨을 단 때의 커밋을 PR 댓글에 기록해 두고, 그 뒤 새 커밋이 push되면 라벨을 뗀다. 라벨을 단 직후 다른 이벤트로 기록이 남지 못했을 때도 뗀다. 떨어지면 diff를 보고 다시 단다.
+이 저장소는 혼자 운영해 자기 PR을 승인할 수 없으므로, 사람이 확인했다는 표시를 `risk-accepted` 라벨로 한다. 라벨은 CI가 저장소에 만들어 두고, PR에는 사람이 단다. CI는 라벨을 단 때의 커밋을 PR 댓글에 기록해 두고, 그 뒤 새 커밋이 push되면 라벨을 뗀다. 라벨을 단 직후 다른 이벤트로 기록이 남지 못했을 때도 뗀다. 떨어지면 diff를 보고 다시 단다.
 
 | 점수 | 단계 | `risk-gate` | 할 일 |
 | --- | --- | --- | --- |
@@ -128,6 +129,6 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 36~60 | `risk:high` | `risk-accepted` 라벨이 있으면 통과 | `@codex security review` 댓글로 보안 리뷰를 요청하고, 확인한 뒤 라벨을 단다 |
 | 61~100 | `risk:critical` | `risk-accepted` 라벨과 PR 본문의 ADR(`docs/adr/`) 링크가 둘 다 있으면 통과 | 근거 ADR을 링크하고 확인한 뒤 라벨을 단다 |
 
-PR 본문에 pre-PR 리뷰 기록이 없거나 맞지 않으면 단계와 라벨에 상관없이 `risk-gate`는 실패다. 기록이 맞고 Codex 리뷰가 그 커밋을 아직 보지 않았으면 대기로 남는다. `risk-accepted` 라벨이 있으면 Codex 리뷰를 기다리지 않는다.
+Codex 리뷰가 그 커밋을 아직 보지 않았으면 `risk-gate`는 대기로 남는다. `risk-accepted` 라벨이 있으면 Codex 리뷰를 기다리지 않는다.
 
 점수 기준을 고칠 때는 `python3 .github/scripts/risk_score.py --dry-run <PR 번호>`로 기존 PR에 새 기준이 어떤 점수를 내는지 확인한다. 댓글·라벨·상태는 바꾸지 않는다. pre-PR 리뷰의 단계가 아니다.

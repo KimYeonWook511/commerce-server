@@ -30,16 +30,6 @@
 - [ ] 바꾼 문서를 `doc-review` skill로 검사했다
 - [ ] 바꾼 문서가 없다
 
-## pre-PR 리뷰
-
-<!-- 이 저장소의 pre-pr-review skill이 채운다. "리뷰한 커밋"이 이 PR의 커밋이 아니면 risk-gate가 실패한다. 형식은 .claude/skills/pre-pr-review/SKILL.md -->
-
-- 리뷰한 커밋:
-- 강도:
-
-| 지적 | 결정 | 근거 |
-| --- | --- | --- |
-
 ## 참고
 
 -
