@@ -21,6 +21,7 @@ import urllib.request
 API = 'https://api.github.com'
 CODEX_LOGIN = 'chatgpt-codex-connector[bot]'
 COMMENT_MARKER = '<!-- risk-score -->'
+ACTIONS_BOT_ID = 41898282  # github-actions[bot]. 이름은 바뀔 수 있어 ID로 찾는다
 STATUS_CONTEXT = 'risk-gate'
 ACCEPTED_LABEL = 'risk-accepted'
 LEVELS = [  # (상한 점수, 단계)
@@ -339,7 +340,7 @@ def apply_labels(repo, number, current, level):
 
 def find_comment(repo, number):
     for c in paged(f'/repos/{repo}/issues/{number}/comments'):
-        if COMMENT_MARKER in c['body'] and c['user']['type'] == 'Bot':
+        if COMMENT_MARKER in c['body'] and c['user']['id'] == ACTIONS_BOT_ID:
             return c
     return None
 
