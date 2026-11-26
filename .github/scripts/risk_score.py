@@ -35,7 +35,7 @@ ACCEPTED_COLOR = '1d76db'
 
 MAIN = 'src/main/java/com/commerce/'
 TEST = 'src/test/'
-MIGRATION = re.compile(r'^src/main/resources/db/migration/V[^/]+\.sql$')
+MIGRATION = re.compile(r'^src/main/resources/db/migration/([VR])[^/]+\.sql$')
 CONFIG = re.compile(r'^(src/main/resources/application[^/]*\.ya?ml|\.env[^/]*\.example)$')
 PROD_DEPLOY = re.compile(r'^(src/main/resources/application-prod\.ya?ml|docker-compose(?!\.local)[^/]*\.ya?ml|\.github/workflows/cd\.yml)$')
 
@@ -168,9 +168,12 @@ def score(files):
                 or ('/presentation/' in f['filename'] and f['filename'].startswith(MAIN)))
     if hit:
         breaking.add(8, f'API 계약 (`{hit}`)')
-    added_migrations = [f for f in files if MIGRATION.match(f['filename']) and f['status'] == 'added']
-    if added_migrations:
-        breaking.add(6, f'DB 스키마 (`{added_migrations[0]["filename"]}`)')
+    # V__ 추가와 R__(반복 실행) 추가·수정은 새 마이그레이션이다. 이미 적용된 V__를 고치거나 지우면 Flyway 검사가 운영에서 실패한다
+    migrations = [(f, MIGRATION.match(f['filename']).group(1)) for f in files if MIGRATION.match(f['filename'])]
+    added_migrations = [f for f, kind in migrations if kind == 'R' or f['status'] == 'added']
+    applied_changed = [f for f, kind in migrations if kind == 'V' and f['status'] != 'added']
+    if added_migrations or applied_changed:
+        breaking.add(6, f'DB 스키마 (`{(added_migrations + applied_changed)[0]["filename"]}`)')
     hit = first(files, lambda f: CONFIG.match(f['filename'])
                 and any(re.match(r'^\s*[A-Za-z0-9_.-]+\s*[:=]', l) for l in changed_lines(f)))
     if hit:
@@ -192,9 +195,12 @@ def score(files):
         tests.add(5, f'테스트 변경 {test_lines:,}줄이 운영 코드 변경 {main_lines:,}줄의 30% 미만')
 
     # 5축. 마이그레이션
+    if applied_changed:
+        migration.add(15, f'이미 적용된 마이그레이션 수정·이름 변경·삭제 (`{applied_changed[0]["filename"]}`)')
     if added_migrations:
         migration.add(8, f'Flyway 마이그레이션 추가 {len(added_migrations)}개')
-        body = [l for f in added_migrations for l in added_lines(f)]
+    if added_migrations or applied_changed:
+        body = [l for f in added_migrations + applied_changed for l in added_lines(f)]
         if any(re.match(r'^\s*(UPDATE|DELETE|INSERT)\b', l, re.I) for l in body):
             migration.add(5, '기존 데이터를 고치는 문장 (UPDATE·DELETE·INSERT)')
         # 테이블·컬럼 삭제만 센다. MySQL은 `ALTER TABLE t DROP c`처럼 COLUMN을 빼고 쓸 수 있다

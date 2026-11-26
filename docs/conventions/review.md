@@ -18,7 +18,7 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 
 1. 바뀐 범위에 맞는 테스트를 돌린다. 어느 테스트를 돌릴지는 [testing.md](testing.md)와 PR 템플릿의 "테스트" 항목을 따른다.
 2. 바뀐 문서가 있으면 이 저장소의 `doc-review` skill로 검사한다.
-3. `/code-review`로 diff를 리뷰한다. 기본 강도는 `medium`이고, [spec-constitution.md](spec-constitution.md)의 위험영역(결제·인증·데이터 모델·상태 전이)을 바꾸면 `high`로 한다. 아래 점수 기준 1축의 인증·인가, 결제·환불·금액, 데이터 모델·상태 전이 항목이나 Flyway 마이그레이션 추가에 걸리면 바꾼 것으로 본다. ultra는 쓰지 않는다. 대조 기준은 Codex와 같은 `AGENTS.md`의 Review guidelines다.
+3. `/code-review`로 diff를 리뷰한다. 기본 강도는 `medium`이고, [spec-constitution.md](spec-constitution.md)의 위험영역(결제·인증·데이터 모델·상태 전이)을 바꾸면 `high`로 한다. 아래 점수 기준 1축의 인증·인가, 결제·환불·금액, 데이터 모델·상태 전이 항목이나 Flyway 마이그레이션 추가·수정에 걸리면 바꾼 것으로 본다. ultra는 쓰지 않는다. 대조 기준은 Codex와 같은 `AGENTS.md`의 Review guidelines다.
 4. 지적마다 처리를 정한다(아래 "지적 처리").
 5. 리뷰한 커밋을 기록한다(아래 "기록과 확인").
 
@@ -95,7 +95,7 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 바뀐 것 | 점수 |
 | --- | --- |
 | API 계약 (`docs/api-spec.md`, `presentation/`) | +8 |
-| DB 스키마 (Flyway 마이그레이션 추가) | +6 |
+| DB 스키마 (Flyway 마이그레이션 추가·수정) | +6 |
 | 환경 변수·설정 키 (`application*.yml`, `.env*.example`) | +4 |
 | `@Deprecated` 추가 | +2 |
 
@@ -111,7 +111,8 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 
 | 바뀐 것 | 점수 |
 | --- | --- |
-| Flyway 마이그레이션 추가 | +8 |
+| 이미 적용된 마이그레이션(`V__`) 수정·이름 변경·삭제. 운영에서 Flyway 검사가 실패한다 | +15 |
+| Flyway 마이그레이션 추가 (`V__` 추가, 반복 실행 `R__` 추가·수정) | +8 |
 | 그 안에 기존 데이터를 고치는 문장 (UPDATE·DELETE·INSERT) | +5 |
 | 컬럼·테이블 삭제 (DROP) | +7 |
 | 운영 배포 설정 (`application-prod.yml`, `docker-compose*.yml`(local 제외), `cd.yml`) | +5 |
