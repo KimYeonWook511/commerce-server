@@ -76,7 +76,6 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 비밀 값·암호화 설정 (`.env*.example`, 설정 파일의 secret·password·key·token 줄) | +10 |
 | 새 외부 입력 경로 (`presentation/`의 새 파일이나 새 매핑) | +5 |
 | 의존성 변경 (`build.gradle`의 dependencies) | +5 |
-| 열린 Dependabot 경고 (심각도 high 이상) | +10 |
 
 **2. 스코프 (최대 20점)**. 작은 PR은 낮게, 30파일 2,000줄이면 만점에 가깝게 둔다. 큰 PR은 사람이 봐야 한다.
 

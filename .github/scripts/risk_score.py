@@ -110,7 +110,7 @@ def first(files, predicate):
     return next((f['filename'] for f in files if predicate(f)), None)
 
 
-def score(files, open_alerts):
+def score(files):
     security = Axis('보안·위험영역', 30)
     scope = Axis('스코프', 20)
     breaking = Axis('Breaking change', 20)
@@ -143,8 +143,6 @@ def score(files, open_alerts):
                 and any(re.search(r'\b(implementation|runtimeOnly|compileOnly|annotationProcessor|api)\b', l) for l in changed_lines(f)))
     if hit:
         security.add(5, '의존성 변경 (`build.gradle`)')
-    if open_alerts:
-        security.add(10, f'열린 Dependabot 경고 {open_alerts}건 (심각도 high 이상)')
 
     # 2축. 스코프
     count = len(files)
@@ -249,15 +247,6 @@ def codex_state(repo, number, head_sha):
         p0 += 'P0 Badge' in body
         p1 += 'P1 Badge' in body
     return reviewed, p0, p1
-
-
-def open_dependabot_alerts(repo):
-    # 저장소에서 Dependabot 경고를 쓰지 않거나 권한이 없으면 세지 않는다
-    try:
-        alerts = paged(f'/repos/{repo}/dependabot/alerts?state=open')
-    except urllib.error.HTTPError:
-        return 0
-    return sum(a['security_advisory']['severity'] in ('high', 'critical') for a in alerts)
 
 
 # --- pre-PR 리뷰 기록 -----------------------------------------------------------------------------
@@ -398,7 +387,7 @@ def evaluate(repo, number, dry_run, remove_accepted):
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     head = pr['head']['sha']
     files = paged(f'/repos/{repo}/pulls/{number}/files')
-    axes = score(files, open_dependabot_alerts(repo))
+    axes = score(files)
     total = sum(a.score for a in axes)
     base_level = level_of(total)
     reviewed, p0, p1 = codex_state(repo, number, head)
