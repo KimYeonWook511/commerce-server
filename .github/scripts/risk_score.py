@@ -199,7 +199,7 @@ def score(files):
             migration.add(5, '기존 데이터를 고치는 문장 (UPDATE·DELETE·INSERT)')
         # 테이블·컬럼 삭제만 센다. MySQL은 `ALTER TABLE t DROP c`처럼 COLUMN을 빼고 쓸 수 있다
         drop = r'\bDROP\s+(?!(INDEX|KEY|FOREIGN|PRIMARY|CONSTRAINT|CHECK|PARTITION|TRIGGER|VIEW|PROCEDURE|FUNCTION|EVENT)\b)\w+'
-        if any(re.search(drop, l, re.I) for l in body):
+        if any(re.search(drop, l, re.I) for l in body if not l.lstrip().startswith(('--', '#'))):
             migration.add(7, '컬럼·테이블 삭제 (DROP)')
     hit = first(files, lambda f: PROD_DEPLOY.match(f['filename']))
     if hit:
