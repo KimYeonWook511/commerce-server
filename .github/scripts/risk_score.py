@@ -2,7 +2,7 @@
 
 점수 기준과 단계는 docs/conventions/review.md의 "risk score"에 있다. 기준을 바꾸면 이 파일과 그 문서를 함께 고친다.
 
-CI에서: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, EVENT_ACTION을 받아 돈다.
+CI에서: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, EVENT_ACTION, EVENT_LABEL(라벨 이벤트일 때 그 라벨 이름)을 받아 돈다.
 로컬에서 점수만 보려면: python3 .github/scripts/risk_score.py --dry-run <PR 번호>
   (gh CLI 로그인 토큰을 쓴다. 댓글·라벨·상태는 바꾸지 않는다.)
 
