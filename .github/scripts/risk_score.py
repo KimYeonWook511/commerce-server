@@ -31,6 +31,7 @@ LEVELS = [  # (상한 점수, 단계)
 ]
 LEVEL_ORDER = ['low', 'medium', 'high', 'critical']
 LABEL_COLORS = {'low': '0e8a16', 'medium': 'fbca04', 'high': 'd93f0b', 'critical': 'b60205'}
+ACCEPTED_COLOR = '1d76db'
 
 MAIN = 'src/main/java/com/commerce/'
 TEST = 'src/test/'
@@ -344,13 +345,19 @@ def remove_label(repo, number, label):
             raise
 
 
+def ensure_label(repo, name, color):
+    try:
+        request('POST', f'/repos/{repo}/labels', {'name': name, 'color': color})
+    except urllib.error.HTTPError:
+        pass  # 이미 있다
+
+
 def apply_labels(repo, number, current, level):
+    # risk-accepted는 사람이 PR에 단다. 화면에서 고를 수 있게 저장소에 만들어만 둔다
+    ensure_label(repo, ACCEPTED_LABEL, ACCEPTED_COLOR)
     for name in LEVEL_ORDER:
         label = f'risk:{name}'
-        try:
-            request('POST', f'/repos/{repo}/labels', {'name': label, 'color': LABEL_COLORS[name]})
-        except urllib.error.HTTPError:
-            pass  # 이미 있다
+        ensure_label(repo, label, LABEL_COLORS[name])
         if name != level and label in current:
             remove_label(repo, number, label)
     if f'risk:{level}' not in current:
