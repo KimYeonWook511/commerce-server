@@ -256,7 +256,7 @@ def codex_state(repo, number, head_sha):
 
 def decide(level, accepted, adr_linked, reviewed):
     """risk-gate 상태와 설명."""
-    if not reviewed and not accepted:
+    if not reviewed:
         return 'pending', 'Codex 리뷰가 이 커밋을 아직 보지 않았다'
     if level == 'low':
         return 'success', 'low: 머지를 막지 않는다'
@@ -277,16 +277,18 @@ ACTIONS = {
 }
 
 
-def render(axes, total, base_level, level, p0, p1, reviewed, state, description, accepted_removed, accepted_sha):
+def render(axes, total, base_level, level, p0, p1, reviewed, state, description, removed_reason, accepted_sha):
     rows = '\n'.join(
         f'| {a.name} | {a.score} / {a.cap} | ' + ('<br>'.join(f'+{p} {r}' for p, r in a.reasons if p) or '-') + ' |'
         for a in axes)
     bump = ''
     if level != base_level:
         bump = f'\n\nCodex의 해결 안 된 지적(P0 {p0}건, P1 {p1}건) 때문에 점수 단계 `{base_level}`에서 `{level}`로 올렸다.'
-    note = ''
-    if accepted_removed:
-        note = f'\n\n이 커밋은 `{ACCEPTED_LABEL}` 라벨을 단 때의 커밋이 아니라 라벨을 뗐다. diff를 확인한 뒤 다시 단다.'
+    note = {
+        None: '',
+        'early': f'\n\nCodex 리뷰가 이 커밋을 보기 전에 단 `{ACCEPTED_LABEL}` 라벨이라 뗐다. Codex 리뷰가 끝난 뒤 지적까지 확인하고 다시 단다.',
+        'stale': f'\n\n이 커밋은 `{ACCEPTED_LABEL}` 라벨을 단 때의 커밋이 아니라 라벨을 뗐다. diff를 확인한 뒤 다시 단다.',
+    }[removed_reason]
     review_line = '이 커밋의 Codex 리뷰가 끝났다' if reviewed else 'Codex 리뷰가 이 커밋을 아직 보지 않았다'
     accepted_marker = f'\n<!-- risk-accepted-sha:{accepted_sha} -->' if accepted_sha else ''
     return f'''{COMMENT_MARKER}{accepted_marker}
@@ -362,10 +364,7 @@ POLL_SECONDS = 30
 
 
 def evaluate(repo, number, dry_run, action, event_label):
-    """한 번 계산해 남긴다. Codex 리뷰를 더 기다릴 필요가 없는지와 head 커밋을 돌려준다.
-
-    risk-accepted 라벨이 인정되면 판정이 Codex 리뷰를 기다리지 않으므로 기다리지 않는다.
-    """
+    """한 번 계산해 남긴다. Codex 리뷰가 그 커밋을 봤는지와 head 커밋을 돌려준다."""
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     head = pr['head']['sha']
     files = paged(f'/repos/{repo}/pulls/{number}/files')
@@ -379,7 +378,8 @@ def evaluate(repo, number, dry_run, action, event_label):
     if p0:
         level = raise_to(level, 'critical')
 
-    # risk-accepted는 그 라벨을 단 때의 커밋에만 쓴다. 그 커밋을 댓글에 기록하고, 다음 경우에는 뗀다.
+    # risk-accepted는 Codex 리뷰를 본 뒤 단 그 커밋에만 쓴다. 단 때의 커밋을 댓글에 기록하고, 다음 경우에는 뗀다.
+    # - 이번 이벤트가 라벨을 단 것인데 Codex 리뷰가 아직이다. 뒤에 달릴 P0·P1을 보지 않은 확인이다
     # - 새 커밋이 push됐다(synchronize), 또는 기록된 커밋이 지금 head가 아니다
     # - 기록이 없는데 이번 이벤트가 그 라벨을 단 것이 아니다. 라벨을 단 작업이 기록 전에 취소된 경우다
     existing = find_comment(repo, number)
@@ -387,24 +387,27 @@ def evaluate(repo, number, dry_run, action, event_label):
     just_accepted = action == 'labeled' and event_label == ACCEPTED_LABEL
     labels = {l['name'] for l in pr['labels']}
     accepted_sha = None
-    accepted_removed = False
+    removed_reason = None
     if ACCEPTED_LABEL in labels:
-        stale = (action == 'synchronize'
-                 or (recorded and recorded.group(1) != head)
-                 or (not recorded and not just_accepted))
-        if stale:
-            accepted_removed = True
-            labels.discard(ACCEPTED_LABEL)
+        if just_accepted:
+            if reviewed:
+                accepted_sha = head
+            else:
+                removed_reason = 'early'
+        elif action == 'synchronize' or not recorded or recorded.group(1) != head:
+            removed_reason = 'stale'
         else:
-            accepted_sha = recorded.group(1) if recorded else head
+            accepted_sha = recorded.group(1)
+        if removed_reason:
+            labels.discard(ACCEPTED_LABEL)
     linked = adr_linked(repo, pr.get('body'), head)
     state, description = decide(level, ACCEPTED_LABEL in labels, linked, reviewed)
-    body = render(axes, total, base_level, level, p0, p1, reviewed, state, description, accepted_removed, accepted_sha)
+    body = render(axes, total, base_level, level, p0, p1, reviewed, state, description, removed_reason, accepted_sha)
 
     if dry_run:
         print(body)
-        return reviewed or ACCEPTED_LABEL in labels, head
-    if accepted_removed:
+        return reviewed, head
+    if removed_reason:
         remove_label(repo, number, ACCEPTED_LABEL)
     apply_labels(repo, number, labels, level)
     upsert_comment(repo, number, existing, body)
@@ -412,7 +415,7 @@ def evaluate(repo, number, dry_run, action, event_label):
         'state': state, 'context': STATUS_CONTEXT, 'description': description[:140],
         'target_url': pr['html_url']})
     print(f'risk score {total}, level {level}, risk-gate {state}')
-    return reviewed or ACCEPTED_LABEL in labels, head
+    return reviewed, head
 
 
 def main():

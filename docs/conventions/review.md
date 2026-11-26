@@ -129,6 +129,6 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 36~60 | `risk:high` | `risk-accepted` 라벨이 있으면 통과 | `@codex security review` 댓글로 보안 리뷰를 요청하고, 확인한 뒤 라벨을 단다 |
 | 61~100 | `risk:critical` | `risk-accepted` 라벨과 PR 본문의 ADR(`docs/adr/`) 링크가 둘 다 있으면 통과 | 근거 ADR을 링크하고 확인한 뒤 라벨을 단다 |
 
-Codex 리뷰가 그 커밋을 아직 보지 않았으면 `risk-gate`는 대기로 남는다. `risk-accepted` 라벨이 있으면 Codex 리뷰를 기다리지 않는다.
+Codex 리뷰가 그 커밋을 아직 보지 않았으면 라벨이 있어도 `risk-gate`는 대기로 남는다. Codex 리뷰가 끝나기 전에 단 `risk-accepted`는 CI가 떼므로, 리뷰가 끝난 뒤 지적까지 보고 단다. Codex 리뷰가 오래 끝나지 않으면 PR에 `@codex review` 댓글로 다시 요청한다.
 
 점수 기준을 고칠 때는 `python3 .github/scripts/risk_score.py --dry-run <PR 번호>`로 기존 PR에 새 기준이 어떤 점수를 내는지 확인한다. 댓글·라벨·상태는 바꾸지 않는다. pre-PR 리뷰의 단계가 아니다.
