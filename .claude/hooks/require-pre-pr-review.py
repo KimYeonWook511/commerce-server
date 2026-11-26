@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / '.github' / 'script
 from risk_score import pre_pr_record  # noqa: E402
 
 SEPARATOR_CHARS = ';&|()\n'
+# 나눌 수 없는 명령에서 맨 앞(또는 `cd 폴더 &&` 뒤)의 `[VAR=값 ...] gh [옵션 ...] pr create`
+FALLBACK = re.compile(r'\s*(?:cd\s+([^\s;&|]+)\s*&&\s*)?(?:\w+=\S*\s+)*gh\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*pr\s+create\b')
 
 
 def deny(reason):
@@ -79,6 +81,16 @@ def check(words, cwd, command):
         deny(f'리뷰한 커밋 `{sha[:7]}`이 이 브랜치에만 있는 커밋이 아니다')
 
 
+def is_pr_create(words):
+    """`gh [옵션 ...] pr create`인가. `--repo 저장소`처럼 값을 받는 옵션이 앞에 와도 찾는다."""
+    if words[:1] != ['gh']:
+        return False
+    i = 1
+    while i < len(words) and words[i].startswith('-'):
+        i += 2 if words[i] in ('-R', '--repo') else 1
+    return words[i:i + 2] == ['pr', 'create']
+
+
 def main():
     data = json.load(sys.stdin)
     command = data.get('tool_input', {}).get('command', '')
@@ -89,16 +101,16 @@ def main():
         parsed = list(segments(command))
     except ValueError:
         # heredoc 본문 안의 따옴표 때문에 나누지 못하면 명령 전체를 본문으로 보고 검사한다
-        if re.search(r'(^|[;&|(]\s*)gh\s+pr\s+create\b', command, re.M):
-            cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
-            check([], str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd, command)
+        m = FALLBACK.match(command)
+        if m:
+            check([], str(Path(cwd) / os.path.expanduser(m.group(1))) if m.group(1) else cwd, command)
         return
     for words in parsed:
         while words and '=' in words[0] and not words[0].startswith('-'):
             words = words[1:]  # FOO=bar gh pr create
         if words[:1] == ['cd'] and len(words) > 1:
             cwd = str(Path(cwd) / os.path.expanduser(words[1]))
-        elif words[:3] == ['gh', 'pr', 'create']:
+        elif is_pr_create(words):
             check(words, cwd, command)
 
 
