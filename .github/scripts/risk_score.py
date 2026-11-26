@@ -436,10 +436,8 @@ def main():
 
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     if pr['base']['ref'] != 'develop':
+        # 상태는 커밋에 붙는다. hotfix처럼 같은 커밋이 develop 대상 PR에도 있으면 그 판정을 덮어쓰므로 아무것도 남기지 않는다
         print('develop 대상 PR만 판정한다')
-        if not dry_run:
-            request('POST', f'/repos/{repo}/statuses/{pr["head"]["sha"]}', {
-                'state': 'success', 'context': STATUS_CONTEXT, 'description': 'develop 대상 PR이 아니라 판정하지 않는다'})
         return
 
     done, head = evaluate(repo, number, dry_run, action, event_label)

@@ -62,6 +62,7 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 - PR 댓글 하나에 축별 점수와 근거, 합계, 단계, 할 일을 적고 계산할 때마다 고친다.
 - `risk:low`·`risk:medium`·`risk:high`·`risk:critical` 라벨 중 하나를 단다.
 - `risk-gate` 상태 체크로 머지를 막지 않아도 되는지 낸다. 자동으로 머지하지 않는다. develop 브랜치 보호에 `risk-gate`를 필수 체크로 둔다.
+- develop 대상 PR만 판정한다. main 대상 PR에는 아무것도 남기지 않는다. release PR은 develop에서 이미 판정한 코드이고, hotfix는 장애 대응을 늦추지 않으려고 판정하지 않는다.
 
 점수는 바뀐 파일과 diff로만 계산한다. 같은 PR이면 언제 계산해도 같은 점수가 나온다. 아래 표와 `.github/scripts/risk_score.py`를 함께 고친다.
 
