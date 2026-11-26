@@ -61,8 +61,8 @@ gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
   -q '.[] | select(.body | contains("codex-review-state")) | .body' \
   | python3 -c '
 import json, re, sys
-m = re.search(r"codex-review-state:v1 (\{.*?\}) -->", sys.stdin.read())
-review = json.loads(m.group(1))["code_review"] if m else {}
+states = re.findall(r"codex-review-state:v1 (\{.*?\}) -->", sys.stdin.read())
+review = (json.loads(states[-1]).get("code_review") or {}) if states else {}
 done = review.get("commit_sha") == sys.argv[1] and review.get("status") == "completed"
 print("끝남" if done else "아직", review)' "$HEAD"
 ```
@@ -94,6 +94,11 @@ gh api "repos/$REPO/pulls/$PR_NUMBER/comments" --paginate
 
 `in_reply_to_id`가 없는 코멘트만 root로 분류한다.
 
+다음 댓글은 리뷰 지적이 아니므로 처리 대상에서 뺀다.
+
+- risk score 댓글: CI가 단 `<!-- risk-score -->`가 든 댓글
+- Codex 요약 댓글("Codex Review Summary"): 3-1단계의 완료 확인에만 쓴다. Codex의 지적은 inline thread로 달린다
+
 ### 5. Review thread 노드 ID 수집
 
 resolve에 필요한 thread node ID는 GraphQL로만 얻을 수 있다.
@@ -103,7 +108,7 @@ gh api graphql -f query='
 {
   repository(owner: "<OWNER>", name: "<REPO_NAME>") {
     pullRequest(number: <PR_NUMBER>) {
-      reviewThreads(first: 50) {
+      reviewThreads(first: 100) {
         nodes {
           id
           isResolved
@@ -117,7 +122,7 @@ gh api graphql -f query='
 }'
 ```
 
-각 thread의 첫 코멘트 `databaseId`로 inline 코멘트와 매칭한다.
+각 thread의 첫 코멘트 `databaseId`로 inline 코멘트와 매칭한다. thread가 100개를 넘으면 `pageInfo { hasNextPage endCursor }`와 `after`로 이어 받는다.
 
 ### 6. 사용자에게 정리해서 보고
 
@@ -142,7 +147,7 @@ PR #<번호> "<제목>" review 코멘트 N개를 발견했습니다.
 각 항목에 대해 사용자와 대화하며 결정한다:
 
 - **accept**: 제안을 그대로 적용
-- **reject**: 적용하지 않음 (이유 명시)
+- **reject**: 적용하지 않음 (이유 명시). 기록된 설계대로라서 거부하면 그 기록(spec 문서·ADR·issue)을 답변에 링크한다
 - **modify**: 일부만 또는 변형해서 적용
 
 결정은 사용자가 명시적으로 내린다. 임의로 판단하지 않는다.
@@ -267,7 +272,7 @@ gh api graphql -f query='
 {
   repository(owner: "<OWNER>", name: "<REPO_NAME>") {
     pullRequest(number: <PR_NUMBER>) {
-      reviewThreads(first: 50) {
+      reviewThreads(first: 100) {
         nodes { isResolved }
       }
     }
@@ -277,7 +282,7 @@ gh api graphql -f query='
 
 미해결 thread가 남아 있으면 사용자에게 알린다.
 
-risk score 댓글(`<!-- risk-score -->`가 든 CI 댓글)은 리뷰 지적이 아니므로 처리 대상에서 뺀다. Codex 재리뷰는 push마다 자동으로 돌아 따로 요청하지 않는다. 코드를 고치지 않고 thread만 닫았으면(reject) CI가 risk score를 다시 계산하지 않으므로, PR 본문을 고치거나 라벨을 바꿔 다시 계산하게 한다.
+Codex 재리뷰는 push마다 자동으로 돌아 따로 요청하지 않는다. 코드를 고치지 않고 thread만 닫았으면(reject) CI가 risk score를 다시 계산하지 않는다. `docs/conventions/review.md`의 "risk score"에 적힌 방법으로 다시 계산하게 한다.
 
 ## 주의사항
 
