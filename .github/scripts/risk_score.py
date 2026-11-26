@@ -386,7 +386,7 @@ WAIT_SECONDS = 20 * 60
 POLL_SECONDS = 30
 
 
-def evaluate(repo, number, dry_run, remove_accepted):
+def evaluate(repo, number, dry_run, action, event_label):
     """한 번 계산해 남긴다. Codex 리뷰를 더 기다릴 필요가 없는지와 head 커밋을 돌려준다.
 
     pre-PR 리뷰 기록이 없으면 Codex 리뷰와 상관없이 실패이므로 기다리지 않는다. 기록을 채우면 PR 본문 수정으로 다시 돈다.
@@ -404,14 +404,20 @@ def evaluate(repo, number, dry_run, remove_accepted):
     if p0:
         level = raise_to(level, 'critical')
 
-    # risk-accepted는 그 라벨을 처음 본 커밋에만 쓴다. head가 바뀌었으면 어느 이벤트로 돌았든 뗀다.
+    # risk-accepted는 그 라벨을 단 때의 커밋에만 쓴다. 그 커밋을 댓글에 기록하고, 다음 경우에는 뗀다.
+    # - 새 커밋이 push됐다(synchronize), 또는 기록된 커밋이 지금 head가 아니다
+    # - 기록이 없는데 이번 이벤트가 그 라벨을 단 것이 아니다. 라벨을 단 작업이 기록 전에 취소된 경우다
     existing = None if dry_run else find_comment(repo, number)
     recorded = re.search(r'risk-accepted-sha:(\w+)', existing['body']) if existing else None
+    just_accepted = action == 'labeled' and event_label == ACCEPTED_LABEL
     labels = {l['name'] for l in pr['labels']}
     accepted_sha = None
     accepted_removed = False
     if ACCEPTED_LABEL in labels:
-        if remove_accepted or (recorded and recorded.group(1) != head):
+        stale = (action == 'synchronize'
+                 or (recorded and recorded.group(1) != head)
+                 or (not recorded and not just_accepted))
+        if stale and not dry_run:
             accepted_removed = True
             labels.discard(ACCEPTED_LABEL)
         else:
@@ -443,6 +449,7 @@ def main():
         capture_output=True, text=True, check=True).stdout.strip()
     number = int(args[0] if args else os.environ['PR_NUMBER'])
     action = os.environ.get('EVENT_ACTION', '')
+    event_label = os.environ.get('EVENT_LABEL', '')
 
     pr = request('GET', f'/repos/{repo}/pulls/{number}')
     if pr['base']['ref'] != 'develop':
@@ -452,7 +459,7 @@ def main():
                 'state': 'success', 'context': STATUS_CONTEXT, 'description': 'develop 대상 PR이 아니라 판정하지 않는다'})
         return
 
-    done, head = evaluate(repo, number, dry_run, remove_accepted=action == 'synchronize')
+    done, head = evaluate(repo, number, dry_run, action, event_label)
     if dry_run or done:
         return
     waited = 0
@@ -460,7 +467,7 @@ def main():
         time.sleep(POLL_SECONDS)
         waited += POLL_SECONDS
         if codex_state(repo, number, head)[0]:
-            evaluate(repo, number, dry_run, remove_accepted=False)
+            evaluate(repo, number, dry_run, action='', event_label='')  # 첫 계산에서 라벨 처리와 기록을 마쳤다
             return
     print(f'Codex 리뷰를 {WAIT_SECONDS // 60}분 기다렸지만 끝나지 않았다. 라벨을 바꾸면 다시 계산한다')
 
