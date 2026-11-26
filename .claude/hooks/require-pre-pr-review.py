@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 SEPARATOR_CHARS = ';&|()\n'
-# 나눌 수 없는 명령에서 맨 앞(또는 `cd 폴더 &&` 뒤)의 `[VAR=값 ...] gh [옵션 ...] pr create`
-FALLBACK = re.compile(r'\s*(?:cd\s+([^\s;&|]+)\s*&&\s*)?(?:\w+=\S*\s+)*gh\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*pr\s+create\b')
+PREFIX_COMMANDS = ('env', 'command', 'exec')  # 뒤의 명령을 그대로 실행하는 앞붙임
+SHELLS = ('bash', 'sh', 'zsh')
 
 
 def deny(reason, todo='이 저장소의 `pre-pr-review` skill로 리뷰한 뒤 다시 만든다'):
@@ -47,9 +47,23 @@ def segments(command):
         yield current
 
 
+def strip_prefix(words):
+    """`FOO=bar`, `env [-옵션] FOO=bar`, `command`, `exec`처럼 실제 명령 앞에 붙은 말을 뗀다."""
+    while words:
+        if '=' in words[0] and not words[0].startswith('-'):
+            words = words[1:]
+        elif os.path.basename(words[0]) in PREFIX_COMMANDS:
+            words = words[1:]
+            while words and words[0].startswith('-'):
+                words = words[1:]
+        else:
+            return words
+    return words
+
+
 def is_pr_create(words):
-    """`gh [옵션 ...] pr create`인가. `--repo 저장소`처럼 값을 받는 옵션이 앞에 와도 찾는다."""
-    if words[:1] != ['gh']:
+    """`gh [옵션 ...] pr create`인가. `/opt/homebrew/bin/gh`처럼 경로가 붙거나 `--repo 저장소` 옵션이 앞에 와도 찾는다."""
+    if not words or os.path.basename(words[0]) != 'gh':
         return False
     i = 1
     while i < len(words) and words[i].startswith('-'):
@@ -74,26 +88,34 @@ def check(cwd):
         deny(f'기록된 리뷰 커밋 `{sha[:7]}`이 이 브랜치에만 있는 커밋이 아니다. 다른 브랜치에서 한 리뷰다')
 
 
+def scan(command, cwd):
+    try:
+        parsed = list(segments(command))
+    except ValueError:
+        # 따옴표가 짝이 안 맞아 나누지 못하면, 어디에든 `gh … pr create`가 있을 때 검사한다
+        if re.search(r'\bgh\b.*\bpr\s+create\b', command):
+            cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
+            check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
+        return
+    for words in parsed:
+        words = strip_prefix(words)
+        if not words:
+            continue
+        name = os.path.basename(words[0])
+        if name == 'cd' and len(words) > 1:
+            cwd = str(Path(cwd) / os.path.expanduser(words[1]))
+        elif name in SHELLS and '-c' in words[1:-1]:
+            scan(words[words.index('-c') + 1], cwd)
+        elif is_pr_create(words):
+            check(cwd)
+
+
 def main():
     data = json.load(sys.stdin)
     command = data.get('tool_input', {}).get('command', '')
     if 'gh' not in command or 'create' not in command:
         return
-    cwd = data.get('cwd') or '.'
-    try:
-        parsed = list(segments(command))
-    except ValueError:
-        m = FALLBACK.match(command)
-        if m:
-            check(str(Path(cwd) / os.path.expanduser(m.group(1))) if m.group(1) else cwd)
-        return
-    for words in parsed:
-        while words and '=' in words[0] and not words[0].startswith('-'):
-            words = words[1:]  # FOO=bar gh pr create
-        if words[:1] == ['cd'] and len(words) > 1:
-            cwd = str(Path(cwd) / os.path.expanduser(words[1]))
-        elif is_pr_create(words):
-            check(cwd)
+    scan(command, data.get('cwd') or '.')
 
 
 if __name__ == '__main__':
