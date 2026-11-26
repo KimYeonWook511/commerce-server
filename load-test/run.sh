@@ -10,7 +10,8 @@ usage() {
   <시나리오>            load-test/scenarios/ 아래 폴더 이름 (예: popular-product-order)
 
 옵션:
-  -e KEY=VALUE          k6에 환경 변수로, 시드 SQL에 @KEY 변수로 함께 넘긴다. 여러 번 줄 수 있다
+  -e KEY=VALUE          k6와 시나리오 스크립트에 환경 변수로, 시드 SQL에 @KEY 변수로 함께 넘긴다. 여러 번 줄 수 있다.
+                        시나리오 폴더의 defaults.env에 있는 값보다 앞선다
   --jar LABEL=PATH      잴 jar. 여러 번 주면 번갈아 잰다. 없으면 지금 코드로 bootJar를 만들어 잰다
   --rounds N            jar 목록을 N바퀴 돈다 (기본 1)
   --label PREFIX        회차 이름 앞부분 (기본: 날짜-시각-시나리오)
@@ -56,6 +57,18 @@ while [ $# -gt 0 ]; do
     *) echo "모르는 옵션: $1" >&2; usage; exit 1 ;;
   esac
 done
+
+# 시나리오 기본값은 시나리오 폴더의 defaults.env에 KEY=VALUE로 둔다. 같은 키를 -e로 주면 그 값을 쓴다.
+if [ -f "$SCENARIO_DIR/defaults.env" ]; then
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[A-Z_][A-Z0-9_]*=[A-Za-z0-9_.:-]*$ ]] || continue
+    given=0
+    for v in ${VARS[@]+"${VARS[@]}"}; do
+      [ "${v%%=*}" = "${line%%=*}" ] && given=1
+    done
+    [ "$given" = 1 ] || VARS+=("$line")
+  done < "$SCENARIO_DIR/defaults.env"
+fi
 
 ENV_FILE="$ROOT/.env.local"
 [ -f "$ENV_FILE" ] || ENV_FILE="$MAIN_CHECKOUT/.env.local"
