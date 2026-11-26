@@ -347,8 +347,8 @@ def upsert_comment(repo, number, existing, body):
 
 
 def adr_linked(repo, body, head):
-    """PR 본문이 PR head에 실제로 있는 ADR 파일을 가리키나."""
-    for path in set(re.findall(r'docs/adr/[^\s)`\]]+\.md', body or '')):
+    """PR 본문이 PR head에 실제로 있는 ADR 파일을 가리키나. README·템플릿이 아닌 날짜로 시작하는 결정 문서만 센다."""
+    for path in set(re.findall(r'docs/adr/\d{8}-[^\s)`\]]+\.md', body or '')):
         try:
             request('GET', f'/repos/{repo}/contents/{urllib.parse.quote(path)}?ref={head}')
             return True
