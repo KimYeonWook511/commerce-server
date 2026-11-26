@@ -70,6 +70,8 @@ def check(words, cwd, command):
         except OSError:
             deny(f'PR 본문 파일 `{path}`을 읽지 못했다')
 
+    if not git(cwd, 'rev-parse', '--verify', '-q', 'origin/develop'):
+        deny('로컬에 `origin/develop`이 없어 리뷰한 커밋이 이 브랜치에만 있는지 확인하지 못한다. `git fetch origin develop` 뒤 다시 만든다')
     sha, reason = pre_pr_record(body)
     if not sha:
         deny(f'{reason}. 이 hook은 `--body`에 직접 쓴 본문과 `--body-file` 파일만 읽는다')
