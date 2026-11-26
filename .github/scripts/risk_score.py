@@ -78,14 +78,13 @@ def graphql(query, **variables):
 
 # --- 점수 -----------------------------------------------------------------------------------------
 
+# GitHub API의 patch에는 `+++`·`---` 파일 머리줄이 없어 `+`·`-`로 시작하는 줄은 모두 내용이다.
 def added_lines(f):
-    return [line[1:] for line in (f.get('patch') or '').splitlines()
-            if line.startswith('+') and not line.startswith('+++')]
+    return [line[1:] for line in (f.get('patch') or '').splitlines() if line.startswith('+')]
 
 
 def changed_lines(f):
-    return [line[1:] for line in (f.get('patch') or '').splitlines()
-            if line[:1] in '+-' and not line.startswith(('+++', '---'))]
+    return [line[1:] for line in (f.get('patch') or '').splitlines() if line[:1] in '+-']
 
 
 def domain_of(path):
