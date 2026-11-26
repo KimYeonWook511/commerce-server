@@ -334,6 +334,14 @@ def render(axes, total, base_level, level, p0, p1, reviewed, pre_pr, state, desc
 <sub>기준: `docs/conventions/review.md`의 "risk score". 계산: `.github/scripts/risk_score.py`</sub>'''
 
 
+def remove_label(repo, number, label):
+    try:
+        request('DELETE', f'/repos/{repo}/issues/{number}/labels/{urllib.parse.quote(label)}')
+    except urllib.error.HTTPError as e:
+        if e.code != 404:  # 그사이 누가 먼저 뗐다
+            raise
+
+
 def apply_labels(repo, number, current, level):
     for name in LEVEL_ORDER:
         label = f'risk:{name}'
@@ -342,7 +350,7 @@ def apply_labels(repo, number, current, level):
         except urllib.error.HTTPError:
             pass  # 이미 있다
         if name != level and label in current:
-            request('DELETE', f'/repos/{repo}/issues/{number}/labels/{urllib.parse.quote(label)}')
+            remove_label(repo, number, label)
     if f'risk:{level}' not in current:
         request('POST', f'/repos/{repo}/issues/{number}/labels', {'labels': [f'risk:{level}']})
 
@@ -418,7 +426,7 @@ def evaluate(repo, number, dry_run, remove_accepted):
         print(body)
         return reviewed or not pre_pr[0], head
     if accepted_removed:
-        request('DELETE', f'/repos/{repo}/issues/{number}/labels/{ACCEPTED_LABEL}')
+        remove_label(repo, number, ACCEPTED_LABEL)
     apply_labels(repo, number, labels, level)
     upsert_comment(repo, number, existing, body)
     request('POST', f'/repos/{repo}/statuses/{head}', {
