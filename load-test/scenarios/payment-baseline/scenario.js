@@ -3,33 +3,18 @@
 import http from 'k6/http';
 import { fail } from 'k6';
 import exec from 'k6/execution';
-import { Counter, Trend } from 'k6/metrics';
+import { Counter } from 'k6/metrics';
 
-import {
-  arrival,
-  BASE_URL,
-  listProducts,
-  logUnexpected,
-  SUMMARY_TREND_STATS,
-  unexpectedResponses,
-} from '../../lib/common.js';
+import { arrival, BASE_URL, listProducts, SUMMARY_TREND_STATS } from '../../lib/common.js';
+import { call, newStepTrends, pay, PAYMENT_STEPS, record } from '../../lib/payment.js';
 
 // 같은 회원이 동시에 흐름을 돌지 않을 만큼 넉넉히 둔다. 초당 200흐름이면 한 회원이 15초에 한 번 돈다.
 const MEMBER_COUNT = 3000;
 // 결제를 마친 주문 중 이 비율만큼 취소해 환불을 일으킨다.
 const CANCEL_EVERY = 10;
 
-const STEPS = ['cart_add', 'order_create', 'payment_start', 'payment_approve', 'order_get', 'order_cancel', 'flow'];
-const STAGES = ['base', 'double'];
-const durations = {};
-for (const step of STEPS) {
-  for (const stage of STAGES) {
-    durations[`${step}_${stage}`] = new Trend(`${step}_${stage}_duration`, true);
-  }
-}
-const paymentApproved = new Counter('payment_approved');
+const trends = newStepTrends(['cart_add', 'order_create', ...PAYMENT_STEPS, 'order_cancel', 'flow']);
 const refundAmount = new Counter('refund_amount');
-const flowUnexpected = new Counter('flow_unexpected');
 
 export const options = {
   setupTimeout: '10m',
@@ -75,32 +60,7 @@ export function setup() {
   return { products, members };
 }
 
-// name: 주문 번호가 들어간 주소를 한 이름으로 묶는다. 주소마다 따로 기록하면 시계열이 요청 수만큼 늘어난다.
-function call(method, path, body, member, idempotencyKey, name = path) {
-  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${member.token}` };
-  if (idempotencyKey) {
-    headers['Idempotency-Key'] = idempotencyKey;
-  }
-  const payload = body === null ? null : JSON.stringify(body);
-  return http.request(method, `${BASE_URL}${path}`, payload, { headers, tags: { name } });
-}
-
-// 단계 하나의 응답을 판정하고 기록한다. 정상이 아니면 흐름을 멈추도록 false를 돌려준다.
-function record(step, stage, res, expectedStatus) {
-  const bad = res.status !== expectedStatus;
-  unexpectedResponses.add(bad);
-  if (bad) {
-    flowUnexpected.add(1, { step });
-    logUnexpected(res);
-    return false;
-  }
-  if (stage) {
-    durations[`${step}_${stage}`].add(res.timings.duration);
-  }
-  return true;
-}
-
-// 장바구니 담기 → 주문 → 결제 시작 → 결제창 인증(가짜) → 승인 → 주문 조회 → (일부) 취소
+// 장바구니 담기 → 주문 → 결제(lib/payment.js) → (일부) 취소
 function flow(data, stage) {
   const i = exec.scenario.iterationInTest;
   const key = `${exec.scenario.name}-${i}`;
@@ -109,34 +69,22 @@ function flow(data, stage) {
   const started = Date.now();
 
   let res = call('POST', '/cart/items', { productId, quantity: 1 }, member);
-  if (!record('cart_add', stage, res, 201)) return;
+  if (!record(trends, 'cart_add', stage, res, 201)) return;
 
   res = call('POST', '/orders', { items: [{ productId, quantity: 1 }] }, member, `o-${key}`);
-  if (!record('order_create', stage, res, 201)) return;
+  if (!record(trends, 'order_create', stage, res, 201)) return;
   const orderId = res.json('data.orderId');
 
-  res = call('POST', '/payments', { orderId, provider: 'NAVERPAY' }, member, `p-${key}`);
-  if (!record('payment_start', stage, res, 200)) return;
-  const merchantPayKey = res.json('data.merchantPayKey');
-  const amount = res.json('data.totalPayAmount');
-
-  // 결제창 인증을 건너뛴다. 가짜 결제사는 결제 번호에 담긴 결제 키·금액·회원으로 승인에 답한다.
-  const paymentId = `FAKE.${merchantPayKey}.${amount}.${member.id}`;
-  res = call('POST', '/payments/naverpay/approve', { merchantPayKey, paymentId }, member);
-  if (!record('payment_approve', stage, res, 200)) return;
-  paymentApproved.add(1);
-
-  res = call('GET', `/orders/${orderId}`, null, member, null, '/orders/{orderId}');
-  if (!record('order_get', stage, res, 200)) return;
+  if (!pay(trends, member, orderId, key, stage)) return;
 
   if (i % CANCEL_EVERY === 0) {
     res = call('POST', `/orders/${orderId}/cancel`, null, member, `c-${key}`, '/orders/{orderId}/cancel');
-    if (!record('order_cancel', stage, res, 200)) return;
+    if (!record(trends, 'order_cancel', stage, res, 200)) return;
     refundAmount.add(res.json('data.refundedAmount'));
   }
 
   if (stage) {
-    durations[`flow_${stage}`].add(Date.now() - started);
+    trends[`flow_${stage}`].add(Date.now() - started);
   }
 }
 
