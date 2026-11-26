@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 SEPARATOR_CHARS = ';&|()\n'
-PREFIX_COMMANDS = ('env', 'command', 'exec')  # 뒤의 명령을 그대로 실행하는 앞붙임
+PREFIX_COMMANDS = ('env', 'command', 'exec', 'nohup', 'time', 'timeout')  # 뒤의 명령을 그대로 실행하는 앞붙임
 SHELLS = ('bash', 'sh', 'zsh')
 
 
@@ -48,14 +48,17 @@ def segments(command):
 
 
 def strip_prefix(words):
-    """`FOO=bar`, `env [-옵션] FOO=bar`, `command`, `exec`처럼 실제 명령 앞에 붙은 말을 뗀다."""
+    """`FOO=bar`, `env [-옵션] FOO=bar`, `timeout 60`처럼 실제 명령 앞에 붙은 말을 뗀다."""
     while words:
         if '=' in words[0] and not words[0].startswith('-'):
             words = words[1:]
         elif os.path.basename(words[0]) in PREFIX_COMMANDS:
-            words = words[1:]
+            name, words = os.path.basename(words[0]), words[1:]
             while words and words[0].startswith('-'):
-                words = words[1:]
+                # timeout -s 신호, -k 시간처럼 값을 받는 옵션은 값까지 뗀다
+                words = words[2:] if name == 'timeout' and words[0] in ('-s', '-k', '--signal', '--kill-after') else words[1:]
+            if name == 'timeout' and words:
+                words = words[1:]  # 제한 시간 값
         else:
             return words
     return words
@@ -104,8 +107,9 @@ def scan(command, cwd):
         name = os.path.basename(words[0])
         if name == 'cd' and len(words) > 1:
             cwd = str(Path(cwd) / os.path.expanduser(words[1]))
-        elif name in SHELLS and '-c' in words[1:-1]:
-            scan(words[words.index('-c') + 1], cwd)
+        elif name in SHELLS and any(re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w) for w in words[1:-1]):
+            i = next(i for i, w in enumerate(words) if i and re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w))
+            scan(words[i + 1], cwd)  # bash -c, bash -lc
         elif is_pr_create(words):
             check(cwd)
 
