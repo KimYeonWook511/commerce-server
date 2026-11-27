@@ -34,6 +34,7 @@ def segments(command):
     """명령을 `;`·`&&`·`|` 등으로 나눈 단어 목록들. 따옴표 안의 글자는 나누지 않는다."""
     # shlex는 단어 중간의 `#`(`fix#3`)도 주석 시작으로 읽어 뒤 명령을 버린다. 셸처럼 단어 첫 글자의 `#`만 주석이 되게 한다
     command = re.sub(r'(?<=\S)#', '\x01', command)
+    command = command.replace('\n', '\n;')  # shlex의 주석 읽기는 줄바꿈까지 먹으므로, 다음 줄이 앞 명령에 붙지 않게 구분 기호를 하나 더 둔다
     lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATOR_CHARS)
     lexer.whitespace = ' \t'  # 줄바꿈은 명령을 나누는 기호로 남긴다
     lexer.whitespace_split = True
