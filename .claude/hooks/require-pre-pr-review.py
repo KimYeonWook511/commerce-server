@@ -1,4 +1,4 @@
-"""Claude Code PreToolUse hook. pre-PR 리뷰를 하지 않고 `gh pr create`를 실행하면 막는다.
+"""Claude Code PreToolUse hook. pre-PR 리뷰를 하지 않고 develop 대상으로 `gh pr create`를 실행하면 막는다.
 
 pre-pr-review skill이 리뷰한 커밋을 `git rev-parse --git-path pre-pr-review` 파일에 남긴다. worktree마다 따로 있고
 저장소에는 올라가지 않는다. 그 커밋이 이 브랜치에만 있는 커밋이어야 통과한다.
@@ -74,6 +74,19 @@ def is_pr_create(words):
     return words[i:i + 2] == ['pr', 'create']
 
 
+def base_of(words):
+    """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
+    base = 'develop'
+    for i, word in enumerate(words):
+        if word in ('-B', '--base') and i + 1 < len(words):
+            base = words[i + 1]
+        elif word.startswith('--base='):
+            base = word.split('=', 1)[1]
+        elif word.startswith('-B') and len(word) > 2:
+            base = word[2:]
+    return base
+
+
 def check(cwd):
     marker = git(cwd, 'rev-parse', '--git-path', 'pre-pr-review')
     try:
@@ -96,7 +109,8 @@ def scan(command, cwd):
         parsed = list(segments(command))
     except ValueError:
         # 따옴표가 짝이 안 맞아 나누지 못하면, 어디에든 `gh … pr create`가 있을 때 검사한다
-        if re.search(r'\bgh\b.*\bpr\s+create\b', command):
+        base = re.search(r'(?:--base[=\s]+|-B\s*)[\'"]?([\w./-]+)', command)
+        if re.search(r'\bgh\b.*\bpr\s+create\b', command) and (not base or base.group(1) == 'develop'):
             cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
             check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
         return
@@ -110,7 +124,7 @@ def scan(command, cwd):
         elif name in SHELLS and any(re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w) for w in words[1:-1]):
             i = next(i for i, w in enumerate(words) if i and re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w))
             scan(words[i + 1], cwd)  # bash -c, bash -lc
-        elif is_pr_create(words):
+        elif is_pr_create(words) and base_of(words) == 'develop':
             check(cwd)
 
 
