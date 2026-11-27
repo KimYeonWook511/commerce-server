@@ -32,7 +32,7 @@ export function listProducts() {
   return http.get(`${BASE_URL}/products`).json('data') || [];
 }
 
-function getProducts() {
+export function getProducts() {
   const res = http.get(`${BASE_URL}/products`);
   const bad = res.status !== 200;
   unexpectedResponses.add(bad);
