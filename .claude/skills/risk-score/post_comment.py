@@ -9,14 +9,19 @@ import re
 import subprocess
 import sys
 
-AXES = (  # (키, 표에 쓸 이름, 최대 점수)
-    ('security', '보안·위험영역', 30),
-    ('scope', '스코프', 20),
-    ('breaking', 'Breaking change', 20),
-    ('tests', '테스트', 15),
-    ('migration', '마이그레이션', 15),
+AXES = (  # (키, 표에 쓸 이름, 최대 점수). 이름은 review.md의 점수 기준 제목과 같다
+    ('security', '🔐 보안·위험영역', 30),
+    ('scope', '📏 변경 규모', 20),
+    ('breaking', '💥 호환성 깨짐', 20),
+    ('tests', '✅ 테스트 부족', 15),
+    ('migration', '🗃️ DB·배포 변경', 15),
 )
-LEVELS = ((15, 'low'), (35, 'medium'), (60, 'high'), (100, 'critical'))
+LEVELS = (  # (점수 상한, 단계, 할 일). 단계 앞의 동그라미 색은 review.md의 단계 표와 같다
+    (15, '🟢 `risk:low`', 'Codex 리뷰만 본다'),
+    (35, '🟡 `risk:medium`', '사람이 diff를 한 번 훑는다'),
+    (60, '🟠 `risk:high`', '사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다'),
+    (100, '🔴 `risk:critical`', '사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
+)
 MARKER = '<!-- risk-score -->'
 
 
@@ -31,39 +36,45 @@ def validate(result, head):
     errors = []
     if result.get('commit') != head:
         errors.append(f'평가한 커밋이 PR head가 아니다. 다시 평가한다: {result.get("commit")} != {head}')
+    if not str(result.get('summary') or '').strip():
+        errors.append('요약이 비었다')
     axes = result.get('axes') or {}
     if set(axes) != {key for key, _, _ in AXES}:
         errors.append(f'축이 맞지 않는다: {sorted(axes)}')
     for key, _, cap in AXES:
-        axis = axes.get(key) or {}
-        score = axis.get('score')
+        score = axes.get(key)
         if type(score) is not int or not 0 <= score <= cap:
             errors.append(f'{key} 점수가 0~{cap} 정수가 아니다: {score!r}')
-        if not str(axis.get('reason') or '').strip():
-            errors.append(f'{key} 근거가 비었다')
     if errors:
         sys.exit('평가 결과를 쓰지 않는다.\n- ' + '\n- '.join(errors))
 
 
-def cell(text):
-    return re.sub(r'\s*\n\s*', ' ', text.strip()).replace('|', '\\|')
+def line(text):
+    """한 줄로 펴고 `~`를 이스케이프한다. `~`가 두 개면 GitHub가 그 사이를 취소선으로 그린다."""
+    return re.sub(r'\s*\n\s*', ' ', str(text).strip()).replace('~', '\\~')
 
 
 def render(result):
     axes = result['axes']
-    total = sum(axes[key]['score'] for key, _, _ in AXES)
-    level = next(name for limit, name in LEVELS if total <= limit)
+    total = sum(axes[key] for key, _, _ in AXES)
+    level, todo = next((name, todo) for limit, name, todo in LEVELS if total <= limit)
     commit = result['commit']
-    rows = '\n'.join(f'| {name} | {axes[key]["score"]} / {cap} | {cell(axes[key]["reason"])} |' for key, name, cap in AXES)
+    rows = '\n'.join(f'| {name} | {axes[key]} | {cap} |' for key, name, cap in AXES)
     return f'''{MARKER}
 <!-- risk-score-commit: {commit} -->
-## Risk score: {total} / 100 · {level}
+### Risk score: {total} / 100 — {level}
 
-평가한 커밋 `{commit[:7]}`. 기준은 `docs/conventions/review.md`의 "risk score"이고, PR 본문·댓글을 보지 않고 diff만으로 매겼다.
-
-| 축 | 점수 | 근거 |
-| --- | --- | --- |
+| 축 | 점수 | 만점 |
+| :--- | ---: | ---: |
 {rows}
+
+> 할 일: {todo}
+
+#### 요약
+
+{line(result['summary'])}
+
+<sub>평가한 커밋 `{commit[:7]}` · 기준 `docs/conventions/review.md`의 "risk score" · PR 본문·댓글 없이 diff만 보고 매겼다</sub>
 '''
 
 

@@ -33,15 +33,12 @@ Agent 도구로 `general-purpose` subagent를 새로 띄운다. 아래 프롬프
 - 기준: docs/conventions/review.md의 "risk score" 절을 읽고 그대로 따른다.
 - 대상: git diff origin/<base>...<head 커밋>. 파일 수·줄 수는 git diff --shortstat으로 센다. 동작을 판단하려면 저장소 파일을 읽는다.
 - gh 명령을 쓰지 않고 파일을 고치지 않는다.
-- 근거에는 걸린 기준표 줄과 실제로 무엇이 바뀌었는지를 한두 문장으로 적는다. 걸린 줄이 없으면 그렇게 적고 0점을 준다.
+- summary에는 이 변경이 무엇을 바꾸는지와, 점수가 붙은 축마다 기준표의 어느 줄에 걸렸는지를 두세 문장으로 적는다.
 
-마지막 답은 아래 JSON 하나만 낸다. score는 정수다.
+마지막 답은 아래 JSON 하나만 낸다. axes의 값은 축별 점수(정수)다.
 {"commit": "<head 커밋 40자>",
- "axes": {"security": {"score": 0, "reason": ""},
-          "scope": {"score": 0, "reason": ""},
-          "breaking": {"score": 0, "reason": ""},
-          "tests": {"score": 0, "reason": ""},
-          "migration": {"score": 0, "reason": ""}}}
+ "summary": "",
+ "axes": {"security": 0, "scope": 0, "breaking": 0, "tests": 0, "migration": 0}}
 ```
 
 ---
@@ -54,7 +51,7 @@ subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴
 python3 .claude/skills/risk-score/post_comment.py <PR 번호> <JSON 파일>
 ```
 
-스크립트는 축·점수 범위·근거와 평가한 커밋이 지금 PR head인지 확인한 뒤 댓글을 쓴다.
+스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 댓글을 쓴다.
 
 - 형식 오류면 같은 subagent에게 오류를 보여 주고 JSON만 다시 받는다.
 - 평가한 커밋이 head가 아니면(그사이 push됐으면) 1단계부터 다시 한다.
