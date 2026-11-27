@@ -53,7 +53,7 @@ gh pr view "$PR_NUMBER" --json number,title,state >/dev/null 2>&1
 
 ### 3-1. Codex 리뷰가 끝났는지 확인
 
-Codex는 push마다 자동으로 리뷰한다. 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 리뷰 수나 반응(👍)으로 판단하지 않는다. 끝나지 않았으면 기다린다.
+Codex는 PR을 열 때 자동으로 리뷰하고, 그 뒤 push한 커밋은 `@codex review` 댓글을 달아야 리뷰한다(8-3단계). 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 끝나지 않았으면 기다리고, head 커밋에 리뷰를 요청한 적이 없으면 `@codex review`를 단다.
 
 ```bash
 HEAD=$(gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid)
@@ -96,7 +96,7 @@ gh api "repos/$REPO/pulls/$PR_NUMBER/comments" --paginate
 
 다음 댓글은 리뷰 지적이 아니므로 처리 대상에서 뺀다.
 
-- risk score 댓글: CI가 단 `<!-- risk-score -->`가 든 댓글
+- risk score 댓글: `risk-score` skill이 단 `<!-- risk-score -->`가 든 댓글
 - Codex 요약 댓글("Codex Review Summary"): 3-1단계의 완료 확인에만 쓴다. Codex의 지적은 inline thread로 달린다
 
 ### 5. Review thread 노드 ID 수집
@@ -255,6 +255,12 @@ mutation {
 }'
 ```
 
+4. **재리뷰와 risk score** — push한 커밋이 없으면 건너뛴다. 문서(`*.md`)만 바꾼 게 아니면 Codex에 재리뷰를 요청한다. 그리고 이 저장소의 `risk-score` skill로 새 head 커밋을 평가한다.
+
+```bash
+gh pr comment "$PR_NUMBER" --body "@codex review"
+```
+
 ### 9. 완료 보고
 
 처리한 항목을 표로 요약한다:
@@ -281,8 +287,6 @@ gh api graphql -f query='
 ```
 
 미해결 thread가 남아 있으면 사용자에게 알린다.
-
-Codex 재리뷰는 push마다 자동으로 돌아 따로 요청하지 않는다. 코드를 고치지 않고 thread만 닫았으면(reject) CI가 risk score를 다시 계산하지 않는다. `docs/conventions/review.md`의 "risk score"에 적힌 방법으로 다시 계산하게 한다.
 
 ## 주의사항
 

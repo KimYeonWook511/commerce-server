@@ -48,9 +48,9 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 
 ### Codex 리뷰
 
-- Codex는 PR을 열 때와 push할 때마다 자동으로 리뷰한다. Codex 설정의 Review trigger가 "푸시할 때마다"여야 한다.
+- Codex는 PR을 열 때 자동으로 리뷰한다. 그 뒤 push한 커밋은 PR에 `@codex review` 댓글을 달아야 리뷰한다. 지적을 고쳐 push한 뒤 이 저장소의 `pr-review-resolve` skill이 단다.
 - 리뷰 기준은 `AGENTS.md`다. Codex는 지적마다 P0~P3 등급을 붙이고, 등급 기준도 `AGENTS.md`에 있다.
-- 리뷰가 끝났는지는 리뷰 수나 반응이 아니라 Codex 요약 댓글("Codex Review Summary")의 상태와 커밋으로 확인한다.
+- 리뷰가 끝났는지는 Codex 요약 댓글("Codex Review Summary")의 상태와 커밋으로 확인한다.
 - 지적은 이 저장소의 `pr-review-resolve` skill로 처리한다.
 
 ### risk score
