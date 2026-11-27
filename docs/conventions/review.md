@@ -61,6 +61,7 @@ PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여
 - PR을 만든 직후와 열린 PR에 새 커밋을 push한 직후에 평가한다. 이 두 때에 Claude Code hook(`.claude/hooks/remind-risk-score.py`)이 평가하라고 알린다.
 - PR의 head 커밋을 평가한다. 평가하는 사이 새 커밋이 push됐으면 댓글을 쓰지 않고 다시 평가한다.
 - PR 댓글 하나에 합계와 단계, 축별 점수 표, 단계별 할 일, 평가 요약을 적는다. 다시 평가하면 그 댓글을 고친다.
+- 단계와 같은 이름의 라벨(`risk:low`·`risk:medium`·`risk:high`·`risk:critical`) 하나를 PR에 붙이고, 다시 평가해 단계가 바뀌면 바꿔 붙인다. 댓글은 Codex 요약 댓글 아래에 달리므로, 사람은 PR 맨 위와 목록에 보이는 라벨로 단계를 먼저 본다. PR 목록에서 `label:risk:high`처럼 거를 수 있다.
 
 #### 점수 기준 (100점)
 
@@ -126,4 +127,4 @@ PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여
 | 36~60 | 🟠 `risk:high` | 사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다 |
 | 61~100 | 🔴 `risk:critical` | 사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다 |
 
-축 이름·최대 점수·단계 구간을 바꾸면 `.claude/skills/risk-score/post_comment.py`도 함께 고친다.
+축 이름·최대 점수·단계 구간·라벨 이름을 바꾸면 `.claude/skills/risk-score/post_comment.py`도 함께 고친다.
