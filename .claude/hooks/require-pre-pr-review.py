@@ -44,7 +44,7 @@ def segments(command):
                 yield current
             current = []
         else:
-            current.append(token)
+            current.append(token.replace('\x01', '#'))  # 주석 판정용으로 바꿔 둔 `#`을 되돌린다
     if current:
         yield current
 
