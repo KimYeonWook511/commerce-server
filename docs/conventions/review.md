@@ -5,8 +5,8 @@ PR 리뷰는 PR을 올리기 전(pre-PR)과 올린 뒤(post-PR) 두 단계로 �
 | | pre-PR 리뷰 | post-PR 리뷰 |
 | --- | --- | --- |
 | 언제 | PR을 올리기 직전에 한 번 | PR을 열 때와 새 커밋을 push할 때마다 |
-| 누가 | 로컬 Claude Code의 `pre-pr-review` skill(`/code-review` 포함) | Codex, 그리고 CI의 risk score |
-| 목적 | 내 PR의 신뢰도를 높이는 1차 정제. 명백한 실수, 빠뜨린 테스트, 컨벤션 위반을 잡는다 | 팀이 보는 정제된 1차 리뷰. 사람이 더 무거운 분석에 집중하게 하고, 머지를 막지 않아도 되는지 판단한다 |
+| 누가 | 로컬 Claude Code의 `pre-pr-review` skill(`/code-review` 포함) | Codex, 그리고 로컬 Claude Code의 `risk-score` skill |
+| 목적 | 내 PR의 신뢰도를 높이는 1차 정제. 명백한 실수, 빠뜨린 테스트, 컨벤션 위반을 잡는다 | 팀이 보는 정제된 1차 리뷰. 사람이 더 무거운 분석에 집중하게 하고, 사람이 얼마나 자세히 볼지 risk score로 알린다 |
 
 ---
 
@@ -18,7 +18,7 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 
 1. 바뀐 범위에 맞는 테스트를 돌린다. 어느 테스트를 돌릴지는 [testing.md](testing.md)와 PR 템플릿의 "테스트" 항목을 따른다.
 2. 바뀐 문서가 있으면 이 저장소의 `doc-review` skill로 검사한다.
-3. `/code-review`로 diff를 리뷰한다. 기본 강도는 `medium`이고, [spec-constitution.md](spec-constitution.md)의 위험영역(결제·인증·데이터 모델·상태 전이)을 바꾸면 `high`로 한다. 아래 점수 기준 1축의 인증·인가, 결제·환불·금액, 데이터 모델·상태 전이 항목이나 Flyway 마이그레이션 추가·수정에 걸리면 바꾼 것으로 본다. ultra는 쓰지 않는다. 대조 기준은 Codex와 같은 `AGENTS.md`의 Review guidelines다.
+3. `/code-review`로 diff를 리뷰한다. 기본 강도는 `medium`이고, [spec-constitution.md](spec-constitution.md)의 위험영역(결제·인증·데이터 모델·상태 전이)을 바꾸면 `high`로 한다. 아래 점수 기준 보안·위험영역 축의 인증·인가, 결제·환불·금액, 데이터 모델·상태 전이 항목이나 Flyway 마이그레이션 추가·수정에 걸리면 바꾼 것으로 본다. ultra는 쓰지 않는다. 대조 기준은 Codex와 같은 `AGENTS.md`의 Review guidelines다.
 4. 지적마다 처리를 정한다(아래 "지적 처리").
 5. 리뷰한 커밋을 기록한다(아래 "기록과 확인").
 
@@ -55,18 +55,16 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 
 ### risk score
 
-CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 점수를 계산한다. PR을 열 때와 push·라벨 변경·PR 본문 수정 때 돌고, Codex 리뷰가 그 커밋을 아직 안 봤으면 리뷰가 끝날 때까지 최대 20분 기다렸다가 다시 계산한다. Codex 지적 thread를 코드 수정 없이 닫기만 했으면 다시 계산되지 않으므로, PR 본문을 고치거나 라벨을 바꿔 다시 계산하게 한다.
+PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여 준다. 사람이 PR을 얼마나 자세히 볼지 정하는 데 쓴다.
 
-워크플로와 점수 스크립트는 PR이 아니라 develop의 것으로 돈다(`pull_request_target`). PR이 이 둘을 고쳐도 그 PR의 판정에는 쓰이지 않고, 머지된 뒤부터 쓰인다.
-
-- PR 댓글 하나에 축별 점수와 근거, 합계, 단계, 할 일을 적고 계산할 때마다 고친다.
-- `risk:low`·`risk:medium`·`risk:high`·`risk:critical` 라벨 중 하나를 단다.
-- `risk-gate` 상태 체크로 머지를 막지 않아도 되는지 낸다. 자동으로 머지하지 않는다. develop 브랜치 보호에 `risk-gate`를 필수 체크로 둔다.
-- develop 대상 PR만 판정한다. main 대상 PR에는 아무것도 남기지 않는다. release PR은 develop에서 이미 판정한 코드이고, hotfix는 장애 대응을 늦추지 않으려고 판정하지 않는다.
-
-점수는 바뀐 파일과 diff로만 계산한다. 같은 PR이면 언제 계산해도 같은 점수가 나온다. 아래 표와 `.github/scripts/risk_score.py`를 함께 고친다.
+- 이 저장소의 `risk-score` skill이 평가한다. Claude Code가 새 subagent에게 맡겨, PR을 만든 대화의 맥락 없이 diff와 저장소 파일만 보고 매긴다. 작성자의 설명에 점수가 끌리지 않게 하려는 것이다.
+- PR을 만든 직후와 열린 PR에 새 커밋을 push한 직후에 평가한다. 이 두 때에 Claude Code hook(`.claude/hooks/remind-risk-score.py`)이 평가하라고 알린다.
+- PR의 head 커밋을 평가한다. 평가하는 사이 새 커밋이 push됐으면 댓글을 쓰지 않고 다시 평가한다.
+- PR 댓글 하나에 합계·단계·평가한 커밋과 축마다 점수·근거를 표로 적는다. 다시 평가하면 그 댓글을 고친다.
 
 #### 점수 기준 (100점)
+
+표의 한 줄이 점수를 매기는 단위다. 축마다 걸린 줄과 이유를 근거에 적고, 합이 축의 최대 점수를 넘으면 최대 점수로 둔다. 경로가 아니라 실제로 바뀐 동작으로 판단한다. 예를 들어 `payment/`에서 import만 정리했으면 결제 변경이 아니고, `common/`의 유틸을 고쳐 금액 계산이 바뀌면 결제 변경이다.
 
 **1. 보안·위험영역 (최대 30점)**. [spec-constitution.md](spec-constitution.md)의 위험영역을 함께 본다. 이 저장소에서는 돈이 두 번 나가는 사고도 보안 사고만큼 무겁다.
 
@@ -118,19 +116,13 @@ CI의 `Risk score` 워크플로(`.github/workflows/risk-score.yml`)가 PR마다 
 | 컬럼·테이블 삭제 (DROP) | +7 |
 | 운영 배포 설정 (`application-prod.yml`, `docker-compose*.yml`(local 제외), `cd.yml`) | +5 |
 
-**Codex 지적 반영**: 해결 안 된 Codex P1 지적이 있으면 단계를 최소 `high`로, P0가 있으면 최소 `critical`로 올린다. 규칙이 못 보는 실제 버그를 여기서 반영한다.
+#### 단계
 
-#### 단계와 머지 판단
+| 점수 | 단계 | 사람이 볼 것 |
+| --- | --- | --- |
+| 0~15 | low | Codex 리뷰로 충분하다 |
+| 16~35 | medium | diff를 한 번 훑는다 |
+| 36~60 | high | 근거에 적힌 위험한 부분을 자세히 본다 |
+| 61~100 | critical | 설계 기록(spec 문서·ADR)과 맞춰 보며 전부 본다 |
 
-이 저장소는 혼자 운영해 자기 PR을 승인할 수 없으므로, 사람이 확인했다는 표시를 `risk-accepted` 라벨로 한다. 라벨은 CI가 저장소에 만들어 두고, PR에는 사람이 단다. CI는 라벨을 단 때의 커밋을 PR 댓글에 기록해 두고, 그 뒤 새 커밋이 push되면 라벨을 뗀다. 라벨을 단 직후 다른 이벤트로 기록이 남지 못했을 때도 뗀다. 떨어지면 diff를 보고 다시 단다.
-
-| 점수 | 단계 | `risk-gate` | 할 일 |
-| --- | --- | --- | --- |
-| 0~15 | `risk:low` | 통과. 머지를 막지 않는다 | Codex 리뷰만 |
-| 16~35 | `risk:medium` | `risk-accepted` 라벨이 있으면 통과 | 사람이 diff를 확인하고 라벨을 단다 |
-| 36~60 | `risk:high` | `risk-accepted` 라벨이 있으면 통과 | `@codex security review` 댓글로 보안 리뷰를 요청하고, 확인한 뒤 라벨을 단다 |
-| 61~100 | `risk:critical` | `risk-accepted` 라벨과 PR 본문의 ADR 링크가 둘 다 있으면 통과. ADR은 `docs/adr/`의 날짜로 시작하는 결정 문서여야 하고, 그 PR에서 함께 써도 된다 | 근거 ADR을 링크하고 확인한 뒤 라벨을 단다 |
-
-Codex 리뷰가 그 커밋을 아직 보지 않았으면 라벨이 있어도 `risk-gate`는 대기로 남는다. Codex 리뷰가 끝나기 전에 단 `risk-accepted`는 CI가 떼므로, 리뷰가 끝난 뒤 지적까지 보고 단다. Codex 리뷰가 오래 끝나지 않으면 PR에 `@codex review` 댓글로 다시 요청한다.
-
-점수 기준을 고칠 때는 `python3 .github/scripts/risk_score.py --dry-run <PR 번호>`로 기존 PR에 새 기준이 어떤 점수를 내는지 확인한다. 댓글·라벨·상태는 바꾸지 않는다. pre-PR 리뷰의 단계가 아니다.
+축 이름·최대 점수·단계 구간을 바꾸면 `.claude/skills/risk-score/post_comment.py`도 함께 고친다.
