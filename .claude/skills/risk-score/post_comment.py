@@ -1,15 +1,16 @@
-"""risk-score skill의 평가 결과(JSON)를 확인하고 PR의 risk score 댓글로 쓴다. 댓글이 이미 있으면 고친다.
+"""risk-score skill의 평가 결과(JSON)를 확인하고 PR의 risk score 댓글로 쓴 뒤 단계 라벨을 붙인다. 댓글이 이미 있으면 고친다.
 
     python3 post_comment.py <PR 번호> --placeholder
     python3 post_comment.py <PR 번호> <평가 JSON 파일> [--dry-run]
 
 --placeholder는 risk score 댓글이 없을 때만 "평가 중" 댓글을 단다.
-축 이름·최대 점수·단계 구간은 docs/conventions/review.md의 "risk score"와 같아야 한다.
+축 이름·최대 점수·단계 구간·라벨 이름은 docs/conventions/review.md의 "risk score"와 같아야 한다.
 """
 import json
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 
 AXES = (  # (키, 표에 쓸 이름, 최대 점수). 이름은 review.md의 점수 기준 제목과 같다
     ('security', '🔐 보안·위험영역', 30),
@@ -18,11 +19,11 @@ AXES = (  # (키, 표에 쓸 이름, 최대 점수). 이름은 review.md의 점�
     ('tests', '✅ 테스트 부족', 15),
     ('migration', '🗃️ DB·배포 변경', 15),
 )
-LEVELS = (  # (점수 상한, 단계, 할 일). 단계 앞의 동그라미 색은 review.md의 단계 표와 같다
-    (15, '🟢 `risk:low`', 'Codex 리뷰만 본다'),
-    (35, '🟡 `risk:medium`', '사람이 diff를 한 번 훑는다'),
-    (60, '🟠 `risk:high`', '사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다'),
-    (100, '🔴 `risk:critical`', '사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
+LEVELS = (  # (점수 상한, 동그라미, 라벨, 할 일). 동그라미 색은 review.md의 단계 표와 같다
+    (15, '🟢', 'risk:low', 'Codex 리뷰만 본다'),
+    (35, '🟡', 'risk:medium', '사람이 diff를 한 번 훑는다'),
+    (60, '🟠', 'risk:high', '사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다'),
+    (100, '🔴', 'risk:critical', '사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
 )
 MARKER = '<!-- risk-score -->'
 PLACEHOLDER = f'''{MARKER}
@@ -32,11 +33,16 @@ PLACEHOLDER = f'''{MARKER}
 '''
 
 
-def gh(*args, data=None):
+def gh(*args, data=None, check=True):
     result = subprocess.run(['gh', *args], input=data, capture_output=True, text=True)
-    if result.returncode != 0:
+    if check and result.returncode != 0:
         sys.exit(f'gh {" ".join(args[:2])} 실패: {result.stderr.strip()}')
-    return result.stdout
+    return result.stdout if check else result.returncode == 0
+
+
+def level_of(result):
+    total = sum(result['axes'][key] for key, _, _ in AXES)
+    return total, next(level for level in LEVELS if total <= level[0])
 
 
 def validate(result, head):
@@ -65,13 +71,12 @@ def line(text):
 
 def render(result):
     axes = result['axes']
-    total = sum(axes[key] for key, _, _ in AXES)
-    level, todo = next((name, todo) for limit, name, todo in LEVELS if total <= limit)
+    total, (_, dot, label, todo) = level_of(result)
     commit = result['commit']
     rows = '\n'.join(f'| {name} | {axes[key]} | {cap} |' for key, name, cap in AXES)
     return f'''{MARKER}
 <!-- risk-score-commit: {commit} -->
-### Risk score: {total} / 100 — {level}
+### Risk score: {total} / 100 — {dot} `{label}`
 
 | 축 | 점수 | 만점 |
 | :--- | ---: | ---: |
@@ -106,6 +111,18 @@ def write_comment(repo, pr, body, only_if_missing=False, commit=None):
     return json.loads(gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/comments', '--input', '-', data=payload))['html_url']
 
 
+def set_label(repo, pr, label, current):
+    """risk 라벨을 label 하나만 남긴다. 저장소에 없는 라벨을 붙이면 GitHub가 색 없이 새로 만들어 버리므로 먼저 확인한다."""
+    if not gh('api', f'repos/{repo}/labels/{quote(label, safe="")}', check=False):
+        sys.exit(f'저장소에 {label} 라벨이 없어 붙이지 않았다. 댓글은 썼다')
+    for old in current:
+        if old.startswith('risk:') and old != label:
+            gh('api', '-X', 'DELETE', f'repos/{repo}/issues/{pr}/labels/{quote(old, safe="")}')
+    if label not in current:
+        gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/labels', '--input', '-',
+           data=json.dumps({'labels': [label]}))
+
+
 def main():
     flags = {a for a in sys.argv[1:] if a.startswith('--')}
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -113,7 +130,7 @@ def main():
     if len(args) != (1 if placeholder else 2) or not flags <= {'--placeholder', '--dry-run'}:
         sys.exit(__doc__)
     pr = args[0]
-    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid'))
+    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,labels'))
     if pr_info['state'] != 'OPEN':
         sys.exit(f'PR #{pr}이 열려 있지 않다')
     repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').strip()
@@ -129,6 +146,7 @@ def main():
         print(body)
         return
     print(write_comment(repo, pr, body, commit=result['commit']))
+    set_label(repo, pr, level_of(result)[1][2], [l['name'] for l in pr_info['labels']])
 
 
 if __name__ == '__main__':

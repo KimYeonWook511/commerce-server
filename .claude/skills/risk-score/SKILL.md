@@ -1,6 +1,6 @@
 ---
 name: risk-score
-description: 열린 PR의 head 커밋을 새 subagent가 diff만 보고 risk score 기준으로 평가하게 하고, 결과를 PR의 risk score 댓글 하나로 쓰거나 고치는 skill. PR을 만든 직후, 열린 PR에 push한 직후, "risk score 매겨줘", "risk-score" 요청에 쓴다.
+description: 열린 PR의 head 커밋을 새 subagent가 diff만 보고 risk score 기준으로 평가하게 하고, 결과를 PR의 risk score 댓글 하나로 쓰거나 고치고 단계 라벨을 붙이는 skill. PR을 만든 직후, 열린 PR에 push한 직후, "risk score 매겨줘", "risk-score" 요청에 쓴다.
 ---
 
 # risk score 평가
@@ -49,7 +49,7 @@ Agent 도구로 `general-purpose` subagent를 새로 띄운다. 아래 프롬프
 
 ---
 
-## 3. 확인하고 댓글로 쓴다
+## 3. 확인하고 댓글·라벨로 쓴다
 
 subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴다.
 
@@ -57,9 +57,10 @@ subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴
 python3 .claude/skills/risk-score/post_comment.py <PR 번호> <JSON 파일>
 ```
 
-스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 1단계의 댓글을 고친다.
+스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 1단계의 댓글을 고치고, 단계 라벨 하나만 남도록 risk 라벨을 바꿔 붙인다.
 
 - 형식 오류면 같은 subagent에게 오류를 보여 주고 JSON만 다시 받는다.
 - 평가한 커밋이 head가 아니면(그사이 push됐으면) 1단계부터 다시 한다.
+- 저장소에 라벨이 없다는 오류면 댓글은 고쳐졌고 라벨만 못 붙인 것이다. 사용자에게 알린다.
 
 끝나면 사용자에게 합계·단계와 댓글 링크를 알린다. 점수를 이 대화에서 고치지 않는다. 기준이 잘못됐다고 보이면 review.md를 고칠지 사용자에게 묻는다.
