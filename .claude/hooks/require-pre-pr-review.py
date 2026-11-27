@@ -34,6 +34,7 @@ def segments(command):
     """명령을 `;`·`&&`·`|` 등으로 나눈 단어 목록들. 따옴표 안의 글자는 나누지 않는다."""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATOR_CHARS)
     lexer.whitespace = ' \t'  # 줄바꿈은 명령을 나누는 기호로 남긴다
+    lexer.commenters = ''  # `fix#3`처럼 단어 중간의 `#`에서 뒤 명령이 잘려 나가지 않게 한다
     lexer.whitespace_split = True
     current = []
     for token in lexer:
