@@ -32,6 +32,8 @@ def git(cwd, *args):
 
 def segments(command):
     """명령을 `;`·`&&`·`|` 등으로 나눈 단어 목록들. 따옴표 안의 글자는 나누지 않는다."""
+    # shlex는 단어 중간의 `#`(`fix#3`)도 주석 시작으로 읽어 뒤 명령을 버린다. 셸처럼 단어 첫 글자의 `#`만 주석이 되게 한다
+    command = re.sub(r'(?<=\S)#', '\x01', command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATOR_CHARS)
     lexer.whitespace = ' \t'  # 줄바꿈은 명령을 나누는 기호로 남긴다
     lexer.whitespace_split = True
@@ -42,7 +44,7 @@ def segments(command):
                 yield current
             current = []
         else:
-            current.append(token)
+            current.append(token.replace('\x01', '#'))  # 주석 판정용으로 바꿔 둔 `#`을 되돌린다
     if current:
         yield current
 
@@ -74,16 +76,50 @@ def is_pr_create(words):
     return words[i:i + 2] == ['pr', 'create']
 
 
+VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-H', '--head', '-R', '--repo',
+                 '-l', '--label', '-a', '--assignee', '-r', '--reviewer', '-m', '--milestone',
+                 '-p', '--project', '-T', '--template', '--recover')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
+
+
+SHORT_VALUE_OPTIONS = 'tbFHRlarmpT'  # 값을 받는 짧은 옵션 글자
+
+
+def short_base(word, next_word):
+    """`-dB main`·`-dBmain`처럼 묶은 짧은 옵션에서 base를 읽는다. `-tFixB`처럼 값을 받는 옵션 뒤의 글자는 그 옵션의 값이다.
+
+    (base, 다음 단어를 값으로 썼는지)를 돌려준다. base 옵션이 없으면 base는 None이다.
+    """
+    for i, letter in enumerate(word[1:], start=1):
+        rest = word[i + 1:]
+        if letter == 'B':
+            rest = rest.removeprefix('=')  # `-B=main`
+            return (rest, False) if rest else (next_word, True)
+        if letter in SHORT_VALUE_OPTIONS:
+            return None, not rest
+    return None, False
+
+
 def base_of(words):
     """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
     base = 'develop'
-    for i, word in enumerate(words):
-        if word in ('-B', '--base') and i + 1 < len(words):
-            base = words[i + 1]
+    i = 0
+    while i < len(words):
+        word = words[i]
+        next_word = words[i + 1] if i + 1 < len(words) else None
+        if word == '--base' and next_word is not None:
+            base = next_word
+            i += 1
         elif word.startswith('--base='):
             base = word.split('=', 1)[1]
-        elif word.startswith('-B') and len(word) > 2:
-            base = word[2:]
+        elif word in VALUE_OPTIONS:
+            i += 1
+        elif re.fullmatch(r'-[a-zA-Z]\S*', word):
+            found, used_next = short_base(word, next_word)
+            if found is not None:
+                base = found
+            if used_next:
+                i += 1
+        i += 1
     return base
 
 
@@ -109,9 +145,8 @@ def scan(command, cwd):
     try:
         parsed = list(segments(command))
     except ValueError:
-        # 따옴표가 짝이 안 맞아 나누지 못하면, 어디에든 `gh … pr create`가 있을 때 검사한다
-        base = re.search(r'(?:--base[=\s]+|-B\s*)[\'"]?([\w./-]+)', command)
-        if re.search(r'\bgh\b.*\bpr\s+create\b', command) and (not base or base.group(1) == 'develop'):
+        # 따옴표가 짝이 안 맞아 나누지 못하면 base를 믿을 수 없으므로, 어디에든 `gh … pr create`가 있으면 검사한다
+        if re.search(r'\bgh\b.*\bpr\s+create\b', command):
             cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
             check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
         return

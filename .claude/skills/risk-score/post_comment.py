@@ -33,6 +33,8 @@ def gh(*args, data=None):
 
 
 def validate(result, head):
+    if not isinstance(result, dict) or not isinstance(result.get('axes'), dict):
+        sys.exit('평가 결과를 쓰지 않는다.\n- JSON 최상위와 axes는 객체여야 한다')
     errors = []
     if result.get('commit') != head:
         errors.append(f'평가한 커밋이 PR head가 아니다. 다시 평가한다: {result.get("commit")} != {head}')
@@ -99,6 +101,12 @@ def main():
     comments = json.loads(gh('api', f'repos/{repo}/issues/{pr}/comments', '--paginate', '--slurp'))
     mine = [c for page in comments for c in page if c['user']['login'] == me and MARKER in c['body']]
     payload = json.dumps({'body': body}, ensure_ascii=False)
+    # 조회하는 사이 push되거나 PR이 닫혔으면 쓰지 않는다. 이 확인과 쓰기 사이의 짧은 틈은 남는다
+    latest = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid'))
+    if latest['state'] != 'OPEN':
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR #{pr}이 닫혔다')
+    if latest['headRefOid'] != result['commit']:
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR head가 바뀌었다. 다시 평가한다: {result["commit"]} != {latest["headRefOid"]}')
     if mine:
         url = json.loads(gh('api', '-X', 'PATCH', f'repos/{repo}/issues/comments/{mine[-1]["id"]}', '--input', '-', data=payload))['html_url']
     else:
