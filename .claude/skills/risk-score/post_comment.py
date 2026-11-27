@@ -101,6 +101,9 @@ def main():
     comments = json.loads(gh('api', f'repos/{repo}/issues/{pr}/comments', '--paginate', '--slurp'))
     mine = [c for page in comments for c in page if c['user']['login'] == me and MARKER in c['body']]
     payload = json.dumps({'body': body}, ensure_ascii=False)
+    head = json.loads(gh('pr', 'view', pr, '--json', 'headRefOid'))['headRefOid']
+    if head != result['commit']:  # 조회하는 사이 push됐으면 이전 커밋의 점수를 남기지 않는다
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR head가 바뀌었다. 다시 평가한다: {result["commit"]} != {head}')
     if mine:
         url = json.loads(gh('api', '-X', 'PATCH', f'repos/{repo}/issues/comments/{mine[-1]["id"]}', '--input', '-', data=payload))['html_url']
     else:
