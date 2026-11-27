@@ -14,7 +14,7 @@ brain-save 와 동일하게 **메인 repo 루트**의 `.brain` 하나를 본다(
 1. 메인 루트: `git_common=$(git rev-parse --git-common-dir)` → `repo_root=$(cd "$(dirname "$git_common")" && pwd)`. (`--show-toplevel` 이 아니라 `--git-common-dir` 기준이라 worktree 에서도 메인 루트를 얻는다.)
 2. `{repo_root}/.brain` 있으면 `platform`, `brain_path` 를 읽는다 (형식은 `키=값` — `platform=backend`, `brain_path=../commerce-brain`).
 3. 없으면 brain-save §0의 규칙대로 만든다(`commerce-server`는 `backend`).
-4. brain-save §0의 4단계 명령으로 `brain_path`를 `{repo_root}` 기준 절대 경로로 푼다.
+4. brain-save §0의 4단계 명령으로 `brain_path`를 `{repo_root}` 기준 절대 경로로 풀고 확인한다. 경로가 잘못됐으면 "brain에 없다"고 답하지 말고 경로가 잘못됐다고 알린다.
 5. `.brain` 은 gitignore 대상. 메인 루트에 하나만 — worktree 마다 흩어지지 않는다.
 
 (query 에서 `platform` 은 *답을 거를 때만* 선택적으로 쓴다 — 질문이 특정 플랫폼에 한정되면 필터로, 아니면 전 플랫폼 검색. 현재 repo 의 platform 을 기본 힌트로 삼되 강제하지 않는다.)
