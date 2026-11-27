@@ -75,16 +75,28 @@ def is_pr_create(words):
     return words[i:i + 2] == ['pr', 'create']
 
 
+VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-H', '--head', '-R', '--repo',
+                 '-l', '--label', '-a', '--assignee', '-r', '--reviewer', '-m', '--milestone',
+                 '-p', '--project', '-T', '--template')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
+
+
 def base_of(words):
     """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
     base = 'develop'
-    for i, word in enumerate(words):
+    i = 0
+    while i < len(words):
+        word = words[i]
         if word in ('-B', '--base') and i + 1 < len(words):
             base = words[i + 1]
-        elif word.startswith('--base='):
+            i += 2
+            continue
+        if word.startswith('--base='):
             base = word.split('=', 1)[1]
         elif word.startswith('-B') and len(word) > 2:
             base = word[2:]
+        elif word in VALUE_OPTIONS:
+            i += 1
+        i += 1
     return base
 
 
