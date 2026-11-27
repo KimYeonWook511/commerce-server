@@ -44,7 +44,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
    repo_root=$(cd "$(dirname "$git_common")" && pwd)      # 그 .git 의 부모 = 메인 repo 루트 (절대경로)
    ```
    `--show-toplevel`(현재 트리 루트)이 아니라 `--git-common-dir`(메인의 .git) 기준이라, worktree 에서 실행해도 항상 메인 루트를 얻는다.
-2. `{repo_root}/.brain` 이 있으면 → `platform`, `brain_path` 를 읽고 끝. (worktree 에서 실행해도 메인의 `.brain` 을 그대로 읽으므로 재탐색 없음.)
+2. `{repo_root}/.brain` 이 있으면 → `platform`, `brain_path` 를 읽고 끝. (worktree 에서 실행해도 메인의 `.brain` 을 그대로 읽으므로 재탐색 없음.) `brain_path`가 상대 경로면 현재 디렉토리가 아니라 `{repo_root}` 기준으로 풀어 절대 경로로 쓴다: `brain_path=$(cd "$repo_root" && cd "$brain_path" && pwd)`. 이 아래의 `{brain_path}`는 모두 이 절대 경로다.
 3. 없으면 만든다(메인 루트에):
    - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-<platform>` → `<platform>`). 단 `commerce-server`는 `backend`다 — 이름을 바꾸기 전의 기록이 `raw/sessions/backend/`에 있다. 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
    - `brain_path`: `{repo_root}/../commerce-brain`, `{repo_root}/../../commerce-brain` 자동 탐색 → 못 찾으면 사용자에게 한 번 묻는다.
