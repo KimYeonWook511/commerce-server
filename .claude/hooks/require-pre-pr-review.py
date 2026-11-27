@@ -78,7 +78,7 @@ def is_pr_create(words):
 
 VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-H', '--head', '-R', '--repo',
                  '-l', '--label', '-a', '--assignee', '-r', '--reviewer', '-m', '--milestone',
-                 '-p', '--project', '-T', '--template')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
+                 '-p', '--project', '-T', '--template', '--recover')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
 
 
 def base_of(words):
@@ -87,7 +87,7 @@ def base_of(words):
     i = 0
     while i < len(words):
         word = words[i]
-        if word in ('-B', '--base') and i + 1 < len(words):
+        if (word == '--base' or re.fullmatch(r'-[a-zA-Z]*B', word)) and i + 1 < len(words):  # `-dB main`처럼 묶은 짧은 옵션 포함
             base = words[i + 1]
             i += 2
             continue
