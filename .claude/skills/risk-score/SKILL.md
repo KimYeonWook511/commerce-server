@@ -18,6 +18,12 @@ git rev-parse HEAD
 ```
 
 - 열린 PR이 없으면 평가하지 않고 끝낸다.
+- 평가하기 전에 점수 없이 "평가 중"이라고만 적은 자리 맡기 댓글을 단다. risk score 댓글이 이미 있으면 스크립트는 새로 달지 않는다. 댓글은 처음 단 자리에 남으므로, PR을 만들자마자 달면 몇 분 뒤 달리는 Codex 요약 댓글보다 위에 온다.
+
+  ```bash
+  python3 .claude/skills/risk-score/post_comment.py <PR 번호> --placeholder
+  ```
+
 - 작업 트리가 깨끗하고 로컬 HEAD가 PR의 `headRefOid`와 같아야 한다. subagent가 저장소 파일을 읽어 판단하므로, 다르면 사용자에게 알리고 멈춘다.
 - `git fetch origin <baseRefName>`으로 base를 최신으로 받는다.
 
@@ -51,7 +57,7 @@ subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴
 python3 .claude/skills/risk-score/post_comment.py <PR 번호> <JSON 파일>
 ```
 
-스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 댓글을 쓴다.
+스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 1단계의 댓글을 고친다.
 
 - 형식 오류면 같은 subagent에게 오류를 보여 주고 JSON만 다시 받는다.
 - 평가한 커밋이 head가 아니면(그사이 push됐으면) 1단계부터 다시 한다.
