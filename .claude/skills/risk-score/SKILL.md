@@ -33,7 +33,7 @@ Agent 도구로 `general-purpose` subagent를 새로 띄운다. 아래 프롬프
 - 기준: docs/conventions/review.md의 "risk score" 절을 읽고 그대로 따른다.
 - 대상: git diff origin/<base>...<head 커밋>. 파일 수·줄 수는 git diff --shortstat으로 센다. 동작을 판단하려면 저장소 파일을 읽는다.
 - gh 명령을 쓰지 않고 파일을 고치지 않는다.
-- summary에는 이 변경이 무엇을 바꾸는지와, 점수가 붙은 축마다 기준표의 어느 줄에 걸렸는지를 두세 문장으로 적는다.
+- summary는 두 문장이다. 무엇을 하는 변경인지 한 문장, 점수가 붙은 축과 그 이유를 한 문장으로 쓴다. 파일 이름을 나열하지 않는다.
 
 마지막 답은 아래 JSON 하나만 낸다. axes의 값은 축별 점수(정수)다.
 {"commit": "<head 커밋 40자>",
