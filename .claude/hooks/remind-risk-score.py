@@ -4,7 +4,7 @@ import re
 import sys
 
 PR_CREATE = re.compile(r'(^|[;&|(]|\s)(\S*/)?gh\s+(\S+\s+)*?pr\s+create\b')
-PUSH = re.compile(r'(^|[;&|(]|\s)git\s+(-C\s+\S+\s+)?push\b(?!.*--dry-run)')
+PUSH = re.compile(r'(^|[;&|(]|\s)git\s+(-[cC]\s+\S+\s+|--\S+\s+)*push\b(?![^;&|\n]*--dry-run)')  # git 옵션 뒤의 push도 찾고, dry-run은 같은 명령 안에서만 본다
 
 
 def main():
