@@ -33,6 +33,8 @@ def gh(*args, data=None):
 
 
 def validate(result, head):
+    if not isinstance(result, dict) or not isinstance(result.get('axes'), dict):
+        sys.exit('평가 결과를 쓰지 않는다.\n- JSON 최상위와 axes는 객체여야 한다')
     errors = []
     if result.get('commit') != head:
         errors.append(f'평가한 커밋이 PR head가 아니다. 다시 평가한다: {result.get("commit")} != {head}')
