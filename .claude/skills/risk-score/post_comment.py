@@ -1,6 +1,6 @@
 """risk-score skill의 평가 결과(JSON)를 확인하고 PR의 risk score 댓글로 쓴 뒤 단계 라벨을 붙인다. 댓글이 이미 있으면 고친다.
 
-    python3 post_comment.py <PR 번호> --placeholder
+    python3 post_comment.py <PR 번호> --placeholder [--dry-run]
     python3 post_comment.py <PR 번호> <평가 JSON 파일> [--dry-run]
 
 --placeholder는 risk score 댓글이 없을 때만 "평가 중" 댓글을 단다.
@@ -138,7 +138,7 @@ def main():
         sys.exit(f'PR #{pr}이 열려 있지 않다')
     repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').strip()
     if placeholder:
-        print(write_comment(repo, pr, PLACEHOLDER, only_if_missing=True))
+        print(PLACEHOLDER if '--dry-run' in flags else write_comment(repo, pr, PLACEHOLDER, only_if_missing=True))
         return
 
     with open(args[1]) as f:
