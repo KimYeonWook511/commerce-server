@@ -105,6 +105,7 @@ def check(cwd):
 
 
 def scan(command, cwd):
+    command = command.replace('\\\n', '')  # 셸처럼 줄 끝 `\`로 이은 줄을 한 줄로 붙인다
     try:
         parsed = list(segments(command))
     except ValueError:
