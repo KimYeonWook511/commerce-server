@@ -5,7 +5,7 @@ import sys
 
 PR_CREATE = re.compile(r'(^|[;&|(]|\s)(\S*/)?gh\s+(\S+\s+)*?pr\s+create\b')
 GIT_OPTIONS = r'''(\s+(-c|-C|--git-dir|--work-tree|--namespace)\s+("[^"]*"|'[^']*'|\S+)|\s+-\S+)*'''  # push 앞에 오는 git 옵션
-NOT_DRY_RUN = r'(?!(?:[^;&|\n]|(?<=[<>])&)*\s(?:--dry-run|-n)\b)'  # 같은 명령 안의 dry-run만 본다. `2>&1`의 `&`는 명령 구분이 아니다
+NOT_DRY_RUN = r'(?!(?:[^;&|\n]|(?<=[<>])&|&(?=>))*\s(?:--dry-run|-[a-zA-Z]*n[a-zA-Z]*)\b)'  # 같은 명령 안의 dry-run만 본다. `2>&1`의 `&`는 명령 구분이 아니다
 PUSH = re.compile(r'(^|[;&|(]|\s)git' + GIT_OPTIONS + r'\s+push\b' + NOT_DRY_RUN)
 
 

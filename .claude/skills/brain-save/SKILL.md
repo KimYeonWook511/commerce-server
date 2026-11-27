@@ -48,7 +48,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
 3. 없으면 만든다(메인 루트에):
    - `platform`: `{repo_root}` 폴더명에서 `commerce-` 접두를 떼어 추출(`commerce-<platform>` → `<platform>`). 단 `commerce-server`는 `backend`다 — 이름을 바꾸기 전의 기록이 `raw/sessions/backend/`에 있다. 폴더명이 `commerce-<platform>` 형식이 아니면 1회 확인.
    - `brain_path`: `{repo_root}/../commerce-brain`, `{repo_root}/../../commerce-brain` 자동 탐색 → 못 찾으면 사용자에게 한 번 묻는다.
-   - 유효성: `{brain_path}/CLAUDE.md` 존재 확인. 없으면 잘못된 경로 — 다시 묻는다.
+   - 유효성은 4단계에서 확인한다. 걸리면 다시 묻는다.
    - 확정된 두 값을 `{repo_root}/.brain` 에 쓴다 (형식은 `키=값`):
      ```
      platform=backend
@@ -56,10 +56,13 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
      ```
 4. `brain_path`를 절대 경로로 푼다. 상대 경로는 현재 디렉토리가 아니라 `{repo_root}` 기준이다. 이 아래의 `{brain_path}`는 모두 이 절대 경로다.
    ```bash
+   [ -n "$brain_path" ] || echo "brain_path가 비었다"        # `cd ""`는 아무 일도 하지 않고 성공해 지금 저장소를 가리킨다
    brain_path="${brain_path/#\~/$HOME}"                    # `~/…`도 푼다
    brain_path=$(cd "$repo_root" && cd "$brain_path" && pwd)
+   [ -n "$brain_path" ] && [ "$brain_path" != "$repo_root" ] && [ -f "$brain_path/index.md" ] && [ -d "$brain_path/raw" ] \
+     || echo "brain 저장소가 아니다"
    ```
-   결과가 비었거나 `{brain_path}/CLAUDE.md`가 없으면 `.brain`이 잘못된 곳을 가리킨다. 빈 경로로 `git -C`를 부르면 지금 저장소에서 실행되므로 여기서 멈추고, 사용자에게 알린 뒤 경로를 다시 받아 `.brain`을 고친다.
+   둘 중 하나라도 출력되면 `.brain`이 잘못된 곳을 가리킨다. 여기서 멈추고 사용자에게 알린 뒤 경로를 다시 받아 `.brain`을 고친다.
 5. `.brain` 은 `.gitignore` 대상 — repo 에 커밋되지 않는다. 메인 루트에 한 번만 생기므로 worktree 마다 흩어지지 않는다.
 
 > 위치 기준이 메인 repo 루트라, 메인이든 worktree 든 어느 하위 디렉토리든 항상 같은 `.brain` 하나를 본다.
