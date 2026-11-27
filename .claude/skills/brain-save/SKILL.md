@@ -135,11 +135,13 @@ mkdir -p {brain_path}/raw/sessions/<platform>
 ## 8. 커밋·push (raw: 컨벤션)
 `cd` 로 이동하지 않는다 — `git -C {brain_path}` 로 cwd 를 바꾸지 않고 brain repo 에만 커밋한다(현재 작업 디렉토리는 그대로 유지):
 ```bash
+git -C {brain_path} diff --cached --name-only            # 비어 있어야 한다
 git -C {brain_path} add raw/sessions/<platform>/<파일들>
-git -C {brain_path} commit -m "raw: <platform> <slug>"   # 여러 파일이면 대표 주제로, 본문에 목록
+git -C {brain_path} commit --only -m "raw: <platform> <slug>" -- raw/sessions/<platform>/<파일들>   # 여러 파일이면 대표 주제로, 본문에 목록
 git -C {brain_path} push
 ```
 - **raw 외에는 stage 하지 않는다** (`wiki/`·`index.md` 등 절대 금지 — wiki 변경의 정상 경로는 `ingest:` 커밋뿐).
+- 첫 줄의 `diff --cached`에 다른 파일이 나오면 brain 저장소에서 다른 작업이 stage 해 둔 것이다. 건드리지 말고 멈춰 사용자에게 알린다. `commit --only`는 그래도 이번 raw 파일만 커밋하게 하는 이중 안전장치다.
 - push 충돌 시 `git -C {brain_path} pull --rebase` 후 재시도(raw 는 append-only 라 내용 충돌은 사실상 없다).
 
 ## 9. 보고 (확인이 아니라 사후 통지)
