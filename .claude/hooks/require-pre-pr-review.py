@@ -92,6 +92,7 @@ def short_base(word, next_word):
     for i, letter in enumerate(word[1:], start=1):
         rest = word[i + 1:]
         if letter == 'B':
+            rest = rest.removeprefix('=')  # `-B=main`
             return (rest, False) if rest else (next_word, True)
         if letter in SHORT_VALUE_OPTIONS:
             return None, not rest
