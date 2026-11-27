@@ -81,22 +81,43 @@ VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-H', '--
                  '-p', '--project', '-T', '--template', '--recover')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
 
 
+SHORT_VALUE_OPTIONS = 'tbFHRlarmpT'  # 값을 받는 짧은 옵션 글자
+
+
+def short_base(word, next_word):
+    """`-dB main`·`-dBmain`처럼 묶은 짧은 옵션에서 base를 읽는다. `-tFixB`처럼 값을 받는 옵션 뒤의 글자는 그 옵션의 값이다.
+
+    (base, 다음 단어를 값으로 썼는지)를 돌려준다. base 옵션이 없으면 base는 None이다.
+    """
+    for i, letter in enumerate(word[1:], start=1):
+        rest = word[i + 1:]
+        if letter == 'B':
+            return (rest, False) if rest else (next_word, True)
+        if letter in SHORT_VALUE_OPTIONS:
+            return None, not rest
+    return None, False
+
+
 def base_of(words):
     """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
     base = 'develop'
     i = 0
     while i < len(words):
         word = words[i]
-        if (word == '--base' or re.fullmatch(r'-[a-zA-Z]*B', word)) and i + 1 < len(words):  # `-dB main`처럼 묶은 짧은 옵션 포함
-            base = words[i + 1]
-            i += 2
-            continue
-        if word.startswith('--base='):
+        next_word = words[i + 1] if i + 1 < len(words) else None
+        if word == '--base' and next_word is not None:
+            base = next_word
+            i += 1
+        elif word.startswith('--base='):
             base = word.split('=', 1)[1]
-        elif word.startswith('-B') and len(word) > 2:
-            base = word[2:]
         elif word in VALUE_OPTIONS:
             i += 1
+        elif re.fullmatch(r'-[a-zA-Z]\S*', word):
+            found, used_next = short_base(word, next_word)
+            if found is not None:
+                base = found
+            if used_next:
+                i += 1
         i += 1
     return base
 
