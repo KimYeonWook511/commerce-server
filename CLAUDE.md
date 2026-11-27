@@ -27,6 +27,8 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 | --- | --- |
 | commit | `docs/conventions/commit.md` |
 | PR 생성·머지 | `docs/conventions/pull-request.md` |
+| PR 올리기 전 리뷰, Codex 리뷰, risk score | `docs/conventions/review.md` |
+| 코드 리뷰(`/code-review` 포함) | `AGENTS.md`의 Review guidelines |
 | issue 생성 | `.github/issue_template.md` |
 | 브랜치·worktree 생성 | `docs/conventions/branch.md` |
 | 레이어 배치·`@Transactional` 위치 | `docs/conventions/package-structure.md` (`ArchitectureRulesTest`가 강제) |

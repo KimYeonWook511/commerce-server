@@ -1,0 +1,141 @@
+"""Claude Code PreToolUse hook. pre-PR 리뷰를 하지 않고 develop 대상으로 `gh pr create`를 실행하면 막는다.
+
+pre-pr-review skill이 리뷰한 커밋을 `git rev-parse --git-path pre-pr-review` 파일에 남긴다. worktree마다 따로 있고
+저장소에는 올라가지 않는다. 그 커밋이 이 브랜치에만 있는 커밋이어야 통과한다.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+SEPARATOR_CHARS = ';&|()\n'
+PREFIX_COMMANDS = ('env', 'command', 'exec', 'nohup', 'time', 'timeout')  # 뒤의 명령을 그대로 실행하는 앞붙임
+SHELLS = ('bash', 'sh', 'zsh')
+
+
+def deny(reason, todo='이 저장소의 `pre-pr-review` skill로 리뷰한 뒤 다시 만든다'):
+    print(json.dumps({'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse',
+        'permissionDecision': 'deny',
+        'permissionDecisionReason': f'{reason}. {todo}.',
+    }}, ensure_ascii=False))
+    sys.exit(0)
+
+
+def git(cwd, *args):
+    result = subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def segments(command):
+    """명령을 `;`·`&&`·`|` 등으로 나눈 단어 목록들. 따옴표 안의 글자는 나누지 않는다."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATOR_CHARS)
+    lexer.whitespace = ' \t'  # 줄바꿈은 명령을 나누는 기호로 남긴다
+    lexer.whitespace_split = True
+    current = []
+    for token in lexer:
+        if all(c in SEPARATOR_CHARS for c in token):
+            if current:
+                yield current
+            current = []
+        else:
+            current.append(token)
+    if current:
+        yield current
+
+
+def strip_prefix(words):
+    """`FOO=bar`, `env [-옵션] FOO=bar`, `timeout 60`처럼 실제 명령 앞에 붙은 말을 뗀다."""
+    while words:
+        if '=' in words[0] and not words[0].startswith('-'):
+            words = words[1:]
+        elif os.path.basename(words[0]) in PREFIX_COMMANDS:
+            name, words = os.path.basename(words[0]), words[1:]
+            while words and words[0].startswith('-'):
+                # timeout -s 신호, -k 시간처럼 값을 받는 옵션은 값까지 뗀다
+                words = words[2:] if name == 'timeout' and words[0] in ('-s', '-k', '--signal', '--kill-after') else words[1:]
+            if name == 'timeout' and words:
+                words = words[1:]  # 제한 시간 값
+        else:
+            return words
+    return words
+
+
+def is_pr_create(words):
+    """`gh [옵션 ...] pr create`인가. `/opt/homebrew/bin/gh`처럼 경로가 붙거나 `--repo 저장소` 옵션이 앞에 와도 찾는다."""
+    if not words or os.path.basename(words[0]) != 'gh':
+        return False
+    i = 1
+    while i < len(words) and words[i].startswith('-'):
+        i += 2 if words[i] in ('-R', '--repo') else 1
+    return words[i:i + 2] == ['pr', 'create']
+
+
+def base_of(words):
+    """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
+    base = 'develop'
+    for i, word in enumerate(words):
+        if word in ('-B', '--base') and i + 1 < len(words):
+            base = words[i + 1]
+        elif word.startswith('--base='):
+            base = word.split('=', 1)[1]
+        elif word.startswith('-B') and len(word) > 2:
+            base = word[2:]
+    return base
+
+
+def check(cwd):
+    marker = git(cwd, 'rev-parse', '--git-path', 'pre-pr-review')
+    try:
+        sha = (Path(cwd) / marker).read_text().strip() if marker else ''
+    except OSError:
+        sha = ''
+    if not sha:
+        deny('이 worktree에 pre-PR 리뷰 기록이 없다')
+    if git(cwd, 'rev-parse', '--verify', '-q', 'origin/develop') is None:
+        deny('로컬에 `origin/develop`이 없어 리뷰한 커밋이 이 브랜치에만 있는지 확인하지 못한다',
+             '`git fetch origin develop` 뒤 다시 만든다')
+    on_branch = git(cwd, 'merge-base', '--is-ancestor', sha, 'HEAD') is not None
+    on_develop = git(cwd, 'merge-base', '--is-ancestor', sha, 'origin/develop') is not None
+    if not on_branch or on_develop:
+        deny(f'기록된 리뷰 커밋 `{sha[:7]}`이 이 브랜치에만 있는 커밋이 아니다. 다른 브랜치에서 한 리뷰다')
+
+
+def scan(command, cwd):
+    command = command.replace('\\\n', '')  # 셸처럼 줄 끝 `\`로 이은 줄을 한 줄로 붙인다
+    try:
+        parsed = list(segments(command))
+    except ValueError:
+        # 따옴표가 짝이 안 맞아 나누지 못하면, 어디에든 `gh … pr create`가 있을 때 검사한다
+        base = re.search(r'(?:--base[=\s]+|-B\s*)[\'"]?([\w./-]+)', command)
+        if re.search(r'\bgh\b.*\bpr\s+create\b', command) and (not base or base.group(1) == 'develop'):
+            cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
+            check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
+        return
+    for words in parsed:
+        words = strip_prefix(words)
+        if not words:
+            continue
+        name = os.path.basename(words[0])
+        if name == 'cd' and len(words) > 1:
+            cwd = str(Path(cwd) / os.path.expanduser(words[1]))
+        elif name in SHELLS and any(re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w) for w in words[1:-1]):
+            i = next(i for i, w in enumerate(words) if i and re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w))
+            scan(words[i + 1], cwd)  # bash -c, bash -lc
+        elif is_pr_create(words) and base_of(words) == 'develop':
+            check(cwd)
+
+
+def main():
+    data = json.load(sys.stdin)
+    command = data.get('tool_input', {}).get('command', '')
+    if 'gh' not in command or 'create' not in command:
+        return
+    scan(command, data.get('cwd') or '.')
+
+
+if __name__ == '__main__':
+    main()

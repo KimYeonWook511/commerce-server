@@ -5,7 +5,7 @@ description: PR에 달린 review 코멘트를 수집해 사용자와 항목별�
 
 # PR Review Resolve Workflow
 
-이 skill은 PR에 달린 review 코멘트(예: Gemini Code Assist)를 일괄 처리할 때 사용한다.
+이 skill은 PR에 달린 review 코멘트(주로 Codex)를 일괄 처리할 때 사용한다. 리뷰 단계와 risk score는 `docs/conventions/review.md`가 정한다.
 
 - 모든 review 코멘트 수집 (root review + inline)
 - 사용자와 항목별로 처리 방향 협의 (accept / reject / modify)
@@ -51,6 +51,22 @@ gh pr view "$PR_NUMBER" --json number,title,state >/dev/null 2>&1
 
 실패 시 "PR #<번호>를 찾을 수 없습니다" 메시지로 종료한다.
 
+### 3-1. Codex 리뷰가 끝났는지 확인
+
+Codex는 PR을 열 때 자동으로 리뷰하고, 그 뒤 push한 커밋은 `@codex review` 댓글을 달아야 리뷰한다(8-3단계). 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 끝나지 않았으면 기다리고, head 커밋에 리뷰를 요청한 적이 없으면 `@codex review`를 단다.
+
+```bash
+HEAD=$(gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid)
+gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+  -q '.[] | select(.body | contains("codex-review-state")) | .body' \
+  | python3 -c '
+import json, re, sys
+states = re.findall(r"codex-review-state:v1 (\{.*?\}) -->", sys.stdin.read())
+review = (json.loads(states[-1]).get("code_review") or {}) if states else {}
+done = review.get("commit_sha") == sys.argv[1] and review.get("status") == "completed"
+print("끝남" if done else "아직", review)' "$HEAD"
+```
+
 ### 4. Review 코멘트 수집
 
 두 종류를 모두 수집한다.
@@ -78,6 +94,11 @@ gh api "repos/$REPO/pulls/$PR_NUMBER/comments" --paginate
 
 `in_reply_to_id`가 없는 코멘트만 root로 분류한다.
 
+다음 댓글은 리뷰 지적이 아니므로 처리 대상에서 뺀다.
+
+- risk score 댓글: `risk-score` skill이 단 `<!-- risk-score -->`가 든 댓글
+- Codex 요약 댓글("Codex Review Summary"): 3-1단계의 완료 확인에만 쓴다. Codex의 지적은 inline thread로 달린다
+
 ### 5. Review thread 노드 ID 수집
 
 resolve에 필요한 thread node ID는 GraphQL로만 얻을 수 있다.
@@ -87,7 +108,7 @@ gh api graphql -f query='
 {
   repository(owner: "<OWNER>", name: "<REPO_NAME>") {
     pullRequest(number: <PR_NUMBER>) {
-      reviewThreads(first: 50) {
+      reviewThreads(first: 100) {
         nodes {
           id
           isResolved
@@ -101,7 +122,7 @@ gh api graphql -f query='
 }'
 ```
 
-각 thread의 첫 코멘트 `databaseId`로 inline 코멘트와 매칭한다.
+각 thread의 첫 코멘트 `databaseId`로 inline 코멘트와 매칭한다. thread가 100개를 넘으면 `pageInfo { hasNextPage endCursor }`와 `after`로 이어 받는다.
 
 ### 6. 사용자에게 정리해서 보고
 
@@ -126,7 +147,7 @@ PR #<번호> "<제목>" review 코멘트 N개를 발견했습니다.
 각 항목에 대해 사용자와 대화하며 결정한다:
 
 - **accept**: 제안을 그대로 적용
-- **reject**: 적용하지 않음 (이유 명시)
+- **reject**: 적용하지 않음 (이유 명시). 기록된 설계대로라서 거부하면 그 기록(spec 문서·ADR·issue)을 답변에 링크한다
 - **modify**: 일부만 또는 변형해서 적용
 
 결정은 사용자가 명시적으로 내린다. 임의로 판단하지 않는다.
@@ -234,6 +255,12 @@ mutation {
 }'
 ```
 
+4. **재리뷰와 risk score** — push한 커밋이 없으면 건너뛴다. 문서(`*.md`)만 바꾼 게 아니면 Codex에 재리뷰를 요청한다. 그리고 이 저장소의 `risk-score` skill로 새 head 커밋을 평가한다.
+
+```bash
+gh pr comment "$PR_NUMBER" --body "@codex review"
+```
+
 ### 9. 완료 보고
 
 처리한 항목을 표로 요약한다:
@@ -251,7 +278,7 @@ gh api graphql -f query='
 {
   repository(owner: "<OWNER>", name: "<REPO_NAME>") {
     pullRequest(number: <PR_NUMBER>) {
-      reviewThreads(first: 50) {
+      reviewThreads(first: 100) {
         nodes { isResolved }
       }
     }
