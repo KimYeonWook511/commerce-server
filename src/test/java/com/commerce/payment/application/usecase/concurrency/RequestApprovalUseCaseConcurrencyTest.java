@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,8 @@ import com.commerce.product.infrastructure.persistence.support.ProductPersistenc
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+
 /**
  * 승인 요청이 다른 흐름과 겹칠 때의 불변식을 확인한다. 부르기 직전 전이의 커밋과 확정 트랜잭션의 주문
  * 행 잠금이 이 방어의 전부라 실제 DB 위에서만 거동이 재현된다.
@@ -73,8 +76,9 @@ import com.commerce.support.TestcontainersSupport;
  * <p>어느 쪽이 이기는지는 단언하지 않는다. 승자는 타이밍에 달려 있고, 지켜야 하는 것은 "승인 호출이
  * 하나", "성공한 결제가 하나", "반려가 일어나지 않는다"는 불변식이다.
  *
- * <p>승인 요청이 결제를 읽은 뒤 주문 만료가 먼저 커밋되는 경합만은 그 순서를 이 시험이 잡는다. 승인 요청을
- * 읽은 자리에 세워 두고 그 사이 만료를 커밋시킬 뿐, 결과는 진짜 저장소의 상태 전이가 정한다.
+ * <p>승인 요청이 결제를 읽은 뒤 주문 만료가 먼저 커밋되는 경합과, 같은 결제의 두 승인이 모두 상태 확인을
+ * 지나는 경합은 그 순서를 이 시험이 잡는다. 승인 요청을 읽은 자리에 세워 둘 뿐, 결과는 진짜 저장소의 상태
+ * 전이가 정한다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -107,6 +111,9 @@ class RequestApprovalUseCaseConcurrencyTest {
 
 	@Autowired
 	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private CircuitBreaker circuitBreaker;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -149,6 +156,11 @@ class RequestApprovalUseCaseConcurrencyTest {
 		TestcontainersSupport.registerRedis(registry);
 	}
 
+	@BeforeEach
+	void resetCircuit() {
+		circuitBreaker.reset();
+	}
+
 	@AfterEach
 	void tearDown() {
 		approveCallCount.set(0);
@@ -177,6 +189,41 @@ class RequestApprovalUseCaseConcurrencyTest {
 		Payment settled = paymentPersistence.findById(payment.getId()).orElseThrow();
 		assertThat(settled.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.PAID);
+	}
+
+	@DisplayName("같은 결제의 두 승인이 모두 서킷 허락을 받아도 결제사는 한 번만 불리고 진 쪽은 서킷 결과에 들지 않는다")
+	@Test
+	void approve_whenBothRequestsPassStatusCheck_countsOnlyGatewayCallInCircuit() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+		Payment payment = savePayment(order, member);
+		givenApproveSucceeded(payment.getPaymentKey(), order.getTotalPrice());
+
+		// 둘 다 승인 전 결제를 읽어 상태 확인을 지나고 서킷 허락을 받게, 읽은 자리에서 서로를 기다린다.
+		CountDownLatch bothRead = new CountDownLatch(THREADS);
+		AtomicBoolean bothPassedStatusCheck = new AtomicBoolean(true);
+		willAnswer(invocation -> {
+			Object read = invocation.callRealMethod();
+			bothRead.countDown();
+			if (!bothRead.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+				bothPassedStatusCheck.set(false);
+			}
+			return read;
+		}).given(paymentRepository).findByPaymentKeyAndMemberId(any(), any());
+
+		Outcome outcome = runConcurrently(() ->
+			requestApprovalUseCase.approve(member.getId(), payment.getPaymentKey(), PG_PAYMENT_ID));
+
+		assertThat(bothPassedStatusCheck).isTrue();
+		assertThat(outcome.unexpected).isEmpty();
+		assertThat(approveCallCount.get()).isEqualTo(1);
+		assertThat(outcome.rejections).singleElement()
+			.extracting(CustomException::getMessage)
+			.isEqualTo(PaymentErrorCode.PAYMENT_RESULT_PENDING.getMessage());
+		// 진 쪽은 결제사를 부르지 않아 결과를 알리지 않으므로 서킷이 기억하는 결과는 부른 한 건뿐이다.
+		assertThat(circuitBreaker.getMetrics().getNumberOfBufferedCalls()).isEqualTo(1);
+		assertThat(paymentPersistence.findById(payment.getId()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.SUCCEEDED);
 	}
 
 	@DisplayName("인증 콜백과 새 결제 생성이 겹쳐도 한 주문에 승인 호출은 하나만 나간다")
