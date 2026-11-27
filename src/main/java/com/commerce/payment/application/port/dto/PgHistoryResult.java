@@ -17,19 +17,22 @@ import com.commerce.payment.domain.Refund;
  * @param outcome 네 갈래 중 하나
  * @param entries 성공했을 때 읽어 온 항목. 그 밖의 갈래에서는 비어 있다
  * @param message 결제사가 준 문구
+ * @param gatewayFault 읽은 페이지 중 하나라도 결제사가 제대로 답하지 못했나. 서킷이 실패로 세는 값이며,
+ *                     어느 응답이 그런지는 어댑터가 정한다
  */
 public record PgHistoryResult(
 	PgOutcome outcome,
 	List<PgHistoryEntry> entries,
-	String message
+	String message,
+	boolean gatewayFault
 ) {
 
 	public static PgHistoryResult succeeded(List<PgHistoryEntry> entries, String message) {
-		return new PgHistoryResult(PgOutcome.SUCCEEDED, List.copyOf(entries), message);
+		return new PgHistoryResult(PgOutcome.SUCCEEDED, List.copyOf(entries), message, false);
 	}
 
-	public static PgHistoryResult failed(PgOutcome outcome, String message) {
-		return new PgHistoryResult(outcome, List.of(), message);
+	public static PgHistoryResult failed(PgOutcome outcome, boolean gatewayFault, String message) {
+		return new PgHistoryResult(outcome, List.of(), message, gatewayFault);
 	}
 
 	/**

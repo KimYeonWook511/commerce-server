@@ -410,7 +410,7 @@ class RequestApprovalUseCaseIntegrationTest {
 	void approve_whenAnswerLost_leavesUnknownWithoutReadingHistory() {
 		Fixture fixture = readyPayment();
 		given(paymentGatewayPort.approve(any(Payment.class)))
-			.willReturn(PgApproveResult.unanswered("결제사 응답을 받지 못했다", timedOutRecord()));
+			.willReturn(PgApproveResult.unanswered(true, "결제사 응답을 받지 못했다", timedOutRecord()));
 
 		assertThatThrownBy(() -> approve(fixture))
 			.isInstanceOf(PaymentException.class)
@@ -446,7 +446,7 @@ class RequestApprovalUseCaseIntegrationTest {
 	void approve_whenGatewayUnavailable_closesWithDistinctCloseCode() {
 		Fixture fixture = readyPayment();
 		given(paymentGatewayPort.approve(any(Payment.class)))
-			.willReturn(PgApproveResult.retryableFailure(true, "서비스 점검 중", respondedRecord("MaintenanceOngoing")));
+			.willReturn(PgApproveResult.retryableFailure(true, false, "서비스 점검 중", respondedRecord("MaintenanceOngoing")));
 
 		assertThatThrownBy(() -> approve(fixture))
 			.isInstanceOf(PaymentException.class)
@@ -635,7 +635,7 @@ class RequestApprovalUseCaseIntegrationTest {
 	void approve_whenAnswerLost_keepsCallLogWithoutRespondedAt() {
 		Fixture fixture = readyPayment();
 		given(paymentGatewayPort.approve(any(Payment.class)))
-			.willReturn(PgApproveResult.unanswered("결제사 응답을 받지 못했다", timedOutRecord()));
+			.willReturn(PgApproveResult.unanswered(true, "결제사 응답을 받지 못했다", timedOutRecord()));
 
 		assertThatThrownBy(() -> approve(fixture)).isInstanceOf(PaymentException.class);
 

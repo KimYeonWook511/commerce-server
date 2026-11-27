@@ -10,6 +10,8 @@ package com.commerce.payment.application.port.dto;
  * @param answered       결제사가 답을 돌려줬나. 갈래가 "모른다"일 때 다음에 할 일이 이 값으로 갈린다 —
  *                       답을 못 받았으면 그 자리에서 더 물을 것이 없고, 답은 받았는데 그 답이 결과를
  *                       정하지 못한 것이면 이력을 읽어 풀 수 있다
+ * @param gatewayFault   결제사가 제대로 답하지 못했나. 서킷이 실패로 세는 값이다. 결제사의 승인 거절과
+ *                       우리 쪽 요청·설정 문제는 여기 들지 않으며, 어느 응답이 그런지는 어댑터가 정한다
  * @param approvalWindowClosed 결제사가 "승인 가능 시간이 지났다"고 답했나. 그 답은 <b>지금 승인이 없고
  *                       앞으로도 생기지 않는다</b>를 함께 뜻해, 앞선 호출의 결과를 모르는 결제를 실패로
  *                       확정하는 유일한 근거다. 갈래를 늘리지 않고 따로 둔 것은 "이번 요청이 실패했다"도
@@ -25,6 +27,7 @@ package com.commerce.payment.application.port.dto;
 public record PgApproveResult(
 	PgOutcome outcome,
 	boolean answered,
+	boolean gatewayFault,
 	boolean approvalWindowClosed,
 	String paymentKey,
 	String memberKey,
@@ -42,28 +45,35 @@ public record PgApproveResult(
 		String message,
 		PgCallRecord callRecord
 	) {
-		return new PgApproveResult(PgOutcome.SUCCEEDED, true, false,
+		return new PgApproveResult(PgOutcome.SUCCEEDED, true, false, false,
 			paymentKey, memberKey, approvedAmount, pgTransactionId, message, callRecord);
 	}
 
 	/** 답은 받았는데 그 답이 결과를 정하지 못했다. 이력을 읽으면 풀리는 자리다 */
 	public static PgApproveResult unsettled(String message, PgCallRecord callRecord) {
-		return new PgApproveResult(PgOutcome.UNKNOWN, true, false, null, null, null, null, message, callRecord);
+		return new PgApproveResult(PgOutcome.UNKNOWN, true, false, false, null, null, null, null, message, callRecord);
 	}
 
 	/** 답을 받지 못했다. 요청이 처리됐을 수 있어 실패로 단정하지 않는다 */
-	public static PgApproveResult unanswered(String message, PgCallRecord callRecord) {
-		return new PgApproveResult(PgOutcome.UNKNOWN, false, false, null, null, null, null, message, callRecord);
+	public static PgApproveResult unanswered(boolean gatewayFault, String message, PgCallRecord callRecord) {
+		return new PgApproveResult(
+			PgOutcome.UNKNOWN, false, gatewayFault, false, null, null, null, null, message, callRecord);
 	}
 
-	public static PgApproveResult retryableFailure(boolean answered, String message, PgCallRecord callRecord) {
-		return new PgApproveResult(
-			PgOutcome.RETRYABLE_FAILURE, answered, false, null, null, null, null, message, callRecord);
+	/** 결제사가 결과 코드로 답했다면 제대로 답한 것이라 {@code gatewayFault}를 보지 않는다 */
+	public static PgApproveResult retryableFailure(
+		boolean answered,
+		boolean gatewayFault,
+		String message,
+		PgCallRecord callRecord
+	) {
+		return new PgApproveResult(PgOutcome.RETRYABLE_FAILURE, answered, !answered && gatewayFault, false,
+			null, null, null, null, message, callRecord);
 	}
 
 	public static PgApproveResult terminalFailure(boolean answered, String message, PgCallRecord callRecord) {
 		return new PgApproveResult(
-			PgOutcome.TERMINAL_FAILURE, answered, false, null, null, null, null, message, callRecord);
+			PgOutcome.TERMINAL_FAILURE, answered, false, false, null, null, null, null, message, callRecord);
 	}
 
 	/**
@@ -72,6 +82,6 @@ public record PgApproveResult(
 	 */
 	public static PgApproveResult approvalWindowClosed(String message, PgCallRecord callRecord) {
 		return new PgApproveResult(
-			PgOutcome.TERMINAL_FAILURE, true, true, null, null, null, null, message, callRecord);
+			PgOutcome.TERMINAL_FAILURE, true, false, true, null, null, null, null, message, callRecord);
 	}
 }

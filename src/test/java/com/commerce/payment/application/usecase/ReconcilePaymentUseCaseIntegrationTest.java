@@ -195,7 +195,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	@Test
 	void reconcile_whenHistoryReadRejected_confirmsNothing() {
 		Fixture fixture = unknownPayment();
-		givenHistory(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, "인증 거절"));
+		givenHistory(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, false, "인증 거절"));
 
 		reconcilePaymentUseCase.reconcile();
 
@@ -281,7 +281,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		Fixture fixture = unknownPayment();
 		givenHistory(PgHistoryResult.succeeded(List.of(), "성공"));
 		given(paymentGatewayPort.approve(any(Payment.class)))
-			.willReturn(PgApproveResult.retryableFailure(true, "서비스 점검 중", respondedRecord("MaintenanceOngoing")));
+			.willReturn(PgApproveResult.retryableFailure(true, false, "서비스 점검 중", respondedRecord("MaintenanceOngoing")));
 
 		reconcilePaymentUseCase.reconcile();
 

@@ -199,7 +199,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 	void reconcile_whenHistoryReadRejected_neitherConfirmsNorResends() {
 		Payment payment = savePayment();
 		Refund refund = unknownRefund(payment);
-		givenHistory(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, "인증 거절"));
+		givenHistory(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, false, "인증 거절"));
 
 		reconcileRefundUseCase.reconcile();
 
