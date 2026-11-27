@@ -53,7 +53,7 @@ gh pr view "$PR_NUMBER" --json number,title,state >/dev/null 2>&1
 
 ### 3-1. Codex 리뷰가 끝났는지 확인
 
-Codex는 PR을 열 때 자동으로 리뷰하고, 그 뒤 push한 커밋은 `@codex review` 댓글을 달아야 리뷰한다(8-3단계). 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 끝나지 않았으면 기다리고, head 커밋에 리뷰를 요청한 적이 없으면 `@codex review`를 단다. 리뷰한 커밋(아래 출력의 `commit_sha`) 뒤에 붙은 커밋이 문서(`*.md`)만 바꿨으면(`git fetch origin` 뒤 `git diff --name-only <commit_sha> "$HEAD"`가 `.md`뿐. `$HEAD`는 로컬이 아니라 아래에서 읽은 PR head다) 8-3단계처럼 재리뷰를 요청하지 않으므로, 리뷰한 커밋의 `completed`로 끝난 것으로 본다.
+Codex는 PR을 열 때 자동으로 리뷰하고, 그 뒤 push한 커밋은 `@codex review` 댓글을 달아야 리뷰한다(8-3단계). 수집하기 전에 Codex 요약 댓글("Codex Review Summary") 안의 `codex-review-state` 값이 지금 head 커밋을 가리키고 상태가 `completed`인지 확인한다. 끝나지 않았으면 기다리고, head 커밋에 리뷰를 요청한 적이 없으면 `@codex review`를 단다. 리뷰한 커밋(아래 출력의 `commit_sha`) 뒤에 붙은 커밋이 문서(`*.md`)만 바꿨으면(`git fetch origin` 뒤 `git diff --name-only <commit_sha> "$HEAD"`가 `.md`뿐. `$HEAD`는 로컬이 아니라 아래에서 읽은 PR head다. `commit_sha`가 없거나 이 명령이 실패하면 재리뷰를 요청한다) 8-3단계처럼 재리뷰를 요청하지 않으므로, 리뷰한 커밋의 `completed`로 끝난 것으로 본다.
 
 ```bash
 HEAD=$(gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid)
