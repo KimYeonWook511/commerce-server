@@ -148,7 +148,7 @@ git -C {brain_path} push
 ```
 - **raw 외에는 stage 하지 않는다** (`wiki/`·`index.md` 등 절대 금지 — wiki 변경의 정상 경로는 `ingest:` 커밋뿐).
 - 첫 줄의 `diff --cached`에 다른 파일이 나오면 brain 저장소에서 다른 작업이 stage 해 둔 것이다. 건드리지 말고 멈춰 사용자에게 알린다. `commit --only`는 그래도 이번 raw 파일만 커밋하게 하는 이중 안전장치다.
-- push 충돌 시 `git -C {brain_path} pull --rebase` 후 재시도(raw 는 append-only 라 내용 충돌은 사실상 없다).
+- push 충돌 시 `git -C {brain_path} pull --rebase` 후 재시도(raw 는 append-only 라 내용 충돌은 사실상 없다). brain 저장소에 다른 작업의 변경이 있어 rebase가 거절되면 그 변경을 건드리지 말고 멈춰 사용자에게 알린다.
 
 ## 9. 보고 (확인이 아니라 사후 통지)
 저장·push 후 무엇을 했는지 알린다 — 사전 확인은 받지 않지만, 비가역(push) 동작이므로 사람이 즉시 알아챌 수 있게 한다.
