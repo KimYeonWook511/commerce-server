@@ -51,8 +51,9 @@ def validate(result, head):
     errors = []
     if result.get('commit') != head:
         errors.append(f'평가한 커밋이 PR head가 아니다. 다시 평가한다: {result.get("commit")} != {head}')
-    if not str(result.get('summary') or '').strip():
-        errors.append('요약이 비었다')
+    summary = result.get('summary')
+    if not isinstance(summary, list) or not summary or not all(isinstance(s, str) and s.strip() for s in summary):
+        errors.append(f'요약이 빈 줄 없는 문자열 목록이 아니다: {summary!r}')
     axes = result.get('axes') or {}
     if set(axes) != {key for key, _, _ in AXES}:
         errors.append(f'축이 맞지 않는다: {sorted(axes)}')
@@ -74,6 +75,7 @@ def render(result):
     total, (_, dot, label, todo) = level_of(result)
     commit = result['commit']
     rows = '\n'.join(f'| {name} | {axes[key]} | {cap} |' for key, name, cap in AXES)
+    bullets = '\n'.join(f'- {line(s)}' for s in result['summary'])
     return f'''{MARKER}
 <!-- risk-score-commit: {commit} -->
 ### Risk score: {total} / 100 — {dot} `{label}`
@@ -86,7 +88,7 @@ def render(result):
 
 #### 요약
 
-{line(result['summary'])}
+{bullets}
 
 <sub>평가한 커밋 `{commit[:7]}` · 기준 `docs/conventions/review.md`의 "risk score" · PR 본문·댓글 없이 diff만 보고 매겼다</sub>
 '''
