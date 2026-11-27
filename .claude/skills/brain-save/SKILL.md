@@ -143,7 +143,7 @@ mkdir -p {brain_path}/raw/sessions/<platform>
 ```bash
 git -C {brain_path} diff --cached --name-only            # 비어 있어야 한다
 git -C {brain_path} add raw/sessions/<platform>/<파일들>
-git -C {brain_path} commit --only -m "raw: <platform> <slug>" -- raw/sessions/<platform>/<파일들>   # 여러 파일이면 대표 주제로, 본문에 목록
+git -C {brain_path} commit --only -m "raw: <platform> <slug>" -- raw/sessions/<platform>/<파일들>   # 여러 파일이면 slug는 대표 주제로 하고 -m "<파일 목록>"을 하나 더 붙인다
 git -C {brain_path} push
 ```
 - **raw 외에는 stage 하지 않는다** (`wiki/`·`index.md` 등 절대 금지 — wiki 변경의 정상 경로는 `ingest:` 커밋뿐).
