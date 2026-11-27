@@ -10,12 +10,6 @@
 
 ---
 
-## 리뷰와 머지 판단
-
-PR을 올리면 Codex가 리뷰하고 CI가 risk score를 계산한다. `risk-gate` 상태 체크가 통과해야 머지할 수 있다. 단계별로 할 일은 [review.md](review.md)의 "risk score"에 있다.
-
----
-
 ## 머지
 
 작업 브랜치의 PR은 squash merge로 머지한다. 머지 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 제목만 남긴다. GitHub 기본값은 커밋 body까지 넣으므로 CLI로 아래처럼 머지한다.
