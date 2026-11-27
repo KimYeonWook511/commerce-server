@@ -20,11 +20,6 @@ git rev-parse HEAD
 - 열린 PR이 없으면 평가하지 않고 끝낸다.
 - 작업 트리가 깨끗하고 로컬 HEAD가 PR의 `headRefOid`와 같아야 한다. subagent가 저장소 파일을 읽어 판단하므로, 다르면 사용자에게 알리고 멈춘다.
 - `git fetch origin <baseRefName>`으로 base를 최신으로 받는다.
-- 점수 없이 "평가 중"이라고만 적은 자리 맡기 댓글을 단다.
-
-  ```bash
-  python3 .claude/skills/risk-score/post_comment.py <PR 번호> --placeholder
-  ```
 
 ---
 
@@ -56,10 +51,10 @@ subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴
 python3 .claude/skills/risk-score/post_comment.py <PR 번호> <JSON 파일>
 ```
 
-스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 1단계의 댓글을 고치고, 단계 라벨 하나만 남도록 risk 라벨을 바꿔 붙인다.
+스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 댓글을 쓰고, 단계 라벨 하나만 남도록 risk 라벨을 바꿔 붙인다.
 
 - 형식 오류면 같은 subagent에게 오류를 보여 주고 JSON만 다시 받는다.
 - 평가한 커밋이 head가 아니면(그사이 push됐으면) 1단계부터 다시 한다.
-- 저장소에 라벨이 없다는 오류면 댓글은 고쳐졌고 라벨만 못 붙인 것이다. 사용자에게 알린다.
+- 저장소에 라벨이 없다는 오류면 댓글은 써졌고 라벨만 못 붙인 것이다. 사용자에게 알린다.
 
 끝나면 사용자에게 합계·단계와 댓글 링크를 알린다. 점수를 이 대화에서 고치지 않는다. 기준이 잘못됐다고 보이면 review.md를 고칠지 사용자에게 묻는다.

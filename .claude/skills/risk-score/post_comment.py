@@ -1,9 +1,7 @@
 """risk-score skill의 평가 결과(JSON)를 확인하고 PR의 risk score 댓글로 쓴 뒤 단계 라벨을 붙인다. 댓글이 이미 있으면 고친다.
 
-    python3 post_comment.py <PR 번호> --placeholder [--dry-run]
     python3 post_comment.py <PR 번호> <평가 JSON 파일> [--dry-run]
 
---placeholder는 risk score 댓글이 없을 때만 "평가 중" 댓글을 단다.
 축 이름·최대 점수·단계 구간·라벨 이름은 docs/conventions/review.md의 "risk score"와 같아야 한다.
 """
 import json
@@ -26,11 +24,6 @@ LEVELS = (  # (점수 상한, 동그라미, 라벨, 할 일). 동그라미 색�
     (100, '🔴', 'risk:critical', '사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
 )
 MARKER = '<!-- risk-score -->'
-PLACEHOLDER = f'''{MARKER}
-### Risk score: 평가 중
-
-<sub>diff만 보고 평가하는 중이다. 끝나면 이 댓글에 점수가 적힌다.</sub>
-'''
 
 
 def gh(*args, data=None, check=True):
@@ -94,20 +87,17 @@ def render(result):
 '''
 
 
-def write_comment(repo, pr, body, only_if_missing=False, commit=None):
+def write_comment(repo, pr, body, commit):
     me = gh('api', 'user', '-q', '.login').strip()
     comments = json.loads(gh('api', f'repos/{repo}/issues/{pr}/comments', '--paginate', '--slurp'))
     mine = [c for page in comments for c in page if c['user']['login'] == me and MARKER in c['body']]
-    if mine and only_if_missing:
-        return mine[-1]['html_url']
     payload = json.dumps({'body': body}, ensure_ascii=False)
-    if commit:
-        # 조회하는 사이 push되거나 PR이 닫혔으면 쓰지 않는다. 이 확인과 쓰기 사이의 짧은 틈은 남는다
-        latest = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid'))
-        if latest['state'] != 'OPEN':
-            sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR #{pr}이 닫혔다')
-        if latest['headRefOid'] != commit:
-            sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR head가 바뀌었다. 다시 평가한다: {commit} != {latest["headRefOid"]}')
+    # 조회하는 사이 push되거나 PR이 닫혔으면 쓰지 않는다. 이 확인과 쓰기 사이의 짧은 틈은 남는다
+    latest = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid'))
+    if latest['state'] != 'OPEN':
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR #{pr}이 닫혔다')
+    if latest['headRefOid'] != commit:
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR head가 바뀌었다. 다시 평가한다: {commit} != {latest["headRefOid"]}')
     if mine:
         return json.loads(gh('api', '-X', 'PATCH', f'repos/{repo}/issues/comments/{mine[-1]["id"]}', '--input', '-', data=payload))['html_url']
     return json.loads(gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/comments', '--input', '-', data=payload))['html_url']
@@ -127,28 +117,23 @@ def set_label(repo, pr, label, current):
 
 
 def main():
-    flags = {a for a in sys.argv[1:] if a.startswith('--')}
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    placeholder = '--placeholder' in flags
-    if len(args) != (1 if placeholder else 2) or not flags <= {'--placeholder', '--dry-run'}:
+    args = [a for a in sys.argv[1:] if a != '--dry-run']
+    if len(args) != 2:
         sys.exit(__doc__)
-    pr = args[0]
+    pr, path = args
     pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,labels'))
     if pr_info['state'] != 'OPEN':
         sys.exit(f'PR #{pr}이 열려 있지 않다')
-    repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').strip()
-    if placeholder:
-        print(PLACEHOLDER if '--dry-run' in flags else write_comment(repo, pr, PLACEHOLDER, only_if_missing=True))
-        return
-
-    with open(args[1]) as f:
+    with open(path) as f:
         result = json.load(f)
     validate(result, pr_info['headRefOid'])
     body = render(result)
-    if '--dry-run' in flags:
+    if '--dry-run' in sys.argv:
         print(body)
         return
-    print(write_comment(repo, pr, body, commit=result['commit']))
+
+    repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').strip()
+    print(write_comment(repo, pr, body, result['commit']))
     set_label(repo, pr, level_of(result)[1][2], [l['name'] for l in pr_info['labels']])
 
 
