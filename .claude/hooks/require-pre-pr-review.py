@@ -123,9 +123,8 @@ def scan(command, cwd):
     try:
         parsed = list(segments(command))
     except ValueError:
-        # 따옴표가 짝이 안 맞아 나누지 못하면, 어디에든 `gh … pr create`가 있을 때 검사한다
-        base = re.search(r'(?<!\S)(?:--base[=\s]+|-B\s*)[\'"]?([\w./-]+)', command)  # 본문 속 `Pre-Build` 같은 단어는 빼고 따로 선 옵션만
-        if re.search(r'\bgh\b.*\bpr\s+create\b', command) and (not base or base.group(1) == 'develop'):
+        # 따옴표가 짝이 안 맞아 나누지 못하면 base를 믿을 수 없으므로, 어디에든 `gh … pr create`가 있으면 검사한다
+        if re.search(r'\bgh\b.*\bpr\s+create\b', command):
             cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
             check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
         return
