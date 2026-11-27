@@ -5,6 +5,7 @@
 - 작업 브랜치의 PR은 base가 `develop`이다. base가 `main`인 PR은 release·hotfix 브랜치만 올린다([branch.md](branch.md)).
 - 제목은 `<type>: <요약>`이다. type은 [commit.md](commit.md)의 타입 표를 따르고 여러 종류의 커밋이 섞이면 PR의 주된 목적으로 고른다. 요약은 명사형으로 쓰고 마침표를 찍지 않는다. 예: `feat: 상품 조회 API 추가`
 - 본문은 `.github/pull_request_template.md`를 따른다.
+- PR 본문과 댓글에는 재리뷰 요청 댓글(`@codex review` 한 줄) 말고는 `@codex`를 쓰지 않는다. Codex가 작업 요청으로 읽어, Codex 작업 환경(environment)을 먼저 만들라는 안내만 남기고 리뷰하지 않는다.
 - 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다.
 - PR을 올리기 전에 [review.md](review.md)의 pre-PR 리뷰를 한 번 한다.
 
