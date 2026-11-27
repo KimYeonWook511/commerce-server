@@ -68,6 +68,9 @@ dependencies {
     // kafka
     implementation 'org.springframework.kafka:spring-kafka'
 
+    // circuit breaker — 회원 승인 흐름의 결제사 호출 (Spring 연동 모듈·AOP 없이 직접 호출)
+    implementation 'io.github.resilience4j:resilience4j-circuitbreaker:2.4.0'
+
     // test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
