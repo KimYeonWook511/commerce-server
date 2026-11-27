@@ -114,15 +114,16 @@ def write_comment(repo, pr, body, only_if_missing=False, commit=None):
 
 
 def set_label(repo, pr, label, current):
-    """risk 라벨을 label 하나만 남긴다. 저장소에 없는 라벨을 붙이면 GitHub가 색 없이 새로 만들어 버리므로 먼저 확인한다."""
+    """risk 라벨을 label 하나만 남긴다. 중간에 실패해도 risk 라벨이 없어지지 않게 새 라벨을 먼저 붙인다.
+    저장소에 없는 라벨을 붙이면 GitHub가 색 없이 새로 만들어 버리므로 먼저 확인한다."""
     if not gh('api', f'repos/{repo}/labels/{quote(label, safe="")}', check=False):
         sys.exit(f'저장소에 {label} 라벨이 없어 붙이지 않았다. 댓글은 썼다')
-    for old in current:
-        if old.startswith('risk:') and old != label:
-            gh('api', '-X', 'DELETE', f'repos/{repo}/issues/{pr}/labels/{quote(old, safe="")}')
     if label not in current:
         gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/labels', '--input', '-',
            data=json.dumps({'labels': [label]}))
+    for old in current:
+        if old.startswith('risk:') and old != label:
+            gh('api', '-X', 'DELETE', f'repos/{repo}/issues/{pr}/labels/{quote(old, safe="")}')
 
 
 def main():
