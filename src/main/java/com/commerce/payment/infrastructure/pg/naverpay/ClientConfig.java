@@ -1,5 +1,7 @@
 package com.commerce.payment.infrastructure.pg.naverpay;
 
+import java.time.Duration;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +39,11 @@ public class ClientConfig {
 	@Bean(name = "naverPayBatchRestTemplate")
 	public RestTemplate naverPayBatchRestTemplate() {
 		return createRestTemplate(batchReadTimeoutMillis);
+	}
+
+	/** 회원 요청 클라이언트로 결제사를 한 번 부를 때 걸릴 수 있는 가장 긴 시간 */
+	public Duration memberRequestMaxCallDuration() {
+		return Duration.ofMillis((long) connectTimeoutMillis + readTimeoutMillis);
 	}
 
 	private RestTemplate createRestTemplate(int readTimeout) {
