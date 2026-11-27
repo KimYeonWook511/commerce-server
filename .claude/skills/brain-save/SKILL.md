@@ -59,7 +59,7 @@ wiki 의 어느 타입·플랫폼으로 분해될지는 ingest 의 책임이다 
    brain_path="${brain_path/#\~/$HOME}"                    # `~/…`도 푼다
    brain_path=$(cd "$repo_root" && cd "$brain_path" && pwd)
    ```
-   결과가 비었거나 `{brain_path}/CLAUDE.md`가 없으면 `.brain`이 잘못된 곳을 가리킨다. 빈 경로로 `git -C`를 부르면 지금 저장소에서 실행되므로 여기서 멈추고, 사용자에게 알린 뒤 경로를 다시 받아 `.brain`을 고친다.
+   풀기 전 `brain_path`가 비었거나, 풀린 경로가 `{repo_root}`와 같거나, 그곳에 brain 저장소에만 있는 `index.md`·`raw/`가 없으면 `.brain`이 잘못된 곳을 가리킨다. `cd ""`는 아무 일도 하지 않고 성공해 지금 저장소를 가리키므로, 여기서 멈추고 사용자에게 알린 뒤 경로를 다시 받아 `.brain`을 고친다.
 5. `.brain` 은 `.gitignore` 대상 — repo 에 커밋되지 않는다. 메인 루트에 한 번만 생기므로 worktree 마다 흩어지지 않는다.
 
 > 위치 기준이 메인 repo 루트라, 메인이든 worktree 든 어느 하위 디렉토리든 항상 같은 `.brain` 하나를 본다.
