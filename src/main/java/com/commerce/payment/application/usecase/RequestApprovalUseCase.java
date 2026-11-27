@@ -1,12 +1,15 @@
 package com.commerce.payment.application.usecase;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
 import com.commerce.payment.application.dto.ApprovalOutcome;
 import com.commerce.payment.application.dto.ApprovalResult;
 import com.commerce.payment.application.port.PaymentGatewayPort;
+import com.commerce.payment.application.port.PgCallGuard;
+import com.commerce.payment.application.port.PgCallPermit;
 import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgHistoryResult;
@@ -29,6 +32,9 @@ import lombok.extern.slf4j.Slf4j;
  * <p>트랜잭션을 열지 않는다. 결제사 호출이 트랜잭션 안에 있으면 행 락을 쥔 채 외부 응답을 기다리게
  * 되고, 부르기 직전 전이의 낙관 락 충돌도 트랜잭션 밖에서 받아야 물러날 수 있다.
  *
+ * <p>결제사를 부르기 전마다 서킷의 허락을 받고, 받은 허락은 어떤 경로로 끝나든 한 번 끝낸다. 끝내지 않은
+ * 허락이 하나라도 남으면 반열림의 시험 호출 결과가 다 모이지 않아 모든 승인이 계속 거절된다.
+ *
  * <p>확정하지 못한 경우는 모두 "결과 확인 중"으로 답한다. 성공으로 답하면 잡히지 않은 주문을 회원이
  * 기다리게 되고, 실패로 답하면 회원이 다시 결제해 돈이 두 번 나간다.
  */
@@ -39,6 +45,7 @@ public class RequestApprovalUseCase {
 
 	private final PaymentRepository paymentRepository;
 	private final PaymentGatewayPort paymentGatewayPort;
+	private final PgCallGuard pgCallGuard;
 	private final PaymentService paymentService;
 	private final PgCallLogService pgCallLogService;
 	private final ConfirmApprovalUseCase confirmApprovalUseCase;
@@ -61,10 +68,25 @@ public class RequestApprovalUseCase {
 			}
 		}
 
+		// 상태를 본 뒤라 서킷이 열려 있어도 이미 결과가 난 결제는 위의 응답을 그대로 받는다. 진행 중 전이
+		// 앞이라 거절된 결제는 READY로 남아 회원이 같은 승인을 다시 보낼 수 있다.
+		PgCallPermit permit = pgCallGuard.tryAcquire()
+			.orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE));
+		try {
+			return callAndResolve(payment, pgPaymentId, permit);
+		} finally {
+			// 결과를 알린 허락에는 아무 일도 하지 않는다. 진행 중 전이에 지거나 호출 기록을 못 남기거나 호출이
+			// 예외로 끝나 결과 없이 나온 허락만 여기서 반납된다.
+			permit.release();
+		}
+	}
+
+	private ApprovalResult callAndResolve(Payment payment, String pgPaymentId, PgCallPermit permit) {
 		Payment calling = beginApproval(payment, pgPaymentId);
 		PgCallLog callLog = beginCallLog(calling);
 
 		PgApproveResult result = paymentGatewayPort.approve(calling);
+		permit.complete(result.gatewayFault());
 		try {
 			return resolve(calling, result);
 		} finally {
@@ -140,10 +162,25 @@ public class RequestApprovalUseCase {
 		};
 	}
 
+	/**
+	 * 이력 조회도 승인 호출과 같은 서킷을 거친다. 거절되면 503이 아니라 결과 불명이다 — 승인은 이미 결제사에
+	 * 나갔으므로 결과를 모르는 상태다.
+	 */
 	private ApprovalResult resolveFromHistory(Payment payment) {
-		// 승인 판정은 걸러 받지 않는다. 승인이 성립했는지와 그 뒤 취소됐는지를 함께 봐야 한다.
-		PgHistoryResult history = paymentGatewayPort.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
-		return toResult(payment, confirmApprovalUseCase.confirmFromHistory(payment, history));
+		Optional<PgCallPermit> acquired = pgCallGuard.tryAcquire();
+		if (acquired.isEmpty()) {
+			return leaveUnknown(payment, "결제사 서킷이 이력 조회를 거절했다");
+		}
+		PgCallPermit permit = acquired.get();
+		try {
+			// 승인 판정은 걸러 받지 않는다. 승인이 성립했는지와 그 뒤 취소됐는지를 함께 봐야 한다.
+			PgHistoryResult history =
+				paymentGatewayPort.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+			permit.complete(history.gatewayFault());
+			return toResult(payment, confirmApprovalUseCase.confirmFromHistory(payment, history));
+		} finally {
+			permit.release();
+		}
 	}
 
 	private ApprovalResult toResult(Payment payment, ApprovalOutcome outcome) {
