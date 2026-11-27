@@ -32,9 +32,10 @@ def git(cwd, *args):
 
 def segments(command):
     """명령을 `;`·`&&`·`|` 등으로 나눈 단어 목록들. 따옴표 안의 글자는 나누지 않는다."""
+    # shlex는 단어 중간의 `#`(`fix#3`)도 주석 시작으로 읽어 뒤 명령을 버린다. 셸처럼 단어 첫 글자의 `#`만 주석이 되게 한다
+    command = re.sub(r'(?<=\S)#', '\x01', command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=SEPARATOR_CHARS)
     lexer.whitespace = ' \t'  # 줄바꿈은 명령을 나누는 기호로 남긴다
-    lexer.commenters = ''  # `fix#3`처럼 단어 중간의 `#`에서 뒤 명령이 잘려 나가지 않게 한다
     lexer.whitespace_split = True
     current = []
     for token in lexer:
