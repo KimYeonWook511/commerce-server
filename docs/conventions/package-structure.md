@@ -131,7 +131,7 @@ payment/infrastructure/
 이렇게 나누면 충돌 규칙을 지키기 쉽다.
 
 - **기술 예외를 도메인 예외로 바꾸는 일은 `persistence/` adapter에서만 한다.** PG 경계(`pg/`)도 예외를 바꾸지만 성격이 다르다. HTTP 타임아웃이나 결제사 에러 코드를 바꾸지 `OptimisticLockException`을 다루지 않는다.
-- **`saveAndFlush`를 부르는 곳이 `persistence/` 한곳에 모인다.** 저장 메서드는 구현이 아니라 부르는 쪽이 무엇에 기대는지로 가른다. 충돌을 이 호출 안에서 확정하기를 기대하면 `saveChecked`, 이 저장이 뒤 저장보다 먼저 나가기를 기대하면 `saveFlushed`, 아무것도 기대하지 않으면 `save`다. 자세한 내용은 [optimistic-lock.md](optimistic-lock.md) 1장에 있다.
+- **`saveAndFlush`를 부르는 곳이 `persistence/` 한곳에 모인다.** 저장 메서드는 구현이 아니라 부르는 쪽이 무엇에 기대는지로 가른다. 충돌을 이 호출 안에서 확정하기를 기대하면 `saveChecked`, 이 저장이 뒤 저장보다 먼저 나가기를 기대하면 `saveFlushed`, 아무것도 기대하지 않으면 `save`다. 자세한 내용은 [optimistic-lock.md](optimistic-lock.md)의 "flush를 언제 당겨오나, 저장 메서드를 무엇으로 가르나"에 있다.
 - **락 전략이 adapter 메서드 이름으로 드러난다.** 비관 락을 거는 `findByIdForUpdate`가 `persistence/`에 있다.
 
 결제사별로 코드를 묶어도 레이어는 유지한다. 결제사 연동 코드는 `infrastructure/pg/<결제사>`에, 그 결제사의 controller는 `presentation`에 둔다.
