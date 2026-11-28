@@ -2,30 +2,14 @@
 
 코드를 4계층(`presentation`·`application`·`domain`·`infrastructure`) 중 어느 레이어, 어느 패키지에 두는지 정한다. 의존 방향은 `presentation → application → domain ← infrastructure`이고 모든 의존은 가장 안쪽인 domain을 향한다.
 
----
-
-## 핵심 원칙
-
 - **인터페이스(port)는 그것을 필요로 하는 안쪽 레이어에, 구현(adapter)은 기술에 의존하는 바깥 레이어에 둔다.** port와 구현은 항상 다른 레이어에 있다.
-- **유스케이스를 깨우는 진입점(HTTP·cron·batch·message)은 모두 presentation의 inbound adapter다.** 진입점은 application에 위임만 한다.
-- **레이어마다 나누는 기준이 다르다.**
-
-  | 레이어 | 나누는 기준 | 언제 나누나 |
-  | --- | --- | --- |
-  | application | 책임(tx·정책·조립) | 책임이 실제로 여럿일 때 |
-  | domain | 엔티티와 순수 도메인 정책 | 엔티티가 여럿일 때 |
-  | infrastructure | 외부 대상(DB·PG·cache·messaging) | 외부 대상이 여럿일 때 |
-  | presentation | 진입 방식(http·scheduler·batch·consumer) | 결제사별 controller까지만 |
-
 - **처음부터 잘게 나누지 않는다.** 단순 CRUD 도메인(product·cart 등)은 평평하게 두고 책임과 경계가 실제로 여럿인 도메인(payment 등)만 나눈다. 나누는 시점은 맥락이 달라질 때다.
-- **`@Transactional`은 `application/service/`에만 단다.** `usecase/`는 tx를 열지 않고 흐름을 조립하고 정책만 고른다. 이렇게 하면 self-invocation 함정이 구조상 생기지 않는다.
-- **클래스 접미사는 패키지 역할과 같다.** `usecase/`의 클래스는 `…UseCase`(`@Component`), `service/`의 클래스는 `…Service`(`@Service`)다.
 
 ---
 
-## 1. application — 책임으로 나눈다
+## application — 책임으로 나눈다
 
-tx를 여는 클래스와 열지 않는 클래스를 패키지로 갈라 self-invocation 함정을 구조로 막는다.
+tx를 여는 클래스와 열지 않는 클래스를 패키지로 갈라 self-invocation 함정을 구조로 막는다. `@Transactional`은 `service/`에만 단다.
 
 ```
 payment/application/
@@ -40,9 +24,6 @@ payment/application/
 ├── port/           # 외부 시스템 인터페이스(outbound)
 ├── dto/            # 입력 command와 result
 └── config/         # 설정값을 읽어 도메인 정책을 빈으로 등록
-
-support/ 또는 common/
-└── (retry 헬퍼)     # 여러 도메인이 같은 retry를 쓰게 되면 만든다. 지금은 없다
 ```
 
 **여러 tx 단위작업을 한 tx로 묶어야 할 때**(예: `payment.succeed()`와 `order.completePayment()`가 함께 커밋돼야 할 때)는 usecase에 `@Transactional`을 달지 않는다. 달면 외부 호출이 tx 안으로 들어오고 위 규칙도 깨진다. 대신 둘을 감싸는 전용 메서드를 `service/`에 만들고 거기에만 tx를 단다(`PaymentApprovalService.complete`). 그 메서드는 다른 tx 서비스를 부르지 않고 리포지토리와 도메인 객체를 직접 다뤄 한 메서드 안에서 끝낸다.
@@ -74,34 +55,21 @@ support/ 또는 common/
 
 - **skip**(충돌이면 조용히 넘어간다)은 그것을 쓰는 흐름 하나에만 의미가 있다. 그 클래스 안의 private 메서드로 둔다(예: 환불 발송 흐름이 발송 직전 전이의 충돌을 흡수하는 자리). 흐름 옆에 맥락이 남고 클래스·빈·주입이 늘지 않는다. 여러 Service가 같은 skip을 쓰게 되면 그때 별도 클래스로 뺀다.
 - **retry**(충돌이면 다시 시도한다)도 같은 기준이다. 한 곳에서만 쓰면 그 Service의 private 메서드로, 여러 도메인이 함께 쓰면 `support/`·`common/`에 헬퍼로 뺀다. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 프록시가 적용된다.
-- retry 헬퍼는 여러 곳에서 재사용하는 메커니즘이라 `Service`를 붙이지 않고 메커니즘 이름(예: `OptimisticRetry`)으로 짓는다.
 
-이렇게 두면 얻는 것:
+`usecase → service` 호출은 늘 다른 빈을 부르므로 프록시가 적용된다. skip을 담은 private 메서드가 부르는 Service도 별도 빈이다.
 
-- tx 경계가 패키지로 보이고 "`@Transactional`은 `service/`에만"을 ArchUnit으로 강제할 수 있다.
-- `usecase → service` 호출은 항상 다른 빈을 부르므로 프록시가 적용된다. skip을 담은 private 메서드가 부르는 Service도 별도 빈이다.
-- skip이 흐름 안의 private 메서드라, 그 흐름을 읽으면 충돌을 어떻게 다루는지 바로 보인다.
-
-접미사로 역할을 드러내므로 import·스택 트레이스·로그처럼 패키지 경로가 보이지 않는 곳에서도 흐름(UseCase)인지 tx 단위작업(Service)인지 구분된다. 빈 등록 어노테이션도 역할에 따라 `@Component`와 `@Service`로 가른다. 둘의 기능은 같지만 역할을 알리는 신호로 쓴다.
+`usecase/`의 클래스는 `…UseCase`(`@Component`), `service/`의 클래스는 `…Service`(`@Service`)로 짓는다. import·스택 트레이스·로그처럼 패키지 경로가 보이지 않는 곳에서도 흐름인지 tx 단위작업인지 구분하려는 것이다. 두 어노테이션의 기능은 같지만 역할을 알리는 신호로 쓴다.
 
 ---
 
-## 2. domain — 엔티티로 나눈다
-
-```
-payment/domain/
-├── <엔티티>          # 엔티티, 전이 로직, 그 엔티티의 enum (Payment·Refund·PgCallLog 등)
-├── repository/      # repository port
-├── policy/          # 순수 도메인 정책 (후처리 대상 판정 등)
-└── exception/       # 도메인 예외 (5.1 참고)
-```
+## domain — 엔티티로 나눈다
 
 엔티티가 적으면 엔티티별 하위 패키지를 만들지 않고 `domain/` 아래에 평평하게 둔다. 엔티티 하나에 딸린 타입이 여럿이라 섞여 보이기 시작하면 그때 하위 패키지를 만든다.
 
 **도메인 정책과 동시성 정책은 다르다.**
 
 - `domain/policy/`는 상태와 시각으로 판정을 계산하는 순수 도메인 규칙이다(후처리 대상 판정, 재시도 간격표 등). tx를 모른다.
-- 동시성 정책(skip·retry)은 domain에 두지 않는다. 1장의 기준대로 흐름 Service의 private 메서드나 `support/` 헬퍼에 둔다. domain에 섞으면 domain이 tx를 알게 된다.
+- 동시성 정책(skip·retry)은 domain에 두지 않는다. 위 "충돌 반응(skip·retry)을 두는 자리"대로 흐름 Service의 private 메서드나 `support/` 헬퍼에 둔다. domain에 섞으면 domain이 tx를 알게 된다.
 
 **다른 Aggregate는 ID로 참조한다.** 같은 Aggregate 안의 관계만 객체로 참조한다. 예를 들어 `tbl_order_item`은 Order와 같은 Aggregate라 객체로 참조하지만 Payment·Stock·Product는 각각 다른 Aggregate라 `order_id`·`product_id` 같은 ID로만 참조한다. DB에서 다른 Aggregate 사이에 FK를 두지 않는 것과 짝을 이룬다(`docs/db-schema.md`).
 
@@ -115,7 +83,7 @@ payment/domain/
 
 ---
 
-## 3. infrastructure — 외부 대상으로 나눈다
+## infrastructure — 외부 대상으로 나눈다
 
 ```
 payment/infrastructure/
@@ -124,7 +92,7 @@ payment/infrastructure/
 │   └── RefundRepositoryAdapter         # save / saveChecked
 ├── pg/             # PG 경계: 결제사 Gateway·Client 구현
 ├── cache/          # Redis 캐시 구현
-├── messaging/      # Kafka·RabbitMQ producer 구현
+├── messaging/      # Kafka producer 구현
 └── notification/   # NotificationPort 구현
 ```
 
@@ -138,28 +106,18 @@ payment/infrastructure/
 
 ---
 
-## 4. presentation — 진입 방식으로 나눈다
+## presentation — 진입 방식으로 나눈다
 
-위임만 하는 얇은 레이어다. tx도 로직도 로그도 두지 않는다.
-
-```
-payment/presentation/
-├── http/
-│   ├── PaymentController
-│   └── <결제사>/<결제사>Controller
-├── scheduler/      # @Scheduled (5.2)
-├── batch/          # Spring Batch Job 정의 (5.2)
-└── consumer/       # @KafkaListener (5.4)
-```
+위임만 하는 얇은 레이어다. tx도 로직도 로그도 두지 않는다. `http/`·`scheduler/`·`batch/`·`consumer/`로 진입 방식에 따라 나눈다.
 
 - **충돌을 HTTP 응답으로 바꾸는 일은 common의 `GlobalExceptionHandler`가 맡는다.** Controller는 충돌을 모르고 전파만 한다(`OptimisticLockingFailureException → 409` 등).
 - 결제사별 controller를 나누는 데까지만 나눈다. command·query 분리처럼 그 이상 나누지 않는다.
 
 ---
 
-## 5. 판단이 갈리는 경우
+## 판단이 갈리는 경우
 
-### 5.1 예외
+### 예외를 어느 레이어에 두나
 
 | 종류 | 위치 | 이유 |
 | --- | --- | --- |
@@ -168,7 +126,7 @@ payment/presentation/
 
 adapter가 바꾼 결과물(도메인 예외)은 domain 소유이고 바꾸기 전의 기술 예외와 fallback 신호는 infrastructure 소유다. `exception/`을 레이어와 같은 높이에 두지 않고 `domain/exception/`에 둔다.
 
-### 5.2 scheduler·batch도 inbound adapter다
+### scheduler·batch도 inbound adapter다
 
 Controller는 HTTP가, Scheduler는 cron이, Batch는 배치 런타임이, Consumer는 메시지가 유스케이스를 깨운다. 깨우는 것만 다를 뿐 모두 inbound adapter라 `presentation/` 아래에 두고 진입 트리거만 갖고 application에 위임한다.
 
@@ -187,7 +145,7 @@ class PaymentPostProcessScheduler {           // presentation/scheduler/
 - batch도 같다. `presentation/batch/`에 Job·Step을 정의하고 실제 처리는 application에 위임한다.
 - `@Scheduled`를 application의 `…Service`에 직접 달지 않는다. 진입과 흐름이 한 클래스에 붙어 버린다.
 
-### 5.3 캐시(Redis 등) — port와 구현
+### 캐시(Redis 등) — port와 구현
 
 - 도메인 모델의 영속성은 `domain/repository/`의 Repository로, Service가 필요한 외부 기능은 `application/port/`의 Port로 둔다.
 - 캐시는 Port다. 정본은 DB에 있고 캐시는 보조 장치다. 캐시가 비어 있거나 죽어도 정본은 DB에 남는다. 예를 들어 멱등 선점 저장소가 죽으면 DB 유일 제약 경로로 물러난다.
@@ -199,7 +157,7 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
 
 캐시 구현도 기술 예외를 경계에서 바꾼다. Redis 타임아웃이 그대로 application까지 올라가면 안 되고 구현이 잡아서 캐시 미스로 보고 DB로 넘기거나 port 예외로 바꾼다.
 
-### 5.4 Kafka·RabbitMQ — 방향에 따라 위치가 갈린다
+### 메시지 브로커(Kafka) — 방향에 따라 위치가 갈린다
 
 한 브로커가 보내기(producer)와 받기(consumer)를 모두 갖는다. 방향이 위치를 정한다.
 
@@ -208,28 +166,17 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
 | producer | outbound | `application/port/` (`StockRestoreEventPublisher`) | `infrastructure/messaging/` | 감싼다 |
 | consumer | inbound | - | `presentation/consumer/` (`@KafkaListener`) | 감싸지 않는다(위임만) |
 
-- producer는 이벤트 발행이라는 외부 기능이다. 캐시·PG처럼 port와 infrastructure 구현으로 둔다. application은 `KafkaTemplate`을 몰라야 하고 브로커를 RabbitMQ로 바꿔도 application은 그대로여야 한다.
+- producer는 이벤트 발행이라는 외부 기능이다. 캐시·PG처럼 port와 infrastructure 구현으로 둔다. application은 `KafkaTemplate`을 몰라야 하고 브로커를 바꿔도 application은 그대로여야 한다.
 - consumer는 메시지가 유스케이스를 깨우는 진입점이라 inbound adapter다. 위임만 한다.
 - 역직렬화 실패와 브로커 예외는 adapter에서 처리한다(재시도·DLQ·변환). application까지 그대로 올리지 않는다.
 
-### 5.5 ApplicationEventPublisher — 외부 브로커와 다르게 다룬다
+### 프로세스 밖으로 보내는 이벤트
 
-프로세스 밖으로 나가지 않는 Spring 컨테이너 안의 이벤트 버스다. Kafka 자리에 쓰지 않는다.
-
-- 보통 port로 감싸지 않는다. 같은 도메인 안에서 의존을 끊는 도구라 한 겹 더 감싸면 과하다. application service가 직접 주입받아 발행한다.
-- 어려운 점은 트랜잭션 시점이다.
-  - 기본 동기 리스너는 발행자 tx 안에서 실행된다. 리스너가 예외를 던지면 발행자 tx가 롤백된다.
-  - `@TransactionalEventListener(AFTER_COMMIT)`는 발행자 tx가 커밋된 뒤 실행된다. 이미 tx가 끝났으므로 리스너에서 DB에 쓰려면 새 tx(REQUIRES_NEW 등)가 필요하다.
-
-고르는 기준:
-
-- 프로세스 경계를 넘고 유실되면 안 되면 Outbox와 Kafka를 쓴다. 이벤트를 같은 tx에서 DB에 저장하고 릴레이하므로 유실이 없다.
-- 같은 프로세스 안에서 의존을 끊고 유실을 감수할 수 있으면 `ApplicationEventPublisher`와 AFTER_COMMIT을 쓰고 리스너의 tx 경계를 명시한다.
-- AFTER_COMMIT은 커밋 뒤 리스너가 실행되기 전에 프로세스가 죽으면 이벤트가 사라진다. 그래서 프로세스 간 통신에는 맞지 않는다.
+프로세스 경계를 넘고 유실되면 안 되는 이벤트는 Outbox와 Kafka로 보낸다. 이벤트를 같은 tx에서 DB에 저장하고 릴레이하므로 유실이 없다. Spring `ApplicationEventPublisher`의 AFTER_COMMIT 리스너는 커밋 뒤 리스너가 돌기 전에 프로세스가 죽으면 이벤트가 사라져 이 용도에 맞지 않는다.
 
 ---
 
-## 6. 전체 배치
+## 전체 배치
 
 ```
 <domain>/
@@ -253,13 +200,13 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
     ├── persistence/ JPA adapter (예외 변환·saveAndFlush·락)
     ├── pg/          PG 연동
     ├── cache/       Redis
-    ├── messaging/   Kafka·RabbitMQ producer
+    ├── messaging/   Kafka producer
     └── notification/
 ```
 
 ---
 
-## 7. 규칙을 강제하는 곳
+## 규칙을 강제하는 곳
 
 기계로 검사할 수 있는 규칙은 `ArchitectureRulesTest`(ArchUnit)가 강제하고 나머지는 코드 리뷰로 지킨다. 정확한 검사 내용과 예외로 둔 클래스는 테스트 코드가 기준이다.
 
