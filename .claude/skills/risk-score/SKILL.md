@@ -31,7 +31,7 @@ Agent 도구로 `general-purpose` subagent를 새로 띄운다. 아래 프롬프
 저장소 <작업 폴더 절대 경로>의 변경 하나를 risk score 기준으로 평가한다.
 
 - 기준: docs/conventions/review.md의 "risk score" 절을 읽고 그대로 따른다.
-- 대상: git diff origin/<base>...<head 커밋>. 파일 수·줄 수는 git diff --shortstat으로 센다. 동작을 판단하려면 저장소 파일을 읽는다.
+- 대상: git diff origin/<base>...<head 커밋>. 변경 규모 축은 python3 .claude/skills/risk-score/scope.py origin/<base> <head 커밋>이 낸 "센 것"의 합계로 점수를 매긴다. 동작을 판단하려면 저장소 파일을 읽는다.
 - gh 명령을 쓰지 않고 파일을 고치지 않는다.
 - summary는 불릿으로 그릴 문자열 목록이다. 첫 줄은 무엇을 하는 변경인지, 그다음은 점수가 붙은 축마다 이유를 한 줄씩 쓰고, 점수가 없는 축은 한 줄로 묶는다. 한 줄은 짧은 한 문장이고 쉼표로 여러 내용을 잇지 않는다. 파일 이름을 나열하지 않는다.
 
@@ -51,7 +51,7 @@ subagent가 낸 JSON을 scratchpad 파일로 저장하고 스크립트에 넘긴
 python3 .claude/skills/risk-score/post_comment.py <PR 번호> <JSON 파일>
 ```
 
-스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 댓글을 쓰고, 단계 라벨 하나만 남도록 risk 라벨을 바꿔 붙인다.
+스크립트는 축·점수 범위·요약과 평가한 커밋이 지금 PR head인지 확인한 뒤 `scope.py`로 변경 규모를 종류별로 다시 세어 댓글을 쓰고, 단계 라벨 하나만 남도록 risk 라벨을 바꿔 붙인다.
 
 - 형식 오류면 같은 subagent에게 오류를 보여 주고 JSON만 다시 받는다.
 - 평가한 커밋이 head가 아니면(그사이 push됐으면) 1단계부터 다시 한다.

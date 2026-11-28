@@ -10,6 +10,8 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+import scope
+
 AXES = (  # (키, 표에 쓸 이름, 최대 점수). 이름은 review.md의 점수 기준 제목과 같다
     ('security', '🔐 보안·위험영역', 30),
     ('scope', '📏 변경 규모', 20),
@@ -63,12 +65,13 @@ def line(text):
     return re.sub(r'\s*\n\s*', ' ', str(text).strip()).replace('~', '\\~')
 
 
-def render(result):
+def render(result, scope_lines):
     axes = result['axes']
     total, (_, dot, label, todo) = level_of(result)
     commit = result['commit']
     rows = '\n'.join(f'| {name} | {axes[key]} | {cap} |' for key, name, cap in AXES)
     bullets = '\n'.join(f'- {line(s)}' for s in result['summary'])
+    counted, skipped = scope_lines
     return f'''{MARKER}
 <!-- risk-score-commit: {commit} -->
 ### Risk score: {total} / 100 — {dot} `{label}`
@@ -76,6 +79,9 @@ def render(result):
 | 축 | 점수 | 만점 |
 | :--- | ---: | ---: |
 {rows}
+
+변경 규모로 센 것: {counted}<br>
+세지 않은 것: {skipped}
 
 > 할 일: {todo}
 
@@ -121,13 +127,17 @@ def main():
     if len(args) != 2:
         sys.exit(__doc__)
     pr, path = args
-    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,labels'))
+    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,baseRefName,labels'))
     if pr_info['state'] != 'OPEN':
         sys.exit(f'PR #{pr}이 열려 있지 않다')
     with open(path) as f:
         result = json.load(f)
     validate(result, pr_info['headRefOid'])
-    body = render(result)
+    try:
+        kinds = scope.count(f'origin/{pr_info["baseRefName"]}', result['commit'])
+    except subprocess.CalledProcessError as e:
+        sys.exit(f'변경 규모를 세지 못했다: {e.stderr.strip()}')
+    body = render(result, scope.describe(kinds))
     if '--dry-run' in sys.argv:
         print(body)
         return
