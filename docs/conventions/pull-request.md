@@ -13,22 +13,23 @@
 
 ## 머지
 
-작업 브랜치의 PR은 squash merge로 머지한다. 머지 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 제목만 남긴다. GitHub 기본값은 커밋 body까지 넣으므로 CLI로 아래처럼 머지한다.
+작업 브랜치의 PR은 squash merge로 머지한다. squash 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 메시지(제목과 본문)를 남긴다. develop을 받아 오며 생긴 머지 커밋(`Merge branch ...`, `Merge remote-tracking branch ...`)은 뺀다. GitHub 화면의 기본 본문은 이 머지 커밋까지 넣으므로 아래 명령으로 머지한다.
 
 ```bash
 R=KimYeonWook511/commerce-server
-PR=$(gh pr view <N> -R $R --json commits,headRefOid) \
-  && BODY=$(jq -r '[.commits[].messageHeadline
-       | select(startswith("Merge branch") or startswith("Merge remote-tracking branch") | not)]
-       | if length == 1 then .[0] else map("* " + .) | join("\n\n") end' <<<"$PR") \
-  && gh pr merge <N> -R $R --squash --delete-branch \
-       --body "$BODY" --match-head-commit "$(jq -r .headRefOid <<<"$PR")"
+HEAD=$(gh pr view <N> -R $R --json headRefOid -q .headRefOid) \
+  && BODY=$(gh api "repos/$R/pulls/<N>/commits" --paginate --slurp \
+       | jq -r '[.[][].commit.message | sub("\\s+$"; "")
+         | select(startswith("Merge branch") or startswith("Merge remote-tracking branch") | not)]
+         | if length == 1 then .[0] else map("* " + .) | join("\n\n") end') \
+  && gh pr merge <N> -R $R --squash --delete-branch --body "$BODY" --match-head-commit "$HEAD"
 ```
 
 - `&&`로 잇는 것은 조회가 실패하면 빈 본문으로 머지되기 때문이다.
-- `--match-head-commit`은 조회한 뒤 push된 커밋이 검토 없이 들어가는 것을 막는다.
+- head를 먼저 조회해 `--match-head-commit`에 넘기므로, 그 뒤 push된 커밋이 검토 없이 들어가지 않는다.
+- 커밋 메시지를 `gh pr view`의 `messageHeadline`이 아니라 REST API에서 받는 것은 `messageHeadline`은 72자를 넘는 제목을 잘라서 주기 때문이다.
 - `-R`을 붙이면 `gh`가 원격 브랜치만 지우고 로컬 브랜치는 건드리지 않는다. 로컬 브랜치는 worktree에 체크아웃돼 있어 `gh`가 지울 수 없다.
-- develop이 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 develop을 반영하고 CI를 다시 기다린다. 이때 생기는 `Merge branch ...` 커밋과 `git merge origin/develop`이나 `git pull origin develop`으로 생기는 `Merge remote-tracking branch ...` 커밋은 위 명령이 본문에서 뺀다.
+- develop이 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 develop을 반영하고 CI를 다시 기다린다.
 - agent가 머지해도 되는 시점은 `.spec-harness/config.json`의 `merge.agent`가 정한다.
 
 release·hotfix PR은 merge commit으로 머지한다. squash는 커밋을 새 커밋 하나로 다시 만들어 붙이므로, main에 squash로 넣으면 git이 develop의 커밋과 다른 커밋으로 보고 다음 배포에서 충돌이 난다. hotfix 브랜치는 develop PR까지 머지한 뒤 지우므로 `--delete-branch`를 붙이지 않는다.
