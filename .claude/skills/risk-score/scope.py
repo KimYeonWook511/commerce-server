@@ -51,8 +51,8 @@ def count(base, commit):
 def describe(kinds):
     """댓글에 그릴 두 줄(센 것, 세지 않은 것)을 낸다."""
     def part(name, k):
-        nums = [f'+{k["added"]:,}' if k['added'] else '', f'−{k["deleted"]:,}' if k['deleted'] else '']
-        return f'{name} {k["files"]}파일 ' + ' '.join(n for n in nums if n)
+        nums = [n for n in (f'+{k["added"]:,}' if k['added'] else '', f'−{k["deleted"]:,}' if k['deleted'] else '') if n]
+        return f'{name} {k["files"]}파일 ' + (' '.join(nums) or '0줄')
 
     counted = [part(name, kinds[key]) for key, name in (('main', '운영 코드'), ('test', '기존 테스트'), ('other', '그 밖'))
                if kinds[key]['files']]
