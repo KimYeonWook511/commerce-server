@@ -18,10 +18,10 @@
 ```bash
 R=KimYeonWook511/commerce-server
 HEAD=$(gh pr view <N> -R $R --json headRefOid -q .headRefOid) \
-  && BODY=$(gh api "repos/$R/pulls/<N>/commits" --paginate --slurp \
-       | jq -r '[.[][].commit.message | sub("\\s+$"; "")
-         | select(startswith("Merge branch") or startswith("Merge remote-tracking branch") | not)]
-         | if length == 1 then .[0] else map("* " + .) | join("\n\n") end') \
+  && COMMITS=$(gh api "repos/$R/pulls/<N>/commits" --paginate --slurp) \
+  && BODY=$(jq -r '[.[][].commit.message | sub("\\s+$"; "")
+       | select(startswith("Merge branch") or startswith("Merge remote-tracking branch") | not)]
+       | if length == 1 then .[0] else map("* " + .) | join("\n\n") end' <<<"$COMMITS") \
   && gh pr merge <N> -R $R --squash --delete-branch --body "$BODY" --match-head-commit "$HEAD"
 ```
 
