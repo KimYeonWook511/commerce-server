@@ -77,7 +77,7 @@ Controller 관련 빈만 띄우고 Service는 `@MockitoBean`으로 대체한다.
 
 ### Infrastructure — 슬라이스 테스트 + 통합 테스트
 
-Mock을 쓰지 않는다. 테스트 클래스 이름은 구현체(Adapter) 이름을 따른다(예: `OrderRepositoryJpaAdapterTest`).
+DB·Redis의 실제 동작은 mock하지 않고 H2나 Testcontainers로 확인한다. 어댑터 자체의 분기(예외 변환 등)는 Mockito 단위 테스트로 볼 수 있다(예: `RedisOrderIdempotencyStoreTest`). 테스트 클래스 이름은 구현체(Adapter) 이름을 따른다(예: `OrderRepositoryJpaAdapterTest`).
 
 - **슬라이스 (`@DataJpaTest`, H2)**: DB 방언과 무관한 것. 연관관계 매핑, 영속성 컨텍스트 동작(Lazy/Eager), JPQL, Spring Data 메서드 이름 쿼리. 낙관 락(`@Version`)의 충돌 발생과 버전 증가도 JPA 동작이라 여기서 본다.
 - **통합 (Testcontainers)**: 실제 DB·Redis 고유 특성에 기대는 것. 인덱스·실행 계획, 비관 락(`FOR UPDATE`)·격리 수준·데드락, DB 전용 문법·타입, Flyway 마이그레이션, Redis TTL·직렬화.
