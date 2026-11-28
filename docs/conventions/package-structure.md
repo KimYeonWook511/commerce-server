@@ -108,7 +108,7 @@ payment/infrastructure/
 
 ## presentation — 진입 방식으로 나눈다
 
-위임만 하는 얇은 레이어다. tx도 로직도 로그도 두지 않는다. `http/`·`scheduler/`·`batch/`·`consumer/`로 진입 방식에 따라 나눈다.
+위임만 하는 얇은 레이어다. tx도 로직도 로그도 두지 않는다. `http/`·`scheduler/`·`batch/`·`consumer/`로 진입 방식에 따라 나누고, 결제사별 controller는 `http/<결제사>/`에 둔다.
 
 - **충돌을 HTTP 응답으로 바꾸는 일은 common의 `GlobalExceptionHandler`가 맡는다.** Controller는 충돌을 모르고 전파만 한다(`OptimisticLockingFailureException → 409` 등).
 - 결제사별 controller를 나누는 데까지만 나눈다. command·query 분리처럼 그 이상 나누지 않는다.
