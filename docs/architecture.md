@@ -46,7 +46,7 @@ src/main/java/com/commerce/
     ├── persistence/     # JpaXxxRepository, XxxRepositoryAdapter (예외 변환·saveAndFlush·락)
     ├── pg/<결제사>/     # 결제사 연동 — 결제사 전용 타입은 이 아래에만
     ├── cache/           # Redis 등
-    ├── messaging/       # Kafka/RabbitMQ producer 구현
+    ├── messaging/       # Kafka producer 구현
     └── notification/    # 알림 채널 구현
 ```
 
