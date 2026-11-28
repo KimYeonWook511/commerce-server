@@ -1,15 +1,10 @@
 # 예외 처리 정책
 
-## 핵심 원칙
+## 예외의 노출 범위
 
-각 원칙의 근거와 사례는 아래 본문에 있다.
-
-- **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA·MyBatis를 가리지 않는 추상이기 때문이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
-- **기술 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** 안쪽이 그 예외에 따라 처리를 달리해야 할 때만 `infrastructure/persistence/` adapter가 바꾼다(예: 유일 제약 위반을 "같은 요청이 먼저 들어왔다"로). 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
-- **정상 흐름은 먼저 조회해서 분기한다(find-first).** 멱등·중복은 사전 `find`로 흡수하고 그래도 난 DB 무결성 위반(유일 제약 경합, NOT NULL·FK·CHECK)은 잡지 않고 `GlobalExceptionHandler` 안전망(500)에 맡긴다.
-- **낙관 락(@Version) 충돌의 처리 방식은 트랜잭션 경계 밖에서 정한다.** 자세한 규칙은 [optimistic-lock.md](optimistic-lock.md)에 있다.
+- **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
+- **기술 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** 안쪽이 그 예외에 따라 처리를 달리해야 할 때만 infrastructure adapter가 바꾼다(예: 유일 제약 위반을 "같은 요청이 먼저 들어왔다"로). 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
 - **도메인 예외는 HTTP를 모른다.** 도메인 예외의 `ErrorCode`는 HTTP 상태 대신 의미 분류 `ErrorCategory`(`INVALID`·`UNAUTHORIZED`·`FORBIDDEN`·`NOT_FOUND`·`CONFLICT`·`UPSTREAM_ERROR`·`UNAVAILABLE`·`INTERNAL`)만 갖는다. 분류를 HTTP 상태로 바꾸는 일은 HTTP를 아는 경계(`GlobalExceptionHandler`·인증 필터·인가 인터셉터)가 `ErrorCategoryHttpStatus`로 한다. 나중에 모듈을 나눌 때 domain에 web 의존이 새지 않게 하려는 것이고 ArchUnit이 domain의 `org.springframework.http`·`web` 의존을 막는다.
-- **catch 안에서 하는 2차 작업은 1차 예외를 가리지 않는다.** 1차 예외는 바로 `log.error()`로 남기고 2차 결과에 따라 전파 방식을 고른다(보상 catch 절).
 
 ---
 
@@ -61,11 +56,8 @@ DataAccessException (부모 핸들러, COMMON-500-2)
 └─ PessimisticLockingFailureException (COMMON-500-3)    ← 락 대기 타임아웃·데드락
 ```
 
-- Spring `@ExceptionHandler`는 가장 구체적인 타입부터 맞춘다. 세 구체 핸들러가 먼저 걸리고 부모 `DataAccessException` 핸들러는 그 밖의 DAO 예외(`BadSqlGrammarException`, `DataAccessResourceFailureException` 등)만 받는다.
-- `DataIntegrityViolationException` 핸들러는 유일 제약 경합과 NOT NULL·FK·CHECK 위반을 모두 받아 500과 stack trace(`COMMON-500-1`)를 남긴다.
-- `DataAccessException` 부모 핸들러는 500과 stack trace(`COMMON-500-2`)를 남겨, 운영 모니터링에서 일반 `Exception` fallback과 구분되게 한다.
-- `OptimisticLockingFailureException` 핸들러는 낙관 락 충돌을 409로 응답한다.
-- `PessimisticLockingFailureException` 핸들러는 비관 락 경합 실패를 500과 stack trace(`COMMON-500-3`)로 남긴다. 하위의 `CannotAcquireLockException`(락 대기 타임아웃)과 `DeadlockLoserDataAccessException`(데드락)도 함께 걸린다. 예외를 삼키지 않으므로 롤백과 회원 응답 코드는 그대로다.
+- Spring `@ExceptionHandler`는 가장 구체적인 타입부터 맞춘다. 세 구체 핸들러가 먼저 걸리고 부모 `DataAccessException` 핸들러는 그 밖의 DAO 예외(`BadSqlGrammarException`, `DataAccessResourceFailureException` 등)만 받는다. 부모 핸들러가 따로 있어 운영 모니터링에서 일반 `Exception` fallback과 구분된다.
+- 500으로 응답하는 핸들러(`COMMON-500-*`)는 stack trace를 남긴다. `PessimisticLockingFailureException` 핸들러에는 하위의 `CannotAcquireLockException`(락 대기 타임아웃)과 `DeadlockLoserDataAccessException`(데드락)도 걸린다. 예외를 삼키지 않으므로 롤백과 회원 응답 코드는 그대로다.
 
 **유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 유일 제약 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다.
 
@@ -73,15 +65,9 @@ DataAccessException (부모 핸들러, COMMON-500-2)
 
 ## 낙관 락(@Version) 충돌
 
-자세한 규칙과 코드 예시는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 지킬 것만 적는다.
+충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 그대로 쓰고, 횟수를 다 쓰면 회원에게 답해야 하므로 그때 도메인 예외로 바꾼다.
 
-- 트랜잭션 경계 안에서는 충돌을 잡지 않는다. 경계 안에서 잡으면 `REQUIRES_NEW`라도 커밋할 때 `UnexpectedRollbackException`이 난다.
-- 건너뛸지·다시 시도할지·그대로 올릴지는 트랜잭션 경계 밖(usecase)에서 정한다.
-- 그대로 다시 시도하거나 그대로 올려 보낼 때는 예외를 바꾸지 않는다. usecase가 DAO 추상 예외 `OptimisticLockingFailureException`을 직접 잡거나, 안전망이 409로 받는다. 충돌에 따라 처리를 달리해야 할 때만 adapter가 `saveAndFlush`로 충돌을 앞당겨 도메인 예외로 바꾼다.
-- 다시 시도하는 동안에는 원래 예외를 그대로 쓰고 횟수를 다 쓰면 회원에게 답해야 하므로 그때 도메인 예외로 바꾼다.
-- 충돌을 바꿀 때는 엔티티마다 일반 충돌 코드 하나를 쓴다(`PAYMENT_CONCURRENTLY_MODIFIED`·`REFUND_CONCURRENTLY_MODIFIED`). 상태가 필요하면 다시 읽어 판정한다([optimistic-lock.md](optimistic-lock.md) 5장).
-
-이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md) 7장에 있다.
+이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md)의 "규칙을 강제하는 곳"에 있다.
 
 ---
 
@@ -113,21 +99,18 @@ infrastructure adapter: DataAccessException을 잡아 도메인 예외로 바꾼
 끝단: application이 잡아서 다른 경로로 가거나, GlobalExceptionHandler가 자동 응답한다
 ```
 
-- infrastructure는 무슨 예외인지만 알면 되고 어떻게 대응할지는 끝단이 정한다.
-- port 시그니처에 `DataAccessException`이 드러나지 않아 port 추상화가 지켜진다.
-
 처리는 application이 그 예외를 잡느냐로 갈린다. 정확한 적용처는 코드가 기준이다.
 
 - **잡아서 다른 경로로 간다**: 캐시가 응답 속도를 위한 보조이고 원본(DB)으로 대신할 수 있는 경로다. application이 전용 예외를 잡아 안전한 경로로 간다. 반드시 삼켜야 하므로 `RuntimeException`을 직접 상속한 전용 예외를 쓴다(위 표). 다른 경로로 갔다는 것은 정책 결정이라 WARN 로그로 남긴다.
 - **잡지 않는다**: 캐시가 저장소 그 자체라 대신할 것이 없는 경로다. 도메인 공통 예외(`UNAVAILABLE` 코드)로 던져 끝단 핸들러가 503으로 응답하게 한다. 전용 예외 클래스도 도메인 전용 advice도 필요 없다.
 
-인프라 장애 공통 베이스 예외는 만들지 않는다. 잡지 않는 경우는 도메인 예외의 `UNAVAILABLE` 자동 응답을 쓰고 잡아서 삼키는 경우는 자리가 늘어도 각자 자기 도메인의 전용 타입 하나만 잡는다. 여러 타입을 한 catch에 묶는 자리가 없어 베이스가 할 일이 없다. 서로 다른 도메인의 장애를 한 자리에서 함께 잡아야 하는 경우가 실제로 생기면 그때 다시 본다.
+인프라 장애 공통 베이스 예외는 만들지 않는다. 잡는 자리마다 자기 도메인의 전용 타입 하나만 잡아서 여러 타입을 묶을 일이 없다.
 
 로그는 이렇게 남긴다.
 
 - infrastructure adapter: 장애 사실을 남기고 원인을 도메인 예외의 cause에 실어 전파한다.
 - 잡아서 다른 경로로 갈 때: 그 분기를 WARN과 메타데이터로 남긴다.
-- 잡지 않을 때: 503을 알아챈 adapter가 WARN으로 남기고 끝단 핸들러는 남기지 않는다. 기준은 [logging.md](logging.md) 3장 표의 Infrastructure 칸이다.
+- 잡지 않을 때: 503을 알아챈 adapter가 WARN으로 남기고 끝단 핸들러는 남기지 않는다. 기준은 [logging.md](logging.md)의 "레이어별 로그 정책" 표다.
 
 ---
 
@@ -135,22 +118,12 @@ infrastructure adapter: DataAccessException을 잡아 도메인 예외로 바꾼
 
 보상 트랜잭션이나 알림 발송처럼 catch 블록 안에서 2차 작업을 해야 할 때의 규칙이다. 2차 작업이 또 예외를 던지면 1차 예외(근본 원인)가 가려지거나 보상 흐름이 멈출 수 있다. 로그 레벨과 마스킹 같은 전체 로그 규칙은 [logging.md](logging.md)에 있다.
 
-```mermaid
-flowchart TD
-  A["1차 예외 발생 (catch)"] --> B["log.error()<br/>근본 원인을 ERROR로"]
-  A --> C["2차 작업 시도<br/>알림, 보상 트랜잭션 등"]
-  C -->|성공| D["1차 예외 전파<br/>근본 원인 보존"]
-  C -->|실패| E{"2차 작업의 중요도"}
-  E -->|덜 중요| F["log.warn() + 1차 예외 전파"]
-  E -->|치명적| G["addSuppressed로<br/>둘 다 전파"]
-```
-
 - 1차 예외는 catch에 들어오자마자 `log.error()`로 남긴다.
 - 2차 작업이 성공하면 1차 예외만 전파한다.
 - 2차 작업이 실패했는데 덜 중요하면 `log.warn()`으로 남기고 1차 예외만 전파한다.
 - 2차 작업이 실패했는데 치명적이면 `addSuppressed`로 1차와 2차를 함께 담아 전파한다.
 
-catch 안에서 부르는 메서드는 되도록 예외를 던지지 않게 설계하고 그 의도를 메서드 이름에 담는다. "조건이 안 맞으면 조용히 건너뛴다"를 메서드 안에 가두면 호출하는 쪽이 try-catch 없이 보상을 이어 갈 수 있다. 이런 메서드는 보통 그것을 쓰는 흐름 하나에만 의미가 있어 그 클래스의 private 메서드로 둔다([package-structure.md](package-structure.md) 1장). 여러 예외를 한데 묶어 던지는 방식은 예외 없이 설계할 수 없는 치명적인 경우에만 쓴다.
+catch 안에서 부르는 메서드는 되도록 예외를 던지지 않게 설계하고 그 의도를 메서드 이름에 담는다. "조건이 안 맞으면 조용히 건너뛴다"를 메서드 안에 가두면 호출하는 쪽이 try-catch 없이 보상을 이어 갈 수 있다. 이런 메서드는 보통 그것을 쓰는 흐름 하나에만 의미가 있어 그 클래스의 private 메서드로 둔다([package-structure.md](package-structure.md)의 "application — 책임으로 나눈다"). 여러 예외를 한데 묶어 던지는 방식은 예외 없이 설계할 수 없는 치명적인 경우에만 쓴다.
 
 적용 예는 이렇다. 전체 목록은 아니고 클래스·메서드 이름은 코드가 기준이다.
 
@@ -208,15 +181,7 @@ adapter는 예외를 던지지 않는다. 타임아웃도, 서버 오류도, 읽
 
 ## 승인 재요청 응답
 
-같은 결제 시도로 승인 요청이 다시 왔을 때의 규칙이다. 결제 행의 상태와 종결 코드로 갈리고 이를 위해 별도 행을 두지 않는다.
-
-| 그 결제 시도의 상태 | 응답 |
-| --- | --- |
-| 성공 | 200 OK와 앞서 확정된 결과. 막지 않는다 |
-| 부른 뒤 결과를 기다리는 중·결과 불명 | `PAYMENT_RESULT_PENDING`(409) |
-| 주문 만료로 종결됨 | `PAYMENT_ORDER_EXPIRED`(409) |
-| 그 밖의 사유로 종결됨(실패·반려·만료) | `PAYMENT_ATTEMPT_CLOSED`(409) |
-| 아직 부르지 않음 | 서킷이 허락하면 결제사에 승인을 요청하고, 거절하면 `PAYMENT_PG_UNAVAILABLE`(503) |
+같은 결제 시도로 승인 요청이 다시 오면 결제 행의 상태와 종결 코드로 응답이 갈리고, 이를 위해 별도 행을 두지 않는다. 상태별 응답 코드는 [api-spec.md](../api-spec.md)의 `POST /payments/naverpay/approve`가 정본이다.
 
 - 성공한 건을 막지 않는 이유: 결제창 복귀는 결제 한 번에 한 번이므로, 같은 시도가 다시 오면 같은 결과를 돌려주는 것이 맞다. 막으면 결제는 됐는데 회원이 확인할 수 없는 상태가 된다.
 - 종결된 건을 받아 주지 않는 이유: 우리가 종결해도 결제사 쪽 결제창은 살아 있어서 옛 창의 인증이 여기로 돌아온다. 성공처럼 받아 주면 종결된 시도가 되살아나므로, 그 시도로는 더 진행할 것이 없다고 답하고 다시 시작하게 한다. 주문 만료로 종결된 건은 주문이 이미 취소돼 다시 시작해도 막히므로 다시 주문하라고 안내한다.
