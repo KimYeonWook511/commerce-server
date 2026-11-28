@@ -28,8 +28,6 @@ payment/application/
 
 **여러 tx 단위작업을 한 tx로 묶어야 할 때**(예: `payment.succeed()`와 `order.completePayment()`가 함께 커밋돼야 할 때)는 usecase에 `@Transactional`을 달지 않는다. 달면 외부 호출이 tx 안으로 들어오고 위 규칙도 깨진다. 대신 둘을 감싸는 전용 메서드를 `service/`에 만들고 거기에만 tx를 단다(`PaymentApprovalService.complete`). 그 메서드는 다른 tx 서비스를 부르지 않고 리포지토리와 도메인 객체를 직접 다뤄 한 메서드 안에서 끝낸다.
 
-`usecase → service` 호출은 늘 다른 빈을 부르므로 프록시가 적용된다. skip을 담은 private 메서드가 부르는 Service도 별도 빈이다.
-
 `usecase/`의 클래스는 `…UseCase`(`@Component`), `service/`의 클래스는 `…Service`(`@Service`)로 짓는다. import·스택 트레이스·로그처럼 패키지 경로가 보이지 않는 곳에서도 흐름인지 tx 단위작업인지 구분하려는 것이다. 두 어노테이션의 기능은 같지만 역할을 알리는 신호로 쓴다.
 
 ### 서비스를 무엇으로 가르나 — 도메인 경계
@@ -59,6 +57,8 @@ payment/application/
 
 - **skip**(충돌이면 조용히 넘어간다)은 그것을 쓰는 흐름 하나에만 의미가 있다. 그 클래스 안의 private 메서드로 둔다(예: 환불 발송 흐름이 발송 직전 전이의 충돌을 흡수하는 자리). 흐름 옆에 맥락이 남고 클래스·빈·주입이 늘지 않는다. 여러 Service가 같은 skip을 쓰게 되면 그때 별도 클래스로 뺀다.
 - **retry**(충돌이면 다시 시도한다)도 같은 기준이다. 한 곳에서만 쓰면 그 Service의 private 메서드로, 여러 도메인이 함께 쓰면 `support/`·`common/`에 헬퍼로 뺀다. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 프록시가 적용된다.
+
+`usecase → service` 호출은 늘 다른 빈을 부르므로 프록시가 적용된다. skip을 담은 private 메서드가 부르는 Service도 별도 빈이다.
 
 ---
 
