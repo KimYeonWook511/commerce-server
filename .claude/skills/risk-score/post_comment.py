@@ -137,6 +137,11 @@ def main():
         kinds = scope.count(f'origin/{pr_info["baseRefName"]}', result['commit'])
     except subprocess.CalledProcessError as e:
         sys.exit(f'변경 규모를 세지 못했다: {e.stderr.strip()}')
+    floor = scope.table_score(kinds)
+    if result['axes']['scope'] < floor:
+        total = kinds['total']
+        sys.exit(f'평가 결과를 쓰지 않는다.\n- scope 점수가 scope.py가 센 합계({total["files"]}파일 {total["lines"]:,}줄)의 '
+                 f'표 점수 {floor}보다 낮다: {result["axes"]["scope"]}')
     body = render(result, scope.describe(kinds))
     if '--dry-run' in sys.argv:
         print(body)
