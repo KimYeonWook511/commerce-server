@@ -174,6 +174,8 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
 
 프로세스 경계를 넘고 유실되면 안 되는 이벤트는 Outbox와 Kafka로 보낸다. 이벤트를 같은 tx에서 DB에 저장하고 릴레이하므로 유실이 없다. Spring `ApplicationEventPublisher`의 AFTER_COMMIT 리스너는 커밋 뒤 리스너가 돌기 전에 프로세스가 죽으면 이벤트가 사라져 이 용도에 맞지 않는다.
 
+`ApplicationEventPublisher`는 같은 프로세스 안에서 의존을 끊는 도구라 port로 감싸지 않고 application이 직접 발행한다. 리스너의 tx 시점은 명시한다. 기본 동기 리스너는 발행자 tx 안에서 돌아 예외를 던지면 발행자 tx가 롤백되고, AFTER_COMMIT 리스너는 tx가 끝난 뒤 돌아 DB에 쓰려면 새 tx(`REQUIRES_NEW` 등)가 필요하다.
+
 ---
 
 ## 전체 배치
