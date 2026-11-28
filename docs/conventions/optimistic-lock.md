@@ -259,59 +259,13 @@ class ExecuteRefundUseCase {
 
 ### 3.4 retry — skip과 같은 기준
 
-retry(충돌이면 다시 시도한다)를 두는 자리도 skip과 같다. 쓰는 곳이 하나면 private 메서드로, 여러 도메인이 쓰면 헬퍼로 뺀다. retry라서 무조건 헬퍼인 것은 아니다.
+retry(충돌이면 다시 시도한다)를 두는 자리도 skip과 같다. 쓰는 곳이 하나면 private 메서드로, 여러 도메인이 같은 루프·최대 시도 횟수·backoff를 복사하게 되면 그때 `support/`·`common/`의 헬퍼로 뺀다. 지금 이 저장소에는 retry 루프가 없다.
 
-지금 이 저장소에는 retry 루프가 없다. 아래 둘은 경합이 실제로 커졌을 때 어떤 모양으로 둘지의 기준이다.
+retry에서 꼭 지킬 것은 셋이다.
 
-**한 곳에서만 쓰면 private 메서드** (예: 재고 차감에서만 재시도)
-
-```java
-@Component
-class DecreaseStockUseCase {   // application/usecase/
-    private final DecreaseStockService txService;   // application/service/ — 별도 빈 (프록시를 타야 한다)
-
-    public void decrease(Long id, int qty) { decreaseWithRetry(id, qty, 3); }
-
-    private void decreaseWithRetry(Long id, int qty, int maxAttempts) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                txService.decrease(id, qty);   // 시도마다 새 tx (별도 빈 → 프록시 → 새 tx → 새로 읽기)
-                return;
-            } catch (OptimisticLockingFailureException e) {   // 단순 재시도라 DAO 추상 예외를 그대로 잡는다
-                if (attempt >= maxAttempts) throw e;
-                // 짧은 backoff + jitter
-            }
-        }
-    }
-}
-```
-
-retry 루프가 부르는 대상은 별도 빈이어야 한다. 자기 클래스의 다른 메서드를 부르면 self-invocation으로 tx 프록시가 적용되지 않아 "시도마다 새 tx"가 깨진다. 대상이 별도 빈이면 private retry도 안전하다.
-
-**여러 도메인이 쓰면 헬퍼** (재고·장바구니·결제가 같은 retry를 쓸 때)
-
-같은 루프·최대 시도 횟수·backoff를 복사하게 되면 그때 뺀다. 특정 Service의 책임이 아니므로 `support/`·`common/`에 둔다.
-
-```java
-@Component
-class OptimisticRetry {   // support/ 또는 common/
-    <T> T execute(int maxAttempts, Supplier<T> txUnit) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return txUnit.get();                  // 매번 새 tx (tx 단위작업 호출)
-            } catch (OptimisticLockingFailureException e) {  // 변환 없이 전파된 DAO 추상 예외
-                if (attempt >= maxAttempts) throw e;
-            }
-        }
-    }
-}
-// 호출: retry.execute(3, () -> decreaseStockService.decrease(id, qty));
-```
-
-retry에서 꼭 지킬 것은 두 가지다.
-
-1. rollback-only가 된 tx 안에서는 다시 시도할 수 없다. 반드시 tx 단위작업을 통째로 다시 불러 새 tx로 들어간다.
-2. 엔티티도 시도마다 새로 읽는다. 낡은 엔티티를 다시 쓰지 않는다.
+1. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 한다. 자기 클래스의 다른 메서드를 부르면 self-invocation으로 tx 프록시가 적용되지 않아 "시도마다 새 tx"가 깨진다.
+2. rollback-only가 된 tx 안에서는 다시 시도할 수 없다. 반드시 tx 단위작업을 통째로 다시 불러 새 tx로 들어간다.
+3. 엔티티도 시도마다 새로 읽는다. 낡은 엔티티를 다시 쓰지 않는다.
 
 retry가 무엇을 잡는지는 그 경로가 예외를 바꾸는지에 달렸다.
 
@@ -388,7 +342,7 @@ T1: version=5로 UPDATE 시도 → 충돌
 ## 6. 트랜잭션 경계를 어디에 두나
 
 1. **트랜잭션은 service 패키지(tx 단위작업)에서만 연다.** 한 트랜잭션은 불변식이 원자적으로 성립해야 하는 가장 작은 묶음이다.
-   - 대개 한 aggregate지만 항상은 아니다. 승인 확정은 `payment.succeed()`와 `order.completePayment()`가 반드시 함께 커밋돼야 하므로(중간 상태는 보상할 수 없다) 두 aggregate를 한 tx로 묶는다. order 행은 `findByIdForUpdate`(비관 락)로 직렬화하고 payment는 @Version(낙관 락)으로 전이를 막는다. 한 tx 안에 락 전략을 섞어도 된다.
+   - 대개 한 aggregate지만 항상은 아니다. 승인 확정은 `payment.succeed()`와 `order.completePayment()`가 반드시 함께 커밋돼야 하므로(중간 상태는 보상할 수 없다) 두 aggregate를 한 tx로 묶는다(6.1).
    - 기준은 원자성이 필요한 가장 작은 묶음까지만 묶고 더 많은 aggregate나 외부 호출로 번지지 않게 하는 것이다.
 2. **orchestrator는 트랜잭션을 열지 않는다.** 외부 호출과 단계별 독립 커밋을 순서대로 부르기만 해서, 한 단계가 실패해도 앞 단계를 롤백하지 않게 한다.
 3. **충돌 정책은 orchestrator만 정한다.** tx 단위작업은 정책을 모른다.
