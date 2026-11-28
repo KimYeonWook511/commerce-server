@@ -1,0 +1,230 @@
+{
+  "spec": "payment-approval-isolation",
+  "exported_at": "2026-11-28T17:01:33.108128+09:00",
+  "phases": [
+    {
+      "phase": "1-guard",
+      "completed_at": "2026-11-27T17:39:11.463778+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "pg-call-circuit-breaker",
+          "status": "completed",
+          "summary": "결제사 호출 허락 port PgCallGuard·PgCallPermit과 Resilience4j 2.4.0 서킷 adapter CircuitBreakerPgCallGuard(허락은 한 번만 끝냄), payment.pg.circuit-breaker.* 설정(PgCircuitBreakerProperties, 기본값 20/10/50%/30s/5)과 CircuitBreaker 빈(PgCircuitBreakerConfig: 열림 시간이 회원 요청 클라이언트의 연결+읽기 제한 시간 이하면 기동 실패, 열림 WARN·반열림/닫힘 INFO 로그)을 더하고 단위·설정·반열림 동시 허락 테스트로 확인한다. 승인 흐름에는 아직 붙이지 않았다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:18:42.057501+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 단위 테스트(CircuitBreakerPgCallGuardTest)는 지시대로 CircuitBreakerConfig로 서킷을 직접 만들어 하한 검사를 거치지 않는다. 다만 열림 시간을 짧게 주는 대신 운영 값 30초를 그대로 두고 CircuitBreakerConfig.clock(...)에 손으로 움직이는 시계를 넣었다. 이렇게 하면 기다리거나 sleep하지 않아도 ’29초에는 거절, 30초가 지나면 시험 호출 5건’ 경계를 그대로 확인할 수 있다. 실제로 시간이 흘러야 하는 상태 전환 로그 테스트만 설정 빈 테스트(PgCirc…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "gateway-fault-classification",
+          "status": "completed",
+          "summary": "PgApproveResult·PgHistoryResult에 gatewayFault(boolean)를 더하고 GatewayAdapter가 결과 코드를 읽지 못한 응답만 gatewayFault(exchange)로 판정한다(응답 없음·5xx·429·결과 코드를 못 읽은 2xx는 true, 그 밖의 3xx·4xx는 false, 결과 코드를 읽었으면 false). 한 값만 나오는 factory는 false로 고정하고 unanswered·retryableFailure(answered=false일 때만)·PgHistoryResult.failed만 인자로 받으며, 이를 승인·이력 조회 어댑터 테스트로 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:23:44.502548+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌은 없다. 판단한 점 셋: (1) 판정 helper는 errorType이 아니라 httpStatus가 null인지로 ’응답 없음’을 가린다. 연결 실패와 시간 초과는 상태가 없고, 이렇게 하면 null 상태를 int로 바꾸다 NPE가 나는 경로도 없다. (2) 이력 조회에서 body나 list 필드가 빠진 Success 응답은 결과 코드를 읽었으므로 false다. 판정표에서 ’결과 코드를 읽음’ 줄이 위에 있기 때문이다. (3) 느린 성공 테스트는 MockRestServiceServer가 읽기 제한 시간을 걸지 않으므로 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "approval-flow-circuit",
+          "status": "completed",
+          "summary": "RequestApprovalUseCase가 상태 확인 뒤·진행 중 전이 전에 서킷 허락을 받아 거절이면 PAYMENT_PG_UNAVAILABLE(UNAVAILABLE, PAYMENT-503-1)로 답하고, 승인 결과의 gatewayFault로 complete하며, 이력 조회 직전에 다시 허락을 받아 거절이면 결과 불명으로 두고, 두 허락 모두 finally의 release로 한 번 끝낸다. test 프로필은 서킷 최근 호출 수와 최소 호출 수를 1000으로 둔다. 서킷 통합 테스트(RequestApprovalUseCaseCircuitIntegrationTest, 운영 값 20/10으로 덮어쓰고 매 테스트 reset)와 동시 승인 서킷 테스트를 추가하고, testing.md의 Application 통합 테스트 mock 규칙을 고친다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:35:41.084754+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 서킷 검사 테스트는 기존 RequestApprovalUseCaseIntegrationTest에 넣지 않고 새 클래스 RequestApprovalUseCaseCircuitIntegrationTest로 나눴다. @SpringBootTest(properties)로 sliding-window-size=20, minimum-number-of-calls=10을 덮어써서 Spring 컨텍스트가 하나 더 뜬다. 결제사 실패 10건 뒤 열리는지 보는 테스트는 운영 값이 있어야 하고, 기존 파일(781줄)이 너무 커지지 않게 하려는 판단이다. …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "unavailable-error-logging",
+          "status": "completed",
+          "summary": "GlobalExceptionHandler가 커스텀 예외 중 분류 UNAVAILABLE(503)은 ERROR로 남기지 않고 나머지 5xx는 지금처럼 ERROR와 stack trace로 남기며(PAYMENT-503-1·AUTH-503-1 무로그와 응답 상태·본문 유지, INTERNAL 5xx ERROR 유지를 핸들러 테스트로 확인), logging.md 3장 표 Infrastructure 칸에 503 로그 규칙 본문을 두고 다른 절은 그 칸을 가리키게, exception.md의 Redis 장애 로그 절·도식, 결제사 호출 결과 절, UNKNOWN 표시 절(서킷이 이력 조회를 막는 경우), 승인 재요청 표를 같은 기준으로 고친다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:39:03.445075+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "기존 테스트 handleCustomException_5xx_errorWithThrowable은 새 테스트(503이 아닌 5xx는 ERROR와 stack trace를 남기고 응답 코드도 그대로)와 같은 내용이라 지우고 새 테스트로 대체했다. exception.md Redis 절 도식의 '(log.error)'는 잡아서 다른 경로로 가는 adapter(멱등 저장소, 실제로 log.error)와 잡지 않는 adapter(RedisRefreshTokenStore, log.warn)에서 레벨이 달라, 한 레벨로 적지 않고 '(로그는 아래 절…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-measure",
+      "completed_at": "2026-11-27T18:47:55.178263+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "fake-pg-runtime-fault",
+          "status": "completed",
+          "summary": "가짜 결제사의 is_faulty가 delay_ms와 delay_max_ms 중 큰 값으로 10초 이상 지연을 판단하게 고치고, delay_ms만 길게 바꿔도 faults_ever_on이 켜지는지 보는 테스트를 더한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:43:56.131549+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "review_retry",
+                  "detail": "load-test/fake-pg/server.py의 is_faulty가 delay_max_ms만 보고 10초 이상인지 판단해서, 실행 중에 지연을 줄인 경우 장애를 놓친다. 예를 들어 POST /__fault로 {\"endpoint\": \"APPROVE\", \"delay_ms\": 15000}만 보내면 delay_max_ms는 예전 값 0으로 남는다. 그런데 do_POST는 max(delay_ms, delay_max_ms)를 지연으로 쓰므로 승인마다 15초가 걸리고, 그래도 faults_ever_on은 false로 남는다. 그 결과 ver…",
+                  "struggles": "장애 여부 판단 기준(붙잡기·500·실패 비율이 0보다 크거나 지연 최대값이 10초 이상)을 verify.sh에서 server.py의 is_faulty로 옮겼다. 서버가 설정을 바꿀 때마다 그 기준으로 faults_ever_on을 갱신해야 하기 때문이다(시작할 때의 환경 변수 설정도 포함). POST /__fault의 값 이름은 GET /__stats의 faults_config 키(snake_case)와 같게 맞췄고, 본문에 endpoint만 있고 바꿀 값이 없으면 k6의 장애 스위치가 아무것도 바꾸지 못한 채 성공으로 보지 않도록…"
+                },
+                {
+                  "attempt": 2,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "reviewer가 참고로 알려 준 점은 고치지 않았다. UTF-8이 아닌 본문은 read_body에서 디코딩하다 try 밖에서 예외가 나서, 400을 돌려주지 않고 연결이 끊긴다. 이번 지시가 is_faulty 수정과 테스트 추가로만 범위를 정했기 때문이다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 2,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "payment-pg-outage-scenario",
+          "status": "completed",
+          "summary": "부하 시나리오 payment-pg-outage를 만든다. 흐름 초당 20건과 상품 목록 조회 초당 200건을 6분 30초 동안 보내고, 장애 스위치가 1분 30초에 가짜 결제사 승인 붙잡기(100%, 70초)를 켜고 4분 30초에 끈다. 켜기·끄기가 200이 아니면 exec.test.abort로 끝낸다. 요청을 보낸 시각으로 구간을 나눠 <단계>_{prefault,fault_early,fault_late,recovery}_duration에 쌓는다. 승인 503(PAYMENT-503-1)과 409(PAYMENT-409-13)는 예상한 응답으로 본다. payment-baseline의 장바구니~취소 흐름과 회원 준비는 lib/payment.js의 cartPaymentFlow·setupCartPayment로 옮겨 두 시나리오가 함께 쓴다. before.sh·after.sh·seed.sql은 baseline을 가리키는 링크다. 시나리오 README와 load-test/README.md의 시나리오 목록·이름 표를 갱신한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T17:53:26.976181+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 지시는 payment-baseline 흐름을 복사하지 말고 lib를 고치라고 한다. 그런데 장바구니 담기·주문·취소와 회원 3,000명 가입이 payment-baseline/scenario.js 안에 있었다. 이것을 lib/payment.js(setupCartPayment, cartPaymentFlow, CART_PAYMENT_STEPS)로 옮기고 baseline이 그것을 부르게 했다. 동작은 바꾸지 않았다. 2) 구간을 요청마다 보낸 시각으로 나누려고 lib/payment.js의 record·흐름 전체 기록이 stage 자리…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "measure-outage-before-after",
+          "status": "completed",
+          "summary": "payment-pg-outage를 고치기 전 코드(develop 9b114cb)와 이 브랜치 코드(875c31b)로 번갈아 두 바퀴 재고, 결과를 load-test/results/2026-11-27-payment-pg-outage.md에 적는다. 장애 30초~3분에 결제와 무관한 단계의 p95는 고치기 전이 장애 전의 3.3~17.8배, 고친 뒤가 1.04~1.22배이고, 고친 코드는 장애를 끈 지 21.5초에 승인이 다시 성공한다. 네 회차 모두 k6_exit=0, 결제 대조 통과다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-27T18:47:47.589577+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) run.sh는 회차가 끝나면 app.log를 지우고 끝부분 200줄만 남긴다. 그래서 고친 코드 회차의 서킷 열림·반열림·닫힘 시각을 잃지 않으려고, 측정하는 동안 scratchpad에서 watcher를 함께 돌려 app.log의 서킷 로그·ERROR·기동 줄을 따로 모았다(/private/tmp/claude-501/-Users-kimyeonwook-Desktop-commerce-workspace-commerce-server/e8327383-bc60-42a0-80e4-7a9923f8c798/scratchpad/applog/).…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
