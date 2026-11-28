@@ -182,7 +182,7 @@ class PaymentService {   // application/service/ — tx 단위작업, 독립 빈
 
 - tx 단위작업은 내부 식별자로 다시 읽는다. 밖에서 받은 값으로 한 건을 집는 조회는 소유 확인이 걸린 자리라 늘리지 않고 자기 aggregate의 대리키는 `id`로 부른다.
 - 이 빈은 정책을 모른다. 일을 하거나 도메인 예외를 던질 뿐이다. 가드 위반(`PAYMENT_STATUS_TRANSITION_NOT_ALLOWED`)과 버전 충돌(`PAYMENT_CONCURRENTLY_MODIFIED`)은 둘 다 "누가 이미 이 결제를 전이시켰다"는 뜻이라 둘 다 도메인 예외로 드러난다.
-- 결제 안에서 끝나는 전이는 이 한 클래스에 모으고 다른 도메인까지 바꾸는 트랜잭션만 클래스를 따로 둔다([package-structure.md](package-structure.md) 1장).
+- 결제 안에서 끝나는 전이는 이 한 클래스에 모으고 다른 도메인까지 바꾸는 트랜잭션만 클래스를 따로 둔다([package-structure.md](package-structure.md)의 "application — 책임으로 나눈다").
 
 ### 3.2 Adapter
 
