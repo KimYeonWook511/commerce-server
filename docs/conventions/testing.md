@@ -88,7 +88,7 @@ DB·Redis의 실제 동작은 mock하지 않고 H2나 Testcontainers로 확인�
 
 ### 컨테이너 — `TestcontainersSupport`
 
-`TestcontainersSupport`가 JVM 전체에서 컨테이너를 한 번만 띄우고 공유한다. 각 테스트는 `@DynamicPropertySource`에서 필요한 컨테이너만 등록한다. 공통 베이스 클래스는 두지 않는다. 테스트마다 무엇에 의존하는지 드러나게 하려는 것이다.
+`TestcontainersSupport`가 JVM 전체에서 컨테이너를 한 번만 띄우고 공유한다. 각 테스트는 `@DynamicPropertySource`에서 필요한 컨테이너만 등록한다. 슬라이스·통합 테스트 모두 공통 베이스 클래스는 두지 않는다. 테스트마다 무엇에 의존하는지 드러나게 하려는 것이다.
 
 ```java
 @DynamicPropertySource
