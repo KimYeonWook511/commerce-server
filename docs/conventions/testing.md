@@ -336,7 +336,7 @@ OrderRepositoryMyBatisAdapterTest  (O)
 
 - **Domain 테스트** — Mock 사용 금지, 순수 자바 객체만 사용
 - **Application 단위 테스트** — 외부 의존성(Repository, Port)만 Mock 처리
-- **Application 통합 테스트** — Mock 사용 금지, Testcontainers로 실제 환경 사용
+- **Application 통합 테스트** — DB·Redis 같은 우리 쪽 인프라는 Testcontainers로 실제로 띄운다. 테스트에서 부를 수 없는 외부 시스템(결제사, 알림 등)의 port는 mock한다. 실제 인프라로는 일으키기 어려운 실패(저장 실패 등)는 실제 빈을 spy로 감싸 주입할 수 있다. 동시성 테스트에서 race와 무관한 인프라를 mock하는 기준은 아래 "동시성 테스트 작성 규칙"을 따른다
 - **Presentation 슬라이스 테스트** — Service만 `@MockitoBean` 처리
 - **Infrastructure 테스트** — Mock 사용 금지, H2 또는 Testcontainers 사용
 - Mock은 `@ExtendWith(MockitoExtension.class)` 기반으로 사용한다.

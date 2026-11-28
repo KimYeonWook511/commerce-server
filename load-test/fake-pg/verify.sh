@@ -25,13 +25,10 @@ db_query() {
   docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL_CONTAINER" mysql -uroot -N -B "$LOADTEST_DB"
 }
 
-# 장애를 넣었나: 답을 안 하거나 실패로 답하는 설정이 있거나, 지연이 앱의 읽기 제한 시간(10초) 이상이면 그렇다.
+# 장애를 넣었나: 가짜 결제사를 띄운 뒤 장애가 한 번이라도 켜졌으면 그렇다. 측정 끝에 정상으로 되돌려 놓아도
+# 장애 동안 생긴 결과 불명 결제는 남으므로 지금 설정이 아니라 이 값을 본다.
 # 장애를 넣으면 결과를 모르는 결제가 생기는 것이 정상이라 일부 대조를 판정하지 않는다.
-FAULTY=$(curl -sf "$PG/__stats" | python3 -I -c '
-import json, sys
-faults = json.load(sys.stdin)["faults_config"].values()
-print(int(any(f["hang_rate"] > 0 or f["error_rate"] > 0 or f["fail_rate"] > 0 or f["delay_max_ms"] >= 10000
-              for f in faults)))')
+FAULTY=$(curl -sf "$PG/__stats" | python3 -I -c 'import json, sys; print(int(json.load(sys.stdin)["faults_ever_on"]))')
 
 # k6가 끝날 때 끊은 흐름의 요청도 서버에는 줄 서 있다가 계속 처리된다. 처리가 끝나기 전에 대조하면 가짜 결제사
 # 기록과 DB가 서로 다른 순간을 보게 되므로, 둘 다 6초 동안 바뀌지 않을 때까지 기다린다. 장애를 넣었으면

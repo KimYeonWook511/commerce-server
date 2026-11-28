@@ -50,6 +50,8 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>접는 순서가 정해져 있다 — <b>전송 계층 판정이 먼저이고 응답 코드 표는 응답을 받았을 때만 쓴다.</b>
  * 못 받은 경우가 바로 돈이 걸리는 경우라, 그쪽을 코드 표에 맡기면 판정이 비어 버린다.
+ *
+ * <p>결과 코드를 읽었으면 결제사가 제대로 답한 것이고, 읽지 못했을 때만 {@link #gatewayFault}로 가른다.
  */
 @Slf4j
 @Component
@@ -83,12 +85,13 @@ public class GatewayAdapter implements PaymentGatewayPort {
 		PgOutcome transportOutcome = transportOutcome(exchange);
 		if (transportOutcome != null) {
 			logFailure("승인", payment.getPgPaymentId(), transportOutcome, exchange.errorType().name(), exchange.httpStatus());
-			return approveFailure(transportOutcome, false, transportMessage(exchange), callRecord(exchange, null));
+			return approveFailure(transportOutcome, false, gatewayFault(exchange),
+				transportMessage(exchange), callRecord(exchange, null));
 		}
 
 		GatewayResponse<ApproveBody> response = readBody(exchange, new TypeReference<>() {});
 		if (response == null || response.getCode() == null) {
-			return PgApproveResult.unanswered("승인 응답을 읽지 못했다", parseFailureRecord(exchange));
+			return PgApproveResult.unanswered(gatewayFault(exchange), "승인 응답을 읽지 못했다", parseFailureRecord(exchange));
 		}
 
 		Optional<ApproveCode> code = ApproveCode.from(response.getCode());
@@ -101,7 +104,7 @@ public class GatewayAdapter implements PaymentGatewayPort {
 			if (code.filter(ApproveCode::isApprovalWindowClosed).isPresent()) {
 				return PgApproveResult.approvalWindowClosed(message, callRecord);
 			}
-			return approveFailure(outcome, true, message, callRecord);
+			return approveFailure(outcome, true, false, message, callRecord);
 		}
 
 		ApproveBody.Detail detail = response.getBody() == null ? null : response.getBody().getDetail();
@@ -167,12 +170,12 @@ public class GatewayAdapter implements PaymentGatewayPort {
 			PgOutcome transportOutcome = transportOutcome(exchange);
 			if (transportOutcome != null) {
 				logFailure("이력 조회", payment.getPgPaymentId(), transportOutcome, exchange.errorType().name(), exchange.httpStatus());
-				return PgHistoryResult.failed(transportOutcome, transportMessage(exchange));
+				return PgHistoryResult.failed(transportOutcome, gatewayFault(exchange), transportMessage(exchange));
 			}
 
 			GatewayResponse<HistoryBody> response = readBody(exchange, new TypeReference<>() {});
 			if (response == null || response.getCode() == null) {
-				return PgHistoryResult.failed(PgOutcome.UNKNOWN, "이력 응답을 읽지 못했다");
+				return PgHistoryResult.failed(PgOutcome.UNKNOWN, gatewayFault(exchange), "이력 응답을 읽지 못했다");
 			}
 
 			Optional<HistoryCode> code = HistoryCode.from(response.getCode());
@@ -180,14 +183,14 @@ public class GatewayAdapter implements PaymentGatewayPort {
 			message = message(response, code.map(HistoryCode::getDescription).orElse("모르는 이력 응답 코드"));
 			if (outcome != PgOutcome.SUCCEEDED) {
 				logFailure("이력 조회", payment.getPgPaymentId(), outcome, response.getCode(), exchange.httpStatus());
-				return PgHistoryResult.failed(outcome, message);
+				return PgHistoryResult.failed(outcome, false, message);
 			}
 
 			HistoryBody body = response.getBody();
 			if (body == null || body.getList() == null) {
 				// 목록 자체가 없는 것을 빈 목록으로 읽으면 "이력에 아무것도 없다"와 구별되지 않고,
 				// 그러면 돈이 나간 건을 없던 것으로 확정한다.
-				return PgHistoryResult.failed(PgOutcome.UNKNOWN, "이력 목록을 읽지 못했다");
+				return PgHistoryResult.failed(PgOutcome.UNKNOWN, false, "이력 목록을 읽지 못했다");
 			}
 			body.getList().stream()
 				.filter(Objects::nonNull)
@@ -202,7 +205,7 @@ public class GatewayAdapter implements PaymentGatewayPort {
 				// 마찬가지로 결과를 모르는 것으로 둔다.
 				log.warn("결제사 이력 페이지가 상한을 넘어 끝까지 읽지 못했다 pgPaymentId={} totalPageCount={} limit={}",
 					payment.getPgPaymentId(), totalPageCount, MAX_HISTORY_PAGES);
-				return PgHistoryResult.failed(PgOutcome.UNKNOWN, "이력 페이지가 상한을 넘어 끝까지 읽지 못했다");
+				return PgHistoryResult.failed(PgOutcome.UNKNOWN, false, "이력 페이지가 상한을 넘어 끝까지 읽지 못했다");
 			}
 		}
 		return PgHistoryResult.succeeded(entries, message);
@@ -246,6 +249,19 @@ public class GatewayAdapter implements PaymentGatewayPort {
 			return PgOutcome.TERMINAL_FAILURE;
 		}
 		return PgOutcome.UNKNOWN;
+	}
+
+	/**
+	 * 결과 코드를 읽지 못한 응답에서 결제사가 제대로 답하지 못했는지를 가른다. 응답이 없거나 5xx·429거나
+	 * 2xx인데 결과 코드를 못 읽었으면 센다. 그 밖의 3xx·4xx는 본문 유무와 상관없이 우리 쪽 요청·설정
+	 * 문제로 본다.
+	 */
+	private boolean gatewayFault(GatewayExchange exchange) {
+		Integer status = exchange.httpStatus();
+		if (status == null || status >= 500 || status == HTTP_TOO_MANY_REQUESTS) {
+			return true;
+		}
+		return status < 300;
 	}
 
 	private <T> GatewayResponse<T> readBody(GatewayExchange exchange, TypeReference<GatewayResponse<T>> type) {
@@ -293,14 +309,15 @@ public class GatewayAdapter implements PaymentGatewayPort {
 	private PgApproveResult approveFailure(
 		PgOutcome outcome,
 		boolean answered,
+		boolean gatewayFault,
 		String message,
 		PgCallRecord callRecord
 	) {
 		return switch (outcome) {
 			case UNKNOWN -> answered
 				? PgApproveResult.unsettled(message, callRecord)
-				: PgApproveResult.unanswered(message, callRecord);
-			case RETRYABLE_FAILURE -> PgApproveResult.retryableFailure(answered, message, callRecord);
+				: PgApproveResult.unanswered(gatewayFault, message, callRecord);
+			case RETRYABLE_FAILURE -> PgApproveResult.retryableFailure(answered, gatewayFault, message, callRecord);
 			case TERMINAL_FAILURE -> PgApproveResult.terminalFailure(answered, message, callRecord);
 			case SUCCEEDED -> throw new IllegalArgumentException("성공은 실패 갈래로 만들지 않는다");
 		};

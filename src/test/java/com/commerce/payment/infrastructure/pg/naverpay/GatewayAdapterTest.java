@@ -20,6 +20,9 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -371,6 +374,166 @@ class GatewayAdapterTest {
 		PgApproveResult result = adapter.approve(payment);
 
 		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+	}
+
+	// ── 승인 호출: 결제사가 제대로 답하지 못했나 ─────────────────────
+
+	@DisplayName("승인 호출이 연결에 실패하면 결제사가 제대로 답하지 못한 것으로 본다")
+	@Test
+	void approve_whenConnectionRefused_marksGatewayFault() {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withException(new ConnectException("connection refused")));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("승인 호출이 읽기 제한 시간을 넘기면 결제사가 제대로 답하지 못한 것으로 본다")
+	@Test
+	void approve_whenReadTimedOut_marksGatewayFault() {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withException(new SocketTimeoutException("read timed out")));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("승인 호출이 서버 오류나 요청 제한으로 끝나면 결제사가 제대로 답하지 못한 것으로 본다")
+	@ParameterizedTest(name = "HTTP {0}")
+	@ValueSource(ints = {500, 503, 429})
+	void approve_whenServerErrorOrTooManyRequests_marksGatewayFault(int status) {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("요청 제한은 본문이 실려 와도 결제사가 제대로 답하지 못한 것으로 본다")
+	@Test
+	void approve_whenTooManyRequestsWithBody_marksGatewayFault() {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(approveResponse("Fail")));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.RETRYABLE_FAILURE);
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("성공 상태로 온 본문에서 결과 코드를 읽지 못하면 결제사가 제대로 답하지 못한 것으로 본다")
+	@ParameterizedTest(name = "본문 [{0}]")
+	@ValueSource(strings = {"not-a-json", "{\"message\":\"응답\"}", ""})
+	void approve_whenResultCodeUnreadableWithSuccessStatus_marksGatewayFault(String body) {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.answered()).isFalse();
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("요청 제한을 뺀 요청 거절과 3xx는 본문이 없어도 결제사 실패로 보지 않는다")
+	@ParameterizedTest(name = "HTTP {0} → {1}")
+	@CsvSource({
+		"400, TERMINAL_FAILURE",
+		"401, RETRYABLE_FAILURE",
+		"403, RETRYABLE_FAILURE",
+		"404, TERMINAL_FAILURE",
+		"409, UNKNOWN",
+		"301, UNKNOWN",
+		"302, UNKNOWN"
+	})
+	void approve_whenClientErrorOrRedirectWithoutBody_doesNotMarkGatewayFault(int status, PgOutcome outcome) {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("요청 제한을 뺀 요청 거절과 3xx는 본문을 읽지 못해도 결제사 실패로 보지 않는다")
+	@ParameterizedTest(name = "HTTP {0} → {1}")
+	@CsvSource({
+		"400, TERMINAL_FAILURE",
+		"401, RETRYABLE_FAILURE",
+		"403, RETRYABLE_FAILURE",
+		"404, TERMINAL_FAILURE",
+		"409, UNKNOWN",
+		"302, UNKNOWN"
+	})
+	void approve_whenClientErrorOrRedirectWithUnreadableBody_doesNotMarkGatewayFault(int status, PgOutcome outcome) {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status))
+				.contentType(MediaType.APPLICATION_JSON)
+				.body("not-a-json"));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.answered()).isFalse();
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("결제사가 결과 코드로 답하면 거절·점검·모르는 코드라도 결제사 실패로 보지 않는다")
+	@ParameterizedTest(name = "{0} → {1}")
+	@CsvSource({
+		"Fail, TERMINAL_FAILURE",
+		"OwnerAuthFail, TERMINAL_FAILURE",
+		"NotEnoughAccountBalance, TERMINAL_FAILURE",
+		"MaintenanceOngoing, RETRYABLE_FAILURE",
+		"TimeExpired, TERMINAL_FAILURE",
+		"SomethingNobodyKnows, UNKNOWN"
+	})
+	void approve_whenResultCodeRead_doesNotMarkGatewayFault(String code, PgOutcome outcome) {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withSuccess(approveResponse(code), MediaType.APPLICATION_JSON));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.answered()).isTrue();
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("성공 코드에 상세가 비어 있어도 결제사 실패로 보지 않는다")
+	@Test
+	void approve_whenSucceededWithoutDetail_doesNotMarkGatewayFault() {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(withSuccess("{\"code\":\"Success\",\"message\":\"성공\"}", MediaType.APPLICATION_JSON));
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("읽기 제한 시간 안에 느리게 온 성공은 결제사 실패로 보지 않는다")
+	@Test
+	void approve_whenSlowSuccessWithinReadTimeout_doesNotMarkGatewayFault() {
+		server.expect(requestTo(APPROVAL_URL))
+			.andRespond(request -> {
+				try {
+					Thread.sleep(200);
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+				return withSuccess(approveSuccessResponse(), MediaType.APPLICATION_JSON).createResponse(request);
+			});
+
+		PgApproveResult result = adapter.approve(payment);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
+		assertThat(result.gatewayFault()).isFalse();
 	}
 
 	// ── 취소 호출 ────────────────────────────────────────────────
@@ -815,6 +978,139 @@ class GatewayAdapterTest {
 		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
 
 		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+	}
+
+	// ── 이력 조회: 결제사가 제대로 답하지 못했나 ─────────────────────
+
+	@DisplayName("이력 조회가 연결 실패나 읽기 제한 시간 초과로 끝나면 결제사가 제대로 답하지 못한 것으로 본다")
+	@Test
+	void readHistory_whenNotResponded_marksGatewayFault() {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withException(new ConnectException("connection refused")));
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withException(new SocketTimeoutException("read timed out")));
+
+		PgHistoryResult connectFailed = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+		PgHistoryResult timedOut = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(connectFailed.gatewayFault()).isTrue();
+		assertThat(timedOut.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("이력 조회가 서버 오류나 요청 제한으로 끝나면 결제사가 제대로 답하지 못한 것으로 본다")
+	@ParameterizedTest(name = "HTTP {0}")
+	@ValueSource(ints = {500, 503, 429})
+	void readHistory_whenServerErrorOrTooManyRequests_marksGatewayFault(int status) {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("성공 상태로 온 이력 본문에서 결과 코드를 읽지 못하면 결제사가 제대로 답하지 못한 것으로 본다")
+	@Test
+	void readHistory_whenResultCodeUnreadableWithSuccessStatus_marksGatewayFault() {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess("not-a-json", MediaType.APPLICATION_JSON));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("앞 페이지를 읽은 뒤 다음 페이지에서 결제사가 제대로 답하지 못하면 조회 결과도 그렇게 본다")
+	@Test
+	void readHistory_whenLaterPageFails_marksGatewayFault() {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andExpect(jsonPath("$.pageNumber").value(1))
+			.andRespond(withSuccess(historyResponse(2, approvalEntry()), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andExpect(jsonPath("$.pageNumber").value(2))
+			.andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		server.verify();
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("이력 조회의 인증 거절·본문 없는 중복 요청 응답·3xx는 결제사 실패로 보지 않는다")
+	@ParameterizedTest(name = "HTTP {0} → {1}")
+	@CsvSource({
+		"401, RETRYABLE_FAILURE",
+		"403, RETRYABLE_FAILURE",
+		"400, TERMINAL_FAILURE",
+		"409, UNKNOWN",
+		"302, UNKNOWN"
+	})
+	void readHistory_whenClientErrorOrRedirect_doesNotMarkGatewayFault(int status, PgOutcome outcome) {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("본문을 읽을 수 없는 이력 조회의 중복 요청 응답은 결제사 실패로 보지 않는다")
+	@Test
+	void readHistory_whenDuplicateRequestBodyUnreadable_doesNotMarkGatewayFault() {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withStatus(HttpStatus.CONFLICT)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body("not-a-json"));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("결제사가 이력 조회를 결과 코드로 거절하면 결제사 실패로 보지 않는다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"InvalidMerchant", "MaintenanceOngoing", "RequireCondition", "SomethingNobodyKnows"})
+	void readHistory_whenRejectedByResultCode_doesNotMarkGatewayFault(String code) {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess("{\"code\":\"" + code + "\",\"message\":\"응답\"}", MediaType.APPLICATION_JSON));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isNotEqualTo(PgOutcome.SUCCEEDED);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("이력을 읽었으면 목록이 비었거나 빠졌어도 결제사 실패로 보지 않는다")
+	@Test
+	void readHistory_whenListEmptyOrMissing_doesNotMarkGatewayFault() {
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess(historyResponse(1), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess("{\"code\":\"Success\",\"message\":\"성공\"}", MediaType.APPLICATION_JSON));
+
+		PgHistoryResult empty = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+		PgHistoryResult missing = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(empty.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
+		assertThat(empty.gatewayFault()).isFalse();
+		assertThat(missing.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(missing.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("이력 페이지가 상한을 넘어도 결제사 실패로 보지 않는다")
+	@Test
+	void readHistory_whenPageCountExceedsLimit_doesNotMarkGatewayFault() {
+		server.expect(ExpectedCount.once(), requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess(historyResponse(9_999, approvalEntry()), MediaType.APPLICATION_JSON));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.gatewayFault()).isFalse();
 	}
 
 	// ── 응답 조각 ────────────────────────────────────────────────

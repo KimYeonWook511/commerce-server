@@ -5,11 +5,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,8 +24,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
+import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.common.ApiResponse;
 import com.commerce.member.domain.exception.MemberErrorCode;
+import com.commerce.payment.domain.exception.PaymentErrorCode;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -66,14 +71,35 @@ class GlobalExceptionHandlerTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
+	@ParameterizedTest
+	@MethodSource("unavailableErrorCodes")
+	@DisplayName("503 CustomException은 ERROR 로그를 남기지 않고 응답은 그대로 503이다")
+	void handleCustomException_unavailable_noErrorLog(ErrorCode errorCode) {
+		// Given
+		CustomException ex = new CustomException(errorCode);
+
+		// When
+		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex);
+
+		// Then
+		assertThat(listAppender.list).noneMatch(event -> event.getLevel() == Level.ERROR);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+		assertThat(response.getBody().getCode()).isEqualTo(errorCode.getCode());
+		assertThat(response.getBody().getMessage()).isEqualTo(errorCode.getMessage());
+	}
+
+	static Stream<ErrorCode> unavailableErrorCodes() {
+		return Stream.of(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE, AuthErrorCode.REFRESH_STORE_UNAVAILABLE);
+	}
+
 	@Test
-	@DisplayName("5xx CustomException은 ERROR 로그와 throwable을 남긴다")
-	void handleCustomException_5xx_errorWithThrowable() {
+	@DisplayName("503이 아닌 5xx CustomException은 지금처럼 ERROR 로그와 stack trace를 남기고 응답도 그대로다")
+	void handleCustomException_non503_5xx_keepsErrorLog() {
 		// Given
 		CustomException ex = new CustomException(CommonErrorCode.INTERNAL_ERROR);
 
 		// When
-		ResponseEntity<?> response = handler.handleCustomException(ex);
+		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex);
 
 		// Then
 		assertThat(listAppender.list).hasSize(1);
@@ -81,6 +107,7 @@ class GlobalExceptionHandlerTest {
 		assertThat(event.getLevel()).isEqualTo(Level.ERROR);
 		assertThat(event.getThrowableProxy()).isNotNull();
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+		assertThat(response.getBody().getCode()).isEqualTo(CommonErrorCode.INTERNAL_ERROR.getCode());
 	}
 
 	@Test

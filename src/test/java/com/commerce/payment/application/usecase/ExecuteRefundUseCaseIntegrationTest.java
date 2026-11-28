@@ -312,7 +312,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 		Payment payment = savePayment();
 		Refund refund = revivedRefund(payment);
 		given(paymentGatewayPort.readHistory(any(), eq(PgHistoryScope.REFUND_ONLY), any()))
-			.willReturn(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, "인증 거절"));
+			.willReturn(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, false, "인증 거절"));
 
 		executeRefundUseCase.send(payment, refund, PgCallSource.BATCH);
 
@@ -448,7 +448,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 		Refund refund = saveRefund(payment);
 		givenRefundResult(exceededRejection());
 		given(paymentGatewayPort.readHistory(any(), eq(PgHistoryScope.REFUND_ONLY), any()))
-			.willReturn(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, "인증 거절"));
+			.willReturn(PgHistoryResult.failed(PgOutcome.RETRYABLE_FAILURE, false, "인증 거절"));
 
 		RefundStatus status = executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
 

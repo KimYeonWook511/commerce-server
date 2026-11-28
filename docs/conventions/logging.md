@@ -8,9 +8,9 @@
 
 자세한 기준은 아래 본문에 있다.
 
-- **레벨**: 5xx 시스템 예외·보상 1차 = ERROR. 운영 주목 4xx(반복 401/403, 결제 검증 실패)·보상 2차·외부 retry·`OptimisticLockingFailureException`(409) = WARN. 도메인 상태 전환(주문 생성/취소, 결제 승인 등) = INFO. **일상 4xx(재고 부족 등)는 무로그.**
-- **포맷**: SLF4J placeholder `{}`만 사용. 문자열 concat(`"... " + id`) 금지. 예외는 마지막 인자로 넘겨 stack 자동 출력(`log.error("주문 실패 orderId={}", id, e)`). `e.getMessage()`만 넣기·`e.printStackTrace()` 금지.
-- **레이어 책임**: Controller·Domain은 로그 없음. Application은 유스케이스 INFO. Infrastructure는 외부 호출 실패·retry. 예외 로깅은 `GlobalExceptionHandler`가 일괄(Application/Adapter는 직접 안 남김, 보상 catch 1·2차는 예외).
+- **레벨**: 5xx 시스템 예외·보상 1차 = ERROR. 503은 예외 처리기가 ERROR로 남기지 않는다(3장 표의 Infrastructure 칸). 운영 주목 4xx(반복 401/403, 결제 검증 실패)·보상 2차·외부 retry·`OptimisticLockingFailureException`(409) = WARN. 도메인 상태 전환(주문 생성/취소, 결제 승인 등) = INFO. **일상 4xx(재고 부족 등)는 무로그.**
+- **포맷**: SLF4J placeholder `{}`만 사용. 문자열 concat(`"... " + id`) 금지. 예외는 마지막 인자로 넘겨 stack 자동 출력(`log.error("주문 실패 orderId={}", id, e)`). `e.getMessage()`만 넣기·`e.printStackTrace()` 금지. 단, 503을 알아챈 자리의 WARN은 예외 메시지만 싣는다(3장 표의 Infrastructure 칸).
+- **레이어 책임**: Controller·Domain은 로그 없음. Application은 유스케이스 INFO. Infrastructure는 외부 호출 실패·retry. 예외 로깅은 `GlobalExceptionHandler`가 일괄(Application/Adapter는 직접 안 남김, 보상 catch 1·2차와 503을 알아챈 자리는 예외).
 - **마스킹**: 식별자는 `memberId`로 통일. 이메일은 원칙적 무로그(불가피하면 `a***@b.com`). password·token은 평문·해시 모두 금지. `Authorization` 헤더는 제거 또는 `Bearer ***`.
 - **로거·메시지**: `@Slf4j`(Lombok) 사용, 로거명은 클래스 FQN. 메시지 본문은 한국어, 식별자(`orderId` 등)는 영어. 이벤트는 "명사형+상태"(`주문 생성`, `결제 승인 완료`).
 - **MDC**: Filter가 `traceId`·`memberId` push. 정리는 스코프 경계에 따라 2-규칙이다 — 최외곽 요청 필터가 요청 끝에 `MDC.clear()`로 스레드 스코프를 통째 정리하고 그 안쪽 nested 스코프(도메인 키·비동기 경계 복원분)는 자신이 push한 키만 remove한다. 비동기 경계(Kafka/Outbox)는 명시 전파.
@@ -42,8 +42,8 @@
 
 | 레벨 | 사용 기준 |
 |------|----------|
-| **ERROR** | 5xx 시스템 예외(DB 무결성, DataAccess 부모, NPE 등), 보상 흐름의 1차 예외, 외부 호출 완전 실패로 거래가 종료된 경우 |
-| **WARN** | **운영 주목이 필요한** 4xx(반복 401·403, 결제 검증 실패 등), 보상 흐름의 2차 예외(덜 중요), 외부 호출 retry, `OptimisticLockingFailureException` 409 (낙관 락 충돌 — 정상 시나리오라 stack 없이 빈도만 주목, `docs/conventions/optimistic-lock.md`·`docs/conventions/exception.md`) |
+| **ERROR** | 5xx 시스템 예외(DB 무결성, DataAccess 부모, NPE 등. 503은 빠진다 — 3장 표의 Infrastructure 칸), 보상 흐름의 1차 예외, 외부 호출 완전 실패로 거래가 종료된 경우 |
+| **WARN** | **운영 주목이 필요한** 4xx(반복 401·403, 결제 검증 실패 등), 보상 흐름의 2차 예외(덜 중요), 외부 호출 retry, 503을 알아챈 자리(3장 표의 Infrastructure 칸), `OptimisticLockingFailureException` 409 (낙관 락 충돌 — 정상 시나리오라 stack 없이 빈도만 주목, `docs/conventions/optimistic-lock.md`·`docs/conventions/exception.md`) |
 | **INFO** | 도메인 비즈니스 이벤트 — 상태 전환(주문 생성/취소, 결제 승인/취소, 회원 가입, 재고 차감/복구 등) |
 | **DEBUG** | 외부 API 요청·응답 본문, SQL 파라미터, 로컬·테스트 진단, Filter body 캐싱 옵션. **5장의 마스킹 패턴이 그대로 적용된다**(password·token 평문 노출 차단) |
 
@@ -67,7 +67,7 @@
 | **Presentation (Controller)** | 직접 로그 남기지 않음 (얇은 위임 레이어) | — |
 | **Application (Service)** | 유스케이스 시작·완료의 도메인 이벤트 INFO. 핵심 파라미터를 의미 있는 필드로 표현 | `log.info("주문 생성 orderId={} memberId={} itemCount={}", ...)` |
 | **Domain** | 로그 없음 (순수 도메인 보호, SLF4J 의존 금지) | — |
-| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` |
+| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG. 외부 대상이 죽어 503(`UNAVAILABLE`)으로 답할 때 예외 처리기는 ERROR로 남기지 않고, 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다. 장애 동안 요청마다 같은 원인이라 이 WARN은 stack trace 없이 예외 메시지만 싣는다. 외부 호출을 막는 장치(서킷)의 상태 전환은 열림 WARN, 반열림·닫힘 INFO다 | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` / `log.warn("refresh token 조회 실패: memberId={}, error={}", memberId, e.getMessage())` / `log.warn("결제사 서킷 열림 from={} failureRate={}", ...)` |
 
 ### body 처리
 운영 액세스 로그에는 요청·응답 body를 남기지 않는다. 디버깅이 필요한 경우 Filter 옵션으로 DEBUG 레벨에서 켤 수 있게 한다(운영 OFF, 로컬 ON).
@@ -79,16 +79,17 @@
 ## 4. 예외 로깅 표준
 
 ### 처리 위치
-`GlobalExceptionHandler`에서 일괄 처리한다. Application·Adapter는 직접 로그를 남기지 않는다. 예외는 둘이다.
+`GlobalExceptionHandler`에서 일괄 처리한다. Application·Adapter는 직접 로그를 남기지 않는다. 예외는 셋이다.
 
 - 보상 catch의 1차/2차 예외 (아래 참조)
+- 503(`UNAVAILABLE`)으로 답하는 장애 — 끝단이 ERROR로 남기지 않아 알아챈 자리가 남긴다(3장 표의 Infrastructure 칸)
 - **흐름이 잡아 삼켜 끝단에 닿지 않는 예외** — 거기서 안 남기면 어디에도 안 남는다. 삼키는 자리가 남기되, 다시 시도하면 풀리는 경합은 INFO로, 사람이 손대기 전까지 안 풀리는 것은 ERROR와 전체 stack으로 갈라 남긴다. 같은 수준으로 두면 뒤엣것이 정상 흐름 로그에 묻힌다.
 
 ### Stack trace 포함 정책
 
 | 케이스 | 레벨 | Stack trace | 남길 필드 |
 |--------|------|-------------|---------|
-| 5xx 시스템 (`DataIntegrityViolationException` 등) | ERROR | ✅ 전체 | message, code, traceId, memberId, stack |
+| 5xx 시스템 (`DataIntegrityViolationException` 등. 503은 3장 표의 Infrastructure 칸) | ERROR | ✅ 전체 | message, code, traceId, memberId, stack |
 | 보상 1차 예외 | ERROR | ✅ 전체 | message, traceId, stack |
 | Composite Exception (치명적 2차) | ERROR | ✅ 전체 + `suppressed[]` | message, suppressed traces |
 | 운영 주목 4xx (WARN 대상) | WARN | ❌ | code, message, traceId, memberId, 핵심 컨텍스트 |

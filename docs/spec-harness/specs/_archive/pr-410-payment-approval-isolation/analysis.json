@@ -1,0 +1,1318 @@
+{
+  "generated_at": "2026-11-27T16:13:55+09:00",
+  "closed_at": "2026-11-27T17:06:00.751958+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "methodology_reviews": [
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "C4-1",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "spec.md#FR-005, architecture.md#승인 흐름 9번, spec.md#용어집",
+      "summary": "이력 조회 조건을 응답 종류 목록으로 적어 본문을 읽을 수 없는 409가 빠지고, '답을 받지 못함(answered)'과 '제대로 답하지 못함(gatewayFault)'이 섞여 읽힌다. '결과 코드를 읽음' 한 기준으로 정의해야 한다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "domain-expert",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-2",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "scenarios.md#SCN-012·SCN-011",
+      "summary": "FR-002의 세지 않는 값(3xx, 모르는 결과 코드, 상세 빈 성공 코드, 본문을 읽을 수 없는 409)과 429가 시나리오 목록에 없다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-3",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "scenarios.md#SCN-015, step3",
+      "summary": "반열림에서 시험 호출 자리가 다 찬 뒤 이력 조회가 거절되는 경우를 확인하는 시나리오가 없다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-4",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "plan.md#원칙 점검, spec.md#범위, step4",
+      "summary": "plan이 정본이라 가리키는 spec 범위의 고칠 목록이 step4보다 좁고, logging.md 핵심 원칙 '레벨'·'포맷' 줄도 빠졌다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-5",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "phases/1-guard/step4.md#구현 지시 3",
+      "summary": "로그 규칙 본문을 쓸 절 하나가 지정되지 않았다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-6",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "phases/1-guard/step1.md·step3.md, scenarios.md#SCN-018",
+      "summary": "열림 시간 13초 하한 검사 위치와 테스트가 짧은 열림 시간을 주는 방법이 충돌한다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-7",
+      "category": "",
+      "severity": "LOW",
+      "location": "phases/1-guard/step2.md#구현 지시 2",
+      "summary": "retryableFailure가 answered=true·gatewayFault=true 조합을 받을 수 있다",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-8",
+      "category": "",
+      "severity": "LOW",
+      "location": "spec.md#Edge Cases",
+      "summary": "'연결이 안 되면 최대 13초'가 연결 실패가 13초 걸린다는 뜻으로 읽힌다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-9",
+      "category": "",
+      "severity": "LOW",
+      "location": "spec.md#용어집(시험 호출), Clarifications",
+      "summary": "용어집 시험 호출 5건 정의가 FR-008의 5건 초과와 다르다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-10",
+      "category": "",
+      "severity": "LOW",
+      "location": "plan.md#구조 결정 3, scenarios.md 머리말",
+      "summary": "실패 판정 요약이 '읽을 수 없는 본문'을 2xx로 한정하지 않는다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "C4-11",
+      "category": "",
+      "severity": "LOW",
+      "location": "phases/2-measure/step1~3",
+      "summary": "측정 phase가 고치는 문서에 doc-review 확인이 없다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "4회차 연속 발견 0건"
+    ],
+    "concurrency": [
+      "4회차 새 발견 0건, C3-9·C3-11 해소"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "74e5bec61f00",
+    "plan.md": "b9b5bc2977b3",
+    "scenarios.md": "15e0970823c2",
+    "architecture.md": "5c30a84047ad",
+    "api-spec.md": "385e24fe83b8",
+    "adr.md": "09cce634e510",
+    "phases/1-guard/step1.md": "3add9a2ce14c",
+    "phases/1-guard/step2.md": "8881d3b44535",
+    "phases/1-guard/step3.md": "e953fe260f4e",
+    "phases/1-guard/step4.md": "1f8650a4c927",
+    "phases/2-measure/step1.md": "37922f104bef",
+    "phases/2-measure/step2.md": "420a5f5c2dba",
+    "phases/2-measure/step3.md": "a3cacafd1b44"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "A1",
+          "category": "상태 전이: 반열림에 갇힘",
+          "severity": "CRITICAL",
+          "location": "architecture.md#승인 흐름의 순서 9번, spec.md#FR-010, scenarios.md#SCN-010, phases/1-guard/step3.md",
+          "summary": "이력 조회 허락과 승인 호출 예외 경로의 반납이 정해지지 않아, 허락이 새면 서킷이 반열림에 영원히 갇힌다",
+          "scenario": "반열림 시험 승인이 이력 조회로 넘어가 허락을 하나 더 받은 뒤 readHistory가 RuntimeException을 던진다 → 허락이 complete도 release도 되지 않아 시험 호출 결과가 5건에 못 미치고 반열림 대기 상한도 없어 서버를 다시 띄울 때까지 모든 승인이 503",
+          "evidence": "architecture.md 6번에는 예외 시 release가 있으나 9번에는 없다. FR-010 주어가 '승인'. SCN-010·step3 검증 대상은 진행 중 전이 패배·호출 기록 저장 실패 두 경우뿐. step3 지시 3에 승인 호출 예외 안전망도 빠짐",
+          "same_kind": [
+            "승인 호출이 예외로 끝나는 경로가 step 3 지시·검증 대상에 없다",
+            "Error·thread 중단 같은 예상 밖 종료"
+          ],
+          "recommendation": "FR-010을 '서킷이 내준 모든 허락(승인·이력 조회)은 어떤 경로로 끝나든 complete나 release로 정확히 한 번 끝난다'로 넓히고 SCN-010에 승인 호출 예외·이력 조회 예외를 더한다. 필요하면 반열림 최대 대기 시간을 안전망으로 둔다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "A2",
+          "category": "exception-convention",
+          "severity": "CRITICAL",
+          "location": "spec.md#범위, phases/1-guard/step4.md",
+          "summary": "FR-009·FR-006이 exception.md의 규칙 두 개를 바꾸는데 고칠 문서 목록에 exception.md가 없다",
+          "scenario": "머지 뒤 개발자가 exception.md 'Redis 캐시 장애' 절대로 adapter에 stack 없는 WARN만 두면 핸들러도 503을 남기지 않아 장애 원인 stack이 어디에도 없다. 리뷰 쪽이 'UNKNOWN 표시'의 '먼저 이력을 읽고'로 step 3을 반려할 수 있다",
+          "evidence": "exception.md 130행 '끝단 핸들러가 ERROR로 한 번 남긴다', 185행 '먼저 이력을 읽고'. step4는 logging.md만 고친다",
+          "same_kind": [
+            "exception.md 112행 도식 '(log.error)'가 130행 WARN 규칙과 이미 어긋남",
+            "RedisRefreshTokenStore WARN이 e.getMessage()만 실음"
+          ],
+          "recommendation": "step 4에 exception.md 두 절 갱신을 넣는다. RedisRefreshTokenStore WARN 수정 여부는 사용자가 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "A3",
+          "category": "adr-supersede",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L3",
+          "summary": "ADR-L3가 PR#288의 '상세 스택은 끝단 핸들러가 ERROR로 한 번 남긴다'를 뒤집는데 supersedes가 없음",
+          "scenario": "Root Sync가 ADR-L3만 새 파일로 옮기면 accepted인 PR#288이 계속 핸들러 ERROR를 말해, 다음 503을 더하는 사람이 알아챈 자리에 로그를 두지 않고 장애가 로그에 안 보인다",
+          "evidence": "docs/adr/20260712-pr288-infra-unavailable-503.md 24행, adr.md ADR-L3 'supersedes: 없음', CLAUDE.md 핵심 규칙 3, docs/adr/README.md 부분 대체 서식",
+          "same_kind": [],
+          "recommendation": "ADR-L3 supersedes에 PR#288 로깅 대목 부분 대체를 적고 Root Sync에서 PR#288 Status에 덧붙인다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "A4",
+          "category": "rule-conflict/testing",
+          "severity": "CRITICAL",
+          "location": "plan.md#시나리오별 확인 자리, phases/1-guard/step3.md, docs/conventions/testing.md",
+          "summary": "결제사 port를 mock으로 둔 통합 테스트 계획이 testing.md 'Application 통합 테스트 Mock 사용 금지'에 걸리고 testing.md 안에서도 규칙이 어긋난다",
+          "scenario": "step 3 리뷰 쪽이 'Mock 사용 금지'로 반려하고 구현 쪽은 기존 관례(@MockitoBean PaymentGatewayPort, @MockitoSpyBean PaymentRepository)를 따라 판단이 갈린다. 호출 기록 저장 실패(SCN-010)는 저장소 spy 없이 일으키기 어렵다",
+          "evidence": "testing.md 339행 금지, 동시성 절은 PG gateway mock 허용. RequestApprovalUseCaseIntegrationTest가 이미 mock·spy 사용",
+          "same_kind": [
+            "기존 payment usecase 통합 테스트 다수가 결제사 port mock"
+          ],
+          "recommendation": "사용자가 규칙을 정해 testing.md에 명시한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M1",
+          "category": "미해소 표시·용어집",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어집·가정, plan.md#원칙 점검",
+          "summary": "Design에서 정한 이름(gatewayFault, PAYMENT_PG_UNAVAILABLE, PgCallGuard)이 용어집·가정에 '미정'으로 남고 허락·반납·시험 호출이 용어집에 없다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "aggregate 불변식",
+          "severity": "MEDIUM",
+          "location": "spec.md#Aggregate 경계",
+          "summary": "'결제사를 부르지 않은 결제는 READY에서 벗어나지 않는다'가 호출 기록 저장 실패·슬롯 교체 경로와 맞지 않고 aggregate가 지킬 수 없는 흐름 순서다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "invariants-at-factory",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step2.md#구현 지시 2",
+          "summary": "결과 갈래가 gatewayFault를 정해 주는 factory에도 값을 받게 두면 unanswered에 false가 실려 결제사가 멈춰도 서킷이 안 열릴 수 있다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M4",
+          "category": "상태 전이 규칙 모호",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-001·FR-005",
+          "summary": "반열림 시험 호출 5건에 이력 조회가 포함되는지 정해지지 않았다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "half-open-contention-test",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-006, phases/1-guard/step1.md",
+          "summary": "반열림에 동시에 몰릴 때 5건만 통과하는지 실제 경합으로 확인하지 않는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M6",
+          "category": "stale-result-into-half-open",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-008",
+          "summary": "열림 시간을 호출 최대 시간(13초)보다 짧게 설정하면 닫힘 때 시작한 호출 결과가 시험 판정에 섞인다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M7",
+          "category": "fault-switch-failure",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step2.md, step3.md",
+          "summary": "장애 스위치 호출이 실패해도 회차가 통과해 SC-001이 근거 없이 충족된 것처럼 기록된다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M8",
+          "category": "measure-judgement",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step3.md, spec.md#SC-001·SC-003",
+          "summary": "p95 2배·회복 판정은 AC가 아니라 사람이 결과 문서로 판정한다는 것과 기준 초과 시 처리, '평소로 돌아왔다'의 기준, 회복 기한이 spec에 없다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M9",
+          "category": "preparation-step",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step1.md·step2.md#검증 대상",
+          "summary": "측정 도구 준비 step이 시나리오 없이 SC만 단다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M10",
+          "category": "용어 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md, adr.md",
+          "summary": "UNKNOWN을 '결과 불명'과 '결과 확인 중'으로 섞어 쓰고 '대사'와 '대조'가 정의 없이 쓰인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M11",
+          "category": "대상 모호",
+          "severity": "MEDIUM",
+          "location": "spec.md#범위·FR-003·FR-004",
+          "summary": "'승인 요청'이 회원 요청과 결제사 승인 호출 두 뜻으로 쓰인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M12",
+          "category": "중복",
+          "severity": "MEDIUM",
+          "location": "spec.md#범위(제외)",
+          "summary": "제외 항목 둘(Bulkhead, 느린 경우)이 같은 내용이다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M13",
+          "category": "표 모호",
+          "severity": "MEDIUM",
+          "location": "architecture.md#gatewayFault 판정, scenarios.md#SCN-011",
+          "summary": "판정표 행이 겹쳐 본문 빈 4xx 값이 정해지지 않고 SCN-011이 '다섯 종류'라며 여섯을 나열한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M14",
+          "category": "비유·축약",
+          "severity": "MEDIUM",
+          "location": "plan.md, step1·step2",
+          "summary": "'낱개 호출', '응답을 접는다'가 풀이 없이 쓰인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M15",
+          "category": "확인 자리 불일치",
+          "severity": "MEDIUM",
+          "location": "plan.md#시나리오별 확인 자리",
+          "summary": "plan 표와 step 검증 대상의 시나리오 배치가 다르다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M16",
+          "category": "logging-convention",
+          "severity": "MEDIUM",
+          "location": "plan.md, step4",
+          "summary": "서킷 상태 전환 로그 레벨이 logging.md 기준에 없는 범주다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M17",
+          "category": "logging-convention",
+          "severity": "MEDIUM",
+          "location": "step4 지시 2, spec.md#FR-009",
+          "summary": "'INTERNAL만'이면 502(UPSTREAM_ERROR)도 ERROR에서 빠지는데 문서는 503만 말한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M18",
+          "category": "step-unplanned-component",
+          "severity": "MEDIUM",
+          "location": "architecture.md#부하 측정 구성",
+          "summary": "2-measure step1의 __stats 확장·verify.sh 판단 변경이 architecture에 없다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L1",
+          "category": "step-item-without-scenario",
+          "severity": "LOW",
+          "location": "phases/1-guard/step2.md",
+          "summary": "이력 조회 gatewayFault 합산 항목에 시나리오 번호가 없다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L2",
+          "category": "표기",
+          "severity": "LOW",
+          "location": "phases/2-measure/step3.md#AC",
+          "summary": "'# expect: 1'이 출력 줄 수인지 종료 코드인지 문서만으로 안 읽힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "B1",
+          "category": "",
+          "severity": "CRITICAL",
+          "location": "docs/conventions/exception.md#승인 재요청 응답, spec.md#범위, phases/1-guard/step4.md",
+          "summary": "exception.md 표의 '아직 부르지 않음 → 결제사에 승인을 요청한다'가 서킷 거절(503)과 어긋나는데 고칠 목록에 없다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B2",
+          "category": "",
+          "severity": "HIGH",
+          "location": "phases/1-guard/step2.md#구현 지시 2",
+          "summary": "unanswered를 true로 고정하면 본문 없는 409(UNKNOWN, answered=false → unanswered)가 결제사 실패로 세어진다. 5xx도 같은 factory라 갈래만으로 값이 정해지지 않는다 — GatewayAdapter 86·233·300행 확인함",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B3",
+          "category": "",
+          "severity": "HIGH",
+          "location": "docs/conventions/logging.md 13·82행, exception.md 130행, spec.md#FR-009, step4",
+          "summary": "'503은 알아챈 자리가 WARN으로 남긴다'가 logging.md '레이어 책임'·'처리 위치'와 어긋나고, 그 WARN이 stack을 남기는지 정해지지 않았다(1회차 사용자 결정: Redis WARN은 메시지만 유지 — spec에 기록 안 됨)",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-008, step1",
+          "summary": "열림 시간 하한이 허락 하나의 실제 수명(여러 페이지 이력 조회, DB 커넥션 대기)을 덮지 못해 다른 상태 때 받은 허락의 결과·반납이 반열림 판정에 섞인다. 받아들일지, adapter가 상태 세대를 기억해 무시할지 사용자 결정 필요",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B5",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step3.md",
+          "summary": "장애 스위치 실패로 k6가 중단된 회차도 after_exit=0이면 통과. AC에 k6_exit=0 검사와 blocked 조건 추가 권고",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B6",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step3.md#구현 지시 5",
+          "summary": "고치기 전 회차가 2배를 넘지 않을 때(SC-002 불충족) 처리가 없다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B7",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step3.md#검증 대상",
+          "summary": "SCN-013(느린 성공 뒤 서킷 닫힘)을 서킷까지 이어서 확인하는 step이 없다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B8",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-002, scenarios.md#SCN-011, adr.md#ADR-L2",
+          "summary": "'읽을 수 없는 응답 본문'이 4xx에도 해당하는지 spec·시나리오와 판정표가 다르다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B9",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#승인 흐름 9번, scenarios.md#SCN-011·016",
+          "summary": "이력 조회로 이어지는 '답을 받았으면'이 정의되지 않았다 — 근거 일부 틀림: 5xx는 answered=false라 이력 조회로 가지 않는다(GatewayAdapter 86행). 정의를 문장으로 적는 것은 유효",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "근거(5xx가 이력 조회로 간다)는 틀렸고, 조건 정의만 반영"
+          }
+        },
+        {
+          "id": "B10",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-010",
+          "summary": "'결제사를 불렀으면 결과를 알린다'와 '호출 중 예외면 반납'이 한 문단에서 부딪힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B11",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#시나리오 2·SC-001·Clarifications, adr.md#ADR-L1",
+          "summary": "시나리오 2의 p95 구간이 SC-001과 다르고, '3분의 약 7%'는 계산이 틀렸다(23초는 약 13%)",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "7%는 맞다(약 13초/180초). '약 23초' 표현을 '장애 시작 10~23초, 약 13초'로 고침"
+          }
+        },
+        {
+          "id": "B12",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#부하 측정 구성, step1·step2",
+          "summary": "'붙잡기'·'장애 스위치'가 풀이 없이 쓰이고 70초의 이유가 없다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B13",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어집, FR-003·006·010, scenarios.md#SCN-012",
+          "summary": "'거절'이 승인 전 서킷 거절·이력 조회 전 서킷 거절·결제사 정상 거절 세 뜻으로 섞이고 용어집은 'READY 유지' 하나로만 정의한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B14",
+          "category": "",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications 2026-11-27",
+          "summary": "열림 시간이 정확히 13초일 때 Clarifications만 뜨는 것으로 읽힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B15",
+          "category": "",
+          "severity": "LOW",
+          "location": "spec.md#용어집(시험 호출)",
+          "summary": "code_identifier가 Resilience4j 개수 설정 이름이다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "B16",
+          "category": "",
+          "severity": "LOW",
+          "location": "phases/1-guard/step3.md#구현 지시 4",
+          "summary": "testing.md를 고치는 step 3에 doc-review 확인이 없다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "findings": [
+        {
+          "id": "C3-1",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-003",
+          "summary": "FR-003의 응답 넷 중 UNKNOWN·PAYMENT_ORDER_EXPIRED를 확인하는 시나리오가 없다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-2",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#Edge Cases",
+          "summary": "13초를 '읽기 제한 시간'이라 부른다(읽기는 10초)",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-3",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-018",
+          "summary": "제목 '짧으면'과 FR-008 '13초 이하'가 경계에서 다르다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step2.md#검증 대상",
+          "summary": "429와 '4xx는 false'가 한 문장에 있다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-5",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-002",
+          "summary": "'읽을 수 없는 본문'에 결과 코드 없는 2xx가 드는지 spec에 없다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-6",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어집",
+          "summary": "'결제사 승인 거절'의 code_identifier PAYMENT_APPROVAL_FAILED가 연결 실패·429·401·403에도 나간다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-7",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#gatewayFault 판정, step2",
+          "summary": "결과 코드 Success에 상세가 빈 응답과 3xx의 값이 표에서 정해지지 않고, 한 값만 나오는 terminalFailure·unsettled도 인자로 받는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-8",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-005, architecture.md#승인 흐름 9번",
+          "summary": "이력 조회 없이 결과 불명인 조건에 본문 있는 409까지 묶였고 도식 블록 위치가 거꾸로 읽힌다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-9",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-008·FR-001, scenarios.md#SCN-006",
+          "summary": "오래 산 허락을 반열림 중에 반납하면 시험 호출이 5건을 넘는데 받아들인 결과 설명에 없다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-10",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step4.md#구현 지시 3",
+          "summary": "logging.md 3장 레이어 표의 Infrastructure 칸이 고칠 목록에 없다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-11",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step1.md",
+          "summary": "반열림 동시 허락 테스트의 태그·task가 정해지지 않았다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-12",
+          "category": "",
+          "severity": "LOW",
+          "location": "docs/conventions/exception.md 172행, step4",
+          "summary": "결제사 호출 결과 절의 이력 조회 분기 문장이 고칠 목록에 없다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C3-13",
+          "category": "",
+          "severity": "LOW",
+          "location": "plan.md#원칙 점검",
+          "summary": "로그 줄이 spec 범위의 고칠 목록과 다르다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    }
+  ],
+  "round": 4,
+  "resolved_from_round1": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "L1",
+    "M1",
+    "M10",
+    "M11",
+    "M12",
+    "M13",
+    "M14",
+    "M15",
+    "M16",
+    "M17",
+    "M18",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M8",
+    "M9"
+  ],
+  "edited_after_review": {
+    "files": [
+      "architecture.md",
+      "phases/1-guard/step1.md",
+      "phases/1-guard/step2.md",
+      "phases/1-guard/step3.md",
+      "phases/1-guard/step4.md",
+      "phases/2-measure/step1.md",
+      "phases/2-measure/step2.md",
+      "phases/2-measure/step3.md",
+      "plan.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "4회차 발견 C4-1~C4-11(중간 6, 낮음 5)을 고친 문장 수정. 심각·높음은 3·4회차 연속 0건이고 사용자가 5회차 없이 기록을 남기고 닫기로 정함. 바꾼 파일: spec.md(Edge Cases 괄호, 범위의 고칠 절 목록, FR-005 이력 조회 기준, 용어집 시험 호출·결과 코드를 읽음, Clarifications 한 구절), scenarios.md(머리말, SCN-012 값 목록, SCN-015 반열림 자리 찬 경우), architecture.md(승인 흐름 9번 두 줄), plan.md(구조 결정 3, 로그 줄), phases/1-guard/step1~4.md, phases/2-measure/step1~3.md(doc-review 문장)",
+    "at": "2026-11-27T17:06:00.745079+09:00"
+  }
+}

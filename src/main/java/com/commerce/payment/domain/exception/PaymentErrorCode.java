@@ -56,6 +56,10 @@ public enum PaymentErrorCode implements ErrorCode {
 	REFUND_IDEMPOTENCY_KEY_CONFLICT(ErrorCategory.INVALID, "PAYMENT-400-23",
 		"같은 환불 멱등키로 내용이 다른 요청이 왔습니다"),
 
+	// 결제사 실패가 이어져 결제사를 부르지 않았다. 결제는 그대로라 회원이 같은 승인을 다시 보낼 수 있다.
+	PAYMENT_PG_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "PAYMENT-503-1",
+		"결제사와의 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요"),
+
 	PAYMENT_STATUS_TRANSITION_NOT_ALLOWED(ErrorCategory.INTERNAL, "PAYMENT-500-10",
 		"결제 상태 전이가 허용되지 않습니다"),
 	PAYMENT_CLOSE_CODE_NOT_ALLOWED(ErrorCategory.INTERNAL, "PAYMENT-500-11",

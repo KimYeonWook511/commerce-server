@@ -37,6 +37,7 @@ python3 load-test/fake-pg/server.py
 | `cancel_calls` / `cancel_succeeded` / `cancel_succeeded_amount` | 취소 요청 수 / 취소한 수 / 취소한 금액 합 |
 | `history_calls` | 이력 조회 수 |
 | `faults` | 아래 장애 설정으로 정상 처리하지 않은 요청 수 |
+| `faults_config` / `faults_ever_on` | 지금 장애 설정 / 띄운 뒤 장애가 한 번이라도 켜졌는지. 정상으로 되돌려도 `true`로 남는다 |
 
 기록은 메모리에만 있어 서버를 내리면 사라진다.
 
@@ -44,7 +45,7 @@ python3 load-test/fake-pg/server.py
 
 ## 장애 넣기
 
-엔드포인트(`APPROVE`·`CANCEL`·`HISTORY`)마다 환경 변수로 정한다. 기본값은 모두 장애 없음이다. 비율은 0~1이다.
+엔드포인트(`APPROVE`·`CANCEL`·`HISTORY`)마다 띄울 때 환경 변수로 정하고, 측정 도중에는 아래 `POST /__fault`로 바꾼다. 기본값은 모두 장애 없음이다. 비율은 0~1이다.
 
 | 환경 변수 | 뜻 |
 |---|---|
@@ -61,6 +62,15 @@ load-test/run.sh popular-product-payment -e FAKE_PG_APPROVE_DELAY_MS=100 -e FAKE
 ```
 
 포트는 `FAKE_PG_PORT`(기본 18090)로 바꾼다.
+
+측정 도중에 바꾸려면 `POST /__fault`에 엔드포인트와 바꿀 값을 JSON으로 보낸다. 값 이름은 `GET /__stats`의 `faults_config`와 같고(`delay_ms`·`delay_max_ms`·`error_rate`·`fail_rate`·`fail_code`·`hang_rate`·`hang_ms`), 준 값만 바뀐다. 바뀐 설정은 그다음 요청부터 적용되고, 응답으로 모든 엔드포인트의 설정을 돌려준다. 엔드포인트나 값이 잘못되면 400으로 답하고 아무것도 바꾸지 않는다. 예: 승인을 모두 70초 붙잡았다가 정상으로 되돌린다.
+
+```bash
+curl -X POST http://127.0.0.1:18090/__fault -d '{"endpoint": "APPROVE", "hang_rate": 1, "hang_ms": 70000}'
+curl -X POST http://127.0.0.1:18090/__fault -d '{"endpoint": "APPROVE", "hang_rate": 0}'
+```
+
+`load-test/fake-pg/test_server.py`가 장애 설정이 이대로 동작하는지 확인한다. 저장소 루트에서 `python3 -I -m unittest discover -s load-test/fake-pg`로 돌린다.
 
 ---
 
@@ -81,7 +91,7 @@ k6가 끝나면 서버가 남은 요청을 다 처리할 때까지 기다린다.
 | 환불 금액 합 | DB에 열린 환불의 금액 합 = 그중 `SUCCEEDED` 환불의 금액 합 = 가짜 결제사가 취소한 금액 합 | 참고만 |
 | 성공으로 끝나지 않은 환불 | 0건 | 참고만 |
 
-장애를 넣었다는 것은 답을 안 하거나(`HANG_RATE`) 실패로 답하는(`ERROR_RATE`·`FAIL_RATE`) 설정이 있거나, 지연 최대값이 10초 이상인 경우다. 이때는 결과를 모르는 결제가 남을 수 있어 "참고만" 대조는 판정하지 않는다.
+장애를 넣었다는 것은 가짜 결제사를 띄운 뒤 답을 안 하거나(`HANG_RATE`) 실패로 답하는(`ERROR_RATE`·`FAIL_RATE`) 설정, 또는 지연 최대값이 10초 이상인 설정이 한 번이라도 있었던 경우다(`__stats`의 `faults_ever_on`). 측정 끝에 정상으로 되돌려 놓았어도 장애 동안 생긴 결과 불명 결제는 남을 수 있어 "참고만" 대조는 판정하지 않는다.
 
 k6가 받은 승인 성공 수와 환불 금액은 참고로만 보여 준다. 끊긴 흐름의 요청도 서버는 처리하므로 k6 숫자가 DB보다 작게 나온다.
 
