@@ -9,7 +9,7 @@
     <!--
         마스킹 정규식 — 콘솔 %replace 토큰과 MaskingMessageJsonProvider가 동일 정규식을 사용한다.
         키워드 추가 시 본 property와 MaskingMessageJsonProvider.MASK_PATTERN을 동시에 수정해야 한다.
-        키워드 4개(password, accessToken, refreshToken, token)는 docs/conventions/logging.md §5 정책 범위.
+        키워드 4개(password, accessToken, refreshToken, token)는 docs/conventions/logging.md의 "민감 정보 마스킹" 정책 범위.
         '와 }는 logback %replace 파서가 옵션 종료 문자로 해석하므로 유니코드 이스케이프(', })로 적는다.
         Java 정규식 엔진이 동일 문자로 해석하므로 MaskingMessageJsonProvider.MASK_PATTERN과 의미가 같다.
     -->
