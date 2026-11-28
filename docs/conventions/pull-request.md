@@ -18,7 +18,8 @@
 ```bash
 R=KimYeonWook511/commerce-server
 PR=$(gh pr view <N> -R $R --json commits,headRefOid) \
-  && BODY=$(jq -r '[.commits[].messageHeadline | select(startswith("Merge branch") | not)]
+  && BODY=$(jq -r '[.commits[].messageHeadline
+       | select(startswith("Merge branch") or startswith("Merge remote-tracking branch") | not)]
        | if length == 1 then .[0] else map("* " + .) | join("\n\n") end' <<<"$PR") \
   && gh pr merge <N> -R $R --squash --delete-branch \
        --body "$BODY" --match-head-commit "$(jq -r .headRefOid <<<"$PR")"
@@ -27,7 +28,7 @@ PR=$(gh pr view <N> -R $R --json commits,headRefOid) \
 - `&&`로 잇는 것은 조회가 실패하면 빈 본문으로 머지되기 때문이다.
 - `--match-head-commit`은 조회한 뒤 push된 커밋이 검토 없이 들어가는 것을 막는다.
 - `-R`을 붙이면 `gh`가 원격 브랜치만 지우고 로컬 브랜치는 건드리지 않는다. 로컬 브랜치는 worktree에 체크아웃돼 있어 `gh`가 지울 수 없다.
-- develop이 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 develop을 반영하고 CI를 다시 기다린다. 이때 생기는 `Merge branch ...` 커밋은 위 명령이 본문에서 뺀다.
+- develop이 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 develop을 반영하고 CI를 다시 기다린다. 이때 생기는 `Merge branch ...` 커밋과 `git merge origin/develop`이나 `git pull origin develop`으로 생기는 `Merge remote-tracking branch ...` 커밋은 위 명령이 본문에서 뺀다.
 - agent가 머지해도 되는 시점은 `.spec-harness/config.json`의 `merge.agent`가 정한다.
 
 release·hotfix PR은 merge commit으로 머지한다. squash는 커밋을 새 커밋 하나로 다시 만들어 붙이므로, main에 squash로 넣으면 git이 develop의 커밋과 다른 커밋으로 보고 다음 배포에서 충돌이 난다. hotfix 브랜치는 develop PR까지 머지한 뒤 지우므로 `--delete-branch`를 붙이지 않는다.
