@@ -3,7 +3,7 @@
 백엔드 application 로그(`com.commerce.*`)를 쓰고 운영하는 규칙이다. `logback-spring.xml`과 MDC 처리 코드는 이 규칙을 따른다.
 
 - 환경별 ROOT 레벨·appender·파일 롤링 같은 구체 설정값은 `logback-spring.xml`이 정본이다. local·test는 더 상세하게, prod는 더 조용하게 두고, noisy logger(`org.hibernate.SQL`, `io.netty`, Kafka consumer 등)는 운영에서 침묵시킨다.
-- Tomcat access log, Hibernate SQL 출력, Spring 시작 로그 같은 framework 로그와 중앙 로그 수집 인프라는 다루지 않는다. 로그 보관 기간은 아직 정하지 않았다.
+- Tomcat access log, Hibernate SQL 출력, Spring 시작 로그 같은 framework 로그와 중앙 로그 수집 인프라는 다루지 않는다. 로그는 무기한 보관하지 않는다. 구체 기간은 아직 정하지 않았다.
 
 ---
 
