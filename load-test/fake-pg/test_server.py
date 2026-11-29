@@ -175,6 +175,32 @@ class CancelsTest(FakePgTestCase):
         ])
 
 
+class ChunkedBodyTest(FakePgTestCase):
+
+    def test_next_request_on_same_connection_after_chunked_body(self):
+        body = b'{"approvalType":"CANCEL","pageNumber":1,"rowsPerPage":100}'
+        with socket.create_connection(('127.0.0.1', self.port), timeout=5) as conn:
+            stream = conn.makefile('rb')
+            conn.sendall(b'POST /history/FAKE.pay.1000.1 HTTP/1.1\r\nHost: fake\r\n'
+                         b'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n'
+                         + b'%x\r\n' % len(body) + body + b'\r\n0\r\n\r\n')
+            self.assertEqual(self.read_status(stream), 200)
+
+            conn.sendall(b'GET /__stats HTTP/1.1\r\nHost: fake\r\n\r\n')
+            self.assertEqual(self.read_status(stream), 200)
+
+    @staticmethod
+    def read_status(stream):
+        status = int(stream.readline().split()[1])
+        length = 0
+        while (line := stream.readline()) not in (b'\r\n', b''):
+            name, _, value = line.decode().partition(':')
+            if name.lower() == 'content-length':
+                length = int(value)
+        stream.read(length)
+        return status
+
+
 class StartupFaultTest(FakePgTestCase):
     env = {'FAKE_PG_APPROVE_HANG_RATE': '1', 'FAKE_PG_APPROVE_HANG_MS': str(HANG_MS)}
 

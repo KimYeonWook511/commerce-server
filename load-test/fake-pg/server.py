@@ -253,8 +253,24 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def read_body(self):
+        # 우리 서버는 JSON 본문(이력 조회)을 chunked로 보낸다. 읽지 않고 두면 남은 조각을 같은 연결의
+        # 다음 요청으로 읽어 400으로 끊고, 우리 서버는 그 요청을 응답 없음으로 본다
+        if 'chunked' in self.headers.get('Transfer-Encoding', '').lower():
+            return self.read_chunked_body()
         length = int(self.headers.get('Content-Length') or 0)
         return self.rfile.read(length).decode() if length else ''
+
+    def read_chunked_body(self):
+        chunks = []
+        while True:
+            size = int(self.rfile.readline().split(b';', 1)[0].strip(), 16)
+            if size == 0:
+                # 마지막 조각 뒤의 trailer를 빈 줄까지 읽는다
+                while self.rfile.readline() not in (b'\r\n', b'\n', b''):
+                    pass
+                return b''.join(chunks).decode()
+            chunks.append(self.rfile.read(size))
+            self.rfile.readline()
 
     def do_GET(self):
         if self.path == '/__stats':
