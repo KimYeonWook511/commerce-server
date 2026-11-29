@@ -147,7 +147,7 @@
 
 ## 완료 기준 대조
 
-이 측정이 확인하는 `member-refund-circuit` spec(`docs/spec-harness/specs/member-refund-circuit/spec.md`, 머지 뒤에는 `docs/spec-harness/specs/_archive/` 아래)의 완료 기준이다.
+이 측정이 확인하는 `member-refund-circuit` spec(`docs/spec-harness/specs/_archive/pr-419-member-refund-circuit/spec.md`)의 완료 기준이다.
 
 | 완료 기준 | 결과 | 판정 |
 |---|---|---|

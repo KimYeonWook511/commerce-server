@@ -1,6 +1,6 @@
 # 서킷이 세는 결제사 실패는 결제사 어댑터가 결과 값에 실어 준다
 
-- Status: accepted
+- Status: accepted — PR#419가 **부분 대체**. 아래 Decision 중 **`gatewayFault`를 승인·이력 조회 결과에만 두는 것**이 환불 결과(`PgRefundResult`)에도 같은 기준으로 싣는 것으로 넓어졌다([20261130-pr419-member-refund-shares-approval-circuit](20261130-pr419-member-refund-shares-approval-circuit.md)). 나머지(어댑터가 판정해 결과 값에 싣는 것, 무엇을 결제사 실패로 세는지, 생성 함수별로 고정하거나 넘겨받는 것)는 유지된다.
 - Date: 2026-11-27
 
 ## Context
