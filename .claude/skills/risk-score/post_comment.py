@@ -122,7 +122,7 @@ def set_label(repo, pr, label, commit):
     # 평가하는 사이 손으로 붙인 risk 라벨도 지우도록 바꾸기 직전에 다시 읽는다
     latest = json.loads(gh('pr', 'view', pr, '--json', 'headRefOid,labels'))
     if latest['headRefOid'] != commit:
-        sys.exit(f'그사이 PR head가 바뀌어 라벨을 붙이지 않았다. 댓글은 썼다. 다시 평가한다: {commit} != {latest["headRefOid"]}')
+        sys.exit(f'그사이 PR head가 바뀌었다. 다시 평가한다. 댓글은 옛 커밋 점수로 썼고 라벨은 바꾸지 않았다: {commit} != {latest["headRefOid"]}')
     current = [l['name'] for l in latest['labels']]
     if label not in current:
         gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/labels', '--input', '-',
