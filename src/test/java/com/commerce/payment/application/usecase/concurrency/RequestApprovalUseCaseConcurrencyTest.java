@@ -48,6 +48,7 @@ import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallRecord;
+import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.usecase.ConfirmApprovalUseCase;
 import com.commerce.payment.application.usecase.RequestApprovalUseCase;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
@@ -279,7 +280,7 @@ class RequestApprovalUseCaseConcurrencyTest {
 		Payment inProgress = paymentPersistence.save(payment);
 
 		Outcome outcome = runConcurrently(() ->
-			confirmApprovalUseCase.confirm(inProgress, order.getTotalPrice(), "hist-1"));
+			confirmApprovalUseCase.confirm(inProgress, order.getTotalPrice(), "hist-1", PgCallSource.MEMBER_REQUEST));
 
 		assertThat(outcome.unexpected).isEmpty();
 

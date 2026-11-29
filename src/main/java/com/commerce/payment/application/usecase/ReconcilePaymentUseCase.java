@@ -164,7 +164,8 @@ public class ReconcilePaymentUseCase {
 			return;
 		}
 
-		if (confirmApprovalUseCase.confirmFromHistory(picked, history).decision() == ApprovalOutcome.Decision.UNRESOLVED) {
+		ApprovalOutcome outcome = confirmApprovalUseCase.confirmFromHistory(picked, history, PgCallSource.BATCH);
+		if (outcome.decision() == ApprovalOutcome.Decision.UNRESOLVED) {
 			requestApprovalAgain(picked);
 		}
 	}
@@ -216,7 +217,7 @@ public class ReconcilePaymentUseCase {
 
 	private void apply(Payment payment, PgApproveResult result) {
 		switch (result.outcome()) {
-			case SUCCEEDED -> confirmApprovalUseCase.confirmApproved(payment, result);
+			case SUCCEEDED -> confirmApprovalUseCase.confirmApproved(payment, result, PgCallSource.BATCH);
 			// 답은 받았는데 그 답이 결과를 정하지 못했다. 이미 성립한 승인이면 그 내용이 이력에 있고,
 			// 승인 금액도 거기서 얻는다.
 			case UNKNOWN -> {
@@ -239,7 +240,7 @@ public class ReconcilePaymentUseCase {
 			log.warn("이력 조회가 거절되어 확정하지 않는다 paymentId={} 사유={}", payment.getId(), history.message());
 			return;
 		}
-		confirmApprovalUseCase.confirmFromHistory(payment, history);
+		confirmApprovalUseCase.confirmFromHistory(payment, history, PgCallSource.BATCH);
 	}
 
 	/**

@@ -37,7 +37,12 @@ public class ClosePaymentUseCase {
 	private final NotificationPort notificationPort;
 
 	/** 결제사가 승인한 금액이 우리가 기록한 결제 금액과 다르다. 되돌릴 금액은 결제사가 승인한 쪽이다 */
-	public ApprovalOutcome rejectAmountMismatch(Payment payment, int approvedAmount, String pgTransactionId) {
+	public ApprovalOutcome rejectAmountMismatch(
+		Payment payment,
+		int approvedAmount,
+		String pgTransactionId,
+		PgCallSource source
+	) {
 		RejectionResult result = paymentService.reject(
 			payment.getId(),
 			PaymentCloseCode.AMOUNT_MISMATCH,
@@ -47,7 +52,7 @@ public class ClosePaymentUseCase {
 			RefundReason.AMOUNT_MISMATCH
 		);
 		notifyIfAnomalous(payment, result.anomaly());
-		sendRefund(payment, result);
+		sendRefund(payment, result, source);
 		return ApprovalOutcome.rejected(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH);
 	}
 
@@ -59,7 +64,8 @@ public class ClosePaymentUseCase {
 		Payment payment,
 		ErrorCode orderErrorCode,
 		int approvedAmount,
-		String pgTransactionId
+		String pgTransactionId,
+		PgCallSource source
 	) {
 		RejectionResult result = paymentService.reject(
 			payment.getId(),
@@ -70,7 +76,7 @@ public class ClosePaymentUseCase {
 			RefundReason.ORDER_NOT_PAYABLE
 		);
 		notifyIfAnomalous(payment, result.anomaly());
-		sendRefund(payment, result);
+		sendRefund(payment, result, source);
 		return ApprovalOutcome.rejected(toMemberFacingCode(orderErrorCode));
 	}
 
@@ -96,13 +102,14 @@ public class ClosePaymentUseCase {
 	 * 반려가 만든 환불을 커밋 뒤에 결제사로 보낸다. 이 호출이 실패해도 환불은 접수 상태로 남아 발송
 	 * 배치가 다시 보내므로, 반려 자체의 결과를 흔들지 않는다.
 	 *
-	 * <p>회원 요청 흐름 안이라 회원 요청과 같은 제한 시간으로 끊는다 — 승인 반려도 회원이 화면에서
-	 * 기다리는 자리에서 일어난다.
+	 * <p>회원의 승인 요청과 결제 대사가 이 반려를 함께 쓰고, 어느 흐름인지는 부른 쪽만 알아 출처를 받아
+	 * 넘긴다. 회원 요청이면 회원이 화면에서 기다리는 자리라 서킷을 거치고, 결제 대사면 배치용 제한
+	 * 시간으로 서킷 없이 보낸다.
 	 */
-	private void sendRefund(Payment payment, RejectionResult result) {
+	private void sendRefund(Payment payment, RejectionResult result, PgCallSource source) {
 		result.refundToSend().ifPresent(refund -> {
 			try {
-				executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
+				executeRefundUseCase.send(payment, refund, source);
 			} catch (RuntimeException ex) {
 				log.error("반려 환불을 보내지 못해 발송 배치에 맡긴다 paymentId={} refundId={}",
 					payment.getId(), refund.getId(), ex);

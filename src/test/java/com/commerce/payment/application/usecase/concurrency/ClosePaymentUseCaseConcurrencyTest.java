@@ -37,6 +37,7 @@ import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTes
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgCallRecord;
+import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.application.service.RefundService;
 import com.commerce.payment.application.usecase.ClosePaymentUseCase;
@@ -148,7 +149,7 @@ class ClosePaymentUseCaseConcurrencyTest {
 
 		int failures = runConcurrently(index -> closePaymentUseCase.rejectOrderNotPayable(
 			paymentPersistence.findById(payment.getId()).orElseThrow(),
-			OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID));
+			OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID, PgCallSource.MEMBER_REQUEST));
 
 		// 조회가 둘 다 못 찾은 것을 유일 제약이 잡고, 그것을 지나가더라도 결제 버전이 받는다.
 		assertThat(refundPersistence.findAll()).hasSize(1);
@@ -165,9 +166,11 @@ class ClosePaymentUseCaseConcurrencyTest {
 			Payment loaded = paymentPersistence.findById(payment.getId()).orElseThrow();
 			if (index == 0) {
 				closePaymentUseCase.rejectOrderNotPayable(
-					loaded, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+					loaded, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+					PgCallSource.MEMBER_REQUEST);
 			} else {
-				closePaymentUseCase.rejectAmountMismatch(loaded, payment.getAmount(), PG_TRANSACTION_ID);
+				closePaymentUseCase.rejectAmountMismatch(loaded, payment.getAmount(), PG_TRANSACTION_ID,
+					PgCallSource.MEMBER_REQUEST);
 			}
 		});
 
@@ -197,7 +200,8 @@ class ClosePaymentUseCaseConcurrencyTest {
 				// 승인 전액을 요청해 이 경합을 세울 수 없다.
 				closePaymentUseCase.rejectOrderNotPayable(
 					paymentPersistence.findById(payment.getId()).orElseThrow(),
-					OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+					OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+					PgCallSource.MEMBER_REQUEST);
 			}
 		});
 

@@ -10,6 +10,7 @@ import com.commerce.order.domain.exception.OrderException;
 import com.commerce.payment.application.dto.ApprovalOutcome;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.dto.PgApproveResult;
+import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.port.dto.PgHistoryEntry;
 import com.commerce.payment.application.port.dto.PgHistoryEntryType;
 import com.commerce.payment.application.port.dto.PgHistoryResult;
@@ -44,7 +45,7 @@ public class ConfirmApprovalUseCase {
 	 * <p>회원의 결제창 복귀와 대사의 승인 재요청이 이 자리를 함께 쓴다. 대사에만 따로 두면 대조가 두
 	 * 벌이 되어 한쪽만 고쳐졌을 때 어느 진입점으로 왔는지에 따라 방어가 갈린다.
 	 */
-	public ApprovalOutcome confirmApproved(Payment payment, PgApproveResult result) {
+	public ApprovalOutcome confirmApproved(Payment payment, PgApproveResult result, PgCallSource source) {
 		if (!payment.getPaymentKey().equals(result.paymentKey())) {
 			// 그 응답에는 상대의 결제 키와 결제사 번호가 들어 있고, 상대의 결제가 방금 승인됐다는 뜻이다.
 			return closePaymentUseCase.closeKeyMismatch(payment, result.paymentKey(), payment.getPgPaymentId());
@@ -56,14 +57,14 @@ public class ConfirmApprovalUseCase {
 				payment.getOrderId(), payment.getPaymentKey(), "승인 응답의 회원이 결제 행의 회원과 다르다");
 			return ApprovalOutcome.manualReview();
 		}
-		return confirm(payment, result.approvedAmount(), result.pgTransactionId());
+		return confirm(payment, result.approvedAmount(), result.pgTransactionId(), source);
 	}
 
 	/**
 	 * 승인 금액과 거래 번호를 받아 확정을 시도한다. 금액이 어긋나거나 주문이 그 결제를 받을 수 없으면
-	 * 종결 흐름으로 넘긴다.
+	 * 종결 흐름으로 넘긴다. 출처는 반려가 만든 환불을 보낼 때 쓴다.
 	 */
-	public ApprovalOutcome confirm(Payment payment, int approvedAmount, String pgTransactionId) {
+	public ApprovalOutcome confirm(Payment payment, int approvedAmount, String pgTransactionId, PgCallSource source) {
 		if (approvedAmount <= 0) {
 			// 정상 경로에서 나올 수 없는 값이라 해석할 수 없는 응답으로 다룬다. 담아 두면 한도가
 			// 처음부터 0이라 되돌릴 환불을 만들 수 없는 행이 남는다.
@@ -72,14 +73,14 @@ public class ConfirmApprovalUseCase {
 			return ApprovalOutcome.unresolved();
 		}
 		if (approvedAmount != payment.getAmount()) {
-			return closePaymentUseCase.rejectAmountMismatch(payment, approvedAmount, pgTransactionId);
+			return closePaymentUseCase.rejectAmountMismatch(payment, approvedAmount, pgTransactionId, source);
 		}
 		try {
 			paymentApprovalService.complete(payment.getId(), payment.getOrderId(), approvedAmount, pgTransactionId);
 			return ApprovalOutcome.succeeded();
 		} catch (OrderException ex) {
 			return closePaymentUseCase.rejectOrderNotPayable(
-				payment, ex.getErrorCode(), approvedAmount, pgTransactionId);
+				payment, ex.getErrorCode(), approvedAmount, pgTransactionId, source);
 		}
 	}
 
@@ -94,7 +95,7 @@ public class ConfirmApprovalUseCase {
 	 * <p>이력 항목에는 회원 값이 실려 오지 않아 대조가 결제 키 하나로 끝난다. 회원까지 대조하는 것은
 	 * 승인 응답을 받는 자리의 몫이다.
 	 */
-	public ApprovalOutcome confirmFromHistory(Payment payment, PgHistoryResult history) {
+	public ApprovalOutcome confirmFromHistory(Payment payment, PgHistoryResult history, PgCallSource source) {
 		if (history.outcome() != PgOutcome.SUCCEEDED) {
 			return ApprovalOutcome.unresolved();
 		}
@@ -130,7 +131,8 @@ public class ConfirmApprovalUseCase {
 			.filter(entry -> !StringUtils.hasText(entry.refundAttemptKey()))
 			.findFirst();
 
-		ApprovalOutcome outcome = confirm(payment, approval.get().amount(), approval.get().pgTransactionId());
+		ApprovalOutcome outcome =
+			confirm(payment, approval.get().amount(), approval.get().pgTransactionId(), source);
 		// 확정이 커밋된 뒤에 알린다. 먼저 알리면 그 실패가 확정을 막아, 알리기만 한다는 이 자리의 뜻과
 		// 반대로 결제가 결과 불명에 남는다.
 		foreign.ifPresent(entry -> notificationPort.notifyManualReviewRequired(
