@@ -30,9 +30,11 @@ MARKER = '<!-- risk-score -->'
 
 def gh(*args, data=None, check=True):
     result = subprocess.run(['gh', *args], input=data, capture_output=True, text=True)
-    if check and result.returncode != 0:
+    if not check:
+        return result
+    if result.returncode != 0:
         sys.exit(f'gh {" ".join(args[:2])} 실패: {result.stderr.strip()}')
-    return result.stdout if check else result.returncode == 0
+    return result.stdout
 
 
 def level_of(result):
@@ -109,11 +111,19 @@ def write_comment(repo, pr, body, commit):
     return json.loads(gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/comments', '--input', '-', data=payload))['html_url']
 
 
-def set_label(repo, pr, label, current):
+def set_label(repo, pr, label, commit):
     """risk 라벨을 label 하나만 남긴다. 중간에 실패해도 risk 라벨이 없어지지 않게 새 라벨을 먼저 붙인다.
     저장소에 없는 라벨을 붙이면 GitHub가 색 없이 새로 만들어 버리므로 먼저 확인한다."""
-    if not gh('api', f'repos/{repo}/labels/{quote(label, safe="")}', check=False):
-        sys.exit(f'저장소에 {label} 라벨이 없어 붙이지 않았다. 댓글은 썼다')
+    found = gh('api', f'repos/{repo}/labels/{quote(label, safe="")}', check=False)
+    if found.returncode != 0:
+        if '(HTTP 404)' in found.stderr:
+            sys.exit(f'저장소에 {label} 라벨이 없어 붙이지 않았다. 댓글은 썼다')
+        sys.exit(f'{label} 라벨을 확인하지 못해 붙이지 않았다. 댓글은 썼다: {found.stderr.strip()}')
+    # 평가하는 사이 손으로 붙인 risk 라벨도 지우도록 바꾸기 직전에 다시 읽는다
+    latest = json.loads(gh('pr', 'view', pr, '--json', 'headRefOid,labels'))
+    if latest['headRefOid'] != commit:
+        sys.exit(f'그사이 PR head가 바뀌어 라벨을 붙이지 않았다. 댓글은 썼다. 다시 평가한다: {commit} != {latest["headRefOid"]}')
+    current = [l['name'] for l in latest['labels']]
     if label not in current:
         gh('api', '-X', 'POST', f'repos/{repo}/issues/{pr}/labels', '--input', '-',
            data=json.dumps({'labels': [label]}))
@@ -127,7 +137,7 @@ def main():
     if len(args) != 2:
         sys.exit(__doc__)
     pr, path = args
-    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,baseRefName,labels'))
+    pr_info = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid,baseRefName'))
     if pr_info['state'] != 'OPEN':
         sys.exit(f'PR #{pr}이 열려 있지 않다')
     with open(path) as f:
@@ -149,7 +159,7 @@ def main():
 
     repo = gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').strip()
     print(write_comment(repo, pr, body, result['commit']))
-    set_label(repo, pr, level_of(result)[1][2], [l['name'] for l in pr_info['labels']])
+    set_label(repo, pr, level_of(result)[1][2], result['commit'])
 
 
 if __name__ == '__main__':
