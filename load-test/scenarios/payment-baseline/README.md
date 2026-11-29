@@ -34,4 +34,4 @@ threshold는 정상 응답(장바구니 담기·주문은 201, 나머지는 200)
 
 ## 대조
 
-`after.sh`가 가짜 결제사 기록과 DB를 대조한다. 무엇을 대조하는지와 장애를 넣었을 때 판정이 어떻게 바뀌는지는 `load-test/fake-pg/README.md`의 "대조"에 있다.
+`after.sh`가 환불이 다 나가기를 기다린 뒤 가짜 결제사 기록과 DB를 대조한다(`load-test/fake-pg/README.md`의 "측정 뒤 확인"). 무엇을 대조하는지와 장애를 넣었을 때 판정이 어떻게 바뀌는지는 `load-test/fake-pg/README.md`의 "대조"에 있다.

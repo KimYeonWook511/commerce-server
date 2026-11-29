@@ -105,7 +105,7 @@ load-test/
 │   ├── payment.js               # 결제 흐름(결제 시작 → 승인 → 주문 조회)과 그 앞뒤에 장바구니 담기·주문·취소를 붙인 흐름
 │   └── pg-outage.js             # 결제사 장애 시나리오들의 구간·속도·장애 스위치·승인 응답 판정
 ├── seed/products.sql            # 모든 시나리오가 쓰는 조회용 상품 시드
-├── fake-pg/                     # 가짜 결제사. start.sh로 띄우고 verify.sh로 대조한 뒤 내린다
+├── fake-pg/                     # 가짜 결제사. start.sh로 띄우고 after-measure.sh가 환불을 기다리고 대조한 뒤 내린다
 ├── scenarios/<시나리오>/
 │   ├── README.md                # 무엇을 측정하는지, 구간, 보는 metric, 시나리오별 옵션
 │   ├── scenario.js

@@ -69,4 +69,4 @@ load-test/run.sh payment-pg-outage --jar before=<develop jar> --jar after=<이 �
 
 ## 대조
 
-`after.sh`가 가짜 결제사 기록과 DB를 대조한다. 이 시나리오는 장애를 켜므로 `load-test/fake-pg/README.md`의 "대조"에서 "장애를 넣었을 때" 기준으로 판정한다. 측정 끝에 장애를 꺼도 가짜 결제사의 `faults_ever_on`이 남아 그 기준을 고른다.
+`after.sh`가 환불이 다 나가기를 기다린 뒤 가짜 결제사 기록과 DB를 대조한다(`load-test/fake-pg/README.md`의 "측정 뒤 확인"). 이 시나리오는 장애를 켜므로 `load-test/fake-pg/README.md`의 "대조"에서 "장애를 넣었을 때" 기준으로 판정한다. 측정 끝에 장애를 꺼도 가짜 결제사의 `faults_ever_on`이 남아 그 기준을 고른다.
