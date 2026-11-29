@@ -6,6 +6,7 @@ set -euo pipefail
 OUT=$1
 PORT=${FAKE_PG_PORT:-18090}
 PG="http://127.0.0.1:$PORT"
+FAKE_PG_DIR=$(cd "$(dirname "$0")" && pwd)
 
 stop_fake_pg() {
   if [ -f "$OUT/fake-pg.pid" ]; then
@@ -70,7 +71,9 @@ fi
 
 curl -sf "$PG/__stats" > "$OUT/fake-pg-stats.json"
 curl -sf "$PG/__approved" > "$OUT/fake-pg-approved.json"
+curl -sf "$PG/__cancels" > "$OUT/fake-pg-cancels.json"
 echo "SELECT payment_key, status FROM tbl_payment;" | db_query > "$OUT/db-payments.tsv"
+echo "SELECT refund_key, status FROM tbl_refund;" | db_query > "$OUT/db-refunds.tsv"
 db_query > "$OUT/db-counts.tsv" <<'SQL'
 SELECT 'orders_paid_twice', COUNT(*) FROM (
   SELECT order_id FROM tbl_payment WHERE status = 'SUCCEEDED' GROUP BY order_id HAVING COUNT(*) > 1
@@ -80,9 +83,11 @@ SELECT 'refund_succeeded_amount', COALESCE(SUM(amount), 0) FROM tbl_refund WHERE
 SELECT 'refund_not_settled', COUNT(*) FROM tbl_refund WHERE status <> 'SUCCEEDED';
 SQL
 
-python3 -I - "$OUT" "$FAULTY" <<'PY'
+python3 -I - "$OUT" "$FAULTY" "$FAKE_PG_DIR" <<'PY'
 import collections, json, re, sys
 out, faulty = sys.argv[1], sys.argv[2] == '1'
+sys.path.insert(0, sys.argv[3])
+from refund_ledger import reconcile
 pg = json.load(open(f'{out}/fake-pg-stats.json'))
 approved = set(json.load(open(f'{out}/fake-pg-approved.json')))
 db = {k: int(v) for k, v in (line.rstrip('\n').split('\t') for line in open(f'{out}/db-counts.tsv'))}
@@ -90,6 +95,8 @@ payments = [line.rstrip('\n').split('\t') for line in open(f'{out}/db-payments.t
 by_status = collections.Counter(status for _, status in payments)
 succeeded = {key for key, status in payments if status == 'SUCCEEDED'}
 closed = {key for key, status in payments if status in ('FAILED', 'REJECTED', 'EXPIRED')}
+refunds = dict(line.rstrip('\n').split('\t') for line in open(f'{out}/db-refunds.tsv') if line.strip())
+refund_ledger = reconcile(json.load(open(f'{out}/fake-pg-cancels.json')), refunds)
 k6_text = open(f'{out}/k6.txt').read()
 
 def k6_counter(name):
@@ -105,6 +112,9 @@ always = [
     ('결제가 두 번 성공한 주문 (0이어야 한다)', [db['orders_paid_twice'], 0]),
     ('결제사가 승인했는데 DB에서 실패·반려·만료로 끝난 결제 (0이어야 한다)', [len(approved & closed), 0]),
     ('DB에서 성공인데 결제사가 승인한 적 없는 결제 (0이어야 한다)', [len(succeeded - approved), 0]),
+    ('한 환불에 결제사 취소가 두 번 이상 실행된 환불 (0이어야 한다)', [len(refund_ledger.cancelled_twice), 0]),
+    ('DB에서 성공인데 결제사에 취소가 없는 환불 (0이어야 한다)', [len(refund_ledger.succeeded_without_cancel), 0]),
+    ('결제사가 취소했는데 DB에서 성공이 아닌 환불 (0이어야 한다)', [len(refund_ledger.cancelled_not_succeeded), 0]),
 ]
 # 장애가 없을 때만 맞아야 하는 것. 장애를 넣으면 결과를 모르는 결제·환불이 남을 수 있다.
 normal = [
@@ -131,6 +141,11 @@ print()
 print('DB 결제 상태: ' + ', '.join(f'{s} {n:,}' for s, n in sorted(by_status.items())))
 print(f"가짜 결제사: 승인 요청 {pg['approve_calls']:,}건, 승인 {pg['approve_succeeded']:,}건, "
       f"이력 조회 {pg['history_calls']:,}건, 장애로 처리한 요청 {pg['faults']:,}건")
+for name, keys in [('취소가 두 번 이상 실행된 환불', refund_ledger.cancelled_twice),
+                   ('결제사에 취소가 없는 성공 환불', refund_ledger.succeeded_without_cancel),
+                   ('결제사가 취소했는데 성공이 아닌 환불', refund_ledger.cancelled_not_succeeded)]:
+    if keys:
+        print(f"{name}의 refund_key(앞 20건): {', '.join(map(str, keys[:20]))}")
 # k6는 측정이 끝날 때 돌던 흐름을 끊는다. 끊긴 흐름의 요청도 서버는 처리하므로 k6 숫자는 판정에 쓰지 않는다.
 print(f"참고(판정하지 않음): k6가 받은 승인 성공 {k6_counter('payment_approved'):,}건, "
       f"k6가 받은 환불 금액 {k6_counter('refund_amount'):,}원, 측정 끝에 끊긴 흐름 {k6_interrupted():,}개")

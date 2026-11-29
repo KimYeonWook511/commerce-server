@@ -1,4 +1,4 @@
-"""가짜 결제사의 장애 설정 테스트. 서버를 빈 포트에 띄워 HTTP로 부른다.
+"""가짜 결제사의 장애 설정과 취소 기록 테스트. 서버를 빈 포트에 띄워 HTTP로 부른다.
 
 실행: python3 -I -m unittest discover -s load-test/fake-pg
 """
@@ -140,6 +140,39 @@ class RuntimeFaultTest(FakePgTestCase):
         self.change_fault({'endpoint': 'APPROVE', 'delay_ms': 15000})
 
         self.assertTrue(self.stats()['faults_ever_on'])
+
+
+class CancelsTest(FakePgTestCase):
+
+    def cancel(self, payment_id, amount, attempt_key, idempotency_key):
+        form = urllib.parse.urlencode({'paymentId': payment_id, 'cancelAmount': amount,
+                                       'merchantPayTransactionKey': attempt_key}).encode()
+        request = urllib.request.Request(f'http://127.0.0.1:{self.port}/cancel', data=form, method='POST')
+        request.add_header('Content-Type', 'application/x-www-form-urlencoded')
+        request.add_header('X-NaverPay-Idempotency-Key', idempotency_key)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_lists_only_executed_cancels_with_attempt_key(self):
+        self.timed_approve('pay')
+        payment_id = 'FAKE.pay.1000.1'
+
+        self.assertEqual(self.cancel(payment_id, 300, 'refund-a-0', 'refund-a-0'), 200)
+        # 같은 멱등키의 재요청은 앞 응답을 돌려줄 뿐 취소를 다시 실행하지 않는다
+        self.assertEqual(self.cancel(payment_id, 300, 'refund-a-0', 'refund-a-0'), 409)
+        self.assertEqual(self.cancel(payment_id, 200, 'refund-b-1', 'refund-b-1'), 200)
+        # 남은 금액을 넘는 취소는 실행되지 않는다
+        self.assertEqual(self.cancel(payment_id, 5000, 'refund-c-0', 'refund-c-0'), 200)
+
+        status, cancels = self.call('GET', '/__cancels')
+        self.assertEqual(status, 200)
+        self.assertEqual(cancels, [
+            {'paymentId': payment_id, 'merchantPayTransactionKey': 'refund-a-0', 'amount': 300},
+            {'paymentId': payment_id, 'merchantPayTransactionKey': 'refund-b-1', 'amount': 200},
+        ])
 
 
 class StartupFaultTest(FakePgTestCase):

@@ -4,7 +4,8 @@
 
 결제창이 없으므로 결제 번호(paymentId)는 k6가 만든다. 번호 안에 결제 키·금액·회원 번호를 담아
 (`FAKE.<merchantPayKey>.<금액>.<회원 번호>`) 승인 요청이 오면 번호를 풀어 답한다.
-승인·취소 기록은 메모리에 남기고 GET /__stats(건수)와 GET /__approved(승인한 결제 키)로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
+승인·취소 기록은 메모리에 남기고 GET /__stats(건수), GET /__approved(승인한 결제 키),
+GET /__cancels(실행한 취소와 시도 키)로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
 장애 설정은 실행 중에 POST /__fault로 바꿀 수 있다.
 """
 import json
@@ -267,6 +268,15 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 keys = [p['merchantPayKey'] for p in payments.values()]
             self.send_json(200, keys)
+        elif self.path == '/__cancels':
+            # 실행한 취소와 그 시도 키. 같은 멱등키의 재요청(409)은 취소를 다시 실행하지 않으므로 없다.
+            # 측정 뒤 한 환불에 취소가 두 번 나갔는지 환불 한 건씩 대조하는 데 쓴다
+            with lock:
+                cancels = [{'paymentId': payment_id,
+                            'merchantPayTransactionKey': c['merchantPayTransactionKey'],
+                            'amount': c['amount']}
+                           for payment_id, p in payments.items() for c in p['cancels']]
+            self.send_json(200, cancels)
         else:
             self.send_json(404, {'message': 'not found'})
 
