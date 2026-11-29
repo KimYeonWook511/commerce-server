@@ -4,6 +4,8 @@
 
 결제를 쓰는 시나리오는 `before.sh`에서 이 폴더의 `start.sh`를, `after.sh`에서 `after-measure.sh`를 부른다. `start.sh`가 회차마다 새로 띄우고, `after-measure.sh`가 환불을 기다리고 대조한 뒤 내린다(아래 "측정 뒤 확인"). 직접 띄울 때는 저장소 루트에서 실행한다.
 
+요청 본문은 `Content-Length`로 온 것과 chunked로 온 것을 모두 끝까지 읽는다. 우리 서버는 이력 조회 본문을 chunked로 보내는데, 읽지 않고 두면 남은 조각을 같은 연결의 다음 요청으로 읽어 400으로 끊는다.
+
 ```bash
 python3 load-test/fake-pg/server.py
 ```
