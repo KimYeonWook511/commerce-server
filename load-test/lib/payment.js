@@ -36,14 +36,24 @@ function stageOf(stage, sentAt) {
   return typeof stage === 'function' ? stage(sentAt) : stage;
 }
 
+// 회원 요청 하나를 http.batch에 넣는 형태([method, url, body, params])로 만든다.
 // name: 주문 번호가 들어간 주소를 한 이름으로 묶는다. 주소마다 따로 기록하면 시계열이 요청 수만큼 늘어난다.
-export function call(method, path, body, member, idempotencyKey, name = path) {
+export function request(method, path, body, member, idempotencyKey, name = path) {
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${member.token}` };
   if (idempotencyKey) {
     headers['Idempotency-Key'] = idempotencyKey;
   }
   const payload = body === null ? null : JSON.stringify(body);
-  return http.request(method, `${BASE_URL}${path}`, payload, { headers, tags: { name } });
+  return [method, `${BASE_URL}${path}`, payload, { headers, tags: { name } }];
+}
+
+export function call(method, path, body, member, idempotencyKey, name = path) {
+  return http.request(...request(method, path, body, member, idempotencyKey, name));
+}
+
+// 결제창 인증을 건너뛴다. 가짜 결제사는 결제 번호에 담긴 결제 키·금액·회원으로 승인에 답한다.
+export function fakePaymentId(merchantPayKey, amount, member) {
+  return `FAKE.${merchantPayKey}.${amount}.${member.id}`;
 }
 
 // 단계 하나의 응답을 판정하고 기록한다. 정상이 아니면 흐름을 멈추도록 false를 돌려준다.
@@ -71,8 +81,7 @@ export function pay(trends, member, orderId, key, stage, expectedFailure = () =>
   const merchantPayKey = res.json('data.merchantPayKey');
   const amount = res.json('data.totalPayAmount');
 
-  // 결제창 인증을 건너뛴다. 가짜 결제사는 결제 번호에 담긴 결제 키·금액·회원으로 승인에 답한다.
-  const paymentId = `FAKE.${merchantPayKey}.${amount}.${member.id}`;
+  const paymentId = fakePaymentId(merchantPayKey, amount, member);
   res = call('POST', '/payments/naverpay/approve', { merchantPayKey, paymentId }, member);
   if (!record(trends, 'payment_approve', stage, res, (r) => r.status === 200 || expectedFailure(r))) return false;
   const approved = res.status === 200;
@@ -113,6 +122,14 @@ export function setupCartPayment() {
   return { products, members };
 }
 
+// 주문 전체를 취소한다. 정상이면 환불 금액을 기록하고 응답을, 아니면 null을 돌려준다. expected는 record와 같다.
+export function cancelOrder(trends, step, stage, member, orderId, key, expected = 200) {
+  const res = call('POST', `/orders/${orderId}/cancel`, null, member, key, '/orders/{orderId}/cancel');
+  if (!record(trends, step, stage, res, expected)) return null;
+  refundAmount.add(res.json('data.refundedAmount'));
+  return res;
+}
+
 // 장바구니 담기 → 주문 → 결제(pay) → (일부) 취소. trends는 CART_PAYMENT_STEPS로 만든다.
 export function cartPaymentFlow(trends, data, stage, expectedFailure) {
   const i = exec.scenario.iterationInTest;
@@ -130,11 +147,7 @@ export function cartPaymentFlow(trends, data, stage, expectedFailure) {
 
   if (!pay(trends, member, orderId, key, stage, expectedFailure)) return;
 
-  if (i % CANCEL_EVERY === 0) {
-    res = call('POST', `/orders/${orderId}/cancel`, null, member, `c-${key}`, '/orders/{orderId}/cancel');
-    if (!record(trends, 'order_cancel', stage, res, 200)) return;
-    refundAmount.add(res.json('data.refundedAmount'));
-  }
+  if (i % CANCEL_EVERY === 0 && !cancelOrder(trends, 'order_cancel', stage, member, orderId, `c-${key}`)) return;
 
   const s = stageOf(stage, started);
   if (s) {

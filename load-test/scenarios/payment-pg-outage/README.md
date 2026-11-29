@@ -6,7 +6,7 @@
 load-test/run.sh payment-pg-outage
 ```
 
-- 결제 흐름은 `payment-baseline`과 같다(장바구니 담기 → 주문 → 결제 시작 → 승인 → 주문 조회, 열 번째 흐름마다 취소). 흐름은 `lib/payment.js`의 `cartPaymentFlow`에 있다.
+- 결제 흐름은 `payment-baseline`과 같다(장바구니 담기 → 주문 → 결제 시작 → 승인 → 주문 조회, 열 번째 흐름마다 취소). 흐름은 `lib/payment.js`의 `cartPaymentFlow`에, 구간·속도·장애 스위치는 `lib/pg-outage.js`에 있다. `order-cancel-pg-outage`도 같은 것을 쓴다.
 - `before.sh`·`after.sh`·`seed.sql`은 `payment-baseline`의 파일을 가리키는 링크다.
 - 속도는 점심 시간대에 결제가 초당 20건 일어나는 큰 쇼핑몰을 가정한 값이다. 흐름 초당 20건과 상품 목록 조회 초당 200건을 6분 30초 동안 같은 속도로 보낸다.
 
