@@ -124,7 +124,7 @@ class ClosePaymentUseCaseIntegrationTest {
 	@BeforeEach
 	void stubGateway() {
 		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.unanswered("결제사를 부르지 않는다",
+			.willReturn(PgRefundResult.unanswered(true, "결제사를 부르지 않는다",
 				new PgCallRecord(PgErrorType.TIMEOUT, null, null, null)));
 	}
 

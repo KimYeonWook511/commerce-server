@@ -434,7 +434,7 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 	/** 답을 못 받아 결과를 모르는 환불로 남긴다. 그 확정을 이 시험이 손에 쥐고 순서를 세운다 */
 	private void givenGatewayUnanswered() {
 		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.unanswered("응답 없음",
+			.willReturn(PgRefundResult.unanswered(true, "응답 없음",
 				new PgCallRecord(PgErrorType.TIMEOUT, null, null, "{}")));
 	}
 

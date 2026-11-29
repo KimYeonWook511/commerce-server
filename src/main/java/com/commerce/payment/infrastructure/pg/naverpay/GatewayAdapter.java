@@ -133,12 +133,13 @@ public class GatewayAdapter implements PaymentGatewayPort {
 		PgOutcome transportOutcome = transportOutcome(exchange);
 		if (transportOutcome != null) {
 			logFailure("취소", payment.getPgPaymentId(), transportOutcome, exchange.errorType().name(), exchange.httpStatus());
-			return refundFailure(transportOutcome, false, null, transportMessage(exchange), callRecord(exchange, null));
+			return refundFailure(transportOutcome, false, gatewayFault(exchange), null,
+				transportMessage(exchange), callRecord(exchange, null));
 		}
 
 		GatewayResponse<CancelBody> response = readBody(exchange, new TypeReference<>() {});
 		if (response == null || response.getCode() == null) {
-			return PgRefundResult.unanswered("취소 응답을 읽지 못했다", parseFailureRecord(exchange));
+			return PgRefundResult.unanswered(gatewayFault(exchange), "취소 응답을 읽지 못했다", parseFailureRecord(exchange));
 		}
 
 		// 중복 요청을 뜻하는 상태 코드와 함께 이전 응답이 실려 오는 경우가 여기로 온다. 상태 코드가
@@ -150,7 +151,7 @@ public class GatewayAdapter implements PaymentGatewayPort {
 
 		if (outcome != PgOutcome.SUCCEEDED) {
 			logFailure("취소", payment.getPgPaymentId(), outcome, response.getCode(), exchange.httpStatus());
-			return refundFailure(outcome, true, code.map(CancelCode::getReviewCode).orElse(null), message, callRecord);
+			return refundFailure(outcome, true, false, code.map(CancelCode::getReviewCode).orElse(null), message, callRecord);
 		}
 		return PgRefundResult.succeeded(payHistId(response), message, callRecord);
 	}
@@ -326,6 +327,7 @@ public class GatewayAdapter implements PaymentGatewayPort {
 	private PgRefundResult refundFailure(
 		PgOutcome outcome,
 		boolean answered,
+		boolean gatewayFault,
 		RefundReviewCode reviewCode,
 		String message,
 		PgCallRecord callRecord
@@ -333,8 +335,8 @@ public class GatewayAdapter implements PaymentGatewayPort {
 		return switch (outcome) {
 			case UNKNOWN -> answered
 				? PgRefundResult.unsettled(message, callRecord)
-				: PgRefundResult.unanswered(message, callRecord);
-			case RETRYABLE_FAILURE -> PgRefundResult.retryableFailure(answered, message, callRecord);
+				: PgRefundResult.unanswered(gatewayFault, message, callRecord);
+			case RETRYABLE_FAILURE -> PgRefundResult.retryableFailure(answered, gatewayFault, message, callRecord);
 			// 검토 코드가 없는 채로 사람에게 넘기면 돈이 나갔는지를 알 수 없다. 표에 없는 코드는 여기까지
 			// 오지 않지만, 표를 늘릴 때 빠뜨려도 조사할 근거는 남게 둔다.
 			case TERMINAL_FAILURE -> PgRefundResult.terminalFailure(
