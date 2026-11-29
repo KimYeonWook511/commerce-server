@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.error
@@ -30,8 +31,10 @@ class FakePgTestCase(unittest.TestCase):
         self.port = free_port()
         env = {k: v for k, v in os.environ.items() if not k.startswith('FAKE_PG_')}
         env.update(self.env, FAKE_PG_PORT=str(self.port))
+        self.stderr = tempfile.TemporaryFile()
+        self.addCleanup(self.stderr.close)
         self.process = subprocess.Popen([sys.executable, '-I', SERVER], env=env,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                        stdout=subprocess.DEVNULL, stderr=self.stderr)
         self.addCleanup(self.stop_server)
         deadline = time.monotonic() + 5
         while True:
@@ -59,6 +62,10 @@ class FakePgTestCase(unittest.TestCase):
 
     def stats(self):
         return self.call('GET', '/__stats')[1]
+
+    def server_stderr(self):
+        self.stderr.seek(0)
+        return self.stderr.read().decode()
 
     def change_fault(self, body):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -188,6 +195,15 @@ class ChunkedBodyTest(FakePgTestCase):
 
             conn.sendall(b'GET /__stats HTTP/1.1\r\nHost: fake\r\n\r\n')
             self.assertEqual(self.read_status(stream), 200)
+
+    def test_connection_closed_mid_chunked_body_leaves_no_error(self):
+        with socket.create_connection(('127.0.0.1', self.port), timeout=5) as conn:
+            conn.sendall(b'POST /history/FAKE.pay.1000.1 HTTP/1.1\r\nHost: fake\r\n'
+                         b'Transfer-Encoding: chunked\r\n\r\n3a\r\n{"approvalType"')
+        time.sleep(0.2)
+
+        self.assertEqual(self.stats()['history_calls'], 0)
+        self.assertNotIn('Traceback', self.server_stderr())
 
     @staticmethod
     def read_status(stream):

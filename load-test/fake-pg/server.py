@@ -261,9 +261,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(length).decode() if length else ''
 
     def read_chunked_body(self):
+        """본문을 다 받기 전에 연결이 끊기면 None을 돌려준다."""
         chunks = []
         while True:
-            size = int(self.rfile.readline().split(b';', 1)[0].strip(), 16)
+            line = self.rfile.readline()
+            if not line.strip():
+                return None
+            size = int(line.split(b';', 1)[0].strip(), 16)
             if size == 0:
                 # 마지막 조각 뒤의 trailer를 빈 줄까지 읽는다
                 while self.rfile.readline() not in (b'\r\n', b'\n', b''):
@@ -312,6 +316,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.read_body()
+        if raw is None:
+            self.close_connection = True
+            return
         if self.path == '/__fault':
             self.change_fault(raw)
             return
