@@ -82,4 +82,4 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - spec은 세 가지 이름으로 가른다. 구현 spec과 내부 spec은 그 폴더의 문서 전체를 가리킨다.
   - **기능 spec**: 모든 플랫폼이 지킬 무엇을, 왜. 기능 spec 저장소에 있다.
   - **구현 spec**: 동결된 기능 spec을 이 저장소에서 구현하거나 기능 spec대로 버그를 고치는 작업. spec-harness의 `implement` skill로 `docs/spec-harness/implementations/`에 만든다.
-  - **내부 spec**: 기능 spec과 무관한 이 저장소 안의 작업. spec-harness의 `run` skill로 `docs/spec-harness/specs/`에 만든다. 이렇게 나누기 전의 기록은 `docs/spec-harness/specs/_archive/`에 섞여 있다.
+  - **내부 spec**: 기능 spec과 무관한 이 저장소 안의 작업. spec-harness의 `run` skill로 `docs/spec-harness/specs/`에 만든다.
