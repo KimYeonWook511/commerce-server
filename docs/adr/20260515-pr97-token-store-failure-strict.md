@@ -1,6 +1,6 @@
 # 인증 토큰 Redis 저장 실패는 strict 정책으로 즉시 실패시킨다
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-token-store-failure-503](20261201-pr431-token-store-failure-503.md)
 - Date: 2026-05-15
 - 부분 대체: PR#288. 아래 Decision 중 **`AuthException(INTERNAL_ERROR)`로 500을 답하는 것**이 503으로 답하는 것으로 대체됐다([20260712-pr288-infra-unavailable-503](20260712-pr288-infra-unavailable-503.md)). 나머지(토큰 저장과 조회가 실패하면 즉시 실패시키는 것)는 유지된다.
 

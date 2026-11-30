@@ -1,6 +1,6 @@
 # 실제로 돌아간 금액을 결제 행에 저장한다 (환불 표를 더해 구하지 않는다)
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-refund-succeeded-amount-without-reconcile](20261201-pr431-refund-succeeded-amount-without-reconcile.md)
 - Date: 2026-09-01
 
 ## Context
