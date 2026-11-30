@@ -64,7 +64,7 @@ docs/adr/20260622-pr245-payment-escalation-retry.md
 
 ### 대체를 적는 법
 
-새 결정이 기존 결정을 대체하면 옛 ADR의 머리말만 바꾸고 본문은 건드리지 않는다. Status 줄에는 값만 적고 설명은 Date 줄 아래에 따로 적는다. log4brains는 Status 줄에 설명이 붙으면 아는 상태가 아니라고 보고 draft로 표시한다.
+새 결정이 기존 결정을 대체하면 옛 ADR의 머리말만 바꾸고 본문은 건드리지 않는다. Status 줄에는 값만 적고 설명은 Date 줄 아래에 따로 적는다. log4brains는 `accepted` 뒤에 설명이 붙으면 아는 상태가 아니라고 보고 draft로 표시하고, `superseded by [링크]` 뒤에 설명이 붙으면 대체한 ADR로 잇지 못한다.
 
 - **일부만 대체(부분 대체)**: Status는 `accepted` 그대로 두고, 무엇이 어떤 PR로 대체됐고 무엇이 남았는지 `부분 대체` 줄에 적는다. 또 대체되면 줄을 하나 더 적는다.
 - **전체 대체**: Status를 `superseded by [링크]`로 바꾼다. `superseded`는 결정 **전체**가 대체됐을 때만 쓴다. 링크만으로 설명이 모자라면 `대체 설명` 줄을 적는다.
