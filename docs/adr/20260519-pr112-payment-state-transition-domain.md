@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-05-19
+- 부분 대체: PR#305. 아래 Decision 중 **`REQUESTED`에서만 전이를 허용하는 것과 오류 코드 이름**이 결제 상태가 다시 나뉘며 대체됐고, 이미 종착한 결제의 반려는 거부하지 않고 전이만 건너뛴다([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)). 나머지(도메인 메서드가 전이를 검증하고 어긋나면 500으로 거부하는 것)는 유지된다.
 
 ## Context
 

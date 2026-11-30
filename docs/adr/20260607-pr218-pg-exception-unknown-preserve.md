@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-07
+- 부분 대체: PR#305. 아래 Decision 중 **연결 실패를 결과 불명으로 보존하는 것**이 다시 시도할 수 있는 실패로 대체됐다([20260816-pr305-pg-response-four-outcomes-transport-first](20260816-pr305-pg-response-four-outcomes-transport-first.md)). 나머지(보낸 뒤이거나 보냈는지 모르면 결과 불명으로 보존하는 것, 성공인데 본문이 비면 결과 불명으로 두는 것)는 유지된다.
 
 ## Context
 

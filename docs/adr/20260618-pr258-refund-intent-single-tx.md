@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-06-18
+- 부분 대체: PR#305. 아래 Decision 중 **환불 의도를 CANCEL 결제로 남기는 것**이 독립된 환불 행으로 대체됐다([20260816-pr305-refund-independent-aggregate](20260816-pr305-refund-independent-aggregate.md)).
+- 부분 대체: PR#340. 아래 Decision 중 **주문을 한 번에 취소하는 `order.cancel()` 호출**이 결제완료 주문의 품목 취소 관문으로 대체됐다([20260906-pr340-separate-gate-for-paid-cancel](20260906-pr340-separate-gate-for-paid-cancel.md)). 나머지(환불 의도와 주문 취소와 재고 복구를 한 트랜잭션으로 커밋하는 것, 결제사 호출을 커밋 뒤에 best-effort로 하는 것)는 유지된다.
 
 ## Context
 

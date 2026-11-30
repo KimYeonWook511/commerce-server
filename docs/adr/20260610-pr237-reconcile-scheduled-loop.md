@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-06-10
+- 부분 대체: PR#305. 아래 Decision 중 **이력 조회로 확정하는 것**이 이력에 없으면 승인을 다시 불러 확정하는 것으로 대체됐다([20260816-pr305-payment-reconcile-reauthorize-to-confirm](20260816-pr305-payment-reconcile-reauthorize-to-confirm.md)).
+- 부분 대체: PR#333. 아래 Consequences 중 **한 주기 처리량을 배치 size로 제한하는 것**이 대상을 개수로 자르지 않는 것으로 대체됐다([20260904-pr333-reconcile-round-no-target-cap](20260904-pr333-reconcile-round-no-target-cap.md)). 나머지(`@Scheduled`와 서비스 루프로 구현하는 것, 건별로 커밋하고 결제사 호출을 트랜잭션 밖에 두는 것)는 유지된다.
 
 ## Context
 

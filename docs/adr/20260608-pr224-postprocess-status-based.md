@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-08
+- 부분 대체: PR#305. 아래 Decision 중 **취소 결제 행과 failCode로 취소 대사·취소 보상 대상을 가르는 것**이 결제와 환불의 정책을 나누며 대체됐다([20260816-pr305-postprocess-policy-split-by-domain](20260816-pr305-postprocess-policy-split-by-domain.md)). 나머지(대사 대상을 상태로 고르는 것)는 유지된다.
 
 ## Context
 

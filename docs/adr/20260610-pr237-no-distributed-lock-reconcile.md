@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-10
+- 부분 대체: PR#305. 아래 Decision 중 **`uk_payment_approved_order_key`로 이중 성공 확정을 막는 것**이 활성 슬롯의 유일 제약으로 대체됐다([20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)). 나머지(분산 락을 두지 않는 것, 이중 처리를 멱등성으로 방어하는 것)는 유지된다.
 
 ## Context
 

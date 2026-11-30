@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-18
+- 부분 대체: PR#305. 아래 Decision 중 **중복 여부로 갈라 보상하거나 환불 없이 통지하고 `FAILED`로 두는 것**이 가르지 않고 승인을 반려하는 것으로 대체됐다([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)). 나머지(주문이 이미 결제완료일 때 결제를 성공으로 맞추지 않는 것)는 유지된다.
 
 ## Context
 

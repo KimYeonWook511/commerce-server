@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-10
+- 부분 대체: PR#305. 아래 Decision 중 **`FAILED`와 failCode, CANCEL 행으로 종착시키고 통지하는 것**이 `REJECTED` 종결과 환불 생성을 한 트랜잭션으로 커밋하는 것으로 대체됐다([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)). 나머지(대사가 확인한 승인의 주문이 이미 취소됐으면 환불하는 것)는 유지된다.
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-09
+- 부분 대체: PR#305. 아래 Decision 중 **승인 슬롯 제약을 이름 전체로 비교하는 것**이 그 제약이 없어지며 대체됐다([20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)). 나머지(예외 변환기 빈을 두지 않는 것, 제약을 `getConstraintName()`으로 식별하는 것)는 유지된다.
 
 ## Context
 

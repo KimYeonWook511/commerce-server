@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-06-05
 - 부분 대체: PR#305. 아래 Decision 중 **두 테이블 분리·예약 슬롯·예약 재사용 정책**은 예약 테이블이 결제 행으로 흡수되며 대체됐다([20260816-pr305-payment-row-absorbs-reservation](20260816-pr305-payment-row-absorbs-reservation.md)). 나머지(식별자 참조, 외부 호출을 트랜잭션 밖에 두는 경계)는 유지된다.
+- 부분 대체: PR#305. 아래 Decision 중 **승인 슬롯(`approved_order_key`)과 EXISTS로 완료를 판단하는 것**이 결제 행의 활성 슬롯으로 대체됐고([20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)), `POST /payments/reserve`는 `POST /payments`가 됐다. 나머지(조건을 벗어난 행을 NULL로 비우는 유일 제약 방식, 결과를 모르는 동안 결제 시작을 막는 것, 이미 성공한 승인 재요청에 앞 결과로 응답하는 것)는 유지된다.
 
 ## Context
 

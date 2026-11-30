@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-10
+- 부분 대체: PR#305. 아래 Decision 중 **결제 상태를 4개로 유지하고 보상된 승인을 `FAILED`와 CANCEL 행으로 두는 것**이 `REJECTED`와 환불 행으로 대체됐고([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)), 스캔 시간 상한은 없어졌다([20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)). 나머지(결제 상태에 `MANUAL_REVIEW`를 두지 않는 것)는 유지된다.
 
 ## Context
 
