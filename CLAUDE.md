@@ -69,7 +69,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 - 영문 용어 뒤 조사는 붙여 쓴다(`race가`, `mock으로`). 의존명사와 일반 명사는 띄어 쓴다(`mock 응답`, `thread 간`).
 - 다른 문서는 파일이나 절 이름으로 가리킨다. 줄·장 번호는 문서가 조금만 바뀌어도 어긋나므로 쓰지 않는다.
 - 도구 호출 인자와 파일 내용의 한국어는 `\uXXXX`로 이스케이프하지 않는다(`json.dump`는 `ensure_ascii=False`).
-- README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. spec 문서와 ADR은 각자의 템플릿 서식을 따른다.
+- README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. 구현 spec·내부 spec과 ADR은 각자의 템플릿 서식을 따른다.
 - 문서를 고쳤으면 머지 전에 `doc-review` skill로 검사한다.
 
 ---
@@ -78,3 +78,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 
 - `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 설정은 `.spec-harness/config.json`에, 작업 공간은 `docs/spec-harness/`에 있다.
 - 기능 spec 저장소에 동결된 기능 spec을 구현하는 작업만 spec-harness의 `implement` skill로 한다. 가져온 기능 spec은 읽기만 한다.
+- spec은 세 가지 이름으로 가른다. 구현 spec과 내부 spec은 그 폴더의 문서 전체를 가리킨다.
+  - **기능 spec**: 모든 플랫폼이 지킬 무엇을, 왜. 기능 spec 저장소에 있다.
+  - **구현 spec**: 동결된 기능 spec을 이 저장소에서 구현하거나 기능 spec대로 버그를 고치는 작업. spec-harness의 `implement` skill로 `docs/spec-harness/implementations/`에 만든다.
+  - **내부 spec**: 기능 spec과 무관한 이 저장소 안의 작업 가운데 spec-harness로 하기로 한 것. spec-harness의 `run` skill로 `docs/spec-harness/specs/`에 만든다. 이렇게 나누기 전의 기록은 `docs/spec-harness/specs/_archive/`에 섞여 있다.
