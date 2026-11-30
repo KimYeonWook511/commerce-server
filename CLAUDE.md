@@ -16,7 +16,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 
 1. 답변은 한국어로, 코드 식별자는 영어로 쓴다.
 2. 불명확하면 구현 전에 묻는다. 쓰이지 않는 코드를 미리 만들지 않는다.
-3. 머지된 작업 기록은 고치지 않는다. 대상은 `docs/tasks/`, `docs/spec-harness/**/_archive/`, `docs/ddd/` 회고, 기존 ADR이다(supersede할 때는 옛 ADR의 머리말만 바꾼다. `docs/adr/README.md`의 "대체를 적는 법"). 머지 뒤에 바뀐 내용은 루트 문서로 남긴다.
+3. 머지된 작업 기록은 고치지 않는다. 대상은 `docs/tasks/`, `docs/spec-harness/**/_archive/`, `docs/ddd/` 회고, 기존 ADR이다(supersede할 때는 `docs/adr/README.md`의 "대체를 적는 법"을 따른다). 머지 뒤에 바뀐 내용은 루트 문서로 남긴다.
 4. 코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다. 근거가 필요하면 문장으로 적는다.
 
 ---
