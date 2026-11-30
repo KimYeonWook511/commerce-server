@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-07-11
+- 부분 대체: PR#288. 아래 Decision 중 **의미 분류를 7개로 두는 것**에 `UNAVAILABLE`(503)이 더해졌고, 저장소 장애를 500으로 답하던 `AuthExceptionHandler`가 없어졌다([20260712-pr288-infra-unavailable-503](20260712-pr288-infra-unavailable-503.md)). 나머지(도메인 예외가 HTTP 상태를 모르는 것, 분류와 상태의 매핑을 HTTP 경계가 갖는 것)는 유지된다.
 
 ## Context
 

@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-09-07
+- 부분 대체: PR#344. 아래 Consequences 중 **결제를 다시 시작하면 정리가 영영 일어나지 않는 것과 재고가 풀리는 최대 시간**이 주문 만료가 승인을 부르지 않은 결제를 함께 종결하며 대체됐다([20261022-pr344-order-expiry-closes-payment](20261022-pr344-order-expiry-closes-payment.md)). 남은 것은 아래 줄에 적는다.
+- 부분 대체: PR#389. 아래 Consequences 중 **결제 전 주문을 회원에게 어떻게 보여줄지 정하지 않은 것**이 회원 주문 조회를 만들며 정해졌다([20261123-pr389-order-query-contract-status-names](20261123-pr389-order-query-contract-status-names.md)). 나머지(결제 전 주문의 회원 취소를 거부하는 것, 그 거부를 멱등 재생 판정 뒤와 승인 결과 미상 검사 앞에서 하는 것)는 유지된다.
 
 ## Context
 

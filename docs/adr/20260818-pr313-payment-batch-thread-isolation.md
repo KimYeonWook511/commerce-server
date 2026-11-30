@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-08-18
+- 부분 대체: PR#333. 아래 Decision 중 **결제 후처리 진입점을 모두 전용 풀 하나에 두는 것**이 대사 둘을 대사 전용 풀로 옮기는 것으로 대체됐다([20260904-pr333-reconcile-dedicated-thread-pool](20260904-pr333-reconcile-dedicated-thread-pool.md)). 나머지(결제 후처리를 공용 풀 밖에서 돌리는 것, 공용 풀도 직접 만드는 것, 진입점이 빈 이름을 상수로 가리키는 것)는 유지된다.
 
 ## Context
 
