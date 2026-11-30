@@ -1,6 +1,6 @@
 # Payment에 @Version 낙관 락을 도입해 같은 행 동시 전이 lost update를 막는다
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-payment-optimistic-lock-retry-scope](20261201-pr431-payment-optimistic-lock-retry-scope.md)
 - Date: 2026-06-12
 
 ## Context

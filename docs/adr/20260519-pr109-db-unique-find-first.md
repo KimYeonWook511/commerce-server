@@ -1,6 +1,6 @@
 # DB unique 위반은 안전망 500으로 위임하고 정상 흐름은 사전 `find`로 처리한다 (find-first 패턴 통일)
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-unique-violation-find-first](20261201-pr431-unique-violation-find-first.md)
 - Date: 2026-05-19
 - 부분 대체: PR#226. 아래 Decision 중 **adapter가 유일 제약 위반을 잡지 않는 것**이 정해진 결제 유일 제약 위반은 adapter가 도메인 예외로 옮기는 것으로 대체됐다([20260608-pr226-duplicate-payment-adapter-mapping](20260608-pr226-duplicate-payment-adapter-mapping.md)). 남은 것은 아래 줄에 적는다.
 - 부분 대체: PR#281. 아래 Decision의 **Application에서 `DuplicateKeyException`을 catch하지 않는 것**과 Consequences의 **Application이 `org.springframework.dao`에 의존하지 않는 것**이 구현에 묶이지 않은 DAO 추상 예외는 다뤄도 되는 것으로 대체됐다([20260711-pr281-persistence-exception-exposure-boundary](20260711-pr281-persistence-exception-exposure-boundary.md)). 남은 것은 아래 줄에 적는다.

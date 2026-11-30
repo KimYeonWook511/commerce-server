@@ -1,6 +1,6 @@
 # Hibernate 6.x ENUM 매핑은 `@JdbcTypeCode(SqlTypes.VARCHAR)`로 회피한다
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-enum-varchar-mapping](20261201-pr431-enum-varchar-mapping.md)
 - Date: 2026-05-26
 - 부분 대체: PR#179. 아래 Decision 중 **enum 컬럼 길이를 적지 않는 것**에 여러 컬럼을 묶은 유일 제약의 enum 컬럼은 길이를 적는 예외가 생겼다([20260601-pr179-unique-column-length](20260601-pr179-unique-column-length.md)). 나머지(`@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙이는 것)는 유지된다.
 

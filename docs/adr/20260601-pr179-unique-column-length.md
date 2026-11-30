@@ -1,6 +1,6 @@
 # multi-column unique constraint 대상 컬럼은 `@Column(length=...)`을 명시한다
 
-- Status: accepted
+- Status: superseded by [20261201-pr431-unique-key-column-length](20261201-pr431-unique-key-column-length.md)
 - Date: 2026-06-01
 - 부분 대체: PR#184. 아래 Decision 중 **`halt_on_error`를 local에 켜는 것**이 Flyway를 도입하며 없어졌다([20260602-pr184-flyway-migration](20260602-pr184-flyway-migration.md)). 나머지(여러 컬럼을 묶은 유일 제약의 String·enum 컬럼에 길이를 적는 규칙)는 유지된다.
 
