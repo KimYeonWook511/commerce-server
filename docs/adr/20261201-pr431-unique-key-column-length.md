@@ -19,3 +19,4 @@ multi-column `@UniqueConstraint`에 포함되는 String/Enum 컬럼은 `@Column(
 
 - 제약이 조용히 빠지는 사고를 막는다. `validate`는 유일 제약이 없는 것을 검사하지 않는다.
 - 새 제약을 만들 때마다 길이를 계산해야 한다.
+- 새 entity에서 뜻이 같은 컬럼은 같은 길이로 맞춘다(→ PR#179).
