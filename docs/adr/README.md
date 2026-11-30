@@ -44,7 +44,7 @@ docs/adr/                     ← 실제 ADR (결정 1개 = 파일 1개)
 - **Title** — 결정을 단언하는 한 문장
 - **Status** — `proposed` / `accepted` / `superseded by [링크]`. 값만 적는다(아래 "대체를 적는 법")
 - **Context** — 어떤 상황·제약 때문에 필요했나
-- **Decision** — 무엇을 결정했나. 하나만 적고, 결정이 여럿이면 ADR을 나눈다
+- **Decision** — 무엇을 결정했나. 하나만 적고, 결정이 여럿이면 ADR을 나눈다. 옛 ADR을 대체하며 남는 결정을 옮겨 적을 때는 나누지 않는다
 - **Consequences** — 얻는 것과 감수하는 trade-off
 
 ### 대체를 적는 법
