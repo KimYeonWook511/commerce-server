@@ -23,7 +23,7 @@ LEVELS = (  # (점수 상한, 동그라미, 라벨, 할 일). 동그라미 색�
     (15, '🟢', 'risk:low', 'Codex 리뷰만 본다'),
     (35, '🟡', 'risk:medium', '사람이 diff를 한 번 훑는다'),
     (60, '🟠', 'risk:high', '사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다'),
-    (100, '🔴', 'risk:critical', '사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
+    (100, '🔴', 'risk:critical', '사람이 근거가 된 설계 기록(ADR·구현 spec·내부 spec)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다'),
 )
 MARKER = '<!-- risk-score -->'
 
