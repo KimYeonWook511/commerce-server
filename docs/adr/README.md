@@ -79,7 +79,7 @@ docs/adr/20260622-pr245-payment-escalation-retry.md
 
 ## 작업 중 결정의 staging
 
-**spec-harness로 진행하는 작업**은 결정을 그 작업의 구현 spec이나 내부 spec 폴더의 `adr.md`에 모았다가 마지막에 루트로 옮긴다. **그 밖의 작업**은 결정이 확정되는 PR에서 `docs/adr/`에 파일을 직접 추가한다.
+**spec-harness로 진행하는 작업**은 결정을 그 작업의 spec 폴더(구현 spec은 `docs/spec-harness/implementations/<spec명>/`, 내부 spec은 `docs/spec-harness/specs/<spec명>/`)의 `adr.md`에 모았다가 마지막에 루트로 옮긴다. **그 밖의 작업**은 결정이 확정되는 PR에서 `docs/adr/`에 파일을 직접 추가한다.
 
 | | staging | 루트 승격 |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ docs/adr/20260622-pr245-payment-escalation-retry.md
 - **staging 파일은 하나다.** 위 "결정 하나당 파일 하나"는 `docs/adr/`에만 적용되고 staging은 작업 중 임시 보관이라 해당하지 않는다. staging 파일도 git으로 추적해 PR에서 리뷰어가 볼 수 있다.
 - **staging의 번호는 그 작업 안에서만 통한다.** 승격할 때 결정 하나가 파일 하나가 되고 파일명은 위 "파일명 규칙"을 따른다. staging 번호는 그때 사라진다.
 - **승격은 append만 한다.** 루트 ADR을 수정·삭제하지 않는다. 기존 결정을 대체하면 새 파일에 supersede 관계를 적고 옛 파일은 위 "대체를 적는 법"대로 바꾼다.
-- **staging 파일 자체도 함께 보존된다.** 작업 기록을 그 spec 폴더가 있던 자리의 `_archive/`로 승격할 때 딸려 가며 그 사본은 **"이 작업이 그 결정에 어떻게 도달했나"의 맥락**이다. 루트 ADR이 결정의 정본이고 그쪽은 참고 자료다.
+- **staging 파일 자체도 함께 보존된다.** 작업 기록을 `docs/spec-harness/implementations/_archive/`(구현 spec)나 `docs/spec-harness/specs/_archive/`(내부 spec)로 승격할 때 딸려 가며 그 사본은 **"이 작업이 그 결정에 어떻게 도달했나"의 맥락**이다. 루트 ADR이 결정의 정본이고 그쪽은 참고 자료다.
 - **staging에 쌓는 시점은 결정이 나는 때다.** 마지막에 몰아 쓰지 않는다 — 그러면 왜 그렇게 정했는지가 이미 흐려져 있다.
 
 ---
