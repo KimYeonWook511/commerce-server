@@ -11,7 +11,7 @@ Hibernate 6의 MySQL dialect는 `@Enumerated(EnumType.STRING)`을 MySQL `ENUM` �
 
 ## Decision
 
-모든 entity의 `@Enumerated(EnumType.STRING)` 필드에 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 부착한다. 컬럼 길이는 명시하지 않고 Hibernate 기본값(VARCHAR(255))을 사용하되, 여러 컬럼을 묶은 유일 제약에 들어가는 enum 컬럼은 길이를 명시한다. 신규로 추가되는 entity의 `@Enumerated(EnumType.STRING)` 필드도 동일 패턴을 따른다.
+모든 entity의 `@Enumerated(EnumType.STRING)` 필드에 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 부착한다. 컬럼 길이는 명시하지 않고 Hibernate 기본값(VARCHAR(255))을 사용하되, 여러 컬럼을 묶은 유일 제약에 들어가는 enum 컬럼은 길이를 명시한다. 길이 규칙 전부터 있던 `ProcessedEvent.consumerType`은 한도 안이라 그대로 둔다(→ PR#179). 신규로 추가되는 entity의 `@Enumerated(EnumType.STRING)` 필드도 동일 패턴을 따른다.
 
 ## Consequences
 
