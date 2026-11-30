@@ -1,8 +1,7 @@
 # standalone CANCEL 결제 대사를 신설해 환불을 보장하고, FAILED는 escalation으로 surface한다
 
-- Status: superseded by [20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)
+- Status: accepted
 - Date: 2026-06-18
-- 대체 설명: 환불이 독립된 행이 되면서 취소 결제 행과 환불의 실패 상태가 없어졌다. 환불 대사는 결과가 정해질 때까지 회수를 멈추지 않고, 자동으로 더 진행할 수 없는 환불은 검토 대기로 간다([20260816-pr305-refund-no-automatic-failure-terminal](20260816-pr305-refund-no-automatic-failure-terminal.md)).
 
 ## Context
 
