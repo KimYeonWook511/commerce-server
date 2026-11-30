@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-08-16
+- 부분 대체: PR#326. 아래 Decision 중 **누적 환불액 하나**가 돌려주기로 한 금액과 실제로 돌아간 금액 둘로 나뉘었고([20260901-pr326-store-settled-amount-on-payment-row](20260901-pr326-store-settled-amount-on-payment-row.md)), 환불이 성공으로 확정될 때도 결제 행을 함께 갱신한다([20260901-pr326-refund-settlement-updates-payment-row](20260901-pr326-refund-settlement-updates-payment-row.md)). 남은 것은 아래 줄에 적는다.
+- 부분 대체: PR#344. 아래 Consequences 중 **경계를 넘는 트랜잭션이 셋이라는 것**에 주문 만료(주문과 결제)가 더해졌다([20261022-pr344-order-expiry-closes-payment](20261022-pr344-order-expiry-closes-payment.md)). 나머지(환불이 독립된 aggregate 루트인 것, 한도를 결제사가 승인한 금액을 기준으로 환불을 열 때 판정하는 것)는 유지된다.
 
 ## Context
 

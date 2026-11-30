@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-05-29
+- 부분 대체: PR#248. 아래 Decision 중 **새로 만드는 Service에만 적용하는 것**이 모든 도메인으로 넓어졌고([20260614-pr248-no-class-level-transactional](20260614-pr248-no-class-level-transactional.md)), 트랜잭션 밖 흐름과 트랜잭션 단위작업의 클래스 이름은 outer Service와 Processor에서 `UseCase`와 `Service`로 바뀌었다([20260614-pr248-application-role-suffix](20260614-pr248-application-role-suffix.md)). 나머지(class-level `@Transactional`을 쓰지 않는 것, 재시도 흐름을 트랜잭션 밖에 두는 것)는 유지된다.
 
 ## Context
 

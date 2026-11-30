@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-05-15
+- 부분 대체: PR#248. 아래 Decision 중 **`NOT_SUPPORTED` 애너테이션**이 트랜잭션을 열지 않는 useCase로 옮기며 없어졌다([20260614-pr248-application-role-suffix](20260614-pr248-application-role-suffix.md)). 나머지(회원 등록이 커밋된 뒤에 토큰을 Redis에 저장하는 것)는 유지된다.
 
 ## Context
 

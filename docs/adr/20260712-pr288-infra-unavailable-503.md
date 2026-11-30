@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-07-12
 - 부분 대체: PR#410. 아래 Consequences 중 **로그 분담**(상세 스택은 끝단 핸들러가 ERROR로 한 번 남긴다)이 503은 예외 처리기가 ERROR로 남기지 않고 장애를 알아챈 자리가 WARN으로 남기는 것으로 대체됐다([20261127-pr410-unavailable-not-error-logged](20261127-pr410-unavailable-not-error-logged.md)). 나머지(인프라 일시 장애를 공통 예외의 `UNAVAILABLE` 503으로 자동 매핑)는 유지된다.
+- 부분 대체: PR#362. 아래 Decision 중 **상속을 application이 잡아서 삼키느냐로 정하는 것**이 잡히지 않고 새어 나갔을 때 자동 응답이 맞는 답인지로 정하는 것으로 대체됐다([20261118-pr362-exception-type-and-inheritance-split](20261118-pr362-exception-type-and-inheritance-split.md)). 나머지(물러날 경로가 있는 멱등 저장소 장애는 `RuntimeException`을 상속한 전용 타입으로 두는 것)는 유지된다.
 
 ## Context
 

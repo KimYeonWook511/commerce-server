@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-08-16
+- 부분 대체: PR#337. 아래 Decision 중 **초과 거절의 원인을 같은 결제의 다른 환불로 설명하고 그 건을 확정하는 것**이 자기가 든 환불의 시도만 이력에서 찾는 것으로 대체됐다([20260904-pr337-refund-settles-only-its-own-row](20260904-pr337-refund-settles-only-its-own-row.md)). 나머지(결과를 네 갈래로 나누는 것, 응답 코드보다 전송 판정을 먼저 보는 것, 초과 거절을 바로 확정하지 않고 이력을 읽는 것)는 유지된다.
 
 ## Context
 

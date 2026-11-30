@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-08-16
+- 부분 대체: PR#322. 아래 Decision 중 **첫 상태의 이름**이 `REQUESTED`에서 `READY`로 바뀌었다. 남은 것은 아래 줄에 적는다.
+- 부분 대체: PR#338. 아래 Decision 중 **검토 코드 네 개**에 금액 기록이 어긋나 확정할 수 없는 경우가 더해졌다([20260904-pr338-broken-amount-record-goes-to-review](20260904-pr338-broken-amount-record-goes-to-review.md)). 나머지(상태를 다섯으로 두는 것, 자동으로 도달하는 종착이 `SUCCEEDED` 하나인 것)는 유지된다.
 
 ## Context
 

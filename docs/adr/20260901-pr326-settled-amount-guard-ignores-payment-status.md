@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-09-01
+- 부분 대체: PR#338. 아래 Consequences 중 **가드에 걸린 확정을 대사가 매 주기 되풀이하는 것**이 그 환불을 검토 대기로 옮기는 것으로 대체됐다([20260904-pr338-broken-amount-record-goes-to-review](20260904-pr338-broken-amount-record-goes-to-review.md)). 나머지(결제 상태를 조건으로 삼지 않는 것, 불변식을 검사해 거부하는 것)는 유지된다.
 
 ## Context
 
