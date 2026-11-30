@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-10
-- 부분 대체: PR#344. 아래 Decision 중 **만료에서 제외하는 결제**가 승인을 부른 뒤의 결제로 바뀌었고, 승인을 아직 부르지 않은 결제는 만료가 함께 종결한다([20261022-pr344-order-expiry-closes-payment](20261022-pr344-order-expiry-closes-payment.md)). 나머지(제외할 주문을 묻는 port를 order가 두고 payment adapter가 구현하는 것, chunk의 주문을 한 번에 조회하는 것)는 유지된다.
+- 부분 대체: PR#344. 아래 Decision 중 **만료에서 제외하는 결제**가 승인을 부른 뒤의 결제로 바뀌었고, 승인을 아직 부르지 않은 결제는 만료가 함께 종결한다([20261022-pr344-order-expiry-closes-payment](20261022-pr344-order-expiry-closes-payment.md)). **order가 payment를 직접 다루지 않는 것**도 만료 반영이 결제를 직접 다루는 것으로 대체됐다([20261022-pr344-order-expiry-handles-payment-directly](20261022-pr344-order-expiry-handles-payment-directly.md)). 나머지(제외할 주문을 고르는 조회만 order의 port를 payment adapter가 구현하는 것, chunk의 주문을 한 번에 조회하는 것)는 유지된다.
 
 ## Context
 
