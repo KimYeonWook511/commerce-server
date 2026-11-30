@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-07-12
-- 부분 대체: PR#410. 아래 Consequences 중 **로그 분담(상세 스택은 끝단 핸들러가 ERROR로 한 번 남긴다)**이 503은 예외 처리기가 ERROR로 남기지 않고 장애를 알아챈 자리가 WARN으로 남기는 것으로 대체됐다([20261127-pr410-unavailable-not-error-logged](20261127-pr410-unavailable-not-error-logged.md)). 나머지(인프라 일시 장애를 공통 예외의 `UNAVAILABLE` 503으로 자동 매핑)는 유지된다.
+- 부분 대체: PR#410. 아래 Consequences 중 **로그 분담**(상세 스택은 끝단 핸들러가 ERROR로 한 번 남긴다)이 503은 예외 처리기가 ERROR로 남기지 않고 장애를 알아챈 자리가 WARN으로 남기는 것으로 대체됐다([20261127-pr410-unavailable-not-error-logged](20261127-pr410-unavailable-not-error-logged.md)). 나머지(인프라 일시 장애를 공통 예외의 `UNAVAILABLE` 503으로 자동 매핑)는 유지된다.
 
 ## Context
 
