@@ -1,7 +1,8 @@
 # 승인 진입에 주문 기준 성공결제 사전 차단을 추가한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)
 - Date: 2026-06-09
+- 대체 설명: 승인 진입의 성공 결제 조회가 없어지고, 결제 시작 시점에 잡는 활성 슬롯이 두 번째 결제를 막는다.
 
 ## Context
 

@@ -1,7 +1,8 @@
 # 대사 재조회 backoff 간격은 단일 고정 값으로 둔다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)
 - Date: 2026-06-19
+- 대체 설명: 다시 집는 간격이 회차마다 벌어진다.
 
 ## Context
 

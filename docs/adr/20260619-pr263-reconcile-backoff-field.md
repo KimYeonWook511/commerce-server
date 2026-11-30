@@ -1,7 +1,8 @@
 # 대사 재조회 backoff를 status-직교 `next_reconcile_at` 필드 + 스캔 게이트로 구현한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-reconcile-three-timestamps-and-precommit](20260816-pr305-reconcile-three-timestamps-and-precommit.md)
 - Date: 2026-06-19
+- 대체 설명: `next_reconcile_at`이 없어지고, 마지막으로 집은 시각과 회차로 다음에 집을 때를 계산한다.
 
 ## Context
 

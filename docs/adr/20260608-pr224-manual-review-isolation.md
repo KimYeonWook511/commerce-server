@@ -1,7 +1,8 @@
 # mismatch·자동 포기·대사 장기 미해소를 MANUAL_REVIEW로 격리하고 RelatedOrderStatus를 제거한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-postprocess-policy-split-by-domain](20260816-pr305-postprocess-policy-split-by-domain.md)
 - Date: 2026-06-08
+- 대체 설명: 셋을 하나로 묶던 분류값이 없어졌다. 결제 키 불일치는 결제를 실패로 종결하고 알리며, 자동으로 더 진행할 수 없는 환불은 환불의 검토 대기 상태로 간다. 오래 풀리지 않는 결제는 알리되 회수를 멈추지 않는다.
 
 ## Context
 

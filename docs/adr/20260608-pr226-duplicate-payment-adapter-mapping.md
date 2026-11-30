@@ -1,7 +1,8 @@
 # 이중결제 탐지를 application raw DAO catch에서 adapter 도메인 예외 매핑으로 전환한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)
 - Date: 2026-06-08
+- 대체 설명: 승인이 성공한 뒤 이중결제를 알아채 되돌리던 경로가 없어지고, 결제 시작 시점에 잡는 활성 슬롯이 두 번째 결제를 막는다. 제약명 식별은 그 전에 PR#228이 바꿨다([20260609-pr228-constraint-name-identification](20260609-pr228-constraint-name-identification.md)).
 
 ## Context
 
