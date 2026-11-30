@@ -77,7 +77,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 ## spec-harness
 
 - `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 설정은 `.spec-harness/config.json`에, 작업 공간은 `docs/spec-harness/`에 있다.
-- 작은 작업도 spec-harness로 한다. 사용자가 쓰지 말라고 하면 쓰지 않는다.
+- 새로 시작하는 작업은 작아도 spec-harness의 `run` skill로 한다. 사용자가 쓰지 말라고 한 작업은 뺀다.
 - 기능 spec 저장소에 동결된 기능 spec을 구현하는 작업만 spec-harness의 `implement` skill로 한다. 가져온 기능 spec은 읽기만 한다.
 - spec은 세 가지 이름으로 가른다. 구현 spec과 내부 spec은 그 폴더의 문서 전체를 가리킨다.
   - **기능 spec**: 모든 플랫폼이 지킬 무엇을, 왜. 기능 spec 저장소에 있다.
