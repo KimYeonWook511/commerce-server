@@ -13,9 +13,7 @@
 
 모든 도메인의 application 클래스에 class-level `@Transactional` 부착을 금지한다. 모든 트랜잭션 경계는 method-level `@Transactional`로만 표현한다.
 
-retry loop를 포함하는 `UseCase`는 어노테이션 없이 두고, 트랜잭션 경계는 별도 `Service` 빈의 method-level `@Transactional`이 책임진다.
-
-retry/멱등 등 트랜잭션 외부에서 처리해야 할 흐름은 `UseCase`가 어노테이션 없이 담당하고, 실제 트랜잭션은 별도 `Service` 빈에 method-level `@Transactional`로 둔다. retry attempt마다 빈 경계를 넘어가며 새 트랜잭션·새 persistence context가 시작되고, self-invocation 함정이 회피된다.
+retry loop·멱등처럼 트랜잭션 외부에서 처리해야 할 흐름은 `UseCase`가 어노테이션 없이 담당하고, 트랜잭션 경계는 별도 `Service` 빈의 method-level `@Transactional`이 책임진다. retry attempt마다 빈 경계를 넘어가며 새 트랜잭션·새 persistence context가 시작되고, self-invocation 함정이 회피된다.
 
 ## Consequences
 
