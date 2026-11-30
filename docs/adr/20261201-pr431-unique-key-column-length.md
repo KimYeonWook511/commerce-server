@@ -13,7 +13,7 @@
 
 multi-column `@UniqueConstraint`에 포함되는 String/Enum 컬럼은 `@Column(length=...)`을 명시한다. 합계 바이트가 InnoDB unique key 한도(3072 bytes)를 넘지 않도록 산정한다. 이 규칙은 enum 컬럼의 길이를 적지 않는 결정의 좁은 예외다.
 
-길이 규칙을 정할 때 이미 있던 제약은 한도 안에 드는 것을 확인했으므로 그대로 둔다(→ PR#179). `Order.idempotencyKey`가 여기에 든다.
+길이 규칙을 정할 때 이미 있던 제약은 한도 안에 드는 것을 확인했으므로 그대로 둔다(→ PR#179). `Order.idempotencyKey`와 `ProcessedEvent`의 `eventId`·`consumerType`이 여기에 든다.
 
 ## Consequences
 
