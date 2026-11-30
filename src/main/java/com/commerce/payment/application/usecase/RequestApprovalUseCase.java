@@ -153,7 +153,8 @@ public class RequestApprovalUseCase {
 
 	private ApprovalResult resolve(Payment payment, PgApproveResult result) {
 		return switch (result.outcome()) {
-			case SUCCEEDED -> toResult(payment, confirmApprovalUseCase.confirmApproved(payment, result));
+			case SUCCEEDED -> toResult(payment,
+				confirmApprovalUseCase.confirmApproved(payment, result, PgCallSource.MEMBER_REQUEST));
 			// 답은 받았는데 그 답이 결과를 정하지 못했다. 이력을 읽으면 풀린다.
 			case UNKNOWN -> result.answered() ? resolveFromHistory(payment) : leaveUnknown(payment, result.message());
 			// 요청 흐름의 첫 호출이라 앞선 승인이 없다. 종결해 슬롯을 풀어야 회원이 다시 결제할 수 있다.
@@ -177,7 +178,8 @@ public class RequestApprovalUseCase {
 			PgHistoryResult history =
 				paymentGatewayPort.readHistory(payment, PgHistoryScope.ALL, PgCallSource.MEMBER_REQUEST);
 			permit.complete(history.gatewayFault());
-			return toResult(payment, confirmApprovalUseCase.confirmFromHistory(payment, history));
+			return toResult(payment,
+				confirmApprovalUseCase.confirmFromHistory(payment, history, PgCallSource.MEMBER_REQUEST));
 		} finally {
 			permit.release();
 		}

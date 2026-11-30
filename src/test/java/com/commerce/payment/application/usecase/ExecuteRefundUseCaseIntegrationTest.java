@@ -193,7 +193,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 	void send_whenNotAnswered_keepsRefundAndMarksUnknown() {
 		Payment payment = savePayment();
 		Refund refund = saveRefund(payment);
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		RefundStatus status = executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
 
@@ -208,7 +208,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 	void send_whenRetryableFailure_keepsStatusAndOpensNextAttempt() {
 		Payment payment = savePayment();
 		Refund refund = saveRefund(payment);
-		givenRefundResult(PgRefundResult.retryableFailure(true, "앞선 취소가 처리 중", callRecord(PgErrorType.NONE)));
+		givenRefundResult(PgRefundResult.retryableFailure(true, false, "앞선 취소가 처리 중", callRecord(PgErrorType.NONE)));
 
 		RefundStatus status = executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
 
@@ -251,7 +251,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 		Refund refund = saveRefund(payment);
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
 		assertThat(refund.getAttemptSeq()).isZero();
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
 
@@ -324,7 +324,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 	void send_whenSentTwice_writesSeparateCallLogRows() {
 		Payment payment = savePayment();
 		Refund refund = saveRefund(payment);
-		givenRefundResult(PgRefundResult.retryableFailure(true, "점검 중", callRecord(PgErrorType.NONE)));
+		givenRefundResult(PgRefundResult.retryableFailure(true, false, "점검 중", callRecord(PgErrorType.NONE)));
 		executeRefundUseCase.send(payment, refund, PgCallSource.MEMBER_REQUEST);
 
 		// 사람이 되살린 건이 다시 보내지는 자리를 대신해, 같은 사건을 한 번 더 발송 대상으로 만든다.
@@ -505,7 +505,7 @@ class ExecuteRefundUseCaseIntegrationTest {
 		refund.markUnknown();
 		Refund unsettled = refundPersistence.save(refund);
 		String keyBefore = unsettled.getPgIdempotencyKey();
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		executeRefundUseCase.resend(payment, unsettled, PgCallSource.BATCH);
 

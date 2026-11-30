@@ -770,6 +770,138 @@ class GatewayAdapterTest {
 		batchServer.verify();
 	}
 
+	// ── 취소 호출: 결제사가 제대로 답하지 못했나 ─────────────────────
+
+	@DisplayName("취소 호출이 연결에 실패하면 결제사가 제대로 답하지 못한 것으로 보고 다시 시도할 수 있는 실패 갈래는 그대로다")
+	@Test
+	void refund_whenConnectionRefused_marksGatewayFault() {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withException(new ConnectException("connection refused")));
+
+		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.RETRYABLE_FAILURE);
+		assertThat(result.answered()).isFalse();
+		assertThat(result.reviewCode()).isNull();
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("취소 응답을 받지 못하거나 읽다 실패하면 결제사가 제대로 답하지 못한 것으로 보고 결과 불명 갈래는 그대로다")
+	@Test
+	void refund_whenNotResponded_marksGatewayFault() {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withException(new SocketTimeoutException("read timed out")));
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withException(new IOException("boom")));
+
+		PgRefundResult timedOut = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+		PgRefundResult readFailed = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		for (PgRefundResult result : List.of(timedOut, readFailed)) {
+			assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+			assertThat(result.answered()).isFalse();
+			assertThat(result.reviewCode()).isNull();
+			assertThat(result.gatewayFault()).isTrue();
+		}
+	}
+
+	@DisplayName("취소 호출이 서버 오류나 요청 제한으로 끝나면 결제사가 제대로 답하지 못한 것으로 보고 갈래는 그대로다")
+	@ParameterizedTest(name = "HTTP {0} → {1}")
+	@CsvSource({
+		"500, UNKNOWN",
+		"503, UNKNOWN",
+		"429, RETRYABLE_FAILURE"
+	})
+	void refund_whenServerErrorOrTooManyRequests_marksGatewayFault(int status, PgOutcome outcome) {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.answered()).isFalse();
+		assertThat(result.reviewCode()).isNull();
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("성공 상태로 온 취소 본문이 없거나 결과 코드를 읽지 못하면 결제사가 제대로 답하지 못한 것으로 보고 결과 불명 갈래는 그대로다")
+	@ParameterizedTest(name = "본문 [{0}]")
+	@ValueSource(strings = {"", "not-a-json", "{\"message\":\"응답\"}"})
+	void refund_whenResultCodeUnreadableWithSuccessStatus_marksGatewayFault(String body) {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
+		assertThat(result.answered()).isFalse();
+		assertThat(result.reviewCode()).isNull();
+		assertThat(result.gatewayFault()).isTrue();
+	}
+
+	@DisplayName("결제사가 취소에 결과 코드로 답하면 성공·거절·중복 요청이라도 결제사 실패로 보지 않고 갈래는 그대로다")
+	@ParameterizedTest(name = "HTTP {0} {1} → {2}")
+	@CsvSource({
+		"200, Success, SUCCEEDED, ",
+		"200, Fail, TERMINAL_FAILURE, REQUEST_REJECTED",
+		"200, OverRemainAmount, TERMINAL_FAILURE, REFUNDABLE_AMOUNT_EXCEEDED",
+		"200, PreCancelNotComplete, RETRYABLE_FAILURE, ",
+		"200, SomethingNobodyKnows, UNKNOWN, ",
+		"409, Success, SUCCEEDED, ",
+		"409, Fail, TERMINAL_FAILURE, REQUEST_REJECTED"
+	})
+	void refund_whenResultCodeRead_doesNotMarkGatewayFault(
+		int status,
+		String code,
+		PgOutcome outcome,
+		RefundReviewCode reviewCode
+	) {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		String body = "Success".equals(code) ? cancelSuccessResponse() : cancelResponse(code);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status))
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(body));
+
+		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.answered()).isTrue();
+		assertThat(result.reviewCode()).isEqualTo(reviewCode);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
+	@DisplayName("요청 제한을 뺀 취소 요청 거절과 3xx는 본문이 없어도 결제사 실패로 보지 않고 갈래는 그대로다")
+	@ParameterizedTest(name = "HTTP {0} → {1}")
+	@CsvSource({
+		"409, UNKNOWN, false, ",
+		"401, RETRYABLE_FAILURE, false, ",
+		"403, RETRYABLE_FAILURE, false, ",
+		"400, TERMINAL_FAILURE, true, REQUEST_REJECTED",
+		"302, UNKNOWN, false, "
+	})
+	void refund_whenClientErrorOrRedirectWithoutBody_doesNotMarkGatewayFault(
+		int status,
+		PgOutcome outcome,
+		boolean answered,
+		RefundReviewCode reviewCode
+	) {
+		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
+		server.expect(requestTo(CANCEL_URL))
+			.andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
+
+		assertThat(result.outcome()).isEqualTo(outcome);
+		assertThat(result.answered()).isEqualTo(answered);
+		assertThat(result.reviewCode()).isEqualTo(reviewCode);
+		assertThat(result.gatewayFault()).isFalse();
+	}
+
 	// ── 이력 조회 ────────────────────────────────────────────────
 
 	@DisplayName("부분취소로 기록된 항목을 환불로 읽는다")

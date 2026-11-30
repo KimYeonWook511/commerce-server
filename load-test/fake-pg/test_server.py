@@ -1,4 +1,4 @@
-"""가짜 결제사의 장애 설정 테스트. 서버를 빈 포트에 띄워 HTTP로 부른다.
+"""가짜 결제사의 장애 설정과 취소 기록 테스트. 서버를 빈 포트에 띄워 HTTP로 부른다.
 
 실행: python3 -I -m unittest discover -s load-test/fake-pg
 """
@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.error
@@ -30,8 +31,10 @@ class FakePgTestCase(unittest.TestCase):
         self.port = free_port()
         env = {k: v for k, v in os.environ.items() if not k.startswith('FAKE_PG_')}
         env.update(self.env, FAKE_PG_PORT=str(self.port))
+        self.stderr = tempfile.TemporaryFile()
+        self.addCleanup(self.stderr.close)
         self.process = subprocess.Popen([sys.executable, '-I', SERVER], env=env,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                        stdout=subprocess.DEVNULL, stderr=self.stderr)
         self.addCleanup(self.stop_server)
         deadline = time.monotonic() + 5
         while True:
@@ -59,6 +62,10 @@ class FakePgTestCase(unittest.TestCase):
 
     def stats(self):
         return self.call('GET', '/__stats')[1]
+
+    def server_stderr(self):
+        self.stderr.seek(0)
+        return self.stderr.read().decode()
 
     def change_fault(self, body):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -140,6 +147,74 @@ class RuntimeFaultTest(FakePgTestCase):
         self.change_fault({'endpoint': 'APPROVE', 'delay_ms': 15000})
 
         self.assertTrue(self.stats()['faults_ever_on'])
+
+
+class CancelsTest(FakePgTestCase):
+
+    def cancel(self, payment_id, amount, attempt_key, idempotency_key):
+        form = urllib.parse.urlencode({'paymentId': payment_id, 'cancelAmount': amount,
+                                       'merchantPayTransactionKey': attempt_key}).encode()
+        request = urllib.request.Request(f'http://127.0.0.1:{self.port}/cancel', data=form, method='POST')
+        request.add_header('Content-Type', 'application/x-www-form-urlencoded')
+        request.add_header('X-NaverPay-Idempotency-Key', idempotency_key)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_lists_only_executed_cancels_with_attempt_key(self):
+        self.timed_approve('pay')
+        payment_id = 'FAKE.pay.1000.1'
+
+        self.assertEqual(self.cancel(payment_id, 300, 'refund-a-0', 'refund-a-0'), 200)
+        # 같은 멱등키의 재요청은 앞 응답을 돌려줄 뿐 취소를 다시 실행하지 않는다
+        self.assertEqual(self.cancel(payment_id, 300, 'refund-a-0', 'refund-a-0'), 409)
+        self.assertEqual(self.cancel(payment_id, 200, 'refund-b-1', 'refund-b-1'), 200)
+        # 남은 금액을 넘는 취소는 실행되지 않는다
+        self.assertEqual(self.cancel(payment_id, 5000, 'refund-c-0', 'refund-c-0'), 200)
+
+        status, cancels = self.call('GET', '/__cancels')
+        self.assertEqual(status, 200)
+        self.assertEqual(cancels, [
+            {'paymentId': payment_id, 'merchantPayTransactionKey': 'refund-a-0', 'amount': 300},
+            {'paymentId': payment_id, 'merchantPayTransactionKey': 'refund-b-1', 'amount': 200},
+        ])
+
+
+class ChunkedBodyTest(FakePgTestCase):
+
+    def test_next_request_on_same_connection_after_chunked_body(self):
+        body = b'{"approvalType":"CANCEL","pageNumber":1,"rowsPerPage":100}'
+        with socket.create_connection(('127.0.0.1', self.port), timeout=5) as conn:
+            stream = conn.makefile('rb')
+            conn.sendall(b'POST /history/FAKE.pay.1000.1 HTTP/1.1\r\nHost: fake\r\n'
+                         b'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n'
+                         + b'%x\r\n' % len(body) + body + b'\r\n0\r\n\r\n')
+            self.assertEqual(self.read_status(stream), 200)
+
+            conn.sendall(b'GET /__stats HTTP/1.1\r\nHost: fake\r\n\r\n')
+            self.assertEqual(self.read_status(stream), 200)
+
+    def test_connection_closed_mid_chunked_body_leaves_no_error(self):
+        with socket.create_connection(('127.0.0.1', self.port), timeout=5) as conn:
+            conn.sendall(b'POST /history/FAKE.pay.1000.1 HTTP/1.1\r\nHost: fake\r\n'
+                         b'Transfer-Encoding: chunked\r\n\r\n3a\r\n{"approvalType"')
+        time.sleep(0.2)
+
+        self.assertEqual(self.stats()['history_calls'], 0)
+        self.assertNotIn('Traceback', self.server_stderr())
+
+    @staticmethod
+    def read_status(stream):
+        status = int(stream.readline().split()[1])
+        length = 0
+        while (line := stream.readline()) not in (b'\r\n', b''):
+            name, _, value = line.decode().partition(':')
+            if name.lower() == 'content-length':
+                length = int(value)
+        stream.read(length)
+        return status
 
 
 class StartupFaultTest(FakePgTestCase):

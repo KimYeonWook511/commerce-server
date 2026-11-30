@@ -6,7 +6,7 @@
 load-test/run.sh payment-pg-outage
 ```
 
-- 결제 흐름은 `payment-baseline`과 같다(장바구니 담기 → 주문 → 결제 시작 → 승인 → 주문 조회, 열 번째 흐름마다 취소). 흐름은 `lib/payment.js`의 `cartPaymentFlow`에 있다.
+- 결제 흐름은 `payment-baseline`과 같다(장바구니 담기 → 주문 → 결제 시작 → 승인 → 주문 조회, 열 번째 흐름마다 취소). 흐름은 `lib/payment.js`의 `cartPaymentFlow`에, 구간·속도·장애 스위치는 `lib/pg-outage.js`에 있다. `order-cancel-pg-outage`도 같은 것을 쓴다.
 - `before.sh`·`after.sh`·`seed.sql`은 `payment-baseline`의 파일을 가리키는 링크다.
 - 속도는 점심 시간대에 결제가 초당 20건 일어나는 큰 쇼핑몰을 가정한 값이다. 흐름 초당 20건과 상품 목록 조회 초당 200건을 6분 30초 동안 같은 속도로 보낸다.
 
@@ -69,4 +69,4 @@ load-test/run.sh payment-pg-outage --jar before=<develop jar> --jar after=<이 �
 
 ## 대조
 
-`after.sh`가 가짜 결제사 기록과 DB를 대조한다. 이 시나리오는 장애를 켜므로 `load-test/fake-pg/README.md`의 "대조"에서 "장애를 넣었을 때" 기준으로 판정한다. 측정 끝에 장애를 꺼도 가짜 결제사의 `faults_ever_on`이 남아 그 기준을 고른다.
+`after.sh`가 환불이 다 나가기를 기다린 뒤 가짜 결제사 기록과 DB를 대조한다(`load-test/fake-pg/README.md`의 "측정 뒤 확인"). 이 시나리오는 장애를 켜므로 `load-test/fake-pg/README.md`의 "대조"에서 "장애를 넣었을 때" 기준으로 판정한다. 측정 끝에 장애를 꺼도 가짜 결제사의 `faults_ever_on`이 남아 그 기준을 고른다.

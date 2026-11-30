@@ -171,7 +171,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		String lookalike = refund.getRefundKey() + "9-1";
 		givenHistory(PgHistoryResult.succeeded(List.of(
 			refundEntry(lookalike, true), refundEntry("RF-someone-else-1", true)), "성공"));
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		reconcileRefundUseCase.reconcile();
 
@@ -186,7 +186,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Payment payment = savePayment();
 		Refund refund = unknownRefund(payment);
 		givenHistory(PgHistoryResult.succeeded(List.of(refundEntry(refund.attemptKey(), false)), "성공"));
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		reconcileRefundUseCase.reconcile();
 
@@ -239,7 +239,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Refund refund = unknownRefund(payment);
 		String keyBefore = refund.getPgIdempotencyKey();
 		givenHistory(PgHistoryResult.succeeded(List.of(refundEntry(refund.attemptKey(), false)), "성공"));
-		givenRefundResult(PgRefundResult.retryableFailure(true, "서비스 점검 중", callRecord(PgErrorType.NONE)));
+		givenRefundResult(PgRefundResult.retryableFailure(true, false, "서비스 점검 중", callRecord(PgErrorType.NONE)));
 
 		reconcileRefundUseCase.reconcile();
 
@@ -256,7 +256,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Payment payment = savePayment();
 		Refund refund = unknownRefund(payment);
 		givenHistory(PgHistoryResult.succeeded(List.of(), "성공"));
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		reconcileRefundUseCase.reconcile();
 
@@ -289,7 +289,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Payment payment = savePayment();
 		Refund refund = unknownRefund(payment);
 		givenHistory(PgHistoryResult.succeeded(List.of(), "성공"));
-		givenRefundResult(PgRefundResult.retryableFailure(true, "앞선 취소가 처리 중", callRecord(PgErrorType.NONE)));
+		givenRefundResult(PgRefundResult.retryableFailure(true, false, "앞선 취소가 처리 중", callRecord(PgErrorType.NONE)));
 
 		reconcileRefundUseCase.reconcile();
 
@@ -433,7 +433,7 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Refund refund = inProgressRefund(payment);
 		Payment before = reloadPayment(payment);
 		givenHistory(PgHistoryResult.succeeded(List.of(), "성공"));
-		givenRefundResult(PgRefundResult.unanswered("응답 없음", callRecord(PgErrorType.TIMEOUT)));
+		givenRefundResult(PgRefundResult.unanswered(true, "응답 없음", callRecord(PgErrorType.TIMEOUT)));
 
 		reconcileRefundUseCase.reconcile();
 

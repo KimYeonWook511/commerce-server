@@ -168,7 +168,7 @@ class RefundPostProcessConcurrencyTest {
 			refundCallCount.incrementAndGet();
 			// 요청 흐름이 그 호출을 붙들고 있는 구간을 그대로 재현한다.
 			reconcileFinished.await(5, TimeUnit.SECONDS);
-			return PgRefundResult.unanswered("응답 없음", callRecord());
+			return PgRefundResult.unanswered(true, "응답 없음", callRecord());
 		}).given(paymentGatewayPort).refund(any(), any(), any());
 
 		CountDownLatch done = new CountDownLatch(2);

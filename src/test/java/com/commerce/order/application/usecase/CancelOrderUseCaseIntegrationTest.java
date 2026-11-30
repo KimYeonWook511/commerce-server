@@ -296,7 +296,7 @@ class CancelOrderUseCaseIntegrationTest {
 	void cancel_whenGatewayDoesNotAnswer_answersInProgress() {
 		Fixture fixture = paidOrder();
 		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.unanswered("응답 없음",
+			.willReturn(PgRefundResult.unanswered(true, "응답 없음",
 				new PgCallRecord(PgErrorType.TIMEOUT, null, null, null)));
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(

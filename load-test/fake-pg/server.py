@@ -4,7 +4,8 @@
 
 결제창이 없으므로 결제 번호(paymentId)는 k6가 만든다. 번호 안에 결제 키·금액·회원 번호를 담아
 (`FAKE.<merchantPayKey>.<금액>.<회원 번호>`) 승인 요청이 오면 번호를 풀어 답한다.
-승인·취소 기록은 메모리에 남기고 GET /__stats(건수)와 GET /__approved(승인한 결제 키)로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
+승인·취소 기록은 메모리에 남기고 GET /__stats(건수), GET /__approved(승인한 결제 키),
+GET /__cancels(실행한 취소와 시도 키)로 내준다. 측정 뒤 DB와 대조하는 데 쓴다.
 장애 설정은 실행 중에 POST /__fault로 바꿀 수 있다.
 """
 import json
@@ -252,8 +253,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def read_body(self):
+        # 우리 서버는 JSON 본문(이력 조회)을 chunked로 보낸다. 읽지 않고 두면 남은 조각을 같은 연결의
+        # 다음 요청으로 읽어 400으로 끊고, 우리 서버는 그 요청을 응답 없음으로 본다
+        if 'chunked' in self.headers.get('Transfer-Encoding', '').lower():
+            return self.read_chunked_body()
         length = int(self.headers.get('Content-Length') or 0)
         return self.rfile.read(length).decode() if length else ''
+
+    def read_chunked_body(self):
+        """본문을 다 받기 전에 연결이 끊기면 None을 돌려준다."""
+        chunks = []
+        while True:
+            line = self.rfile.readline()
+            if not line.strip():
+                return None
+            size = int(line.split(b';', 1)[0].strip(), 16)
+            if size == 0:
+                # 마지막 조각 뒤의 trailer를 빈 줄까지 읽는다
+                while self.rfile.readline() not in (b'\r\n', b'\n', b''):
+                    pass
+                return b''.join(chunks).decode()
+            chunks.append(self.rfile.read(size))
+            self.rfile.readline()
 
     def do_GET(self):
         if self.path == '/__stats':
@@ -267,6 +288,15 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 keys = [p['merchantPayKey'] for p in payments.values()]
             self.send_json(200, keys)
+        elif self.path == '/__cancels':
+            # 실행한 취소와 그 시도 키. 같은 멱등키의 재요청(409)은 취소를 다시 실행하지 않으므로 없다.
+            # 측정 뒤 한 환불에 취소가 두 번 나갔는지 환불 한 건씩 대조하는 데 쓴다
+            with lock:
+                cancels = [{'paymentId': payment_id,
+                            'merchantPayTransactionKey': c['merchantPayTransactionKey'],
+                            'amount': c['amount']}
+                           for payment_id, p in payments.items() for c in p['cancels']]
+            self.send_json(200, cancels)
         else:
             self.send_json(404, {'message': 'not found'})
 
@@ -286,6 +316,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.read_body()
+        if raw is None:
+            self.close_connection = True
+            return
         if self.path == '/__fault':
             self.change_fault(raw)
             return

@@ -34,6 +34,7 @@ import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTes
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgCallRecord;
+import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.application.service.RefundService;
 import com.commerce.payment.domain.Payment;
@@ -124,7 +125,7 @@ class ClosePaymentUseCaseIntegrationTest {
 	@BeforeEach
 	void stubGateway() {
 		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.unanswered("결제사를 부르지 않는다",
+			.willReturn(PgRefundResult.unanswered(true, "결제사를 부르지 않는다",
 				new PgCallRecord(PgErrorType.TIMEOUT, null, null, null)));
 	}
 
@@ -143,7 +144,8 @@ class ClosePaymentUseCaseIntegrationTest {
 		Payment payment = inProgressPayment();
 
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		Payment closed = reload(payment);
 		assertThat(closed.getStatus()).isEqualTo(PaymentStatus.REJECTED);
@@ -166,7 +168,8 @@ class ClosePaymentUseCaseIntegrationTest {
 		Payment payment = inProgressPayment();
 		int approvedAmount = payment.getAmount() + 2_000;
 
-		closePaymentUseCase.rejectAmountMismatch(payment, approvedAmount, PG_TRANSACTION_ID);
+		closePaymentUseCase.rejectAmountMismatch(payment, approvedAmount, PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		Payment closed = reload(payment);
 		assertThat(closed.getCloseCode()).isEqualTo(PaymentCloseCode.AMOUNT_MISMATCH);
@@ -184,7 +187,8 @@ class ClosePaymentUseCaseIntegrationTest {
 		Long versionBefore = reload(payment).getVersion();
 
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		Payment closed = reload(payment);
 		// 이 갱신이 없으면 동시에 온 두 요청이 서로를 감지하지 못한다.
@@ -197,7 +201,8 @@ class ClosePaymentUseCaseIntegrationTest {
 	void refundTransition_whenNotSettling_leavesPaymentRowUntouched() {
 		Payment payment = inProgressPayment();
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 		Payment afterRejection = reload(payment);
 
 		// 반려가 커밋 뒤에 이미 보내 그 환불은 결과 불명이다. 확정이 아닌 걸음은 결제를 그대로 둬야 한다.
@@ -215,7 +220,8 @@ class ClosePaymentUseCaseIntegrationTest {
 	void refundCompletion_whenSettling_raisesSucceededAmountAndVersion() {
 		Payment payment = inProgressPayment();
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 		Payment afterRejection = reload(payment);
 
 		refundService.complete(onlyRefund().getId(), PG_TRANSACTION_ID);
@@ -235,10 +241,12 @@ class ClosePaymentUseCaseIntegrationTest {
 	void rejectOrderNotPayable_whenExecutedTwice_keepsSingleRefund() {
 		Payment payment = inProgressPayment();
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		closePaymentUseCase.rejectOrderNotPayable(
-			reload(payment), OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			reload(payment), OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		// 금액을 다시 계산하면 앞서 만든 환불이 한도를 잡고 있어 남은 한도가 0이 된다.
 		Refund refund = onlyRefund();
@@ -254,7 +262,8 @@ class ClosePaymentUseCaseIntegrationTest {
 		paymentPersistence.save(payment);
 
 		closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		Payment closed = reload(payment);
 		// 전이가 안 됐다고 환불까지 롤백하면 이미 나간 돈이 그대로 남는다.
@@ -272,7 +281,8 @@ class ClosePaymentUseCaseIntegrationTest {
 		exhaustRefundLimit(payment);
 
 		closePaymentUseCase.rejectOrderNotPayable(
-			reload(payment), OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID);
+			reload(payment), OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST);
 
 		Payment untouched = reload(payment);
 		// 환불이 딸리지 않은 반려 행을 만들면 "반려된 결제에는 되돌릴 근거가 있다"는 대조가 무력해진다.
@@ -292,7 +302,8 @@ class ClosePaymentUseCaseIntegrationTest {
 			.given(refundRepository).save(any(Refund.class));
 
 		assertThatThrownBy(() -> closePaymentUseCase.rejectOrderNotPayable(
-			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID))
+			payment, OrderErrorCode.ORDER_ALREADY_PAID, payment.getAmount(), PG_TRANSACTION_ID,
+			PgCallSource.MEMBER_REQUEST))
 			.isInstanceOf(PaymentException.class);
 
 		Payment untouched = reload(payment);

@@ -1,0 +1,192 @@
+{
+  "spec": "member-refund-circuit",
+  "exported_at": "2026-11-30T03:33:43.931541+09:00",
+  "phases": [
+    {
+      "phase": "1-guard",
+      "completed_at": "2026-11-29T22:46:43.286239+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "refund-gateway-fault",
+          "status": "completed",
+          "summary": "PgRefundResult에 gatewayFault를 더하고(succeeded·unsettled·terminalFailure는 false 고정, unanswered(gatewayFault, …)·retryableFailure(answered, gatewayFault, …)는 인자로 받으며 answered면 false로 접는다), GatewayAdapter.refund가 결과 코드를 읽지 못한 경로(전송 실패·읽을 수 없는 본문)에서 gatewayFault(exchange)를 넘기고 결과 코드를 읽은 경로는 false로 둔다. GatewayAdapterTest에 응답별 gatewayFault와 기존 갈래(outcome·answered·reviewCode)를 확인하는 테스트를 더한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-29T22:24:30.367690+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "retryableFailure는 PgApproveResult와 같게 ’!answered && gatewayFault’로 접어, 결과 코드로 답한 재시도 실패(점검 중 등)는 넘긴 값과 상관없이 false가 되게 했다. 응답을 읽다 실패하는 경우는 GatewayClient가 IOException 같은 일반 예외를 TIMEOUT으로 분류하므로 IOException으로 테스트했다. 기존 테스트의 mock 결과는 호출 기록이 TIMEOUT이라 unanswered에 true를, answered=true인 retryableFailure에 fa…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "member-refund-circuit",
+          "status": "completed",
+          "summary": "ExecuteRefundUseCase가 출처가 MEMBER_REQUEST일 때만 READY 확인 뒤·진행 중 전이 전에 PgCallGuard 허락을 받고(거절이면 INFO를 남기고 READY 반환), 결제사 결과를 받는 즉시 gatewayFault로 알리며 finally에서 반납한다. 초과 거절 뒤 이력 조회도 같은 방식으로 허락을 하나 더 받고 거절이면 INFO 후 IN_PROGRESS로 둔다. BATCH·resend는 허락을 받지 않는다. ExecuteRefundUseCaseCircuitIntegrationTest(주문 취소·발송 배치·환불 대사에서 시작, 운영 서킷 값)와 concurrency/ExecuteRefundUseCaseCircuitConcurrencyTest(반열림에서 회원 흐름과 발송 배치 동시 발송)를 더한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-29T22:37:51.651189+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "(1) 진행 중 전이 패배 재현: 처음엔 CancelPaidOrderService를 spy해 취소 커밋 직후 markInProgress를 끼우려 했으나, @MockitoSpyBean이 트랜잭션 프록시 안쪽을 감싸면 같은 영속성 컨텍스트에서 손에 든 환불까지 IN_PROGRESS로 바뀌어 허락을 받기 전에 빠져나가는 공허한 테스트가 될 수 있어 버렸다. 대신 PgCallGuard를 spy해 tryAcquire가 실제 허락을 받은 직후 RefundService.markInProgress로 DB만 먼저 옮기고(willAnswer(...)…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "reject-refund-source",
+          "status": "completed",
+          "summary": "ClosePaymentUseCase의 rejectAmountMismatch·rejectOrderNotPayable과 ConfirmApprovalUseCase의 confirmApproved·confirm·confirmFromHistory가 PgCallSource를 받아 반려 환불 실행에 넘기고, RequestApprovalUseCase는 MEMBER_REQUEST, ReconcilePaymentUseCase는 BATCH를 넘긴다. RequestApprovalUseCaseCircuitIntegrationTest에 승인 응답 뒤 서킷이 열린 반려(주문을 받을 수 없음·금액 어긋남)의 환불이 READY·시도 번호 0으로 남는 테스트를, ReconcilePaymentUseCaseIntegrationTest에 서킷이 열려 있어도 결제 대사의 반려 환불(이력 확정·승인 재요청 두 경로)이 BATCH로 나가고 서킷 상태·결과 수가 그대로인 테스트를 더한다. 바뀐 시그니처를 부르는 기존 테스트도 맞춘다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-29T22:46:35.704783+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) ConfirmApprovalUseCase.confirm도 public이고 반려를 부르므로 confirmApproved·confirmFromHistory와 함께 출처를 받게 했다. 직접 부르는 RequestApprovalUseCaseConcurrencyTest도 맞췄다. 2) 기존 ClosePaymentUseCaseIntegrationTest·ClosePaymentUseCaseConcurrencyTest의 반려 호출에는 MEMBER_REQUEST를 넘겼다. 이 단계 전에 코드에 박혀 있던 값과 같아 테스트의 동작이 바뀌지 않는다…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-measure",
+      "completed_at": "2026-11-30T02:58:15.353332+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "refund-ledger-check",
+          "status": "completed",
+          "summary": "Adds the refund_ledger.py judgment module (per-refund reconciliation of cancels against DB refunds, and the wait verdict) with its unittests, the fake PG GET /__cancels listing that returns executed cancels with their attempt keys, wait-refunds.sh (waits until READY/IN_PROGRESS/UNKNOWN refunds reach 0 and fails on MANUAL_REVIEW or when the default 60-minute limit set by --limit-minutes runs out; 0 means a single check), three refund reconciliation checks in verify.sh that are judged even when faults were injected, and load-test/fake-pg/README.md docs.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-29T22:52:28.957346+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) The three refund reconciliation checks go in verify.sh’s always list, so they are judged even when faults were injected. They are money-mismatch checks, the same kind as the existing payment checks. Existing scenarios fault only APPROVE (payment-pg-outage), and a READY refund that never reached t…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "refund-outage-scenario",
+          "status": "completed",
+          "summary": "Adds the order-cancel-pg-outage load scenario. It shares stages, rates, the fault switch and approve-response judgment with payment-pg-outage through the new lib/pg-outage.js; payment-pg-outage now imports it and behaves the same. setup() prepares 3,600 paid orders through the real cart → order → payment start → approve flow in batches of 50 and fails if any are short. A paid_order_cancel scenario cancels each prepared order once at 20/s during the fault and records paid_order_cancel_<stage>_duration plus completed/in_progress counts. The fault switch toggles APPROVE and CANCEL together (70 s hang). before.sh and seed.sql link to the payment-baseline files. after.sh runs wait-refunds.sh, then verify.sh, then wait-refunds.sh --limit-minutes 0. lib/payment.js gains request/fakePaymentId/cancelOrder helpers. The scenario README and the load-test/README.md scenario list, naming table and directory tree are added or updated.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-29T23:03:25.323834+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) The step says to run the final SUCCEEDED check and then stop the fake PG. But verify.sh always stops the fake PG when it exits (trap EXIT), so the final check (wait-refunds.sh --limit-minutes 0) runs after the fake PG is already down. That check only reads the DB, so the result is the same, and I…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "measure-refund-outage",
+          "status": "completed",
+          "summary": "Measures order-cancel-pg-outage alternately with the pre-change develop jar (4a0e7f4) and this branch's jar (08ff69a) for 2 rounds (all k6_exit=0, after_exit=0) and writes load-test/results/2026-11-30-order-cancel-pg-outage.md: non-payment steps' p95 in the fault-late window was 107-282x the pre-fault p95 before the change and 0.94-1.12x after it (back within 2x from 20 s into the fault), pre-change cancels held about 10.9 s and post-change ones took about 13 ms, post-change deferred refunds all reached SUCCEEDED 1,910 s / 1,908 s after load stopped, and refund/payment reconciliation was 0 in every round, with each completion criterion marked passed.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-11-30T02:58:08.636653+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) A pre-change jar (4a0e7f4) and a fixed jar (HEAD 08ff69a) were each built from a git archive export into separate scratchpad directories, so the worktree was not touched. The scratchpad already had old builds from a previous session, so the jars were rebuilt fresh in new directories (/private/tmp…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

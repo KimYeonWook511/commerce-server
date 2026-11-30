@@ -1,0 +1,1017 @@
+{
+  "generated_at": "2026-11-29T20:33:11+09:00",
+  "closed_at": "2026-11-29T22:17:21.851695+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "C4",
+      "category": "concurrency/verification-window",
+      "severity": "LOW",
+      "origin": "changed",
+      "location": "phases/2-measure/step1.md#구현 지시 3; step2.md#구현 지시 5; architecture.md#부하 측정 구성",
+      "summary": "'모든 환불 SUCCEEDED' 판정을 대기 종료 시점에 한 번만 해, 그 뒤 verify.sh가 기다리는 동안 결제 대사가 만든 반려 환불이 완료가 아니어도 통과한다",
+      "scenario": "대기 종료 → verify.sh가 결제 정리를 기다리는 사이 결제 대사가 반려해 READY 환불 생성 → 대조 세 항목·faulty 모드 refund_not_settled가 잡지 못해 after_exit=0",
+      "evidence": "step2 구현 지시 5 순서; verify.sh faulty 모드는 refund_not_settled 판정 안 함",
+      "same_kind": [
+        "architecture 측정 뒤 확인",
+        "SCN-018"
+      ],
+      "recommendation": "after.sh에서 verify.sh 대조 뒤 판정 모듈로 '모든 환불 SUCCEEDED'를 한 번 더 확인한다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "LOW",
+          "id": "C1"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "R9",
+      "category": "internal-id-reminder-missing",
+      "severity": "LOW",
+      "origin": "unchanged",
+      "location": "phases/2-measure/step1~3.md#주의사항",
+      "summary": "측정 phase step에 코드 주석·테스트 이름 내부 ID 금지 주의가 없다",
+      "scenario": "unittest 이름에 scn019를 넣거나 scenario.js에 SC-001 주석을 남긴다",
+      "evidence": "CLAUDE.md 핵심 규칙 4",
+      "same_kind": [],
+      "recommendation": "서킷 phase step과 같은 문장을 측정 phase step 세 개에 둔다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "L9",
+      "category": "용어 모호(단독 '대사')",
+      "severity": "LOW",
+      "origin": "mixed",
+      "location": "spec.md#Clarifications 2026-11-29, FR-008; adr.md#ADR-L2 배경",
+      "summary": "단독 '대사'가 Clarifications 2026-11-29 첫 항목, FR-008, ADR-L2 배경에 남았다",
+      "scenario": "허락을 받지 않는 범위를 한 대사로 좁혀 읽는다(본문 FR-001이 세 배치를 모두 적어 가능성 낮음)",
+      "evidence": "Clarifications 2026-11-29 '발송 배치·대사(BATCH)'; FR-008·ADR-L2 '대사의 반려 환불'",
+      "same_kind": [
+        "Clarifications 2026-11-28(인터뷰 기록이라 그대로 둠)"
+      ],
+      "recommendation": "용어집 이름(환불 대사·결제 대사)으로 바꾼다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW",
+          "id": "CL1"
+        },
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW",
+          "id": "D1"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "L10",
+      "category": "시나리오 제목 불일치",
+      "severity": "LOW",
+      "origin": "unchanged",
+      "location": "scenarios.md 대응 표 SCN-019; phases/2-measure/step1~3.md 검증 대상",
+      "summary": "SCN-019 제목에 대조 셋째 항목(결제사 취소가 있는데 우리 쪽이 완료가 아닌 건)이 빠져 있다",
+      "scenario": "제목만 보고 두 항목만 대조한다",
+      "evidence": "SCN-019 표 제목 vs 기대 결과·SC-004",
+      "same_kind": [],
+      "recommendation": "제목을 세 항목으로 맞춘다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW",
+          "note": "참고로 짚음"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "새 엔드포인트·응답 필드 없음",
+      "주문 취소 소유 확인은 기존 그대로",
+      "재취소는 결제·요청자·요청 키로 가려 남의 결과가 보이지 않음",
+      "PgCallSource는 코드가 정해 요청으로 조작 불가",
+      "가짜 결제사 새 조회는 127.0.0.1 측정 도구",
+      "관리자 기능 없음",
+      "목록·검색 변경 없음"
+    ],
+    "traceability": [
+      "출시 후 지표로 제외한 SC 없음",
+      "SC-001·002 판정은 결과 문서를 사람이 읽는 설계"
+    ],
+    "clarity": [
+      "미해소 표시 없음",
+      "성능 요구는 p95 2배로 수치화",
+      "step 순서 모순 없음",
+      "plan·spec 엔티티 일치"
+    ],
+    "domain": [
+      "새 엔티티·상태·전이 없음, READY는 발송 배치·IN_PROGRESS는 환불 대사가 빼냄",
+      "data-model·db-schema 미작성 근거가 코드와 맞음",
+      "위험영역 요구마다 불변 시나리오 있음"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 커밋 실패는 IN_PROGRESS로 남아 대사가 확정",
+      "트랜잭션 안 외부 호출 없음",
+      "동시 발송은 진행 중 전이 낙관 락으로 하나",
+      "재취소 멱등은 SCN-010",
+      "Resilience4j 스레드 안전, 인스턴스 하나",
+      "가짜 결제사가 잠금 안에서 멱등키 확인"
+    ],
+    "rules": [
+      "예외 처리 규약 위반 없음",
+      "FR-007은 결제 UNKNOWN 규칙과 무관",
+      "@Transactional 위치 문제 없음",
+      "의존 방향·aggregate 참조 위반 없음",
+      "영속성·낙관 락 변경 없음",
+      "루트 architecture.md 갱신은 Root Sync에서"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id·invariants-at-factory·state-transition-encapsulated·layer-dependency-inward 위반 없음",
+      "서킷 판단을 usecase에 두는 것이 맞음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-004",
+        "SCN-005",
+        "SCN-008",
+        "SCN-009"
+      ],
+      "steps": [
+        "1-guard/step2",
+        "1-guard/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-019"
+      ],
+      "steps": [
+        "1-guard/step2",
+        "1-guard/step3",
+        "2-measure/step1~3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-018"
+      ],
+      "steps": [
+        "1-guard/step2",
+        "1-guard/step3",
+        "2-measure/step1~3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-006",
+        "SCN-007",
+        "SCN-008"
+      ],
+      "steps": [
+        "1-guard/step1",
+        "1-guard/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-011",
+        "SCN-012",
+        "SCN-013"
+      ],
+      "steps": [
+        "1-guard/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-015"
+      ],
+      "steps": [
+        "1-guard/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-013",
+        "SCN-014"
+      ],
+      "steps": [
+        "1-guard/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-008",
+      "scenarios": [
+        "SCN-002",
+        "SCN-005"
+      ],
+      "steps": [
+        "1-guard/step3"
+      ],
+      "note": "금액 불일치 경로 시나리오 없음(T2)"
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-016"
+      ],
+      "steps": [
+        "2-measure/step2",
+        "2-measure/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-017"
+      ],
+      "steps": [
+        "2-measure/step2",
+        "2-measure/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-003",
+        "SCN-018"
+      ],
+      "steps": [
+        "1-guard/step2",
+        "2-measure/step1~3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-004",
+      "scenarios": [
+        "SCN-019"
+      ],
+      "steps": [
+        "2-measure/step1~3"
+      ],
+      "note": "대조 로직을 실행하는 AC가 약함(T1)"
+    },
+    {
+      "key": "SC-005",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002"
+      ],
+      "steps": [
+        "1-guard/step2",
+        "1-guard/step3"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "4d3d9e3f66a7",
+    "plan.md": "34a6a53c7961",
+    "scenarios.md": "f7d7669d3d0b",
+    "architecture.md": "199fbdee88a1",
+    "adr.md": "ad6efb37b9c6",
+    "phases/1-guard/step1.md": "00acd3d56492",
+    "phases/1-guard/step2.md": "c3b5a7625c82",
+    "phases/1-guard/step3.md": "325b2e6f4aa9",
+    "phases/2-measure/step1.md": "a6bf372f0f27",
+    "phases/2-measure/step2.md": "0db7f5f943cf",
+    "phases/2-measure/step3.md": "4ede47bc993e"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "R1",
+          "category": "layer/port-impl-same-layer",
+          "severity": "CRITICAL",
+          "location": "architecture.md#환불 실행의 허락 흐름; plan.md#구조 결정",
+          "summary": "배치 출처용 '아무 일도 하지 않는 허락'이 PgCallPermit(application port)의 구현인데 둘 곳이 정해지지 않았고, 계획상 들어갈 자리는 application usecase뿐이라 port와 구현이 같은 레이어에 놓인다",
+          "scenario": "step 2 구현자가 ExecuteRefundUseCase 안에 PgCallPermit을 구현한 상수·익명 클래스를 만든다 → port와 구현이 같은 application 레이어 → ArchitectureRulesTest가 검사하지 않아 그대로 머지. 다른 구현자는 null·Optional 분기로 만들어 '한 벌 코드'가 깨진다",
+          "evidence": "package-structure.md 'port와 구현은 항상 다른 레이어에 있다'; architecture.md 바뀌지 않는 곳에 PgCallPermit; 현재 구현은 infrastructure/pg/CircuitBreakerPgCallGuard.Permit 하나",
+          "same_kind": [
+            "phases/1-guard/step2.md 구현 지시 2·5",
+            "spec.md Edge Cases 동시 발송 문장(L4)"
+          ],
+          "recommendation": "no-op 허락을 빼고 BATCH면 허락 없이 부르거나, 서킷을 거치지 않는 허락을 infrastructure 구현이 내주게 하고 architecture 표와 step 2를 함께 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K1",
+          "category": "concurrency/losing-branch-unverified",
+          "severity": "HIGH",
+          "location": "scenarios.md#SCN-012, SCN-011; phases/1-guard/step2.md#구현 지시",
+          "summary": "회원 흐름이 진행 중 전이에서 질 때 허락을 반납하는지가 경합 결과에만 맡겨져, 반납 누락이 테스트를 통과할 수 있다",
+          "scenario": "반열림에서 beginCall이 null인 갈래를 finally 밖에서 return하면 진 쪽 허락이 남아 서킷이 반열림에 갇히고 모든 승인이 503. SCN-011에서는 회원 흐름이 거의 늘 이겨 그 갈래가 돌지 않는다",
+          "evidence": "FR-005 '진행 중 전이에서 질 때 반납'; SCN-012는 호출 기록 실패·호출 예외만; testing.md '타이밍을 운에 맡기지 않는다'",
+          "same_kind": [
+            "FR-007 이력 조회 허락이 이력 조회 중 예외로 끝나는 경우의 시나리오 없음"
+          ],
+          "recommendation": "SCN-012에 진행 중 전이 패배(DB는 IN_PROGRESS, 손에 든 환불은 READY)와 이력 조회 중 예외를 정해진 순서로 재현하는 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "id": "C1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "AC가 검증 대상을 실행하지 않음",
+          "severity": "HIGH",
+          "location": "phases/2-measure/step1.md#Acceptance Criteria; step3.md#Acceptance Criteria",
+          "summary": "환불 대조·대기 로직을 실제로 돌리는 AC가 없어 대조가 틀려도 after_exit=0이 나온다",
+          "scenario": "verify.sh 환불 대조가 늘 0건을 내게 잘못 짜여도 step1 AC(bash -n, /__cancels 테스트)와 step3 AC(after_exit=0)가 통과 → 환불이 두 번 나가도 SC-004·SCN-019 충족으로 기록",
+          "evidence": "step1 AC는 unittest discover와 bash -n뿐",
+          "same_kind": [
+            "환불 대기 스크립트의 상한 초과 비0 종료(SCN-018)"
+          ],
+          "recommendation": "대조·대기 로직을 입력 몇 건으로 실제 실행하는 테스트(이중 취소, 누락 취소, 취소만 있고 SUCCEEDED 아님, 상한 초과)를 unittest 범위에 둔다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "step 검증 대상과 시나리오 불일치",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-002; phases/1-guard/step3.md#검증 대상",
+          "summary": "step3는 금액 불일치 반려도 검증 대상으로 적었지만 SCN-002에는 주문 만료만 있다",
+          "scenario": "rejectAmountMismatch에 출처를 안 넘겨도 테스트가 통과해 서킷이 열린 동안 금액 불일치 반려 환불이 결제사를 부른다",
+          "evidence": "step3 '주문을 받을 수 없는 경우와 금액이 어긋난 경우'; SCN-002 상황은 주문 만료뿐",
+          "same_kind": [],
+          "recommendation": "SCN-002에 금액 불일치 상황을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M1",
+          "category": "assumption-grounding / aggregate invariant",
+          "severity": "MEDIUM",
+          "location": "spec.md#가정, #Aggregate 경계; architecture.md 허락 흐름",
+          "summary": "'회원 흐름의 환불은 시도 번호 0'의 근거가 '늘 새로 만든다'로 적혀 있으나, 승인 반려는 기존 환불을 돌려받을 수 있고 결론은 환불 상태 규칙(READY는 생성으로만 들어오고 markInProgress로만 나감) 덕에 성립한다. 이 불변식이 spec에 없다",
+          "scenario": "나중에 IN_PROGRESS→READY 재접수 전이가 더해지거나 DB에서 손으로 되살린 환불을 회원 흐름이 보내면, 서킷 없는 confirmedNotSent 이력 조회(최대 20페이지)로 들어가 장애 중 요청 스레드를 쥔다. 돈은 깨지지 않는다",
+          "evidence": "Payment.openRejectionRefund가 기존 환불을 돌려줌; Refund에서 READY는 생성자에서만 설정; DispatchRefundUseCase 주석 '사람이 되살린 건'",
+          "same_kind": [
+            "spec.md FR-002, 용어집 '시도 번호'",
+            "phases/1-guard/step2.md 구현 지시 5"
+          ],
+          "recommendation": "Aggregate 경계 불변식에 'READY인 환불은 시도 번호 0(READY로 돌아오는 전이 없음, DB 수동 복구는 예외로 받아들임)'을 적고 가정·architecture가 이를 가리키게 한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D1"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "ddd/ubiquitous-language",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어집",
+          "summary": "용어집의 '시도 번호 = 결제사로 보낸 횟수'가 실제(호출 키 번호)와 다르다",
+          "scenario": "호출 기록 저장 실패(번호 1, 호출 0회)·재시도 실패 뒤(호출 1회, 번호 2)·같은 키 재전송(번호 그대로)에서 테스트 기대값이 갈린다",
+          "evidence": "Refund.recordRetryableFailure의 openNextAttempt, recordRequested는 번호 유지, attemptSeq 주석",
+          "same_kind": [],
+          "recommendation": "'결제사 호출 키에 붙는 번호. 0이면 한 번도 부르려 하지 않은 건'으로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "용어 모호 / ubiquitous-language",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어집, FR-003·FR-007; scenarios.md SCN-001·SCN-013",
+          "summary": "IN_PROGRESS가 취소 응답 값(OrderCancelRefundStatus)과 환불 저장 상태(RefundStatus)를 함께 가리키고 용어집에 접수·진행 중·처리 중이 없다. 회원 요청 클라이언트 표기도 섞여 있다",
+          "scenario": "SCN-001 테스트에서 응답 IN_PROGRESS를 저장 상태로 읽어 READY를 돌려주는 올바른 구현이 실패하거나 구현이 잘못 바뀐다",
+          "evidence": "SCN-001 '환불 진행 상태 IN_PROGRESS로 답한다 … 환불은 READY'",
+          "same_kind": [
+            "'회원 요청 클라이언트·회원 요청용 클라이언트·회원용 클라이언트' 표기"
+          ],
+          "recommendation": "용어집에 접수(RefundStatus.READY)·진행 중(RefundStatus.IN_PROGRESS)·처리 중(OrderCancelRefundStatus.IN_PROGRESS)을 두고 표기를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D2"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "id": "C6"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L1",
+          "category": "용어·수치 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#측정 조건; phases/2-measure/step2.md·step3.md",
+          "summary": "spec의 측정 조건에 워밍업 30초가 빠져 장애 시각이 step(1분 30초~4분 30초)과 다르게 읽히고, '장애 30초~3분' 줄임 표기가 모호하다",
+          "scenario": "spec대로 1분에 장애를 켜면 취소 scenario와 어긋나고 장애 전 1분을 어디서 뽑을지 갈린다",
+          "evidence": "spec '장애 전 정상 1분, 장애 3분, 회복 뒤 2분' vs step2 '1분 30초~4분 30초'",
+          "same_kind": [
+            "step3 구현 지시 5"
+          ],
+          "recommendation": "측정 타임라인을 한 곳에 시각으로 적고 step은 그것을 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L2",
+          "category": "용어 모호",
+          "severity": "MEDIUM",
+          "location": "spec.md FR-001·FR-007·FR-008·Edge Cases·용어집; adr.md ADR-L1",
+          "summary": "결제 대사와 환불 대사를 '대사'로만 써서 구분되지 않는다",
+          "scenario": "FR-007의 확정 주체를 결제 대사로 읽어 환불 대사 경로를 놓친다",
+          "evidence": "FR-001 '발송 배치·대사', FR-007 '대사가 … 확정'(환불 대사), FR-008 결제 대사",
+          "same_kind": [
+            "adr.md ADR-L1"
+          ],
+          "recommendation": "용어집에 결제 대사(ReconcilePaymentUseCase)·환불 대사(ReconcileRefundUseCase)를 두고 본문을 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L4",
+          "category": "충돌 의심",
+          "severity": "MEDIUM",
+          "location": "spec.md#Edge Cases; scenarios.md SCN-011",
+          "summary": "동시 발송 Edge Case가 배치도 서킷을 통과·반납하는 것처럼 읽혀 FR-001과 어긋난다",
+          "scenario": "배치의 반열림 자리 사용을 구현·테스트해 SCN-004와 충돌",
+          "evidence": "Edge Cases '둘 다 서킷을 통과할 수 있다 … 진 쪽이 받은 서킷 허락은 반납'",
+          "same_kind": [
+            "SCN-011 기대 결과"
+          ],
+          "recommendation": "서킷 허락은 회원 흐름만 받고 반납도 회원 흐름이 질 때만이라고 고쳐 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L5",
+          "category": "중복 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md FR-002, FR-003",
+          "summary": "거절 뒤 환불을 발송 배치가 보낸다는 내용이 FR-002와 FR-003에 되풀이된다",
+          "scenario": "한쪽만 고치면 두 요구가 충돌",
+          "evidence": "FR-002 '발송 배치가 이력 확인 없이 보낸다' / FR-003 '거절된 환불은 발송 배치가 보낸다'",
+          "same_kind": [
+            "adr.md ADR-L1 결정 내용",
+            "spec.md 시나리오 1·2"
+          ],
+          "recommendation": "FR-003의 마지막 문장을 빼고 FR-002를 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "logging/level-basis",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검; architecture.md#로그; spec.md FR-006; scenarios.md SCN-015",
+          "summary": "서킷 거절 WARN의 근거가 logging.md의 실제 항목과 맞지 않고(인용 구절은 exception.md Redis 절), 장애 중 같은 원인 WARN이 요청마다 쌓인다",
+          "scenario": "장애 3분·취소 초당 20건이면 서킷 거절 WARN 약 3,600줄이 쌓여 진짜 WARN을 가린다. PR#410은 승인 서킷 거절을 요청마다 남기지 않았다",
+          "evidence": "logging.md 로그 레벨 기준 WARN 목록에 해당 항목 없음; PR#410 승인 흐름은 열림 WARN만",
+          "same_kind": [
+            "architecture.md 로그 표 두 줄",
+            "step2 구현 지시 4"
+          ],
+          "recommendation": "레벨 근거를 바로잡거나 사용자에게 레벨을 확인받아 FR-006·architecture·step 2·SCN-015를 한 결정으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "adr/partial-supersede-unmarked",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1",
+          "summary": "ADR-L1이 PR#410 서킷 ADR의 적용 범위·시험 호출 의미를 바꾸는데 supersedes: 없음이다",
+          "scenario": "Root Sync가 PR#410 ADR Status를 건드리지 않아 뒷날 '서킷은 승인만 센다'로 읽힌다",
+          "evidence": "docs/adr/README.md 부분 대체·의미적 충돌 절",
+          "same_kind": [
+            "20261127-pr410-gateway-fault-decided-by-adapter.md"
+          ],
+          "recommendation": "ADR-L1에 건드리는 루트 ADR과 바뀌는 부분을 적고 Root Sync에서 부분 대체를 표시한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "testing/sandbox-on-adapter-change",
+          "severity": "MEDIUM",
+          "location": "phases/1-guard/step1.md",
+          "summary": "PG 어댑터를 고치는 step 1이 규칙이 요구하는 수동 sandboxTest를 예정하지 않았다",
+          "scenario": "실제 결제사 2xx 응답 모양을 잘못 읽으면 gatewayFault가 틀려 정상 환불이 실패로 세어지고 승인까지 503",
+          "evidence": "testing.md 'PG 어댑터나 응답 코드 표를 고쳤을 때 손으로 돌린다'",
+          "same_kind": [],
+          "recommendation": "step 1에 머지 전 사람이 sandboxTest를 돌린다고 적고 PR 체크박스로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "step-references-unplanned-component",
+          "severity": "MEDIUM",
+          "location": "phases/2-measure/step1.md, step2.md; architecture.md#부하 측정 구성",
+          "summary": "측정 step이 architecture에 없는 가짜 결제사 조회·대기 스크립트·기존 verify.sh 변경·lib/ 이동을 지시한다",
+          "scenario": "기존 시나리오 코드와 verify.sh 판정이 바뀌는데 plan에 없어 리뷰어가 지난 측정과의 비교가 깨질 수 있음을 놓친다",
+          "evidence": "step1 구현 지시 1~3, step2 구현 지시 1",
+          "same_kind": [
+            "step2 구현 지시 5"
+          ],
+          "recommendation": "architecture.md 부하 측정 구성에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R6",
+          "category": "doc-reference-by-position",
+          "severity": "MEDIUM",
+          "location": "spec.md#확인 방법",
+          "summary": "다른 문서의 절을 '첫 절'이라는 순서로 가리킨다",
+          "scenario": "scenarios.md 앞에 절이 더해지면 다른 절을 가리킨다",
+          "evidence": "CLAUDE.md 문서 작성 '파일이나 절 이름으로 가리킨다'",
+          "same_kind": [],
+          "recommendation": "절 이름 '시나리오가 무엇을 확인하나'로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R7",
+          "category": "internal-id-rule-narrowed",
+          "severity": "LOW",
+          "location": "phases/1-guard/step1~3.md#주의사항",
+          "summary": "step 문서가 내부 ID 금지를 시나리오 식별자로만 좁혔다",
+          "scenario": "주석에 'ADR-L2에 따라'를 남기면 Root Sync 뒤 가리킬 곳이 없다",
+          "evidence": "CLAUDE.md 핵심 규칙 4",
+          "same_kind": [
+            "step1·step3 주의사항"
+          ],
+          "recommendation": "시나리오·요구·완료 기준·ADR 내부 ID 전부로 넓힌다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "X3",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "architecture.md#환불 실행의 허락 흐름",
+          "summary": "'보낼 차례인가' 판단이 usecase의 상태·시도 번호 비교다(이 spec 이전부터)",
+          "scenario": "구체적 실패 시나리오 없음",
+          "evidence": "ExecuteRefundUseCase.send의 READY·attemptSeq 비교",
+          "same_kind": [],
+          "recommendation": "이 spec에서는 바꾸지 않는다. 나중에 Refund 조회 메서드로 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "id": "D3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "N1",
+          "category": "domain/unfinished-state-set",
+          "severity": "HIGH",
+          "origin": "unchanged",
+          "location": "spec.md#SC-003; scenarios.md#SCN-018; phases/2-measure/step1.md; architecture.md#부하 측정 구성",
+          "summary": "측정 뒤 '환불이 모두 완료됐다' 확인이 READY·IN_PROGRESS·UNKNOWN만 세어, 결제사 취소 없이 검토 대기(MANUAL_REVIEW)로 간 환불이 통과한다",
+          "scenario": "측정 중 일부 환불이 MANUAL_REVIEW가 되고 결제사 취소는 없다 → 대기는 세 상태 0건으로 통과, 대조 세 항목도 잡지 못해 after_exit=0으로 SC-003·SC-004 통과 기록",
+          "evidence": "SC-003 상태 목록; step1 구현 지시 3; step1 주의사항 '검토 대기로 멈추면 측정이 끝나지 않는다'와 모순; RefundStatus MANUAL_REVIEW는 자동 종착 아님",
+          "same_kind": [
+            "SCN-018 기대 결과",
+            "step1 구현 지시 3·주의사항",
+            "architecture 측정 뒤 확인",
+            "2-measure/step3 검증 대상"
+          ],
+          "recommendation": "측정 뒤 완료 판정을 '환불이 모두 SUCCEEDED'로 정의하고 MANUAL_REVIEW가 있으면 실패로 끝낸다. 판정 모듈 unittest에 그 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "id": "D1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L6",
+          "category": "AC가 spec과 다른 것을 확인",
+          "severity": "MEDIUM",
+          "origin": "unchanged",
+          "location": "spec.md#SC-004; scenarios.md#SCN-019; architecture.md; phases/2-measure/step1.md",
+          "summary": "SC-004는 환불 대조 항목이 둘인데 SCN-019·architecture·step1은 셋을 센다",
+          "scenario": "SC-004대로 두 항목만 대조하면 결제사에 취소가 있는데 우리 쪽이 SUCCEEDED가 아닌 건을 놓친다",
+          "evidence": "SC-004 두 항목 vs step1 구현 지시 4 세 항목",
+          "same_kind": [
+            "SCN-019",
+            "step1 검증 대상"
+          ],
+          "recommendation": "SC-004에 셋째 항목을 더해 문서를 한 정의로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "bdd/every-requirement-has-case",
+          "severity": "MEDIUM",
+          "origin": "changed",
+          "location": "spec.md#FR-006; scenarios.md#SCN-013, SCN-015",
+          "summary": "이력 조회를 건너뛸 때의 INFO 로그를 확인하는 시나리오가 없다",
+          "scenario": "그 갈래에서 로그를 빼거나 stack을 실어도 SCN-013이 통과한다",
+          "evidence": "FR-006; SCN-015는 환불 호출 전 거절만",
+          "same_kind": [
+            "승인 반려 거절 로그(SCN-015가 같은 갈래로 덮음)"
+          ],
+          "recommendation": "SCN-015에 이력 조회를 건너뛸 때의 INFO 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T4",
+          "category": "bdd/every-requirement-has-case",
+          "severity": "MEDIUM",
+          "origin": "changed",
+          "location": "spec.md#FR-001; scenarios.md#SCN-004",
+          "summary": "환불 대사의 환불 호출이 서킷 허락을 받지 않는다는 확인이 없다",
+          "scenario": "환불 대사의 resend에 허락을 달면 반열림 자리를 차지해 회원 승인이 503, 테스트는 통과",
+          "evidence": "FR-001; SCN-004는 발송 배치만, SCN-005는 결제 대사만",
+          "same_kind": [],
+          "recommendation": "SCN-004에 환불 대사가 다시 보낼 때도 서킷 상태·결과 수가 바뀌지 않는다는 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L7",
+          "category": "문서 간 불일치(로그 식별자)",
+          "severity": "MEDIUM",
+          "origin": "changed",
+          "location": "spec.md#FR-006; architecture.md#로그",
+          "summary": "FR-006은 이력 조회 거절에도 환불·결제 식별자를 싣는다고 하는데 로그 표는 환불 식별자만 싣는다",
+          "scenario": "구현이 갈리고 결제 식별자로 로그를 찾지 못한다",
+          "evidence": "FR-006 vs 로그 표 둘째 행",
+          "same_kind": [
+            "step2 구현 지시 4"
+          ],
+          "recommendation": "로그 표에 paymentId를 더해 FR-006과 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L8",
+          "category": "용어 불일치(대사·회원용 서킷)",
+          "severity": "MEDIUM",
+          "origin": "changed",
+          "location": "phases/1-guard/step2.md; phases/2-measure/step1~3.md; spec.md#SC-003; adr.md#ADR-L2",
+          "summary": "단독 '대사'와 '회원용 서킷'이 남아 있고 step의 SCN-018 제목이 scenarios.md 정본과 다르다",
+          "scenario": "확정 주체를 결제 대사로 읽어 잘못된 경로를 검증한다",
+          "evidence": "step2 SCN-013·주의사항 '대사가', 2-measure '배치·대사로', SC-003 '발송 배치와 대사', ADR-L2 '회원용 서킷'",
+          "carried": "1회차 L2 fixed(용어집 추가)의 남은 표기",
+          "same_kind": [
+            "Clarifications 2026-11-28의 '회원용 서킷'(인터뷰 기록이라 그대로 둠)"
+          ],
+          "recommendation": "본문·step·ADR의 단독 표기를 용어집 이름으로 바꾸고 step의 시나리오 제목을 정본 문구로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C3"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "id": "D1"
+            }
+          ],
+          "carried_disposition": "1회차 L2 fixed(용어집 추가)의 남은 표기",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R8",
+          "category": "spec-constitution/adr-rationale-missing",
+          "severity": "MEDIUM",
+          "origin": "changed",
+          "location": "adr.md#ADR-L1 근거·결과",
+          "summary": "ADR-L1의 '이력 조회에도 서킷'과 '배치는 허락 없음, no-op 구현 없음'에 근거와 감수하는 것이 없다",
+          "scenario": "Root Sync 뒤 이유가 아카이브에만 남아, 뒷날 이력 조회 서킷을 빼거나 application에 no-op 구현을 둔다",
+          "evidence": "spec-constitution.md 금전 안전 원칙; docs/adr/README.md 루트 ADR이 정본",
+          "same_kind": [],
+          "recommendation": "ADR-L1 근거·결과에 두 결정의 이유와 감수하는 것을 한 줄씩 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "ddd/ubiquitous-language",
+          "severity": "LOW",
+          "origin": "changed",
+          "location": "spec.md#용어집 '진행 중'",
+          "summary": "용어집 '진행 중'이 들어오는 경로만 적어, 결제사가 답했지만 결과를 확정하지 못해 머무는 경우를 덮지 않는다",
+          "scenario": "SCN-013 테스트에서 이미 답을 받았으니 진행 중이 아니라고 보고 UNKNOWN을 기대한다",
+          "evidence": "용어집 정의; FR-007; Refund.recordRetryableFailure는 IN_PROGRESS 유지",
+          "same_kind": [
+            "SCN-014"
+          ],
+          "recommendation": "정의에 결과를 확정하지 못한 건도 이 상태로 남아 환불 대사가 집는다는 문장을 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "id": "D2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    }
+  ],
+  "resolved_round2": [
+    "T1",
+    "T2",
+    "K1",
+    "L1",
+    "L2(용어집)",
+    "L4",
+    "L5",
+    "M1",
+    "M2",
+    "M3",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6",
+    "R7"
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "phases/2-measure/step1.md",
+      "phases/2-measure/step2.md",
+      "phases/2-measure/step3.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "3회차 검사 뒤 LOW 4건만 고침(사용자 확인): 측정 뒤 '모든 환불 SUCCEEDED'를 verify.sh 대조 뒤 한 번 더 확인(2-measure step2, architecture), 측정 phase step 1~3에 내부 ID 금지 주의 추가, 단독 '대사'를 결제 대사·환불 대사로(spec FR-008·Clarifications 2026-11-29, adr ADR-L2), SCN-019 제목을 대조 세 항목으로(scenarios, 2-measure step 1~3). 새 동작 규칙·요구 변경 없음",
+    "at": "2026-11-29T22:17:21.843388+09:00"
+  }
+}

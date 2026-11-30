@@ -37,4 +37,4 @@ load-test/run.sh popular-product-payment -e FAKE_PG_APPROVE_DELAY_MS=100 -e FAKE
 
 ## 대조
 
-`verify.sql`이 재고를(`popular-product-order` README의 "재고 대조"), `after.sh`가 가짜 결제사 기록과 DB를(`load-test/fake-pg/README.md`의 "대조") 대조한다.
+`verify.sql`이 재고를(`popular-product-order` README의 "재고 대조"), `after.sh`가 환불이 다 나가기를 기다린 뒤 가짜 결제사 기록과 DB를(`load-test/fake-pg/README.md`의 "측정 뒤 확인"·"대조") 대조한다.

@@ -1,6 +1,6 @@
 # 회원 승인 흐름의 결제사 호출에는 서킷브레이커만 두고 동시 호출 수 제한은 미룬다
 
-- Status: accepted
+- Status: accepted — PR#419가 **부분 대체**. 아래 Decision 중 **서킷을 회원 승인 흐름의 호출(승인, 같은 흐름의 이력 조회)에만 두는 범위**가 회원 요청 흐름의 환불 호출과 그 흐름의 환불 이력 조회까지로 넓어졌고, 반열림 시험 호출을 승인과 환불이 나눠 쓴다([20261130-pr419-member-refund-shares-approval-circuit](20261130-pr419-member-refund-shares-approval-circuit.md)). 나머지(서킷 값, 허락을 받는 자리, 허락을 정확히 한 번 끝내는 것, Bulkhead를 미룬 것)는 유지된다.
 - Date: 2026-11-27
 
 ## Context
