@@ -2,7 +2,7 @@
 
 - Status: superseded by [20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)
 - Date: 2026-06-10
-- 대체 설명: 회수를 멈추는 시간 상한을 두지 않는다. 하한은 상태별 대사 유예와 회차별 간격으로 바뀌었다(PR#305).
+- 대체 설명: 회수를 멈추는 시간 상한을 두지 않는다. 하한은 상태별 대사 유예와 회차별 간격으로 바뀌었다([20260816-pr305-reconcile-three-timestamps-and-precommit](20260816-pr305-reconcile-three-timestamps-and-precommit.md)).
 
 ## Context
 
