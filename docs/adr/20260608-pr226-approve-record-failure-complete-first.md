@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-08
-- 부분 대체: PR#305. 아래 Decision 중 **결제 키 불일치를 환불하는 것**이 환불 없이 종결하고 그 키의 주인 결제를 회수하는 것으로 대체됐고([20260816-pr305-approval-payment-key-mismatch-defense](20260816-pr305-approval-payment-key-mismatch-defense.md)), 상태 `REQUESTED`는 `IN_PROGRESS`가 됐다. 나머지(검증을 통과한 승인의 기록 실패는 환불하지 않고 남겨 대사가 완료하는 것, 금액 불일치는 환불하는 것)는 유지된다.
+- 부분 대체: PR#305. 아래 Decision 중 **결제 키 불일치를 환불하는 것**이 환불 없이 종결하고 그 키의 주인 결제가 `READY`일 때만 회수하는 것으로 대체됐고([20260816-pr305-approval-payment-key-mismatch-defense](20260816-pr305-approval-payment-key-mismatch-defense.md)), 상태 `REQUESTED`는 `IN_PROGRESS`가 됐다. 나머지(검증을 통과한 승인의 기록 실패는 환불하지 않고 남겨 대사가 완료하는 것, 금액 불일치는 환불하는 것)는 유지된다.
 
 ## Context
 
