@@ -17,4 +17,5 @@
 
 - 커밋되지 않은 회원의 토큰이 Redis에 남지 않는다.
 - Redis 저장이 실패하면 회원은 이미 만들어져 있다. 회원은 다시 가입하면 이메일 중복 응답을 받고, 로그인하면 된다.
+- 커밋 뒤에 실행되는 이벤트(`@TransactionalEventListener(AFTER_COMMIT)`)로 토큰을 저장하지 않는다. Redis 저장이 실패한 것을 회원에게 답할 수 없어, 토큰 저장이 실패하면 바로 실패시키는 결정과 맞지 않는다.
 - 가입 흐름에 `@Transactional`을 붙이면 순서가 깨진다. `usecase/`의 `@Transactional`은 ArchUnit이 막는다.
