@@ -2,7 +2,7 @@
 
 - Status: superseded by [20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)
 - Date: 2026-06-09
-- 대체 설명: 취소 결제 행을 만들어 되돌리던 보상 흐름이 없어졌다. 반려는 환불 생성과 결제 종결을 한 트랜잭션으로 커밋한다. 남은 환불 한도가 0이면 환불을 만들지 않는다.
+- 대체 설명: 취소 결제 행을 만들어 되돌리던 보상 흐름이 없어졌다. 반려는 환불 생성과 결제 종결을 한 트랜잭션으로 커밋한다.
 
 ## Context
 
