@@ -91,7 +91,7 @@ log4brains build            # 정적 사이트로 빌드 (배포용, .log4brains
 ```
 
 - `.log4brains/`(빌드 산출물)는 `.gitignore`, `.log4brains.yml`(설정)은 커밋한다.
-- log4brains는 `README.md`·`index.md`·`template.md`를 뺀 모든 `.md`를 ADR로 센다. ADR이 아닌 문서는 이 폴더에 두지 않는다.
+- log4brains는 `README.md`·`index.md`·`template.md`를 뺀 모든 `.md`를 ADR로 센다. 이 셋 말고 ADR이 아닌 문서는 이 폴더에 두지 않는다.
 
 ---
 
