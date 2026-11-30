@@ -1,0 +1,234 @@
+{
+  "lint": true,
+  "only": [
+    "20260711-pr281-persistence-exception-exposure-boundary.md",
+    "20260816-pr305-unique-constraint-translation-in-adapter.md"
+  ],
+  "base_ref": "origin/develop",
+  "read": [
+    "20260711-pr281-persistence-exception-exposure-boundary.md",
+    "20260816-pr305-unique-constraint-translation-in-adapter.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260711-pr281-persistence-exception-exposure-boundary.md",
+      "quote": "예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 다뤄도 된다",
+      "code": "src/test/java/com/commerce/architecture/ArchitectureRulesTest.java integrityViolationIsTranslatedInAdapter",
+      "by": "20261201-persistence-exception-exposure-boundary.md"
+    },
+    {
+      "adr": "20260711-pr281-persistence-exception-exposure-boundary.md",
+      "quote": "**안쪽이 그 예외에 따라 다르게 처리해야 할 때만**",
+      "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save, StartPaymentUseCase.createPayment",
+      "by": "20261201-persistence-exception-exposure-boundary.md"
+    },
+    {
+      "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
+      "quote": "**결제 시작은 바꾸지 않는다.**",
+      "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save, StartPaymentUseCase.createPayment",
+      "by": "20261201-unique-violation-translation-in-adapter.md"
+    },
+    {
+      "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
+      "quote": "다만 **재시도가 소진되면 그때는 다룬다** — 회원에게 답을 줘야 하므로 도메인 예외로 옮긴다.",
+      "code": "src/main/java/com/commerce/cart/application/usecase/AddCartItemUseCase.java add, UpdateCartItemQuantityUseCase.java update",
+      "by": "20261201-unique-violation-translation-in-adapter.md"
+    },
+    {
+      "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
+      "quote": "주문 취소는 어댑터가 번역하고 결제 시작은 유스케이스가 직접 받는다.",
+      "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save",
+      "by": "20261201-unique-violation-translation-in-adapter.md"
+    }
+  ],
+  "decisions": {
+    "20260711-pr281-persistence-exception-exposure-boundary.md": [
+      {
+        "quote": "구현체 예외는 infrastructure에 가둔다",
+        "state": "alive"
+      },
+      {
+        "quote": "예외 노출 경계를 **예외의 추상 수준**으로 다시 긋는다.",
+        "state": "alive",
+        "rewritten": "예외 노출 경계를 **예외의 추상 수준**으로 긋는다."
+      },
+      {
+        "quote": "- **application·presentation**: 구현체에 묶인 구체 예외(`org.springframework.orm.*`, `org.hibernate.*` 예외, `jakarta.persistence` 예외)",
+        "state": "alive"
+      },
+      {
+        "quote": "만 참조를 금지한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "참조를 금지한다.",
+        "state": "alive",
+        "rewritten": "의 참조를 금지한다."
+      },
+      {
+        "quote": "특정 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`",
+        "state": "alive"
+      },
+      {
+        "quote": "·`DataIntegrityViolationException`",
+        "state": "gone"
+      },
+      {
+        "quote": "는 다뤄도 된다",
+        "state": "alive"
+      },
+      {
+        "quote": " — Spring은 교체 대상이 아니고 이 계층은 어느 영속성 구현도 가리지 않는 추상이기 때문이다.",
+        "state": "note"
+      },
+      {
+        "quote": "추상 상위 타입을 catch하면 그 하위 구현체 타입이 다형적으로 걸리므로, 상위 계층이 구현체 타입 이름을 부를 일이 자체가 없다.",
+        "state": "alive"
+      },
+      {
+        "quote": "- **domain**: 추상·구체 **둘 다** 참조 금지한다(가장 안쪽, 순수 도메인 로직).",
+        "state": "alive"
+      },
+      {
+        "quote": "- **번역은 의무가 아니라 선별적이다**",
+        "state": "alive"
+      },
+      {
+        "quote": "기술 예외 → 도메인 예외 번역은",
+        "state": "alive"
+      },
+      {
+        "quote": "**안쪽이 그 예외에 따라 다르게 처리해야 할 때만**",
+        "state": "gone"
+      },
+      {
+        "quote": "`infrastructure/persistence/` adapter가 `saveAndFlush`로 감지를 당겨 수행한다",
+        "state": "alive"
+      },
+      {
+        "quote": "유니크 위반 → 이미 존재/이중결제 차단",
+        "state": "alive"
+      },
+      {
+        "quote": "버전 충돌 → skip 판단 등",
+        "state": "alive"
+      },
+      {
+        "quote": "순수 재시도처럼 그 예외를 따로 처리하지 않으면 번역하지 않고, usecase가 DAO 추상 예외(`OptimisticLockingFailureException`)를 직접 잡아 새 트랜잭션으로 재시도하거나 끝단 핸들러로 흘려보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "판단축은 \"안쪽이 그 예외를 실제로 다루는가\"다.",
+        "state": "alive"
+      },
+      {
+        "quote": "presentation Controller는 낙관 락 충돌을 전파해야 하므로 충돌 예외 계층(DAO 추상 포함)을 참조하지 않는다는 규칙은 남는다.",
+        "state": "alive",
+        "rewritten": "presentation Controller는 낙관 락 충돌을 전파해야 하므로 충돌 예외 계층(DAO 추상 포함)을 참조하지 않는다."
+      },
+      {
+        "quote": "`OrderExpirationBatchConfig`의 fault-tolerance(`.retry`/`.skip`)는 충돌 타입을 프레임워크에 선언적으로 신고하는 경계라 business catch가 아니므로, 이 규칙의 명시적 예외처로 좁게 인정한다",
+        "state": "alive"
+      },
+      {
+        "quote": "find-first 안전망 위임(→ PR#109)과 제약명 식별(→ PR#228)은 유지된다.",
+        "state": "alive",
+        "rewritten": "find-first 안전망 위임(→ PR#431)과 제약명 식별(→ PR#228)은 유지된다."
+      },
+      {
+        "quote": "도메인 예외의 HTTP 의존 제거(`ErrorCode`가 상태코드 대신 의미 분류를 들게 하는 변경)는 이 결정과 별개이며 후속(#270)에서 다룬다.",
+        "state": "note"
+      },
+      {
+        "quote": "`GlobalExceptionHandler`·batch를 옛 DAO-격리 규칙의 명시적 예외처로 인정하던 결정은",
+        "state": "note"
+      }
+    ],
+    "20260816-pr305-unique-constraint-translation-in-adapter.md": [
+      {
+        "quote": "유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다",
+        "state": "alive",
+        "rewritten": "정해진 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다"
+      },
+      {
+        "quote": "**제약 이름을 볼 수 있는 자리에서 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 저장하는 persistence 어댑터가 무결성 위반을 받아 **환불 요청 멱등키 제약이면 도메인 예외로 옮기고, 그 밖은 그대로 올려 보낸다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "유스케이스는 그 도메인 예외만 잡아 기존 회원 응답으로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 시작은 바꾸지 않는다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "그 트랜잭션은 결제 한 테이블만 저장하고,",
+        "state": "note"
+      },
+      {
+        "quote": "부딪힐 수 있는 유일 제약 셋이 모두 \"같은 자리를 다른 요청이 먼저 잡았다\"는 뜻이라",
+        "state": "alive",
+        "rewritten": "부딪힐 수 있는 유일 제약 셋이 모두 \"같은 자리를 다른 요청이 먼저 잡았다\"는 뜻이기 때문이다."
+      },
+      {
+        "quote": "가릴 것이 없다.",
+        "state": "gone"
+      },
+      {
+        "quote": "판단축은 **안쪽이 그 예외를 실제로 다루는가**이며,",
+        "state": "alive",
+        "rewritten": "판단축은 **안쪽이 그 예외를 실제로 다루는가**다."
+      },
+      {
+        "quote": "이 축에서 결제 시작은 아직 \"다루지 않는다\" 쪽이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**같은 축을 재시도에도 적용한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "낙관 락 충돌은 **다시 하는 동안에는 다루지 않으므로** 번역하지 않고 원형을 그대로 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 **재시도가 소진되면 그때는 다룬다** — 회원에게 답을 줘야 하므로 도메인 예외로 옮긴다.",
+        "state": "gone"
+      },
+      {
+        "quote": "필수값 누락·외래 키 위반이 안전망에 닿는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "같은 요청이 겹쳤을 때 나가는 값이 바뀌지 않는다.",
+        "state": "alive",
+        "rewritten": "유일 제약에 막힌 요청의 응답은 선점에 진 요청과 같다. 주문 취소는 `ORDER_CANCEL_IN_PROGRESS`, 결제 시작은 `PAYMENT_REQUEST_IN_PROGRESS`다."
+      },
+      {
+        "quote": "이름을 바꿀 때 어댑터를 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**두 자리의 모양이 다르다.** 주문 취소는 어댑터가 번역하고 결제 시작은 유스케이스가 직접 받는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 시작도 여러 테이블을 함께 저장하게 되면 같은 판단으로 넘어온다.",
+        "state": "gone"
+      },
+      {
+        "quote": "상위 계층이 DAO 추상 예외를 다뤄도 된다고 정한 결정은 **재시도가 트랜잭션 경계 밖에 있다**는 배치를 전제한다. 유스케이스에 트랜잭션을 붙이면 그 전제가 깨져 재시도가 도달하지 않는 코드가 된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**예외 처리 규칙 문서의 \"제약명을 식별하는 자리는 없다\"를 바꿔야 한다.**",
+        "state": "note"
+      }
+    ]
+  }
+}
