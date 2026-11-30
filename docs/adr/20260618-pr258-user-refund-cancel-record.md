@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-18
+- 부분 대체: PR#305. 아래 Decision 중 **환불을 append-only CANCEL 결제 레코드로 표현하는 것**이 상태를 갖는 독립된 환불 행으로 대체됐다([20260816-pr305-refund-independent-aggregate](20260816-pr305-refund-independent-aggregate.md)). 나머지(회원 환불이 대상 결제의 `SUCCEEDED`를 바꾸지 않는 것)는 유지된다.
 
 ## Context
 

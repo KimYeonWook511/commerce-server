@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-06-11
+- 부분 대체: PR#245. 아래 Decision 중 **조건부 UPDATE의 영향 행 수로 중복 통지를 막는 것**이 `Payment.escalate()`와 `@Version`으로 대체됐다([20260612-pr245-escalation-idempotency-version](20260612-pr245-escalation-idempotency-version.md)). 이것도 PR#305에서 없어졌다. 남은 것은 아래 줄에 적는다.
+- 부분 대체: PR#305. 아래 Decision 중 **`escalatedAt`으로 종착을 표시하고 한 번만 통지하는 것**이 통지를 보낸 뒤 시각을 남기고 상태가 이어지는 동안 반복하는 것으로 대체됐다([20260816-pr305-notify-after-send-and-repeat](20260816-pr305-notify-after-send-and-repeat.md)). 통지 기준 시간은 설정이 정하고, 주문 없음을 `FAILED`로 종착시키고 통지하던 것도 없어졌다. 나머지(알렸다는 사실을 새 결제 상태로 만들지 않고 별도 시각 필드에 남기는 것)는 유지된다.
 
 ## Context
 

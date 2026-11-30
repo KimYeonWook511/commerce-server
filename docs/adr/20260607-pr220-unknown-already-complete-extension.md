@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-07
+- 부분 대체: PR#305. 아래 Decision 중 **이력이 비었거나 조회가 거절됐을 때 실패로 확정하는 것**이 확정하지 않는 것으로 대체됐고([20260816-pr305-payment-reconcile-reauthorize-to-confirm](20260816-pr305-payment-reconcile-reauthorize-to-confirm.md)), CANCEL 결제 행은 환불 행이 됐다([20260816-pr305-refund-independent-aggregate](20260816-pr305-refund-independent-aggregate.md)). 나머지(이력으로 정하지 못하면 결과 불명으로 두고 409로 답하는 것, 결제 키 불일치는 실패로 확정하는 것, 취소의 결과 불명을 보존하는 것)는 유지된다.
 
 ## Context
 

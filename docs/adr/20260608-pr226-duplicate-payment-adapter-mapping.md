@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-06-08
+- 부분 대체: PR#228. 아래 Decision 중 **제약명을 오류 메시지로 식별하는 것**이 `getConstraintName()`으로 대체됐다([20260609-pr228-constraint-name-identification](20260609-pr228-constraint-name-identification.md)). 남은 것은 아래 줄에 적는다.
+- 부분 대체: PR#305. 아래 Decision 중 **승인 저장에서 이중결제를 알아채 되돌리는 것**이 결제 시작 때 막는 것으로 대체됐다([20260816-pr305-payment-active-slot-acquire-at-start](20260816-pr305-payment-active-slot-acquire-at-start.md)). 나머지(정해진 유일 제약 위반만 adapter가 도메인 예외로 옮기고 그 밖은 그대로 올리는 것)는 유지된다.
 
 ## Context
 

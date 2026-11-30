@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-18
+- 부분 대체: PR#305. 아래 Decision 중 **공통 승인 진입 UseCase와 PG 결과 정규화를 만들지 않는 것**이 결제사를 감춘 port와 네 갈래 결과로 대체됐다([20260816-pr305-pg-adapter-boundary-and-read-timeout](20260816-pr305-pg-adapter-boundary-and-read-timeout.md), [20260816-pr305-pg-response-four-outcomes-transport-first](20260816-pr305-pg-response-four-outcomes-transport-first.md)). 나머지(gateway resolver를 만들지 않는 것)는 유지된다.
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-18
+- 부분 대체: PR#305. 아래 Decision 중 **`existsApprovedByOrderId`로 중복을 판별하는 것**이 없어졌고([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)), 주문 없음을 환불 없이 통지하고 `FAILED`로 종착시키던 것도 없어졌다. 나머지(`Order.completePayment()`가 상태별 errorCode를 던지는 것, 결제가 주문을 재조회해 상태로 분기하지 않는 것)는 유지된다.
 
 ## Context
 

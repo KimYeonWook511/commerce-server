@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-06-12
+- 부분 대체: PR#281. 아래 Decision 중 **application이 DAO 예외를 직접 다루지 않는 것**이 구현에 묶이지 않은 DAO 추상 예외는 다뤄도 되는 것으로 대체됐다([20260711-pr281-persistence-exception-exposure-boundary](20260711-pr281-persistence-exception-exposure-boundary.md)). 나머지(전이는 별도 빈의 `@Transactional` 메서드에서 충돌을 잡지 않고 전파하는 것, 트랜잭션 없는 useCase가 트랜잭션 밖에서 흡수하는 것)는 유지된다.
 
 ## Context
 
