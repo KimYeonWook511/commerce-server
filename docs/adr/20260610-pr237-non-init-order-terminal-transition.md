@@ -1,7 +1,8 @@
 # 대사 중 주문이 비-INIT이면 건너뛰지 않고 종착 상태로 전이한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)
 - Date: 2026-06-10
+- 대체 설명: 주문 완료가 거부된 승인은 `REJECTED` 종결과 환불 생성을 한 트랜잭션으로 커밋하고, 다른 성공 결제가 있는지로 가르지 않는다. PAID 성공-주체 맞춤과 `getStatus()` 분기는 그 전에 PR#262가 바꿨다([20260618-pr262-paid-non-dup-notify-fail](20260618-pr262-paid-non-dup-notify-fail.md), [20260618-pr262-complete-payment-error-codes](20260618-pr262-complete-payment-error-codes.md)).
 
 ## Context
 

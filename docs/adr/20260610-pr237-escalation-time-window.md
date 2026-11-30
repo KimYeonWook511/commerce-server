@@ -1,7 +1,8 @@
 # escalation은 새 상태 대신 대사 스캔 시간 윈도우 상한으로 자동 제외한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)
 - Date: 2026-06-10
+- 대체 설명: 회수를 멈추는 시간 상한을 두지 않는다. 하한은 상태별 대사 유예와 회차별 간격으로 바뀌었다([20260816-pr305-reconcile-three-timestamps-and-precommit](20260816-pr305-reconcile-three-timestamps-and-precommit.md)).
 
 ## Context
 

@@ -1,7 +1,8 @@
 # 확정과 겹쳐 밀린 환불 생성은 회원에게 오류로 나가지 않는다
 
-- Status: accepted
+- Status: superseded by [20260906-pr340-payment-row-contention-rejected](20260906-pr340-payment-row-contention-rejected.md)
 - Date: 2026-09-01
+- 대체 설명: 부분취소를 만들 때(PR#340) 충돌을 잡지 않기로 했다. 낙관 락 충돌을 도메인 예외로 바꾸지 않고 그대로 올려 공통 409로 거절하며, 주문 도메인의 새 실패 값도 두지 않는다.
 
 ## Context
 

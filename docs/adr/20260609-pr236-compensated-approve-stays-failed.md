@@ -1,7 +1,8 @@
 # 보상된 APPROVE 결제 상태는 FAILED 로 유지하고 새 상태 도입은 의도적으로 미룬다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)
 - Date: 2026-06-09
+- 대체 설명: 우리가 받아들이지 않은 승인을 `FAILED`로 두지 않고, 기각했던 새 상태를 `REJECTED`로 도입했다.
 
 ## Context
 

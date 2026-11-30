@@ -1,7 +1,8 @@
 # 보상 완료 가드(`hasCompletedPayment`)를 제거하고 보상 대상 pgPaymentId를 무조건 취소한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)
 - Date: 2026-06-09
+- 대체 설명: 취소 결제 행을 만들어 되돌리던 보상 흐름이 없어졌다. 반려는 환불 생성과 결제 종결을 한 트랜잭션으로 커밋한다.
 
 ## Context
 

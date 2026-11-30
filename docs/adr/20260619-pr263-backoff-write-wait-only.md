@@ -1,7 +1,8 @@
 # backoff write는 wait로 끝나는 분기에만 적용하고, 상태 확정 경로는 자기 cadence를 따른다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-reconcile-three-timestamps-and-precommit](20260816-pr305-reconcile-three-timestamps-and-precommit.md)
 - Date: 2026-06-19
+- 대체 설명: `next_reconcile_at`이 없어졌다. 대사는 건을 집을 때마다 집은 시각과 회차를 결제사 호출 전에 커밋한다.
 
 ## Context
 

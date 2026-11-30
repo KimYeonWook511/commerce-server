@@ -1,7 +1,8 @@
 # 대사 시작 임계를 NaverPay 승인 가능 시간(10분)에서 파생하고 UNKNOWN/REQUESTED를 분리하며 장기 미해소는 MANUAL로 승급한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-reconcile-three-timestamps-and-precommit](20260816-pr305-reconcile-three-timestamps-and-precommit.md)
 - Date: 2026-06-08
+- 대체 설명: 상태별로 임계를 나누는 것도 대체한 ADR이 다시 정했다. 결과를 모르는 결제에는 대사 유예를 두지 않고, 응답을 기다리는 결제의 유예는 마지막으로 부른 시각부터 잰다. 오래 풀리지 않는 결제를 자동 회수에서 빼던 것이 없어졌고([20260816-pr305-unbounded-result-recovery-history-first](20260816-pr305-unbounded-result-recovery-history-first.md)), 취소 응답 코드를 가르는 기준도 바뀌었다([20260816-pr305-pg-response-four-outcomes-transport-first](20260816-pr305-pg-response-four-outcomes-transport-first.md)).
 
 ## Context
 

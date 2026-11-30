@@ -1,7 +1,8 @@
 # PaymentAttempt 멱등 재요청 amount mismatch는 명시적 예외로 거부한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-payment-row-absorbs-reservation](20260816-pr305-payment-row-absorbs-reservation.md)
 - Date: 2026-05-18
+- 대체 설명: 멱등 키를 이루던 결제 시도 테이블이 없어졌다. 다시 결제하면 직전의 `READY` 결제를 종결하고 새 결제 행과 새 결제 키를 만든다. 같은 요청 키로 금액이 다른 결제 시작이 오면 거부한다.
 
 ## Context
 

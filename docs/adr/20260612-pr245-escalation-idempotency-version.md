@@ -1,7 +1,8 @@
 # escalation 멱등을 조건부 UPDATE에서 @Version + escalate() 도메인 메서드로 환원한다
 
-- Status: accepted
+- Status: superseded by [20260816-pr305-notify-after-send-and-repeat](20260816-pr305-notify-after-send-and-repeat.md)
 - Date: 2026-06-12
+- 대체 설명: `escalatedAt`과 `escalate()`가 없어졌다. 통지를 보낸 뒤 시각을 남기고 상태가 이어지는 동안 반복해서 알린다.
 
 ## Context
 
