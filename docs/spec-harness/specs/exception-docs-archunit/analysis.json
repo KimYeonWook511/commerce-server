@@ -1,0 +1,641 @@
+{
+  "generated_at": "2026-12-01T00:00:00+09:00",
+  "closed_at": "2026-12-01T15:31:58.730311+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "T3",
+      "category": "AC가 기대 결과를 확인하지 않음",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md",
+      "summary": "새 문장이 들어갔는지 보는 AC가 부족하다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "문구마다 확인 명령을 둔다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "T4",
+      "category": "AC가 순서를 확인하지 않음",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step3.md",
+      "summary": "취소 순서를 보는 AC가 없다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "순서 패턴을 확인한다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "CL7",
+      "category": "지시 대상 불분명",
+      "severity": "MEDIUM",
+      "location": "spec.md#FR-003",
+      "summary": "위 두 조건이 무엇인지 없다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "밝힌다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "CL8",
+      "category": "지시 충돌 소지",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md",
+      "summary": "타입 예시만 바꿀지 불분명하다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "예시만 바꾼다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "CL9",
+      "category": "측정 기준 없음",
+      "severity": "MEDIUM",
+      "location": "spec.md#SC-001",
+      "summary": "reviewer가 읽을 곳이 없다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "두 곳을 이름 붙인다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "CL10",
+      "category": "표기 불일치",
+      "severity": "LOW",
+      "location": "phases/1-main/step1.md",
+      "summary": "expect 없는 명령의 기대값이 없다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "0이라고 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "id": "DDD3",
+      "category": "남는 문장",
+      "severity": "LOW",
+      "location": "phases/1-main/step1.md",
+      "summary": "그대로 올려 보내는 문장이 새 기준과 부딪힐 수 있다",
+      "scenario": "",
+      "evidence": "",
+      "recommendation": "정해 둔 유일 제약 위반이 아닌 경우로 한정한다",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed"
+      }
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "T1",
+          "category": "검증 대상→AC 누락",
+          "severity": "HIGH",
+          "location": "phases/1-main/step1.md",
+          "summary": "두 절의 기준 문장과 409 문단을 확인하는 AC가 없다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "시나리오마다 문구 확인 AC를 둔다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "예외 처리 규약 충돌",
+          "severity": "HIGH",
+          "location": "spec.md#FR-002",
+          "summary": "바꾸는 기준이 Redis 장애 절과 어긋난다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "기준을 DB 예외로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "요구의 일부만 확인",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-003",
+          "summary": "FR-003의 전파·잡는 자리를 시나리오가 확인하지 않는다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "시나리오 기대 결과에 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "식별·유일성 서술 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003",
+          "summary": "장바구니의 유일 키가 적용 조건과 안 맞는다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "'위 두 조건을 만족하는 경로'로 잇는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "잡은 뒤의 처리",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003",
+          "summary": "adapter가 잡은 뒤의 처리가 없다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "다음 절을 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "루트 문서 갱신 시점",
+          "severity": "MEDIUM",
+          "location": "spec.md#제약사항",
+          "summary": "예외 기록이 architecture.md만 덮는다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "두 문서를 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "spec에 없는 참조",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md",
+          "summary": "테스트 이름을 exception.md에 적게 한다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "뺀다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "MEDIUM",
+          "location": "docs/conventions/optimistic-lock.md",
+          "summary": "범위 밖 규칙 문서가 다른 말을 한다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "고치지 않고 사용자에게 알린다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "모호한 기준",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-002",
+          "summary": "둘 다인지 둘 중 하나인지 갈린다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "둘 중 하나로 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "비유·축약",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003",
+          "summary": "안전망 500이 풀어 쓰이지 않았다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "범위 경계",
+          "severity": "MEDIUM",
+          "location": "step1.md#7",
+          "summary": "어디까지 고치는지 경계가 없다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "모순을 정의한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "비유·축약",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-006",
+          "summary": "환불 의도 생성에 저장이 드는지 불분명하다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "생성과 저장으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "DDD2",
+          "category": "도메인 예외 타입 기준",
+          "severity": "LOW",
+          "location": "spec.md#FR-007",
+          "summary": "바꾸는 기준과 전용 타입 기준이 만나는 자리가 비었다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "그 절을 빼고 알린다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CL5",
+          "category": "측정 기준 없음",
+          "severity": "LOW",
+          "location": "spec.md#SC-001",
+          "summary": "SC-001이 주관 기준이다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "문구 목록으로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CL6",
+          "category": "표기 불일치",
+          "severity": "LOW",
+          "location": "step1.md",
+          "summary": "# expect: 1의 뜻이 없다",
+          "scenario": "",
+          "evidence": "",
+          "recommendation": "종료 코드임을 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "2회차 리포트의 not_applicable 참조"
+    ],
+    "domain": [
+      "2회차 리포트의 not_applicable 참조"
+    ],
+    "concurrency": [
+      "2회차 리포트의 not_applicable 참조"
+    ],
+    "access": [
+      "2회차 리포트의 not_applicable 참조"
+    ],
+    "rules": [
+      "2회차 리포트의 not_applicable 참조"
+    ],
+    "clarity": [
+      "2회차 리포트의 not_applicable 참조"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-003",
+        "SCN-004"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-006"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-007"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-010"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-005",
+        "SCN-010"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-009"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "2ee19f6361c6",
+    "plan.md": "643a021407bf",
+    "scenarios.md": "d91f424da9a2",
+    "phases/1-main/step1.md": "6fe2c6f8be78",
+    "phases/1-main/step2.md": "f29e6e4590f5",
+    "phases/1-main/step3.md": "e3df856426e3"
+  },
+  "edited_after_review": {
+    "files": [
+      "phases/1-main/step1.md",
+      "phases/1-main/step3.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "확인 명령과 문구를 더한 수준의 수정이라 다시 검사하지 않음(사용자 확인)",
+    "at": "2026-12-01T15:31:58.723920+09:00"
+  }
+}
