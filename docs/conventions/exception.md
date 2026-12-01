@@ -1,5 +1,20 @@
 # 예외 처리 정책
 
+## 공통 처리를 먼저 고른다
+
+이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409, Redis 캐시 장애의 다른 경로와 503, 보상 catch 안의 2차 작업, 결제사 호출 결과의 네 갈래, 결제 결과 UNKNOWN이다.
+
+예외 상황을 사용자에게 물을 때(spec-harness 플러그인의 `implement`·`run` skill에서 묻거나 설계·문서 검사 결과를 처리할 때 포함) 공통 처리로 둘 수 있으면 선택지에 넣는다. 서버나 호출한 쪽이 다르게 움직여야 하거나 돈·데이터·권한에 피해가 남을 때만 예외를 따로 나눈다.
+
+코드를 쓰다 구현 spec·내부 spec에 없는 예외를 만나면 이렇게 한다.
+
+- 돈이 오가는 흐름이나 [spec-constitution.md](spec-constitution.md)의 위험영역에 닿거나, 기능 spec·계약과 부딪히거나, 돈·데이터·권한에 피해가 남으면 멈추고 사용자에게 묻는다. 사용자에게 물을 수 없는 spec-harness의 developer 에이전트는 `status: blocked`로 끝낸다.
+- 그 밖에는 spec을 쓸 때 "적지 않은 예외는 공통 처리를 따르고 나중에 확인받는다"를 승인받았으면 공통 처리로 두고, 아니면 멈추고 묻는다.
+- 공통 처리로 두었으면 spec 폴더의 `common-handling-checks.md`에 `- [ ]` 한 항목으로 상황과 피해가 없다고 본 이유를 적는다. 이 파일은 spec을 쓸 때 빈 목록으로 만들고, spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다. 그대로 두기로 했거나 따로 처리하도록 고친 뒤에 체크한다.
+- spec-harness의 실행이 끝나거나 중단됐을 때, 항목이 새로 생겼을 때, PR을 만들 때, 머지하기 전에 체크되지 않은 항목을 모두 사용자에게 보고하고 확인받는다. 체크되지 않은 항목이 있으면 PR 리뷰를 끝내거나 Root Sync를 시작하거나 머지하지 않는다.
+
+---
+
 ## 예외의 노출 범위
 
 - **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
