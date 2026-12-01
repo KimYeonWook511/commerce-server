@@ -65,7 +65,7 @@ DataAccessException (부모 핸들러, COMMON-500-2)
 
 ## 낙관 락(@Version) 충돌
 
-충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다.
+충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 예외를 바꾸지 않는 단순 재시도가 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다.
 
 이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md)의 "규칙을 강제하는 곳"에 있다.
 
