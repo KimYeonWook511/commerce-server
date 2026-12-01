@@ -1,0 +1,99 @@
+{
+  "spec": "exception-docs-archunit",
+  "exported_at": "2026-12-01T15:48:51.119700+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-01T15:38:55.711869+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "exception-doc",
+          "status": "completed",
+          "summary": "docs/conventions/exception.md의 노출 범위·도메인 예외 변환 기준·find-first 적용 경로와 잡는 자리·낙관 락 재시도 실패 처리·500/409 이유 문단이 ArchUnit과 확정 ADR에 맞는다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-01T15:37:16.739761+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. ’500인데 409인 이유’ 문단은 본문뿐 아니라 굵은 제목도 ’도메인 예외로 바꾸지 않은 유일 제약 위반’으로 한정했다. 범위 밖이라 고치지 않고 사용자에게 알릴 것: (1) ArchitectureRulesTest의 예외 노출 경계 주석 ’번역은 안쪽이 그 예외에 따라 다르게 처리할 때만’에는 회원에게 답할 사실로 정해 둔 유일 제약 위반이라는 기준이 빠져 있다. (2) docs/conventions/optimistic-lock.md는 unique 위반의 코드를 PAYMENT_DUPLICATE라고…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "adr-readme",
+          "status": "completed",
+          "summary": "docs/adr/README.md의 \"대체를 적는 법\"에 나중 결정이 되살린 결정은 나중 결정의 내용으로 적는다는 문장이 있다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-01T15:37:56.737910+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": null
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "architecture-cancel",
+          "status": "completed",
+          "summary": "docs/architecture.md의 주문 취소 설명이 order.cancel() 대신 Order.checkCancellable() → Order.planCancellation() → 환불 의도 생성과 저장 → Order.applyCancellation() → 재고 복구의 순서로 적혀 있다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-01T15:38:48.741245+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "루트 문서는 실행 중 고치지 않는 것이 기본이지만, spec 제약사항이 docs/architecture.md를 이 step에서 고치는 예외로 정해 그대로 따랐다. 순서는 CancelPaidOrderService.cancelPaidOrder와 대조해 일치함을 확인했고, 그 문장의 다른 부분에서 따로 보고할 잘못은 찾지 못했다. ac.results에는 grep이 찍은 긴 줄(stdout)만 빼고 실었다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

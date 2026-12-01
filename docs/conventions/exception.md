@@ -17,8 +17,8 @@
 
 ## 예외의 노출 범위
 
-- **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
-- **기술 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** 안쪽이 그 예외에 따라 처리를 달리해야 할 때만 infrastructure adapter가 바꾼다(예: 유일 제약 위반을 "같은 요청이 먼저 들어왔다"로). 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
+- **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. 다만 무결성 위반(`DataIntegrityViolationException`과 그 하위 타입)은 application과 domain이 참조하지 않고 persistence adapter가 제약 이름으로 가른다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
+- **DB 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "같은 요청이 먼저 들어왔다"), 둘 중 하나면 persistence adapter가 바꾼다. 정해 둔 것은 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"의 표가 정본이다. 정해 둔 유일 제약 위반이 아니고 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
 - **도메인 예외는 HTTP를 모른다.** 도메인 예외의 `ErrorCode`는 HTTP 상태 대신 의미 분류 `ErrorCategory`(`INVALID`·`UNAUTHORIZED`·`FORBIDDEN`·`NOT_FOUND`·`CONFLICT`·`UPSTREAM_ERROR`·`UNAVAILABLE`·`INTERNAL`)만 갖는다. 분류를 HTTP 상태로 바꾸는 일은 HTTP를 아는 경계(`GlobalExceptionHandler`·인증 필터·인가 인터셉터)가 `ErrorCategoryHttpStatus`로 한다. 나중에 모듈을 나눌 때 domain에 web 의존이 새지 않게 하려는 것이고 ArchUnit이 domain의 `org.springframework.http`·`web` 의존을 막는다.
 
 ---
@@ -32,21 +32,21 @@ DB find → 없으면 insert → 부딪히면 안전망 500
 ```
 
 - 사전 `find`가 정상적인 멱등·중복 경우를 흡수한다(도메인 4xx 또는 정상 200).
-- `insert` 시점의 유일 제약 위반은 조회와 삽입 사이의 짧은 틈에서만 나고 안전망 500으로 코드 결함처럼 드러낸다.
+- `insert` 시점의 유일 제약 위반은 조회와 삽입 사이의 짧은 틈에서만 난다. 도메인 예외로 바꾸지 않은 유일 제약 위반은 안전망 500(`COMMON-500-1`)으로 코드 결함처럼 드러낸다.
 - NOT NULL·FK·CHECK 위반도 같은 안전망 500으로 간다.
 
 이 방식은 두 조건을 모두 만족할 때 맞다.
 
 1. **트랜잭션이 짧다.** 틈이 좁아 안전망 500이 나는 일이 드물다.
-2. **정상 흐름에서 동시 충돌이 드물다.** 사용자가 입력한 식별자(email 등)나 우리가 발급한 키·멱등키를 유일 제약으로 쓰는 경우다.
+2. **정상 흐름에서 동시 충돌이 드물다.** 사용자가 입력한 식별자(email 등)나 우리가 발급한 키·멱등키를 유일 제약으로 쓰는 경우가 그 예다.
 
-회원 가입·결제 승인과 이력·주문 생성처럼 이런 식별자를 쓰는 경로가 해당한다. 정확한 적용처는 코드가 기준이다.
+회원 가입·주문 생성·장바구니 담기·재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 500 대신 예외를 그대로 전파한다. 결제 시작과 환불 생성도 먼저 찾지만, 남은 충돌 중 정해 둔 유일 제약 위반은 아래 표대로 도메인 예외로 바꾼다. 정확한 적용처는 코드가 기준이다.
 
-캐시 미스 뒤 동시에 몰리는 삽입이나 대규모 일괄 처리처럼 충돌이 잦은 경우에는 저장한 뒤 예외를 잡는 방식(try-save-catch)이 낫다. 이때도 DAO 추상 예외(`DuplicateKeyException` 등)를 잡고 구현에 묶인 타입(`org.hibernate.*`·`org.springframework.orm.*`)은 잡지 않는다.
+캐시 미스 뒤 동시에 몰리는 삽입이나 대규모 일괄 처리처럼 충돌이 잦은 경우에는 저장한 뒤 예외를 잡는 방식(try-save-catch)이 낫다. 이때도 persistence adapter에서 `DataIntegrityViolationException`을 잡고 구현에 묶인 타입(`org.hibernate.*`·`org.springframework.orm.*`)은 잡지 않는다. 잡은 뒤의 처리는 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"를 따른다.
 
 ### 유일 제약 위반을 도메인 예외로 바꾸는 경우
 
-특정 유일 제약이 회원에게 답할 사실("같은 자리를 다른 요청이 먼저 잡았다")과 맞아떨어지고 안쪽이 그에 따라 처리를 달리하면 `infrastructure/persistence/` adapter가 제약 이름을 보고 도메인 예외로 바꾼다. adapter는 DAO 추상 상위(`DataIntegrityViolationException`)를 잡고 제약 이름은 그 원인(Hibernate `ConstraintViolationException`)에서 adapter 안에서만 읽는다.
+application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "같은 자리를 다른 요청이 먼저 잡았다"), 둘 중 하나면 `infrastructure/persistence/` adapter가 제약 이름을 보고 도메인 예외로 바꾼다. 정해 둔 것은 아래 표가 정본이다. adapter는 DAO 추상 상위(`DataIntegrityViolationException`)를 잡고 제약 이름은 그 원인(Hibernate `ConstraintViolationException`)에서 adapter 안에서만 읽는다.
 
 제약 이름으로 가르는 이유는 무결성 위반이 하나의 기술 예외로 뭉쳐 오기 때문이다. 유일 제약 위반만 회원에게 "잠시 후 다시"라고 답할 수 있고 필수값 누락·외래 키 위반은 회원이 할 수 있는 일이 없는 결함이라 안전망으로 보내야 한다. 그 둘을 가를 수 있는 자리는 제약 이름을 볼 수 있는 adapter뿐이다.
 
@@ -74,13 +74,13 @@ DataAccessException (부모 핸들러, COMMON-500-2)
 - Spring `@ExceptionHandler`는 가장 구체적인 타입부터 맞춘다. 세 구체 핸들러가 먼저 걸리고 부모 `DataAccessException` 핸들러는 그 밖의 DAO 예외(`BadSqlGrammarException`, `DataAccessResourceFailureException` 등)만 받는다. 부모 핸들러가 따로 있어 운영 모니터링에서 일반 `Exception` fallback과 구분된다.
 - 500으로 응답하는 핸들러(`COMMON-500-*`)는 stack trace를 남긴다. `PessimisticLockingFailureException` 핸들러에는 하위의 `CannotAcquireLockException`(락 대기 타임아웃)과 `DeadlockLoserDataAccessException`(데드락)도 걸린다. 예외를 삼키지 않으므로 롤백과 회원 응답 코드는 그대로다.
 
-**유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 유일 제약 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다.
+**도메인 예외로 바꾸지 않은 유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 바꾸지 않은 유일 제약의 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다.
 
 ---
 
 ## 낙관 락(@Version) 충돌
 
-충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 그대로 쓰고, 횟수를 다 쓰면 회원에게 답해야 하므로 그때 도메인 예외로 바꾼다.
+충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 예외를 바꾸지 않는 단순 재시도가 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다.
 
 이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md)의 "규칙을 강제하는 곳"에 있다.
 
