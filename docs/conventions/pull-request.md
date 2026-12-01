@@ -13,6 +13,8 @@
 
 ## 머지
 
+PR을 만들 때와 머지하기 전에 spec 폴더(Root Sync 뒤에는 `_archive`)의 `common-handling-checks.md`와 PR 본문의 "확인이 필요한 공통 처리"를 본다. 체크되지 않은 항목이 있으면 사용자에게 보고하고, 확인받기 전에는 머지하지 않는다([exception.md](exception.md)).
+
 작업 브랜치의 PR은 squash merge로 머지한다. squash 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 메시지(제목과 본문)를 남긴다. develop을 받아 오며 생긴 머지 커밋(`Merge branch ...`, `Merge remote-tracking branch ...`)은 뺀다. GitHub 화면의 기본 본문은 이 머지 커밋까지 넣으므로 아래 명령으로 머지한다.
 
 ```bash
