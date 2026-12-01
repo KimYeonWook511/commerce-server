@@ -1,5 +1,11 @@
 # 예외 처리 정책
 
+예외 상황을 사용자에게 물을 때(spec-harness 플러그인의 질문과 검사 결과 처리 포함) 이 문서의 공통 처리로 둘 수 있으면 선택지에 넣는다. 서버나 호출한 쪽이 다르게 움직여야 하거나 돈·데이터·권한에 피해가 남을 때만 예외를 따로 나눈다.
+
+코드를 쓰다 만난, 구현 spec·내부 spec에 없는 예외를 공통 처리로 두었으면 spec 폴더의 `common-handling-checks.md`에 `- [ ]` 한 항목으로 상황과 피해가 없다고 본 이유를 적는다. 이 파일은 spec을 쓸 때 빈 목록으로 만들고, 모든 step 문서에 여기에 적으라고 쓴다. spec-harness의 실행이 끝나거나 중단됐을 때, PR을 만들 때, 머지하기 전에 체크되지 않은 항목을 모두 사용자에게 보고하고 확인받는다. 체크되지 않은 항목이 있으면 PR 리뷰를 끝내거나 머지하지 않는다.
+
+---
+
 ## 예외의 노출 범위
 
 - **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
