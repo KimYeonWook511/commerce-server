@@ -1,6 +1,6 @@
 # 상위 계층은 구현에 독립적인 Spring DAO 추상 예외까지 다루고 구현체 예외는 infrastructure에 가둔다
 
-- Status: accepted
+- Status: superseded by [20261201-pr433-persistence-exception-exposure-boundary](20261201-pr433-persistence-exception-exposure-boundary.md)
 - Date: 2026-07-11
 
 ## Context

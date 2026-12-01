@@ -1,6 +1,6 @@
 # 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다
 
-- Status: accepted
+- Status: superseded by [20261201-pr433-unique-violation-translation-in-adapter](20261201-pr433-unique-violation-translation-in-adapter.md)
 - Date: 2026-08-16
 
 ## Context

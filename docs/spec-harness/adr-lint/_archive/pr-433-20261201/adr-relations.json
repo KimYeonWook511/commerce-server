@@ -14,31 +14,31 @@
       "adr": "20260711-pr281-persistence-exception-exposure-boundary.md",
       "quote": "예: `OptimisticLockingFailureException`·`DataIntegrityViolationException`)는 다뤄도 된다",
       "code": "src/test/java/com/commerce/architecture/ArchitectureRulesTest.java integrityViolationIsTranslatedInAdapter",
-      "by": "20261201-persistence-exception-exposure-boundary.md"
+      "by": "20261201-pr433-persistence-exception-exposure-boundary.md"
     },
     {
       "adr": "20260711-pr281-persistence-exception-exposure-boundary.md",
       "quote": "**안쪽이 그 예외에 따라 다르게 처리해야 할 때만**",
       "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save, StartPaymentUseCase.createPayment",
-      "by": "20261201-persistence-exception-exposure-boundary.md"
+      "by": "20261201-pr433-persistence-exception-exposure-boundary.md"
     },
     {
       "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
       "quote": "**결제 시작은 바꾸지 않는다.**",
       "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save, StartPaymentUseCase.createPayment",
-      "by": "20261201-unique-violation-translation-in-adapter.md"
+      "by": "20261201-pr433-unique-violation-translation-in-adapter.md"
     },
     {
       "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
       "quote": "다만 **재시도가 소진되면 그때는 다룬다** — 회원에게 답을 줘야 하므로 도메인 예외로 옮긴다.",
       "code": "src/main/java/com/commerce/cart/application/usecase/AddCartItemUseCase.java add, UpdateCartItemQuantityUseCase.java update",
-      "by": "20261201-unique-violation-translation-in-adapter.md"
+      "by": "20261201-pr433-unique-violation-translation-in-adapter.md"
     },
     {
       "adr": "20260816-pr305-unique-constraint-translation-in-adapter.md",
       "quote": "주문 취소는 어댑터가 번역하고 결제 시작은 유스케이스가 직접 받는다.",
       "code": "src/main/java/com/commerce/payment/infrastructure/persistence/PaymentRepositoryAdapter.java save",
-      "by": "20261201-unique-violation-translation-in-adapter.md"
+      "by": "20261201-pr433-unique-violation-translation-in-adapter.md"
     }
   ],
   "decisions": {
