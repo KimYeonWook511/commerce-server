@@ -30,6 +30,12 @@
 - [ ] 바꾼 문서를 `doc-review` skill로 검사했다
 - [ ] 바꾼 문서가 없다
 
+## 확인이 필요한 공통 처리
+
+<!-- docs/conventions/exception.md의 "공통 처리를 먼저 고른다"를 따른다. spec 폴더의 common-handling-checks.md와 똑같이 `- [ ]` 항목으로 적는다. 없으면 "없음" -->
+
+-
+
 ## 참고
 
 -
