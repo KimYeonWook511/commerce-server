@@ -57,7 +57,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 | `docs/db-schema.md` | 테이블·컬럼·인덱스·제약. 실제 DDL은 Flyway 스크립트가 정본 |
 | `docs/architecture.md` | 모듈·레이어·책임 배치 |
 | `docs/adr/` | 설계 결정. 결정 하나당 새 파일 |
-| `docs/payment-gateway/` | 결제사 API를 실제로 불러 잰 결과와 원본 기록. 잰 날의 기록이라 코드가 바뀌어도 고치지 않는다 |
+| `docs/payment-gateway/` | 결제사 API를 실제로 불러 잰 결과와 원본 기록. 코드에 맞춰 고치지 않고 다시 잰 결과만 더한다. 더하는 법은 `toss-sandbox.md` |
 
 - 코드가 위 내용을 바꾸면 같은 작업 안에서 해당 문서를 현재 상태로 갱신한다. 갱신할 때는 기억으로 다시 쓰지 말고 현재 파일과 바뀐 코드를 둘 다 보고 이번 변경분만 고친다.
 - spec-harness로 작업 중이면 루트 문서 갱신은 Root Sync 단계에서 한 번에 한다.
