@@ -1,0 +1,267 @@
+{
+  "spec": "toss-payment",
+  "exported_at": "2026-12-03T22:24:58.419430+09:00",
+  "phases": [
+    {
+      "phase": "1-groundwork",
+      "completed_at": "2026-12-03T15:39:24.129530+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": false
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "common-error-codes",
+          "status": "completed",
+          "summary": "공통 오류 코드를 계약 이름(INVALID_REQUEST·UNAUTHORIZED·FORBIDDEN·INTERNAL_ERROR)으로 바꾼다. 인증 필터는 토큰 만료·무효·없음을 모두 UNAUTHORIZED로 답하고, GlobalExceptionHandler는 서버 오류를 INTERNAL_ERROR 하나로 답하면서 로그에 cause=<CommonErrorCode 상수 이름>을 남겨 락 대기 실패(LOCK_ACQUISITION_FAILED)를 다른 500과 가른다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T14:57:30.625106+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 서버 오류 원인 구분: CommonErrorCode의 500 상수 네 개(INTERNAL_ERROR, DATA_INTEGRITY_VIOLATION, DATA_ACCESS_ERROR, LOCK_ACQUISITION_FAILED)는 남겨 두고, 응답 code와 message는 모두 INTERNAL_ERROR/'예상치 못한 오류가 발생했습니다'로 맞췄다. 원인은 핸들러의 internalError 헬퍼가 `{메시지} cause={상수 이름}` 형태의 ERROR 로그(stack 포함)로 남긴다. 응답이 하나로 보여야 해서 '데이터 무결…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "refund-intake-only",
+          "status": "completed",
+          "summary": "환불을 결제사로 보내는 코드와 배치(ExecuteRefundUseCase·DispatchRefundUseCase·ReconcileRefundUseCase와 그 스케줄, port의 refund·PgRefundResult, 네이버페이 취소 코드, Refund·RefundService의 READY 뒤 전이, Payment.recordRefundSuccess, 해당 ArchUnit 규칙·설정 키·테스트)를 지우고, 주문 취소와 승인 반려는 환불을 READY로 접수만 하며, 환불 통지 배치는 접수 뒤 1시간이 넘은 READY 환불도 알린다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T15:13:53.880485+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 시계(Clock) 빈이 없어 통지의 1시간 경계는 JdbcTemplate으로 환불 created_at을 61분·59분 전으로 옮겨 검증했다(RefundPersistenceTestSupport.moveCreatedAt). READY 뒤 전이가 없어져 MANUAL_REVIEW·SUCCEEDED 환불은 테스트에서 JDBC(overrideStatus)나 ReflectionTestUtils로 만든다. 2) 통지 기준 시간은 결제 통지와 같은 payment.postprocess.notify.escalation(1h)·interval을 쓰…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "order-payment-deadline",
+          "status": "completed",
+          "summary": "주문 결제 기한 정책 OrderPaymentDeadline(order.expiration.minutes, 기본 60분, order/application/config/OrderPolicyConfig가 등록)과 Order.isUnpayable를 두고, 주문 만료 배치가 판정 시각 job 파라미터 now로 대상(createdAt <= now - 기한)을 고르며 ExpireOrderService가 활성 시도가 확인 중인지로 isUnpayable를 다시 확인한 뒤에만 READY 시도를 ORDER_EXPIRED로 끝내고 주문을 취소한다. ExpirePaymentUseCase와 그 스케줄, PaymentService.expire, PaymentRepository.findExpireTargets, PaymentPostProcessPolicy의 expireThreshold·createdBeforeForExpire와 payment.postprocess.expire 설정 키, SESSION_TIMEOUT을 쓰는 곳을 지운다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T15:25:09.780611+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 배치 job 파라미터를 cutoff에서 now(판정 시각)로 바꿨다. 대상을 고르는 기준(now - 기한)과 ExpireOrderService가 isUnpayable로 다시 확인하는 시각이 같아야 하고, 테스트가 시계를 돌릴 수 있어야 해서다. 그래서 writer도 @StepScope로 jobParameters[’now’]를 받고, ExpireOrderService.expireOrder(orderId, now)의 now를 재고 복구 요청 시각으로도 쓴다. 이전에는 writer가 쓸 때의 LocalDateTime.now()를 썼…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "payment-start-redecide",
+          "status": "completed",
+          "summary": "결제 시작의 Redis 선점(PaymentIdempotencyStore·RedisPaymentIdempotencyStore·장애 예외)을 지우고, 도메인 정책 PaymentStartPolicy(PaymentStartDecision: ALREADY_PAID·RESULT_PENDING·NOT_PAYABLE·NEW_ATTEMPT)로 판정해 PaymentErrorCode의 ORDER_NOT_FOUND·ORDER_ALREADY_PAID·PAYMENT_RESULT_PENDING·ORDER_NOT_PAYABLE·PAYMENT_IDEMPOTENCY_KEY_CONFLICT(409)로 답하며, 유일 제약 위반(DuplicatePaymentAttemptException, RuntimeException 직접 상속)·앞 시도 낙관 락 충돌·할 수 없는 전이에 지면 payment/application/support/ContentionRetry(최대 3번, 10~50ms 무작위 대기, 다 지면 CustomException(INTERNAL_ERROR, 마지막 예외), 다시 할 때 INFO 로그)가 판정부터 다시 한다. PaymentService.start는 상태 분기 없이 앞 READY를 expire(SUPERSEDED)+saveChecked로 끝내고 새 시도를 만들며, Order.checkPayable·ORDER_PAYMENT_NOT_ALLOWED·PaymentRepository.saveFlushed·PAYMENT_REQUEST_IN_PROGRESS를 지운다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T15:39:18.757381+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 주문이 결제됐는지(orderPaid)를 INIT도 CANCELED도 아닌 상태로 판정한다. 기능 spec의 주문 상태는 INIT·PAID·CANCELED뿐이지만 서버 enum에 RECEIVED·COMPLETED(지금 아무 코드도 쓰지 않음)가 있어, PAID만 보면 그런 주문에 새 시도가 만들어질 수 있어서다. 2) 설계 범위를 조금 넘은 정리: (a) 쓰는 곳이 없어진 PaymentErrorCode.PAYMENT_REQUEST_IN_PROGRESS를 이 step에서 지웠다(phase 2 step 3이 지울 예정이던 것). (…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-toss",
+      "completed_at": "2026-12-03T17:08:42.549048+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": false
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "toss-adapter",
+          "status": "completed",
+          "summary": "결제사 port를 승인(approve)·결제 키 조회(lookup)로 줄이고 infrastructure/pg/toss에 토스 어댑터(HTTP 클라이언트·응답 나누기·설정·허용 필드만 남기는 호출 기록·시크릿 키 로그 가리기)를 붙이며, 네이버페이 코드·설정·엔드포인트와 그 승인·종료 흐름(RequestApproval·ConfirmApproval·ClosePayment, 대사의 한 건 처리, 결제 시작 응답의 결제사 설정 값)을 지운다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T16:00:50.559582+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 지운 RequestApprovalUseCase를 쓰던 order/application/usecase/concurrency/CancelOrderUseCaseSettlementConcurrencyTest(주문 취소와 승인이 겹치는 경우)를 함께 지웠다. 승인 흐름을 다시 만드는 단계에서 같은 겹침을 다시 확인해야 한다. 2) ReconcilePaymentUseCase는 대상 고르기·회차·밀림 알림만 남아 지금은 집기(회차 올리기)만 한다. 한 건 처리는 step 4가 채운다. 이에 맞춰 ReconcilePaymentUseCaseI…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "payment-model",
+          "status": "completed",
+          "summary": "V18 마이그레이션으로 네이버페이 행을 지우고 결제 컬럼을 payment_number·pg_payment_key(200)·approval_requested_at·failure_reason·rejected_without_reason로 바꾸며, Payment 전이(markInProgress·failBeforeCall·markUnknown·decline·failByLookup·failByRevealedOther·succeed(PgApproval)·reject(closeCode, PgApproval)·visibleState)와 PgApproval·PgLookupAnswer·PgLookupOutcome·VisibleState·ApprovalAcceptance·ApprovalDecision·ApprovalRequestPolicy·ApprovalRequestDecision·PgLookupVerdict·PgLookupAction을 더하고 PaymentService.reject·RejectionAnomaly를 없애 호출부와 테스트를 맞춘다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T16:20:54.564169+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) AC의 grep 조건(attemptSeq·lastRequestedAt가 src/main/java에 없어야 함) 때문에 Refund 엔티티에서도 attemptSeq·lastRequestedAt 필드를 뺐다. tbl_refund의 컬럼은 그대로 두었고 DB 기본값이 0·NULL이라 저장 값은 같다. Refund.pgIdempotencyKey는 refundKey + \"-0\"으로 고정했다. 2) 다시 확인한 답이 ’끝나지 않음’인데 금액이 비어 오면, 판정표가 이 경우를 정하지 않아 ’다르다고 알 수 없음’으로 보고 확인 중으로 둔다…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "start-and-status-api",
+          "status": "completed",
+          "summary": "결제 시작 응답을 PaymentView(paymentNumber·status·있으면 failureReason·refundAmount, 시작에만 amount, 없는 필드는 내보내지 않음)로 바꾸고, GET /payments/{paymentNumber}(GetPaymentUseCase, 형식이 다르거나 남의·없는 번호는 PAYMENT_NOT_FOUND, 결제사를 부르지 않음)를 더한다. provider가 없으면 INVALID_REQUEST, TOSSPAYMENTS가 아니면 PAYMENT_PG_NOT_SUPPORTED이고 orderId는 양의 정수만 받는다. PaymentErrorCode에서 계약에 없는 코드 5개를 지우고 계약 코드의 응답 code를 계약 이름으로, 결제 500 코드를 INTERNAL_ERROR로 바꾼다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T16:30:51.841481+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 계약 오류 표에 없지만 지우지 않은 코드가 있다. PAYMENT_CONCURRENTLY_MODIFIED·REFUND_CONCURRENTLY_MODIFIED와 REFUND_* 코드는 코드가 실제로 쓰고(경합 다시 판정, 환불, 주문 취소 API) 결제 API 응답으로는 나가지 않아 code 문자열(PAYMENT-409-10 등)을 그대로 두었다. 주문 취소 API의 코드는 바꾸지 않는다는 설계도 따랐다. 지운 것은 쓰이지 않던 PAYMENT_DUPLICATE·PAYMENT_ORDER_EXPIRED·PAYMENT_APPROVAL_…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "approval-request",
+          "status": "completed",
+          "summary": "POST /payments/{paymentNumber}/approve와 ApprovePaymentUseCase·ResolveLookupUseCase를 두고, PaymentApprovalService.complete·completeOtherAndFail을 주문 행 잠금 뒤 belongsTo로 확인하는 한 트랜잭션으로 바꾸고, 대사가 결제 키로 다시 확인해 확정하게 하며, 가짜 결제사·가짜 서킷으로 통합·동시성·슬라이스 테스트를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T16:59:20.676082+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 그런 결제 없음의 10분 경계(10분 전, 정확히 10분, 10분 뒤, 10분 전에 보내고 10분 뒤에 처리)를 정확히 만들려고 Clock 빈(src/main/java/com/commerce/common/time/ClockConfig.java)을 새로 두었다. ApprovePaymentUseCase와 ResolveLookupUseCase는 LocalDateTime.now(clock)으로 시각을 읽고, 테스트는 @MockitoBean Clock으로 시각을 고정한다. spec 폴더의 architecture.md '바뀌는 것 한눈에…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "notify-and-order-view",
+          "status": "completed",
+          "summary": "결제 통지 배치가 승인 요청 시각(approvalRequestedAt)부터 1시간이 넘은 확인 중 시도만 고르게 하고(PaymentPostProcessPolicy.requestedBeforeForNotify, findNotifyTargets(requestedBefore,…), NotifyPaymentUseCase가 Clock 빈을 읽음), OrderQueryService가 주문마다 isUnpayable(now, deadline, false)을 구해 OrderPaymentReader.findLatestByOrderIds(Map<Long, Boolean>)로 넘기며 adapter가 마지막 시도의 visibleState로 주문 목록·상세의 결제 상태를 만든다(OrderPaymentStatus.from(VisibleState.Status)). 통지 경계(시계 돌림)·주문 목록·상세 통합 테스트와 결제 시작과 주문 만료가 겹친 동시성 테스트를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-03T17:08:32.136391+09:00",
+              "attempts": [],
+              "attempts_error": "attempts JSON 파싱 실패로 비워 기록했다: Expecting ',' delimiter: line 1 column 297 (char 296)"
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
