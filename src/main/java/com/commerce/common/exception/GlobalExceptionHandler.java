@@ -40,7 +40,7 @@ public class GlobalExceptionHandler {
 		// 503은 코드가 일부러 던지는 예상된 상황이다. 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다.
 		if (statusOf(errorCode).is5xxServerError()
 			&& errorCode.getCategory() != ErrorCategory.UNAVAILABLE) {
-			log.error("커스텀 예외 발생 code={}", errorCode.getCode(), ex);
+			log.error("커스텀 예외 발생 code={} cause={}", errorCode.getCode(), errorCode, ex);
 		}
 		return ResponseEntity.status(statusOf(errorCode))
 			.body(ApiResponse.error(errorCode));

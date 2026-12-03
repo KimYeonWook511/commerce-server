@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import com.commerce.common.jpa.BaseTimeEntity;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
@@ -59,6 +60,8 @@ public class Payment extends BaseTimeEntity {
 	 * 한 키로 접힌다.
 	 */
 	private static final String REFUND_KEY_PREFIX = "RF-";
+
+	private static final Pattern PAYMENT_NUMBER_FORMAT = Pattern.compile("[A-Za-z0-9_=-]{6,64}");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -201,6 +204,11 @@ public class Payment extends BaseTimeEntity {
 		int amount
 	) {
 		return new Payment(orderId, memberId, pg, paymentNumber, idempotencyKey, amount);
+	}
+
+	/** 밖에서 받은 값이 결제 번호 형식인가. 우리가 만드는 결제 번호는 모두 이 형식이다 */
+	public static boolean isPaymentNumberFormat(String value) {
+		return value != null && PAYMENT_NUMBER_FORMAT.matcher(value).matches();
 	}
 
 	/**

@@ -1,11 +1,7 @@
 package com.commerce.payment.application.usecase;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -13,14 +9,11 @@ import org.springframework.util.StringUtils;
 import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CommonException;
 import com.commerce.order.domain.Order;
-import com.commerce.order.domain.OrderItem;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
-import com.commerce.order.domain.exception.OrderErrorCode;
-import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.StartPaymentCommand;
-import com.commerce.payment.application.dto.StartPaymentResult;
+import com.commerce.payment.application.dto.PaymentView;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.support.ContentionRetry;
 import com.commerce.payment.domain.Payment;
@@ -28,16 +21,12 @@ import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.policy.PaymentStartPolicy;
 import com.commerce.payment.domain.repository.PaymentRepository;
-import com.commerce.product.domain.Product;
-import com.commerce.product.domain.exception.ProductErrorCode;
-import com.commerce.product.domain.exception.ProductException;
-import com.commerce.product.domain.repository.ProductRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 결제를 시작한다. 판정 → 결제 생성 → 결제창 정보 반환 순서다.
+ * 결제를 시작한다. 판정 → 결제 생성 → 그 시도의 바깥에 보이는 상태 반환 순서다.
  *
  * <p>결제 행이 결제창을 띄우기 전에 먼저 생기고, 그 행이 활성 슬롯을 잡아 이중결제를 막는다. 같은 키나 같은
  * 주문으로 동시에 온 요청은 유일 제약과 낙관 락이 하나만 통과시키고, 진 요청은 처음부터 다시 판정해 이긴
@@ -49,19 +38,21 @@ import lombok.extern.slf4j.Slf4j;
 public class StartPaymentUseCase {
 
 	private final OrderRepository orderRepository;
-	private final ProductRepository productRepository;
 	private final PaymentRepository paymentRepository;
 	private final PaymentService paymentService;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 	private final ContentionRetry contentionRetry;
 
-	public StartPaymentResult start(StartPaymentCommand command) {
+	public PaymentView start(StartPaymentCommand command) {
 		if (!StringUtils.hasText(command.idempotencyKey())) {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 
 		Started started = contentionRetry.run("결제 시작", () -> decideAndStart(command));
-		return buildResult(started.order(), started.payment());
+		// 결제할 수 없는지는 결제 대기의 보이는 상태에만 쓰인다. 결제 대기는 그 주문의 활성 시도라 확인 중인
+		// 시도가 따로 없다.
+		boolean unpayable = started.order().isUnpayable(LocalDateTime.now(), orderPaymentDeadline, false);
+		return PaymentView.started(started.payment(), unpayable);
 	}
 
 	private Started decideAndStart(StartPaymentCommand command) {
@@ -101,40 +92,6 @@ public class StartPaymentUseCase {
 		return order.getStatus() != OrderStatus.INIT && order.getStatus() != OrderStatus.CANCELED;
 	}
 
-	private StartPaymentResult buildResult(Order order, Payment payment) {
-		List<OrderItem> items = order.getOrderItems();
-		int productCount = items.stream().mapToInt(OrderItem::getQuantity).sum();
-		int totalPayAmount = payment.getAmount();
-
-		List<Long> productIds = items.stream().map(OrderItem::getProductId).toList();
-		Map<Long, Product> productsById = productRepository.findAllById(productIds).stream()
-			.collect(Collectors.toMap(Product::getId, Function.identity()));
-
-		return new StartPaymentResult(
-			payment.getPaymentNumber(),
-			buildProductName(items, productsById),
-			productCount,
-			totalPayAmount,
-			totalPayAmount,
-			0
-		);
-	}
-
 	private record Started(Order order, Payment payment) {
-	}
-
-	private String buildProductName(List<OrderItem> items, Map<Long, Product> productsById) {
-		if (items.isEmpty()) {
-			throw new OrderException(OrderErrorCode.ORDER_ITEMS_EMPTY);
-		}
-
-		Product firstProduct = productsById.get(items.get(0).getProductId());
-		if (firstProduct == null) {
-			throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
-		}
-		if (items.size() == 1) {
-			return firstProduct.getName();
-		}
-		return firstProduct.getName() + " 외 " + (items.size() - 1) + "건";
 	}
 }
