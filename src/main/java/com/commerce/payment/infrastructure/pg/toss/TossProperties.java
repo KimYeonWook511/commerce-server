@@ -4,17 +4,21 @@ import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.validation.annotation.Validated;
+
+import jakarta.validation.constraints.NotBlank;
 
 /**
- * 토스페이먼츠를 부르는 데 필요한 설정. 문자열로 찍어도 시크릿 키가 나오지 않는다.
+ * 토스페이먼츠를 부르는 데 필요한 설정. 문자열로 찍어도 시크릿 키가 나오지 않는다. 시크릿 키가 비면 서버가 뜨지 않는다.
  *
  * @param secretKey 시크릿 키. 요청의 {@code Authorization} 헤더에만 쓴다
  * @param baseUrl   API 주소
  * @param timeout   제한 시간
  */
+@Validated
 @ConfigurationProperties("payment.pg.toss")
 public record TossProperties(
-	String secretKey,
+	@NotBlank String secretKey,
 	@DefaultValue("https://api.tosspayments.com") String baseUrl,
 	@DefaultValue Timeout timeout
 ) {

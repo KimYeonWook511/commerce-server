@@ -36,7 +36,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowT
 class PgCircuitBreakerConfigTest {
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
-		.withUserConfiguration(TossClientConfig.class, PgCircuitBreakerConfig.class, CircuitBreakerPgCallGuard.class);
+		.withUserConfiguration(TossClientConfig.class, PgCircuitBreakerConfig.class, CircuitBreakerPgCallGuard.class)
+		.withPropertyValues("payment.pg.toss.secret-key=test-secret");
 
 	private Logger logger;
 	private ListAppender<ILoggingEvent> logs;

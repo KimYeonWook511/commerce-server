@@ -6,6 +6,7 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class TossPropertiesTest {
 
@@ -19,5 +20,17 @@ class TossPropertiesTest {
 			new TossProperties.Timeout(Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ofSeconds(5)));
 
 		assertThat(properties.toString()).doesNotContain(FAKE_SECRET_KEY).contains("secretKey=***");
+	}
+
+	@DisplayName("시크릿 키가 비어 있으면 서버가 뜨지 않는다")
+	@Test
+	void startup_whenSecretKeyBlank_fails() {
+		new ApplicationContextRunner()
+			.withUserConfiguration(TossClientConfig.class)
+			.withPropertyValues("payment.pg.toss.secret-key=")
+			.run(context -> {
+				assertThat(context).hasFailed();
+				assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("secretKey");
+			});
 	}
 }
