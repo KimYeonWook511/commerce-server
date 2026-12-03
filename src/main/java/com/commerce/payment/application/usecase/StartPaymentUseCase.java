@@ -1,13 +1,12 @@
 package com.commerce.payment.application.usecase;
 
-import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -15,20 +14,22 @@ import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CommonException;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderItem;
+import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.StartPaymentResult;
-import com.commerce.payment.application.port.PaymentIdempotencyStore;
 import com.commerce.payment.application.port.PaymentProviderConfigReader;
 import com.commerce.payment.application.port.dto.PaymentProviderConfig;
 import com.commerce.payment.application.service.PaymentService;
+import com.commerce.payment.application.support.ContentionRetry;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.policy.PaymentStartPolicy;
 import com.commerce.payment.domain.repository.PaymentRepository;
-import com.commerce.payment.infrastructure.PaymentIdempotencyStoreUnavailableException;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
@@ -38,9 +39,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 결제를 시작한다. 선점 → 결제 생성 → 결제창 정보 반환 순서다.
+ * 결제를 시작한다. 판정 → 결제 생성 → 결제창 정보 반환 순서다.
  *
- * <p>결제 행이 결제창을 띄우기 전에 먼저 생기고, 그 행이 활성 슬롯을 잡아 이중결제를 막는다.
+ * <p>결제 행이 결제창을 띄우기 전에 먼저 생기고, 그 행이 활성 슬롯을 잡아 이중결제를 막는다. 같은 키나 같은
+ * 주문으로 동시에 온 요청은 유일 제약과 낙관 락이 하나만 통과시키고, 진 요청은 처음부터 다시 판정해 이긴
+ * 쪽이 커밋한 상태로 답을 받는다.
  */
 @Slf4j
 @Component
@@ -50,50 +53,26 @@ public class StartPaymentUseCase {
 	private final OrderRepository orderRepository;
 	private final ProductRepository productRepository;
 	private final PaymentRepository paymentRepository;
-	private final PaymentIdempotencyStore paymentIdempotencyStore;
 	private final PaymentProviderConfigReader paymentProviderConfigReader;
 	private final PaymentService paymentService;
-
-	@Value("${payment.idempotency.ttl-seconds:60}")
-	private long idempotencyTtlSeconds;
+	private final OrderPaymentDeadline orderPaymentDeadline;
+	private final ContentionRetry contentionRetry;
 
 	public StartPaymentResult start(StartPaymentCommand command) {
 		if (!StringUtils.hasText(command.idempotencyKey())) {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 
-		Long memberId = command.memberId();
-		String idempotencyKey = command.idempotencyKey();
-		Duration ttl = Duration.ofSeconds(idempotencyTtlSeconds);
-
-		boolean reserved;
-		try {
-			reserved = paymentIdempotencyStore.reserve(memberId, idempotencyKey, ttl);
-		} catch (PaymentIdempotencyStoreUnavailableException e) {
-			// 선점 저장소가 죽으면 DB 유일 제약 경로로 물러난다. 표시를 만들지 못했으므로 해제하지 않는다.
-			log.warn("결제 멱등 선점 저장소 장애, DB 유일 제약으로 물러난다: memberId={}, key={}", memberId, idempotencyKey);
-			return findOrStart(command);
-		}
-
-		if (!reserved) {
-			throw new PaymentException(PaymentErrorCode.PAYMENT_REQUEST_IN_PROGRESS);
-		}
-
-		try {
-			return findOrStart(command);
-		} finally {
-			// 트랜잭션을 열지 않는 계층이라 이 finally 는 결제 트랜잭션이 끝난 뒤에 돈다.
-			// 빠뜨리면 만료될 때까지 그 회원의 그 키가 막힌다.
-			paymentIdempotencyStore.clear(memberId, idempotencyKey);
-		}
+		Started started = contentionRetry.run("결제 시작", () -> decideAndStart(command));
+		return buildResult(started.order(), started.payment());
 	}
 
-	private StartPaymentResult findOrStart(StartPaymentCommand command) {
+	private Started decideAndStart(StartPaymentCommand command) {
 		// 그 회원의 주문만 찾는다. 남의 주문 번호를 실으면 그 주문이 있는지조차 드러나지 않는다.
 		Order order = orderRepository.findByIdAndMemberIdWithItems(command.orderId(), command.memberId())
-			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
+			.orElseThrow(() -> new PaymentException(PaymentErrorCode.ORDER_NOT_FOUND));
 
-		// 선점을 잡은 뒤에 조회한다 — 선점이 만료된 뒤 온 정당한 재요청을 여기서 흡수한다.
+		// 키에 묶인 시도는 주문 상태와 상관없이 그대로 돌려준다.
 		Optional<Payment> existing = paymentRepository.findByMemberIdAndIdempotencyKey(
 			command.memberId(), command.idempotencyKey());
 		if (existing.isPresent()) {
@@ -101,23 +80,28 @@ public class StartPaymentUseCase {
 			payment.requireSameRequest(order.getId(), order.getTotalPrice());
 			log.info("결제 시작 멱등 응답 paymentKey={} orderId={} memberId={}",
 				payment.getPaymentKey(), order.getId(), command.memberId());
-			return buildResult(order, payment);
+			return new Started(order, payment);
 		}
 
-		order.checkPayable();
-		return buildResult(order, createPayment(command, order));
+		Optional<Payment> active = paymentRepository.findActiveByOrderId(order.getId());
+		boolean awaitingResult = active.filter(payment -> payment.getStatus().isAwaitingResult()).isPresent();
+		boolean unpayable = order.isUnpayable(LocalDateTime.now(), orderPaymentDeadline, awaitingResult);
+		switch (PaymentStartPolicy.decide(isPaid(order), active, unpayable)) {
+			case ALREADY_PAID -> throw new PaymentException(PaymentErrorCode.ORDER_ALREADY_PAID);
+			case RESULT_PENDING -> throw new PaymentException(PaymentErrorCode.PAYMENT_RESULT_PENDING);
+			case NOT_PAYABLE -> throw new PaymentException(PaymentErrorCode.ORDER_NOT_PAYABLE);
+			case NEW_ATTEMPT -> {
+			}
+		}
+
+		Payment created = paymentService.start(
+			order.getId(), command.memberId(), command.pg(), command.idempotencyKey(), order.getTotalPrice());
+		return new Started(order, created);
 	}
 
-	/**
-	 * 유일 제약이 선점 층의 안전망이다. 부딪혔다는 것은 같은 자리를 다른 요청이 먼저 잡았다는 뜻이라
-	 * 회원이 할 일이 같고, 그래서 서버 오류로 내보내지 않는다.
-	 *
-	 * <p>그 판정은 제약 이름을 볼 수 있는 persistence adapter가 하고 여기까지 도메인 예외로 온다.
-	 * 필수값 누락 같은 다른 무결성 위반은 번역되지 않고 안전망으로 가므로 이 자리에서 잡지 않는다.
-	 */
-	private Payment createPayment(StartPaymentCommand command, Order order) {
-		return paymentService.start(
-			order.getId(), command.memberId(), command.pg(), command.idempotencyKey(), order.getTotalPrice());
+	/** 결제 완료 뒤의 상태(접수·처리 완료)도 이미 결제된 주문이다 */
+	private boolean isPaid(Order order) {
+		return order.getStatus() != OrderStatus.INIT && order.getStatus() != OrderStatus.CANCELED;
 	}
 
 	private StartPaymentResult buildResult(Order order, Payment payment) {
@@ -141,6 +125,9 @@ public class StartPaymentUseCase {
 			0,
 			buildReturnUrl(config.returnUrl(), payment.getPaymentKey())
 		);
+	}
+
+	private record Started(Order order, Payment payment) {
 	}
 
 	private String buildProductName(List<OrderItem> items, Map<Long, Product> productsById) {

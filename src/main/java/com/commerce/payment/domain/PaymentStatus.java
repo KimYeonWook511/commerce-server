@@ -42,4 +42,9 @@ public enum PaymentStatus {
 	public boolean holdsActiveSlot() {
 		return holdsActiveSlot;
 	}
+
+	/** 승인을 불렀고 결과를 확인 중이다 */
+	public boolean isAwaitingResult() {
+		return this == IN_PROGRESS || this == UNKNOWN;
+	}
 }

@@ -43,37 +43,24 @@ public class PaymentService {
 	private final RefundRepository refundRepository;
 
 	/**
-	 * 앞 결제를 종결해 활성 슬롯을 비우고 새 결제가 그 자리를 잡는다.
+	 * 앞 결제 대기를 중단으로 끝내 활성 슬롯을 비우고 새 결제가 그 자리를 잡는다.
 	 *
 	 * <p>둘이 한 트랜잭션인 것이 이 메서드의 이유다. 나누면 두 커밋 사이에 다른 요청이 슬롯을 잡을 수
 	 * 있고, 앞엣것만 커밋되면 앞 결제는 종결됐는데 회원은 결제창을 못 받는 상태가 남는다.
+	 *
+	 * <p>상태로 가르지 않는다. 다시 읽은 앞 시도가 결제 대기가 아니면 전이가 거부되고, 낙관 락에 지거나
+	 * 유일 제약에 부딪혀도 그대로 던진다. 어느 경우든 부르는 쪽이 처음부터 다시 판정한다.
 	 */
 	@Transactional
 	public Payment start(Long orderId, Long memberId, PaymentPg pg, String idempotencyKey, int amount) {
-		paymentRepository.findActiveByOrderId(orderId).ifPresent(this::yieldActiveSlot);
+		paymentRepository.findActiveByOrderId(orderId).ifPresent(this::supersede);
 		return create(orderId, memberId, pg, idempotencyKey, amount);
 	}
 
-	/**
-	 * 앞 결제에게 자리를 내주게 한다. 승인을 한 번도 부르지 않은 결제만 대상이다 — 승인을 부른 뒤의
-	 * 결제가 슬롯을 반납하면 그 승인이 성공했을 때 한 주문에 승인이 둘 성립한다.
-	 *
-	 * <p>대상을 상태로 가른다. 회원이 결제창에서 인증을 마쳤어도 승인 요청이 우리에게 닿기 전이면 그
-	 * 행은 여전히 승인 호출 전이고, 서버는 인증 여부를 알 수 없다.
-	 */
-	private void yieldActiveSlot(Payment active) {
-		switch (active.getStatus()) {
-			case READY -> {
-				active.expire(PaymentCloseCode.SUPERSEDED);
-				// 비우는 갱신이 새 결제의 삽입보다 먼저 DB에 나가야 한다. 코드 줄 순서로는 보장되지 않는다.
-				paymentRepository.saveFlushed(active);
-			}
-			case IN_PROGRESS, UNKNOWN -> throw new PaymentException(PaymentErrorCode.PAYMENT_RESULT_PENDING);
-			case SUCCEEDED -> throw new PaymentException(PaymentErrorCode.PAYMENT_DUPLICATE);
-			// 종결된 결제는 슬롯을 쥐지 않으므로 이 조회로 돌아올 수 없다.
-			case FAILED, REJECTED, EXPIRED ->
-				throw new PaymentException(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED);
-		}
+	private void supersede(Payment active) {
+		active.expire(PaymentCloseCode.SUPERSEDED);
+		// 충돌을 이 자리에서 확정하는 저장이자, 슬롯을 비우는 갱신을 새 결제의 삽입보다 먼저 내보내는 저장이다.
+		paymentRepository.saveChecked(active);
 	}
 
 	/**

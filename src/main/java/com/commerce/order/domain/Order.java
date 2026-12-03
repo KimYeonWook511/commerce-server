@@ -127,12 +127,6 @@ public class Order extends BaseTimeEntity {
 			&& !now.isBefore(deadline.expiresAt(getCreatedAt()));
 	}
 
-	public void checkPayable() {
-		if (this.status != OrderStatus.INIT) {
-			throw new OrderException(OrderErrorCode.ORDER_PAYMENT_NOT_ALLOWED);
-		}
-	}
-
 	/**
 	 * 결제완료 주문만 취소를 받을 수 있다는 것을 검증한다. 통과하면 아무것도 돌려주지 않고, 막히면 던진다.
 	 *

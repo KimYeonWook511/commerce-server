@@ -11,23 +11,19 @@ import org.springframework.data.domain.Pageable;
 import com.commerce.payment.domain.Payment;
 
 /**
- * 저장 메서드가 셋인 것은 부르는 쪽이 무엇에 기대는지가 다르기 때문이다. 구현은 같지만 이름 말고는
+ * 저장 메서드가 둘인 것은 부르는 쪽이 무엇에 기대는지가 다르기 때문이다. 구현은 같지만 이름 말고는
  * 그 자리가 무엇에 기대는지 드러나지 않아, 평범한 저장으로 바꾸는 순간 조용히 깨진다.
  */
 public interface PaymentRepository {
 
-	/** 아무것도 기대하지 않는 저장. 충돌을 그대로 전파해 밖으로 내보내는 경로가 쓴다 */
+	/**
+	 * 낙관 락 충돌을 그대로 전파하는 저장. 결제 테이블의 유일 제약에 부딪히면
+	 * {@link com.commerce.payment.domain.exception.DuplicatePaymentAttemptException}을 던진다
+	 */
 	Payment save(Payment payment);
 
 	/** 낙관 락 충돌을 이 호출 안에서 확정한다. 충돌을 잡아 물러나야 하는 경로가 쓴다 */
 	Payment saveChecked(Payment payment);
-
-	/**
-	 * 이 저장이 뒤 저장보다 먼저 DB에 나가는 것에 기댄다. 한 트랜잭션에서 앞 결제의 슬롯을 비우고
-	 * 새 결제에 같은 주문을 심을 때, 비우는 갱신이 삽입보다 먼저 나가야 유일 제약에 안 걸린다 —
-	 * 코드 줄 순서로는 보장되지 않는다.
-	 */
-	Payment saveFlushed(Payment payment);
 
 	Optional<Payment> findById(Long id);
 
