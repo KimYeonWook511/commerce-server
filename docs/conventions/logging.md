@@ -14,7 +14,7 @@
 | **ERROR** | 5xx 시스템 예외(DB 무결성, DataAccess 부모, NPE 등. 503은 빠진다 — 아래 "레이어별 로그 정책"의 Infrastructure 칸), 보상 흐름의 1차 예외, 외부 호출 완전 실패로 거래가 종료된 경우 |
 | **WARN** | **운영 주목이 필요한** 4xx(아래 "4xx"의 목록), 보상 흐름의 2차 예외(덜 중요), 외부 호출 retry, 503을 알아챈 자리, `OptimisticLockingFailureException` 409(낙관 락 충돌 — 정상 시나리오라 stack 없이 빈도만 주목) |
 | **INFO** | 도메인 비즈니스 이벤트 — 상태 전환(주문 생성/취소, 결제 승인/취소, 회원 가입, 재고 차감/복구 등) |
-| **DEBUG** | 외부 API 요청·응답 본문, SQL 파라미터, 로컬·테스트 진단, Filter body 캐싱 옵션. 아래 "민감 정보 마스킹"이 그대로 적용된다 |
+| **DEBUG** | 외부 API 요청·응답 본문(결제사 것은 빼고 — 아래 "민감 정보 마스킹"), SQL 파라미터, 로컬·테스트 진단, Filter body 캐싱 옵션. 아래 "민감 정보 마스킹"이 그대로 적용된다 |
 
 ### 4xx
 
@@ -89,15 +89,18 @@ e.printStackTrace();
 | 이메일 | 남기지 않는다. 로그인 실패처럼 memberId가 아직 없어 어쩔 수 없으면 `a***@b.com`으로 부분 마스킹한다 |
 | 비밀번호 | 평문·해시 모두 금지 |
 | JWT / access token | 평문 금지. `Authorization` 헤더는 Filter에서 통째 제거하거나 `Bearer ***`로 대체 |
+| 결제사 시크릿 키 | 평문 금지. 결제사 요청 헤더와 응답 원본은 레벨과 상관없이 로그에 쓰지 않는다 |
 
-비밀번호·토큰은 두 겹으로 막는다. 코드에서 password·token 필드를 `log`·MDC·메시지에 넣지 않고 PR 리뷰에서 걸러 낸다. 실수로 들어가도 Logback 인코더의 마스킹 패턴(`password`, `token`, `accessToken`, `refreshToken`)이 값을 `***`로 바꾼다.
+비밀번호·토큰·결제사 시크릿 키는 두 겹으로 막는다. 코드에서 그 값을 `log`·MDC·메시지에 넣지 않고 PR 리뷰에서 걸러 낸다. 실수로 들어가도 Logback 인코더의 마스킹 패턴이 값을 `***`로 바꾼다. 패턴은 필드 이름(`password`, `token`, `accessToken`, `refreshToken`)과, `Basic <값>` 전체, 시크릿 키 원문(`test_sk_`·`test_gsk_`·`live_sk_`·`live_gsk_`로 시작하는 값)이다.
+
+결제사 어댑터가 예외를 로그에 남길 때는 throwable 원본 대신 예외 종류와 HTTP 상태만 남긴다. 응답 본문 조각이 예외 메시지와 stack trace에 실리기 때문이다.
 
 ---
 
 ## 로거와 메시지
 
 - 로거는 `@Slf4j`(Lombok)를 쓰고, Lombok을 쓰지 않는 클래스(테스트 유틸·`record` 등)에서만 `LoggerFactory.getLogger(...)`를 쓴다. 로거 이름은 클래스 FQN 기본값 그대로 둔다.
-- 메시지 본문은 한국어, 도메인 식별자(`orderId`, `memberId`, `pgPaymentId` 등)는 영어로 쓴다.
+- 메시지 본문은 한국어, 도메인 식별자(`orderId`, `memberId`, `pgPaymentKey` 등)는 영어로 쓴다.
 - SLF4J placeholder `{}`를 쓰고 문자열 연결(`"주문 생성 orderId=" + orderId`)은 쓰지 않는다.
 - 도메인 이벤트는 grep으로 추적할 수 있게 **명사형 + 상태/동사**로 쓴다.
 
@@ -106,7 +109,7 @@ e.printStackTrace();
 | `주문 생성` | 주문 entity 생성 완료 |
 | `결제 승인 완료` | Payment SUCCEEDED 전환 |
 | `재고 차감 실패` | 재고 부족 등으로 차감 실패 |
-| `결제사 호출 5xx 재시도 attempt=2` | 결제사 호출을 다시 시도 |
+| `결제 승인 판단 불가 paymentId=7` | 결제사 승인 답을 판단할 수 없어 확인 중으로 둠 |
 
 ---
 
@@ -114,14 +117,14 @@ e.printStackTrace();
 
 ### 설정
 
-Filter가 요청 진입 시 `traceId`(모든 요청)와 `memberId`(인증된 경우만)를 MDC에 넣는다. `orderId`·`pgPaymentId` 같은 도메인 식별자는 유스케이스에 들어올 때 넣고 끝날 때 뺀다. MDC 키 문자열은 공통 로그 컨텍스트 유틸(`common.log`)에서 한 곳에 모아 두고 흩어 쓰지 않는다.
+Filter가 요청 진입 시 `traceId`(모든 요청)와 `memberId`(인증된 경우만)를 MDC에 넣는다. `orderId`·`pgPaymentKey` 같은 도메인 식별자는 유스케이스에 들어올 때 넣고 끝날 때 뺀다. MDC 키 문자열은 공통 로그 컨텍스트 유틸(`common.log`)에서 한 곳에 모아 두고 흩어 쓰지 않는다.
 
 ### 정리
 
 정리 책임은 "내가 스레드의 요청 스코프 경계인가?"를 기준으로 둘로 나뉜다.
 
 - **최외곽 요청 필터 = 스레드 스코프 정리.** 요청 스레드의 가장 바깥 필터가 `finally`에서 `MDC.clear()`로 그 스레드의 MDC를 통째 비운다. 모든 안쪽 스코프가 풀린 요청 종료 지점이라 남의 키를 조기 삭제하지 않으며 스레드 풀 반납 전 잔류를 막는 최종 보루다. 이 규칙은 그 필터가 MDC를 만지는 최외곽으로 유지될 때 성립한다(더 바깥에 MDC 키를 넣는 필터를 두면 다시 본다).
-- **nested 스코프 = 자신이 넣은 키만 remove.** 최외곽이 아닌 곳에서 넣은 키(유스케이스의 `orderId`·`pgPaymentId`, 비동기 경계에서 복원한 `traceId`)는 자신이 넣은 키만 `finally`에서 remove한다. 여기서 `clear()`를 부르면 바깥·형제 스코프의 살아 있는 키를 날린다.
+- **nested 스코프 = 자신이 넣은 키만 remove.** 최외곽이 아닌 곳에서 넣은 키(유스케이스의 `orderId`·`pgPaymentKey`, 비동기 경계에서 복원한 `traceId`)는 자신이 넣은 키만 `finally`에서 remove한다. 여기서 `clear()`를 부르면 바깥·형제 스코프의 살아 있는 키를 날린다.
 
 운영 코드에서 `clear()`는 최외곽 필터에서만 쓴다. 테스트 격리용 `MDC.clear()`(`@BeforeEach`/`@AfterEach`)는 허용한다.
 
@@ -165,4 +168,4 @@ Filter가 요청 진입 시 `traceId`(모든 요청)와 `memberId`(인증된 경
 | `memberId` | 사용자 식별자 (MDC, 인증된 요청만) |
 | `exception` | (선택) `{class, message, stackTrace}` — ERROR + stack trace 케이스만 |
 
-도메인별 MDC(`orderId`, `pgPaymentId` 등)도 JSON 상위 필드로 함께 나간다.
+도메인별 MDC(`orderId`, `pgPaymentKey` 등)도 JSON 상위 필드로 함께 나간다.

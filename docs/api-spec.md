@@ -532,8 +532,8 @@
 - 존재하지 않는 재고의 증가/감소/이력 조회: `STOCK-404`
 - 재고 부족: `STOCK-409`
 - 이미 재고 존재: `STOCK-409-2`
-- 권한 없음: `AUTH-403`
-- 검증 실패: `COMMON-400`
+- 권한 없음: `FORBIDDEN`
+- 검증 실패: `INVALID_REQUEST`
 
 ## 장바구니
 
@@ -677,9 +677,9 @@
 - 추가 시 상품 판매 중지(STOPPED): `CART-409`
 - 수량 invariant 위반(합산 > 99 등): `CART-400-2`
 - 잘못된 수량 입력: `CART-400-1`
-- 비인증/잘못된 토큰: `AUTH-401`
-- 검증 실패: `COMMON-400`
-- 동시 추가/수정 race window UNIQUE 충돌: `COMMON-500` 안전망
+- 비인증/잘못된 토큰: `UNAUTHORIZED`
+- 검증 실패: `INVALID_REQUEST`
+- 동시 추가/수정 race window UNIQUE 충돌: `INTERNAL_ERROR` 안전망
 
 동시성 처리는 method-level `@Transactional`(→ PR#166) + 본 cart phase ADR 결정 8(낙관적 락 `@Version` + retry + Processor 분리)을 따릅니다. update race는 retry로 흡수되어 정상 응답을 받지만, 새 항목 동시 insert race(같은 사용자가 같은 productId를 cart에 없는 상태에서 ms 단위로 두 번 요청)는 `COMMON-500` 안전망으로 위임됩니다.
 
@@ -740,7 +740,7 @@
 설명:
 - 회원이 자신의 주문을 취소합니다. **`PAID`(결제 완료) 주문만 취소할 수 있습니다.**
 - `INIT`(결제 전) 주문은 취소할 수 없습니다. 그 주문에 걸린 결제의 유무·상태와 무관하게 취소 불가로 거부하며, 정리는 주문 만료 배치가 맡습니다.
-- `PAID` 취소: **품목과 수량을 지정해 일부만 취소할 수 있습니다.** 지정한 품목의 취소수량이 오르고, 그 값어치만큼 환불이 열리며, 취소한 품목만 요청 수량만큼 재고가 복구됩니다. 모든 품목의 잔여수량이 0이 될 때에만 주문이 `CANCELED`로 전이합니다. 환불 의도는 취소와 단일 tx로 영속화되고, 실제 PG 환불은 best-effort로 실행되어 실패·불확실·중단은 환불 대사가 마무리합니다.
+- `PAID` 취소: **품목과 수량을 지정해 일부만 취소할 수 있습니다.** 지정한 품목의 취소수량이 오르고, 그 값어치만큼 환불이 열리며, 취소한 품목만 요청 수량만큼 재고가 복구됩니다. 모든 품목의 잔여수량이 0이 될 때에만 주문이 `CANCELED`로 전이합니다. 환불은 취소와 같은 트랜잭션에서 `READY`로 접수만 하고 결제사로 보내지 않습니다. 접수 뒤 1시간이 넘은 `READY` 환불은 환불 통지 배치가 운영자에게 알립니다.
 - **품목 목록을 생략하면 잔여가 남은 품목의 잔여 전부**를 취소합니다. 전액취소는 부분취소의 특수한 경우이며 같은 주소·같은 경로를 지납니다.
 - 중복 요청 방지를 위해 `Idempotency-Key` 헤더가 필요합니다.
 
@@ -791,7 +791,7 @@
 }
 ```
 
-같은 `Idempotency-Key`로 다시 요청하면 새 환불을 만들지 않고 앞서 만든 환불의 결과를 그대로 응답합니다(실패가 아닙니다). 결제사를 다시 부르지도 않습니다. 재생 여부는 **주문 상태가 아니라 그 결제·요청자·요청 키의 환불이 이미 있는가**로 판정하므로, 부분취소로 주문이 `PAID`로 남아 있어도 같게 동작합니다.
+같은 `Idempotency-Key`로 다시 요청하면 새 환불을 만들지 않고 앞서 만든 환불의 결과를 그대로 응답합니다(실패가 아닙니다). 재생 여부는 **주문 상태가 아니라 그 결제·요청자·요청 키의 환불이 이미 있는가**로 판정하므로, 부분취소로 주문이 `PAID`로 남아 있어도 같게 동작합니다.
 
 **같은 키에 내용이 다르면 거부합니다.** 대조는 품목 식별자와 수량의 조합으로 하며 목록의 순서는 따지지 않습니다. 요청 줄이 비어 있으면 대조하지 않고 앞 결과를 돌려줍니다 — 보낸 목록이 없으니 비교할 내용도 없고, 부분취소 도입 이전에 만들어진 환불에는 품목 내역이 없어 이 면제가 그 재요청을 지킵니다.
 
@@ -805,8 +805,7 @@
 - `409`: 잔여수량을 넘는 취소. 한 품목이라도 넘으면 요청 전체가 거부되고 아무것도 바뀌지 않습니다.
 - `409`: 취소할 잔여가 하나도 없음.
 - `409 ORDER_CANCEL_IN_PROGRESS`: 같은 `Idempotency-Key`로 다른 요청이 처리 중. 클라이언트는 backoff 후 재시도 권장.
-- `409 OPTIMISTIC_LOCK_CONFLICT`: 앞선 환불의 확정과 겹쳐 결제 행 경합이 났습니다. 아무 상태도 바뀌지 않으며 다시 시도하면 됩니다. 같은 키가 처리 중인 것과는 다른 실패입니다 — 이쪽은 서로 다른 요청이 같은 결제 행을 다툰 것입니다.
-- PG 환불 실행 실패·불확실은 취소 접수를 무르지 않습니다(`refundStatus=IN_PROGRESS`, 대사가 마무리).
+- `409 OPTIMISTIC_LOCK_CONFLICT`: 다른 처리와 겹쳐 결제 행 경합이 났습니다. 아무 상태도 바뀌지 않으며 다시 시도하면 됩니다. 같은 키가 처리 중인 것과는 다른 실패입니다 — 이쪽은 서로 다른 요청이 같은 결제 행을 다툰 것입니다.
 
 ### `GET /orders`
 
@@ -848,14 +847,14 @@
 - `itemCount`: 품목 수
 - `paymentStatus`: 마지막 결제 시도의 상태. 결제를 시작하지 않은 주문은 `null`입니다. 승인을 기다리는 결제와 결과를 모르는 결제는 회원이 할 일이 같아 `PENDING` 하나로 줍니다.
 
-  | 값 | 뜻 | 내부 결제 상태 |
+  | 응답 값 | 내부 결제 상태 | 뜻 |
   | --- | --- | --- |
-  | `READY` | 결제 대기 | `READY` |
-  | `PENDING` | 확인 중 | `IN_PROGRESS` · `UNKNOWN` |
-  | `SUCCEEDED` | 완료 | `SUCCEEDED` |
-  | `FAILED` | 실패 | `FAILED` |
-  | `REJECTED` | 받아들이지 않음 | `REJECTED` |
-  | `EXPIRED` | 중단 | `EXPIRED` |
+  | `READY` | `READY` (주문을 결제할 수 있을 때) | 결제 대기 |
+  | `PENDING` | `IN_PROGRESS` · `UNKNOWN` | 확인 중 |
+  | `SUCCEEDED` | `SUCCEEDED` | 완료 |
+  | `FAILED` | `FAILED` | 실패 |
+  | `REJECTED` | `REJECTED` | 받아들이지 않음 |
+  | `EXPIRED` | `EXPIRED` · `READY` (주문이 취소됐거나 결제 기한이 지났을 때) | 중단 |
 
 - `nextCursor`: 더 읽을 주문이 없으면 `null`
 
@@ -915,144 +914,142 @@
 
 ## 결제
 
+결제 API 세 개는 모두 로그인한 회원만 부를 수 있고, 응답 `data`는 아래 결제 시도 응답 하나입니다. 승인 요청·결제 상태 조회와 같은 키로 다시 보낸 결제 시작은 결제 시도의 지금 상태를 200으로 돌려주고, 오류는 '결제 오류 코드' 표의 거부에만 씁니다.
+
+결제 시도 응답:
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "OK",
+  "data": {
+    "paymentNumber": "PAY-01HXXX...",
+    "status": "FAILED",
+    "failureReason": "카드 한도 초과"
+  }
+}
+```
+
+- `paymentNumber`: 서버가 발급한 결제 번호. 결제창을 열 때와 승인 요청·결제 상태 조회의 경로에 씁니다.
+- `status`: `READY`(결제 대기), `PENDING`(확인 중), `SUCCEEDED`(완료), `FAILED`(실패), `REJECTED`(받아들이지 않음), `EXPIRED`(중단). 내부 결제 상태와의 대응은 `GET /orders`의 `paymentStatus` 표와 같습니다.
+- `failureReason`: `FAILED`이고 결제사가 알려 준 거절 사유가 있을 때만 줍니다.
+- `refundAmount`: `REJECTED`일 때만 줍니다. 결제사가 승인했지만 받아들이지 않아 돌려줄 금액입니다.
+- `amount`: 결제 시작 응답에만 줍니다. 그 결제 시도에 저장된 금액이며, 결제창을 이 금액으로 엽니다.
+- 값이 없는 필드는 내보내지 않습니다.
+
+`PENDING`은 승인 요청 시각부터 1시간 안에 다른 값으로 바뀝니다. 서버가 결제사에 결제 키로 다시 확인해 결과를 정합니다.
+
 ### `POST /payments`
 
 설명:
-- 결제를 시작합니다. 결제 행을 하나 만들고 결제창을 여는 데 필요한 값을 돌려줍니다. 이 행이 그 주문의 활성 결제 자리를 잡아 이중결제를 막습니다.
-- 서버가 결제 키(`merchantPayKey`)를 발급합니다. 클라이언트 발급 금지.
+- 결제를 시작합니다. 결제 시도를 하나 만들고 결제 번호와 금액을 돌려줍니다. 이 시도가 그 주문의 활성 결제 자리를 잡아 이중결제를 막습니다.
 - 요청한 회원의 주문만 결제할 수 있습니다. 남의 주문 번호를 실으면 주문을 찾을 수 없음으로 거부하며, 그 주문이 있는지조차 드러내지 않습니다.
-- 그 주문에 앞 결제가 살아 있어도 아직 승인을 부르지 않았다면 그 결제를 종결하고 새 결제가 자리를 이어받습니다. 승인을 부른 뒤라면 결과가 정해질 때까지 새 결제를 막습니다.
-- 중복 요청 방지를 위해 `Idempotency-Key` 헤더가 필요합니다.
+- 그 주문에 결제 대기인 앞 시도가 있으면 그 시도를 중단으로 끝내고 새 시도가 자리를 이어받습니다. 확인 중인 시도가 있으면 결과가 정해질 때까지 새 결제를 막습니다.
+- 같은 주문이나 같은 키로 결제 시작이 동시에 오면 하나만 시도를 만들고, 나머지는 그 결과를 보고 처음부터 다시 판정해 답을 받습니다.
 
 요청:
 - Header
-  - `Idempotency-Key`: 필수, 64자 이하
+  - `Idempotency-Key`: 필수, 1~64자
 - Body
 
 ```json
 {
   "orderId": 1,
-  "provider": "NAVERPAY"
+  "provider": "TOSSPAYMENTS"
 }
 ```
 
 - `orderId`: 주문 ID, 양의 정수, 필수
-- `provider`: `PaymentPg` enum 값, 필수
+- `provider`: 필수. `TOSSPAYMENTS`만 받습니다.
 
-클라이언트는 결제 시작 요청마다 고유값을 만들고, **재시도할 때는 같은 값을 다시 보냅니다** — 그래야 결제창이 한 번만 열립니다. 같은 값이 겹치면 안 되는 범위는 그 회원의 결제들입니다. **값을 화면·세션 단위로 붙들어 두면 안 됩니다** — 다른 주문의 결제를 시작할 때 그 값이 다시 나가면 서버가 거부합니다. 값을 새로 만드는 단위는 "이 주문을 결제하겠다"는 한 번의 의사이고, 재시도는 그 안에서 같은 값을 다시 쓰는 것입니다.
+클라이언트는 결제 시작 요청마다 고유값을 만들고, **재시도할 때는 같은 값을 다시 보냅니다** — 그래야 결제 시도가 하나만 생깁니다. 같은 값이 겹치면 안 되는 범위는 그 회원의 결제들입니다. **값을 화면·세션 단위로 붙들어 두면 안 됩니다** — 다른 주문의 결제를 시작할 때 그 값이 다시 나가면 서버가 거부합니다.
 
-같은 `Idempotency-Key`로 다시 요청하면 새 결제를 만들지 않고 앞서 만든 결제의 결제창 정보를 그대로 응답합니다. 서버 쪽 방어가 겨냥하는 것은 끊긴 연결 뒤의 재전송이며, 버튼 연타는 클라이언트가 버튼을 막아 해결합니다.
+같은 `Idempotency-Key`로 다시 요청하면 새 시도를 만들지 않고, 주문 상태와 상관없이 그 키로 만든 시도의 지금 상태를 돌려줍니다.
 
-응답 (200):
+응답 (200): 결제 시도 응답에 `amount`를 더한 것
 
 ```json
 {
   "code": "SUCCESS",
   "message": "OK",
   "data": {
-    "clientId": "client-id",
-    "chainId": "chain-id",
-    "merchantPayKey": "PAY-01HXXX...",
-    "productName": "대표 상품명",
-    "productCount": 2,
-    "totalPayAmount": 20000,
-    "taxScopeAmount": 20000,
-    "taxExScopeAmount": 0,
-    "returnUrl": "https://.../return?merchantPayKey=PAY-01HXXX..."
+    "paymentNumber": "PAY-01HXXX...",
+    "status": "READY",
+    "amount": 20000
   }
 }
 ```
 
 실패 응답:
-- `400 INVALID_REQUEST`: `Idempotency-Key` 헤더 누락·빈 값 또는 64자 초과
-- `400 PAYMENT_IDEMPOTENCY_KEY_CONFLICT`: 같은 `Idempotency-Key`에 다른 주문·다른 금액이 실려 왔습니다. 앞 결제를 그대로 돌려주면 회원이 그 결제창에서 인증해 엉뚱한 주문이 결제되므로 거부합니다.
-- `400 PAYMENT_PG_NOT_SUPPORTED`: 지원하지 않는 `provider`
-- `409 PAYMENT_REQUEST_IN_PROGRESS`: 같은 요청이 처리 중. 같은 `Idempotency-Key`가 동시에 닿았거나, 같은 주문에 결제 시작이 동시에 와 활성 결제 자리를 다른 요청이 먼저 잡은 경우입니다. 클라이언트는 backoff 후 재시도 권장.
-- `409 PAYMENT_RESULT_PENDING`: 그 주문에 승인 결과가 정해지지 않은 결제가 있어 차단
-- `409 PAYMENT_DUPLICATE`: 이미 성공한 결제가 있는 주문
-- `ORDER-404`: 주문 미존재 또는 다른 회원 주문
-- 결제 불가 주문 상태(이미 결제 완료·취소된 주문 등)는 거부합니다.
+- `400 INVALID_REQUEST`: `Idempotency-Key` 헤더 누락·빈 값 또는 64자 초과, `orderId`·`provider` 누락
+- `400 PAYMENT_PG_NOT_SUPPORTED`: `provider`가 `TOSSPAYMENTS`가 아님
+- `404 ORDER_NOT_FOUND`: 주문이 없거나 다른 회원의 주문
+- `409 PAYMENT_IDEMPOTENCY_KEY_CONFLICT`: 같은 `Idempotency-Key`에 다른 주문이 실려 옴
+- `409 ORDER_ALREADY_PAID`: 이미 결제된 주문
+- `409 PAYMENT_RESULT_PENDING`: 그 주문에 확인 중인 시도가 있음
+- `409 ORDER_NOT_PAYABLE`: 주문이 취소됐거나 결제 기한이 지남
 
-### `GET /payments/naverpay/return`
-
-설명:
-- 네이버페이 결제 완료 후 리다이렉트되는 엔드포인트입니다.
-- 현재는 리턴 파라미터를 수신하는 용도로만 존재하며 별도 응답 바디를 반환하지 않습니다.
-
-요청:
-- Query Parameter
-  - `merchantPayKey`: 필수
-  - `resultCode`: 필수
-  - `resultMessage`: 선택
-  - `paymentId`: 선택
-
-응답:
-- 현재 별도 응답 바디 없음
-
-### `POST /payments/naverpay/approve`
+### `POST /payments/{paymentNumber}/approve`
 
 설명:
-- PG redirect 후 승인 처리. 결제 키(`merchantPayKey`)로 결제를 역조회하여 승인을 진행합니다. Order 를 거치지 않습니다.
-- **조회 단일화**: 결제는 `(memberId, merchantPayKey)` 로 역조회합니다. 다른 회원의/없는 키는 모두 `PAYMENT_NOT_FOUND` (404) 가 되어 키 존재 여부를 노출하지 않습니다.
-- **멱등 응답**: 이미 승인이 성공한 결제로 redirect 가 중복 도착하면 차단이 아닌 *기존 승인 결과 200 응답* 으로 흡수합니다.
-- 승인을 부른 뒤 결과가 정해지지 않은 결제는 `PAYMENT_RESULT_PENDING` (409) 으로 차단합니다. 승인을 호출하고 응답을 기다리는 중인 경우와 응답을 못 받아 결과 불명으로 남은 경우를 가르지 않습니다 — 회원이 할 일이 "결과를 기다리기"로 같고, 내부 상태를 응답으로 드러내지 않습니다.
-- 이미 종결된 결제 시도(실패·반려·만료)로 승인이 돌아오면 결제사를 부르지 않고 `PAYMENT_ATTEMPT_CLOSED` (409) 로 차단합니다. 우리가 종결해도 결제사 쪽 예약은 살아 있어 옛 결제창의 인증이 돌아올 수 있습니다.
-- 주문 만료로 종결된 결제 시도는 `PAYMENT_ORDER_EXPIRED` (409) 로 가릅니다. 주문이 이미 취소돼 결제를 다시 시작해도 막히므로, 재결제가 아니라 재주문을 안내합니다. 승인 요청이 결제를 읽은 뒤 만료가 커밋되면 `PAYMENT_RESULT_PENDING`이 나가고, 다시 시도하면 이 응답을 받습니다.
-- 결제사 실패가 이어져 서킷이 열려 있으면 결제사를 부르지 않고 `PAYMENT_PG_UNAVAILABLE` (503) 으로 답합니다. 결제는 그대로라 같은 `merchantPayKey`·`paymentId`로 잠시 후 다시 승인을 보낼 수 있습니다(결제창 인증 뒤 10분이 지나면 결제사가 거절합니다). 위의 성공·결과 미정·종결된 결제는 서킷과 상관없이 각자의 응답을 받습니다. 승인 호출 뒤 이력 조회 직전에 서킷이 막으면 `PAYMENT_RESULT_PENDING`이 나갑니다.
+- 결제창 인증이 성공한 뒤 승인을 요청합니다. 서버가 결제사에 승인을 보내고, 그 답을 반영한 결제 시도의 지금 상태를 200으로 돌려줍니다.
+- 결제창 금액이 주문 금액과 다르면 결제사를 부르지 않고 `FAILED`로 끝냅니다.
+- 결제사가 승인했지만 받아들일 수 없는 승인(금액이 다르거나 주문이 이미 결제됐거나 취소된 경우 등)이면 `REJECTED`로 끝내고 돌려줄 금액을 줍니다.
+- 결제사 답을 받지 못했거나 판단할 수 없으면 `PENDING`을 돌려줍니다. 서버가 결제 키로 다시 확인해 결과를 정하므로, 클라이언트는 승인 요청을 다시 보내지 않고 결제 상태 조회로 결과를 봅니다.
+- 이미 승인 요청을 보낸 시도(확인 중·완료·실패·받아들이지 않음)로 다시 오면 결제사를 부르지 않고 지금 상태를 돌려줍니다.
+- 결제사 실패가 이어져 서킷이 열려 있으면 결제사를 부르지 않고 `PAYMENT_PG_UNAVAILABLE`로 답합니다. 시도는 바뀌지 않아 같은 승인 요청을 다시 보낼 수 있습니다.
 
 요청:
+- Path
+  - `paymentNumber`: 결제 번호
 - Body
 
 ```json
 {
-  "merchantPayKey": "PAY-01HXXX...",
-  "paymentId": "naver-pg-id-xxx"
+  "paymentKey": "tgen_20261203...",
+  "amount": 20000
 }
 ```
 
-- `merchantPayKey`: blank 불가, 필수 — 서버가 발급한 결제 키
-- `paymentId`: blank 불가, 필수 — 결제사가 발급한 결제 번호
+- `paymentKey`: 결제창 인증 뒤 결제사가 준 결제 키. 필수, 1~200자
+- `amount`: 결제창 금액. 필수, 양의 정수
 
-응답 (200):
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "pgPaymentId": "naver-pg-id-xxx",
-    "status": "SUCCESS"
-  }
-}
-```
-
-- 승인이 확정됐을 때만 본문이 나갑니다. 확정하지 못한 경우는 전부 실패 응답입니다 — 결과를 모른 채 성공도 실패도 아닌 값을 본문에 담으면 회원이 그것을 결제 완료로 읽습니다.
+응답 (200): 결제 시도 응답
 
 실패 응답:
-- `PAYMENT_NOT_FOUND` (404): `(memberId, merchantPayKey)` 로 결제 미발견 — 없는 키 또는 다른 회원의 키 (키 존재 비노출)
-- `PAYMENT_RESULT_PENDING` (409): 승인 결과가 정해지지 않음
-- `PAYMENT_ATTEMPT_CLOSED` (409): 종결된 결제 시도로 승인이 돌아옴
-- `PAYMENT_ORDER_EXPIRED` (409): 주문 만료로 종결된 결제 시도로 승인이 돌아옴
-- `PAYMENT_APPROVAL_FAILED` (409): 결제사가 승인을 거절
-- `PAYMENT_AMOUNT_MISMATCH` (409): 승인 금액이 주문 금액과 다름
-- `PAYMENT_KEY_MISMATCH` (409): 승인 응답에 실려 온 결제 키가 이 결제의 것이 아님
-- `PAYMENT_DUPLICATE` (409): 이미 결제가 완료된 주문
-- `PAYMENT_PG_UNAVAILABLE` (503): 결제사 실패가 이어져 결제사를 부르지 않음 — 결제는 그대로라 잠시 후 같은 승인을 다시 보낼 수 있음
+- `400 INVALID_REQUEST`: `paymentKey`·`amount` 누락이나 제약 위반
+- `404 PAYMENT_NOT_FOUND`: 결제 번호가 없거나 다른 회원의 것. 6~64자 `[A-Za-z0-9_=-]` 형식이 아닌 번호도 같습니다.
+- `409 ORDER_NOT_PAYABLE`: 결제 대기·중단인 시도인데 주문이 취소됐거나 결제 기한이 지남
+- `409 PAYMENT_ATTEMPT_CLOSED`: 결제할 수 있는 주문의 중단된 시도로 승인이 옴. 결제를 다시 시작해야 합니다.
+- `503 PAYMENT_PG_UNAVAILABLE`: 결제사 장애로 결제사에 승인을 보내지 않음
+- `500 INTERNAL_ERROR`: 서버가 처리하지 못함. 승인 요청은 다시 보내지 않고 결제 상태 조회로 결과를 봅니다.
 
-### 결제 응답 코드
+### `GET /payments/{paymentNumber}`
+
+설명:
+- 결제 시도의 지금 상태를 돌려줍니다. 결제사를 부르지 않습니다.
+
+요청:
+- Path
+  - `paymentNumber`: 결제 번호
+
+응답 (200): 결제 시도 응답
+
+실패 응답:
+- `404 PAYMENT_NOT_FOUND`: 결제 번호가 없거나 다른 회원의 것. 형식이 다른 번호도 같습니다.
+
+### 결제 오류 코드
+
+결제 API는 아래 코드와 공통 코드(`UNAUTHORIZED`, `INVALID_REQUEST`, `INTERNAL_ERROR`)만 냅니다.
 
 | 코드 | HTTP | 의미 |
 |---|---|---|
-| `PAYMENT_REQUEST_IN_PROGRESS` | 409 | 같은 요청이 이미 처리 중. 같은 멱등키가 동시에 닿았거나 같은 주문의 활성 결제 자리를 다른 요청이 먼저 잡음. 사용자에게 "잠시 후 다시" 안내 |
-| `PAYMENT_RESULT_PENDING` | 409 | 승인을 부른 뒤 결과가 정해지지 않은 결제가 그 주문에 있음. 결제 시작과 승인을 함께 차단하며, 사용자에게 "결제 결과 확인 중" 안내. 결제 대사가 이력을 조회해 확정합니다 |
-| `PAYMENT_DUPLICATE` | 409 | 이미 결제가 완료된 주문에 새 결제·승인 진입 |
-| `PAYMENT_ATTEMPT_CLOSED` | 409 | 실패·반려·만료로 종결된 결제 시도로 승인이 돌아옴(주문 만료로 종결된 시도는 `PAYMENT_ORDER_EXPIRED`). 결제를 다시 시작해야 합니다 |
-| `PAYMENT_ORDER_EXPIRED` | 409 | 주문 만료로 종결된 결제 시도로 승인이 돌아옴. 주문이 이미 취소돼 다시 주문해야 합니다 |
-| `PAYMENT_APPROVAL_FAILED` | 409 | 결제사가 승인을 거절 |
-| `PAYMENT_AMOUNT_MISMATCH` | 409 | 승인 금액이 주문 금액과 다름 — 그 결제는 반려로 종결됩니다 |
-| `PAYMENT_KEY_MISMATCH` | 409 | 승인 응답의 결제 키가 이 결제의 것이 아님 |
-| `PAYMENT_PG_UNAVAILABLE` | 503 | 결제사 실패가 이어져 결제사를 부르지 않음. 결제는 그대로이며 잠시 후 같은 승인을 다시 보내면 됩니다 |
-| `PAYMENT_NOT_FOUND` | 404 | 결제 미발견 — 없는 키 또는 다른 회원의 키 |
-| `PAYMENT_IDEMPOTENCY_KEY_CONFLICT` | 400 | 같은 결제 멱등키로 내용이 다른 요청이 옴 |
-| `REFUND_IDEMPOTENCY_KEY_CONFLICT` | 400 | 같은 환불 멱등키로 내용이 다른 요청이 옴 |
-| `PAYMENT_PG_NOT_SUPPORTED` | 400 | 지원하지 않는 결제 수단 |
+| `PAYMENT_PG_NOT_SUPPORTED` | 400 | 결제 시작의 결제 방식이 `TOSSPAYMENTS`가 아님 |
+| `ORDER_NOT_FOUND` | 404 | 결제 시작의 주문이 없거나 다른 회원의 것 |
+| `PAYMENT_NOT_FOUND` | 404 | 승인 요청·결제 상태 조회의 결제 번호가 없거나 다른 회원의 것 |
+| `PAYMENT_IDEMPOTENCY_KEY_CONFLICT` | 409 | 결제 시도에 묶인 `Idempotency-Key`에 다른 주문이 실려 옴 |
+| `ORDER_ALREADY_PAID` | 409 | 결제가 완료된 주문에 새 결제 시작이 옴 |
+| `PAYMENT_RESULT_PENDING` | 409 | 확인 중인 시도가 있는 주문에 새 결제 시작이 옴 |
+| `ORDER_NOT_PAYABLE` | 409 | 결제할 수 없는 주문에 새 결제 시작이 왔거나, 그 주문의 결제 대기·중단인 시도에 승인 요청이 옴. 다시 주문해야 합니다 |
+| `PAYMENT_ATTEMPT_CLOSED` | 409 | 결제할 수 있는 주문의 중단된 시도에 승인 요청이 옴. 결제를 다시 시작해야 합니다 |
+| `PAYMENT_PG_UNAVAILABLE` | 503 | 결제사 장애로 결제사에 승인을 보내지 않음. 시도는 바뀌지 않았습니다 |
