@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * 결제의 후처리를 언제 하는지 정하는 정책. 시각만 받아 판정하고 아무것도 실행하지 않는다.
  *
- * <p>대사·통지·만료가 쓰는 시간 값을 이 한 자리가 갖는다. 배치가 같은 값을 따로 들면 한쪽만 바뀌어
+ * <p>대사·통지가 쓰는 시간 값을 이 한 자리가 갖는다. 배치가 같은 값을 따로 들면 한쪽만 바뀌어
  * 갈라진다.
  *
  * <p>컨테이너 등록 애노테이션을 두지 않는다. 아래 값들이 운영 설정에서 오는데 애노테이션을 붙이면
@@ -22,14 +22,11 @@ public class PaymentPostProcessPolicy {
 	/** 회차별로 다시 집는 간격. 초반을 촘촘하게 두어 정상 건을 빨리 확정하고, 마지막 값이 그 뒤로 계속 쓰인다 */
 	private final ReconcileSchedule reconcileSchedule;
 
-	/** 만들어진 지 이만큼 지나도록 결과가 안 나면 운영자에게 알린다 */
+	/** 승인을 요청한 지 이만큼 지나도록 결과가 안 나면 운영자에게 알린다 */
 	private final Duration notifyEscalation;
 
 	/** 알린 뒤 다시 알리기까지의 간격 */
 	private final Duration notifyInterval;
-
-	/** 승인을 한 번도 부르지 않은 결제를 종결하기까지 */
-	private final Duration expireThreshold;
 
 	/**
 	 * 한 회차의 대사 대상이 이 수를 넘으면 밀린 것으로 보고 알린다. 자르는 값이 아니라 알리는 값이다 —
@@ -42,7 +39,6 @@ public class PaymentPostProcessPolicy {
 		List<Duration> reconcileIntervals,
 		Duration notifyEscalation,
 		Duration notifyInterval,
-		Duration expireThreshold,
 		int reconcileBacklogThreshold
 	) {
 		if (reconcileBacklogThreshold <= 0) {
@@ -53,7 +49,6 @@ public class PaymentPostProcessPolicy {
 		this.reconcileSchedule = new ReconcileSchedule(reconcileIntervals);
 		this.notifyEscalation = notifyEscalation;
 		this.notifyInterval = notifyInterval;
-		this.expireThreshold = expireThreshold;
 		this.reconcileBacklogThreshold = reconcileBacklogThreshold;
 	}
 
@@ -72,19 +67,17 @@ public class PaymentPostProcessPolicy {
 		return reconcileSchedule.windows(at);
 	}
 
-	/** 만들어진 지 통지 승급 시간이 지난 건을 가르는 임계 시각 */
-	public LocalDateTime createdBeforeForNotify(LocalDateTime at) {
+	/**
+	 * 승인을 요청한 지 통지 승급 시간이 지난 건을 가르는 임계 시각. 결과를 승인 요청부터 이 시간 안에 확정한다는
+	 * 약속을 어긴 시도만 가리키도록 결제창을 연 시각이 아니라 승인 요청 시각에 댄다.
+	 */
+	public LocalDateTime requestedBeforeForNotify(LocalDateTime at) {
 		return at.minus(notifyEscalation);
 	}
 
 	/** 다시 알릴 때가 된 건을 가르는 임계 시각. 아직 알린 적이 없으면 그것만으로 대상이다 */
 	public LocalDateTime notifiedBefore(LocalDateTime at) {
 		return at.minus(notifyInterval);
-	}
-
-	/** 방치된 결제를 종결할 때가 됐는지 가르는 임계 시각 */
-	public LocalDateTime createdBeforeForExpire(LocalDateTime at) {
-		return at.minus(expireThreshold);
 	}
 
 	/** 이번 회차의 대상 수가 밀렸다고 볼 만한가 */

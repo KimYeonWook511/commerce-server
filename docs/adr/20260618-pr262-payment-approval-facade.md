@@ -1,6 +1,6 @@
 # 결제 승인 확정 조율을 provider 중립 facade로 모으고 결제→주문 단방향 결합으로 정리한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-payment-approval-facade](20261203-pr437-payment-approval-facade.md)
 - Date: 2026-06-18
 
 ## Context

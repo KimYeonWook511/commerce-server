@@ -1,6 +1,6 @@
 # 시도·호출·대사를 세 어휘로 가르고 컬럼 이름을 그 어휘에 맞춘다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-attempt-request-reconcile-vocabulary](20261203-pr437-attempt-request-reconcile-vocabulary.md)
 - Date: 2026-08-16
 
 ## Context

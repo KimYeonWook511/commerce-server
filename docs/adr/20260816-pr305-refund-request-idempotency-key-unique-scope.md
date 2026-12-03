@@ -1,6 +1,6 @@
 # 환불 중복 차단을 결제·요청자·요청 멱등키 세 컬럼의 유일 제약에 맡긴다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-request-idempotency-key-unique-scope](20261203-pr437-refund-request-idempotency-key-unique-scope.md)
 - Date: 2026-08-16
 
 ## Context

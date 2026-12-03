@@ -20,8 +20,7 @@ class PaymentPostProcessPolicyTest {
 	private static final int BACKLOG_THRESHOLD = 500;
 
 	private final PaymentPostProcessPolicy policy = new PaymentPostProcessPolicy(
-		Duration.ofSeconds(30), INTERVALS, Duration.ofHours(1), Duration.ofHours(1), Duration.ofHours(1),
-		BACKLOG_THRESHOLD);
+		Duration.ofSeconds(30), INTERVALS, Duration.ofHours(1), Duration.ofHours(1), BACKLOG_THRESHOLD);
 
 	@DisplayName("다시 집는 창이 간격표의 항목 수만큼 나오고 회차마다 임계 시각이 벌어진다")
 	@Test
@@ -60,17 +59,16 @@ class PaymentPostProcessPolicyTest {
 	@Test
 	void construct_whenIntervalsAreEmpty_isRejected() {
 		assertThatThrownBy(() -> new PaymentPostProcessPolicy(
-			Duration.ofSeconds(30), List.of(), Duration.ofHours(1), Duration.ofHours(1), Duration.ofHours(1), 500))
+			Duration.ofSeconds(30), List.of(), Duration.ofHours(1), Duration.ofHours(1), 500))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
-	@DisplayName("대사 유예·통지 승급·통지 간격·만료 임계를 시각으로 바꿔 준다")
+	@DisplayName("대사 유예·통지 승급·통지 간격을 시각으로 바꿔 준다")
 	@Test
 	void thresholds_whenAsked_areDerivedFromTheGivenTime() {
 		assertThat(policy.requestedBefore(NOW)).isEqualTo(NOW.minusSeconds(30));
-		assertThat(policy.createdBeforeForNotify(NOW)).isEqualTo(NOW.minusHours(1));
+		assertThat(policy.requestedBeforeForNotify(NOW)).isEqualTo(NOW.minusHours(1));
 		assertThat(policy.notifiedBefore(NOW)).isEqualTo(NOW.minusHours(1));
-		assertThat(policy.createdBeforeForExpire(NOW)).isEqualTo(NOW.minusHours(1));
 	}
 
 	@DisplayName("한 회차 대상이 임계를 넘어야 밀린 것으로 본다 — 같은 수는 아직 아니다")
@@ -91,8 +89,7 @@ class PaymentPostProcessPolicyTest {
 	@Test
 	void construct_whenBacklogThresholdIsNotPositive_isRejected() {
 		assertThatThrownBy(() -> new PaymentPostProcessPolicy(
-				Duration.ofSeconds(30), INTERVALS, Duration.ofHours(1), Duration.ofHours(1),
-				Duration.ofHours(1), 0))
+				Duration.ofSeconds(30), INTERVALS, Duration.ofHours(1), Duration.ofHours(1), 0))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 }

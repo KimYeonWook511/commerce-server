@@ -31,17 +31,18 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.member.domain.Member;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.outbox.stock.application.dto.StockRestoreOutboxCreateCommand;
 import com.commerce.outbox.stock.application.service.StockRestoreOutboxCreateService;
@@ -82,7 +83,7 @@ class OrderExpirationBatchTest {
 	private PaymentPersistenceTestSupport paymentPersistence;
 
 	@Autowired
-	private PaymentService paymentService;
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@MockitoBean
 	private StockRestoreOutboxCreateService stockRestoreOutboxCreateService;
@@ -103,11 +104,10 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenOrderExpired_cancelOrder() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -125,12 +125,11 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenPaymentRestartedRepeatedly_cancelOrderAndRequestRestore() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product, 3));
 		startPaymentRepeatedly(order, member, "restart-restore");
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -149,12 +148,11 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenPaymentRestartedRepeatedly_closeLastPaymentAndReleaseSlot() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		Payment last = startPaymentRepeatedly(order, member, "restart-slot");
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		jobLauncherTestUtils.launchJob(parameters);
@@ -166,16 +164,15 @@ class OrderExpirationBatchTest {
 		assertThat(paymentPersistence.findActiveByOrderId(order.getId())).isEmpty();
 	}
 
-	@DisplayName("주문 만료로 닫힌 결제는 대체 종결·결제 세션이 지난 종결과 다른 종결 코드로 남는다")
+	@DisplayName("주문 만료로 닫힌 결제는 대체 종결과 다른 종결 코드로 남는다")
 	@Test
 	void orderExpirationJob_whenReadyPaymentClosed_recordOrderExpiredCloseCode() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		Payment last = startPaymentRepeatedly(order, member, "restart-code");
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		jobLauncherTestUtils.launchJob(parameters);
@@ -183,11 +180,53 @@ class OrderExpirationBatchTest {
 		// then
 		PaymentCloseCode closeCode = paymentPersistence.findById(last.getId()).orElseThrow().getCloseCode();
 		assertThat(closeCode).isEqualTo(PaymentCloseCode.ORDER_EXPIRED);
-		assertThat(closeCode).isNotIn(PaymentCloseCode.SUPERSEDED, PaymentCloseCode.SESSION_TIMEOUT);
+		assertThat(closeCode).isNotEqualTo(PaymentCloseCode.SUPERSEDED);
 		assertThat(paymentPersistence.findAll())
 			.filteredOn(payment -> !payment.getId().equals(last.getId()))
 			.extracting(Payment::getCloseCode)
 			.containsOnly(PaymentCloseCode.SUPERSEDED);
+	}
+
+	@DisplayName("만료 시점과 같은 시각에 돌면 그 주문은 이미 결제할 수 없어 취소되고 결제 대기도 주문 만료로 끝난다")
+	@Test
+	void orderExpirationJob_whenRunAtExpiry_expireOrderAndCloseReadyPayment() throws Exception {
+		// given
+		Member member = memberPersistence.save(createMember());
+		Product product = productPersistence.save(createProduct());
+		Order order = orderPersistence.save(createOrder(member, product));
+		Payment ready = paymentPersistence.save(readyPayment(order, member, "at-expiry"));
+
+		// when
+		JobExecution execution = jobLauncherTestUtils.launchJob(jobParameters(expiresAt(order)));
+
+		// then
+		assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
+		Payment closed = paymentPersistence.findById(ready.getId()).orElseThrow();
+		assertThat(closed.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+		assertThat(closed.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_EXPIRED);
+		assertThat(closed.getActiveOrderKey()).isNull();
+	}
+
+	@DisplayName("만료 시점 1초 전에 돌면 결제할 수 있는 주문이라 오래된 결제 대기도 끝나지 않는다")
+	@Test
+	void orderExpirationJob_whenRunOneSecondBeforeExpiry_keepOrderAndReadyPayment() throws Exception {
+		// given
+		Member member = memberPersistence.save(createMember());
+		Product product = productPersistence.save(createProduct());
+		Order order = orderPersistence.save(createOrder(member, product));
+		Payment ready = paymentPersistence.save(readyPayment(order, member, "before-expiry"));
+
+		// when
+		JobExecution execution = jobLauncherTestUtils.launchJob(jobParameters(expiresAt(order).minusSeconds(1)));
+
+		// then
+		assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.INIT);
+		Payment result = paymentPersistence.findById(ready.getId()).orElseThrow();
+		assertThat(result.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(result.getActiveOrderKey()).isEqualTo(order.getId());
+		then(stockRestoreOutboxCreateService).should(never()).createOutboxEvent(any());
 	}
 
 	@DisplayName("만료 대상이 없으면 아무 것도 처리하지 않는다")
@@ -198,7 +237,7 @@ class OrderExpirationBatchTest {
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		orderPersistence.save(createOrder(member, product));
-		JobParameters parameters = jobParameters(now.minusMinutes(60));
+		JobParameters parameters = jobParameters(now);
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -220,7 +259,7 @@ class OrderExpirationBatchTest {
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
-		JobParameters parameters = jobParameters(now.minusMinutes(60));
+		JobParameters parameters = jobParameters(now);
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -242,7 +281,7 @@ class OrderExpirationBatchTest {
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		Payment ready = paymentPersistence.save(readyPayment(order, member, "not-expired"));
-		JobParameters parameters = jobParameters(now.minusMinutes(60));
+		JobParameters parameters = jobParameters(now);
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -259,7 +298,6 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenOrdersExceedChunk_processAllOrders() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		int totalOrders = 120;
@@ -267,7 +305,7 @@ class OrderExpirationBatchTest {
 		for (int i = 0; i < totalOrders; i++) {
 			orders.add(orderPersistence.save(createOrder(member, product)));
 		}
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -289,14 +327,13 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenRunTwice_doNothingOnSecondRun() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		orderPersistence.save(createOrder(member, product, 2));
 
-		JobParameters firstParameters = jobParameters(now.plusMinutes(10));
-		JobParameters secondParameters = jobParameters(now.plusMinutes(10));
+		JobParameters firstParameters = jobParameters(pastDeadline());
+		JobParameters secondParameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution firstExecution = jobLauncherTestUtils.launchJob(firstParameters);
@@ -320,15 +357,14 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenOrderExpiredWithPayment_doNothingOnNextRun() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		Payment ready = paymentPersistence.save(readyPayment(order, member, "next-run"));
-		jobLauncherTestUtils.launchJob(jobParameters(now.plusMinutes(10)));
+		jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
 
 		// when
-		JobExecution nextExecution = jobLauncherTestUtils.launchJob(jobParameters(now.plusMinutes(10)));
+		JobExecution nextExecution = jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
 
 		// then
 		assertThat(nextExecution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
@@ -346,14 +382,13 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenCustomExceptionOccurs_skipItem() throws Exception {
 		// given
-		LocalDateTime now = LocalDateTime.now();
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		doThrow(new OrderException(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED))
 			.when(stockRestoreOutboxCreateService)
 			.createOutboxEvent(any(StockRestoreOutboxCreateCommand.class));
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -378,7 +413,7 @@ class OrderExpirationBatchTest {
 		Payment inProgress = readyPayment(order, member, "in-progress");
 		inProgress.markInProgress("pg-in-progress", now);
 		Payment saved = paymentPersistence.save(inProgress);
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -402,7 +437,7 @@ class OrderExpirationBatchTest {
 
 		Payment unknown = paymentPersistence.save(unknownPayment(order.getId(), member.getId(), "1", now));
 
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -428,12 +463,15 @@ class OrderExpirationBatchTest {
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
 		Payment unknown = paymentPersistence.save(unknownPayment(order.getId(), member.getId(), "resolved", now));
-		jobLauncherTestUtils.launchJob(jobParameters(now.plusMinutes(10)));
+		jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.INIT);
-		paymentService.fail(unknown.getId(), PaymentCloseCode.PG_DECLINED, "거절");
+		Payment resolved = paymentPersistence.findById(unknown.getId()).orElseThrow();
+		resolved.failByLookup(PaymentCloseCode.PG_DECLINED,
+			PgLookupAnswer.notApprovable(resolved.getPaymentNumber(), resolved.getAmount(), "거절"), null);
+		paymentPersistence.save(resolved);
 
 		// when
-		JobExecution nextExecution = jobLauncherTestUtils.launchJob(jobParameters(now.plusMinutes(10)));
+		JobExecution nextExecution = jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
 
 		// then
 		assertThat(nextExecution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
@@ -455,7 +493,7 @@ class OrderExpirationBatchTest {
 
 		paymentPersistence.save(unknownPayment(blockedOrder.getId(), member.getId(), "2", now));
 
-		JobParameters parameters = jobParameters(now.plusMinutes(10));
+		JobParameters parameters = jobParameters(pastDeadline());
 
 		// when
 		JobExecution execution = jobLauncherTestUtils.launchJob(parameters);
@@ -469,9 +507,9 @@ class OrderExpirationBatchTest {
 		assertThat(orderPersistence.getOrderStatusById(normalOrder.getId())).isEqualTo(OrderStatus.CANCELED);
 	}
 
-	@DisplayName("cutoff 파라미터가 없으면 배치 실행이 실패한다")
+	@DisplayName("판정 시각 파라미터가 없으면 배치 실행이 실패한다")
 	@Test
-	void orderExpirationJob_whenCutoffMissing_failJob() throws Exception {
+	void orderExpirationJob_whenNowMissing_failJob() throws Exception {
 		// given
 		JobParameters parameters = new JobParametersBuilder()
 			.addLong("run.id", System.nanoTime())
@@ -487,11 +525,22 @@ class OrderExpirationBatchTest {
 			.contains("Non-skippable exception during read");
 	}
 
-	private JobParameters jobParameters(LocalDateTime cutoff) {
+	private JobParameters jobParameters(LocalDateTime now) {
 		return new JobParametersBuilder()
-			.addString("cutoff", cutoff.toString())
+			.addString("now", now.toString())
 			.addLong("run.id", System.nanoTime())
 			.toJobParameters();
+	}
+
+	/** 지금까지 만든 주문이 모두 만료 시점을 지난 시각 */
+	private LocalDateTime pastDeadline() {
+		return orderPaymentDeadline.expiresAt(LocalDateTime.now());
+	}
+
+	/** DB에 저장된 생성 시각으로 구한 만료 시점. 저장할 때 소수 초가 반올림될 수 있어 다시 읽는다 */
+	private LocalDateTime expiresAt(Order order) {
+		LocalDateTime createdAt = orderPersistence.findById(order.getId()).orElseThrow().getCreatedAt();
+		return orderPaymentDeadline.expiresAt(createdAt);
 	}
 
 	private Member createMember() {
@@ -514,7 +563,7 @@ class OrderExpirationBatchTest {
 	}
 
 	private Payment readyPayment(Order order, Member member, String suffix) {
-		return Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		return Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-batch-" + suffix, "IDEM-batch-" + suffix, order.getTotalPrice());
 	}
 
@@ -530,10 +579,10 @@ class OrderExpirationBatchTest {
 
 	// 만료 배치가 건너뛰는 기준은 승인을 부른 뒤의 결제가 걸렸는지다. 결과를 모르는 결제가 그 대표 경우다.
 	private Payment unknownPayment(Long orderId, Long memberId, String suffix, LocalDateTime now) {
-		Payment payment = Payment.start(orderId, memberId, PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(orderId, memberId, PaymentPg.TOSSPAYMENTS,
 			"PK-batch-" + suffix, "IDEM-batch-" + suffix, 1000);
 		payment.markInProgress("pg-unknown-" + suffix, now);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		return payment;
 	}
 

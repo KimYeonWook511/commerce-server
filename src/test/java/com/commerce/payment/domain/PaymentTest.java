@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.payment.domain.exception.PaymentErrorCode;
@@ -19,16 +21,63 @@ class PaymentTest {
 	private static final Long ORDER_ID = 100L;
 	private static final Long MEMBER_ID = 7L;
 	private static final Long PAYMENT_ID = 55L;
+	private static final int AMOUNT = 10_000;
+	private static final String PAYMENT_NUMBER = "PAY-1";
+	private static final String OTHER_PAYMENT_NUMBER = "PAY-OTHER";
+	private static final String SENT_PG_PAYMENT_KEY = "tgen_sent";
+	private static final String REVEALED_PG_PAYMENT_KEY = "tgen_revealed";
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
 
 	private Payment readyPayment() {
-		return Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.NAVERPAY, "PK-1", "IDEM-1", 10_000);
+		return Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, PAYMENT_NUMBER, "IDEM-1", AMOUNT);
 	}
 
 	private Payment inProgressPayment() {
 		Payment payment = readyPayment();
-		payment.markInProgress("pg-payment-1", NOW);
+		payment.markInProgress(SENT_PG_PAYMENT_KEY, NOW);
 		return payment;
+	}
+
+	private Payment unknownPayment() {
+		Payment payment = inProgressPayment();
+		payment.markUnknown(false, null);
+		return payment;
+	}
+
+	private Payment succeededPayment() {
+		Payment payment = inProgressPayment();
+		payment.succeed(approval(PAYMENT_NUMBER, AMOUNT));
+		return payment;
+	}
+
+	private Payment failedPayment() {
+		Payment payment = inProgressPayment();
+		payment.decline("한도 초과");
+		return payment;
+	}
+
+	private Payment rejectedPayment() {
+		Payment payment = identified(inProgressPayment(), PAYMENT_ID);
+		payment.reject(PaymentCloseCode.AMOUNT_MISMATCH, approval(PAYMENT_NUMBER, AMOUNT + 1));
+		return payment;
+	}
+
+	private Payment expiredPayment() {
+		Payment payment = readyPayment();
+		payment.expire(PaymentCloseCode.SUPERSEDED);
+		return payment;
+	}
+
+	private Payment paymentIn(PaymentStatus status) {
+		return switch (status) {
+			case READY -> readyPayment();
+			case IN_PROGRESS -> inProgressPayment();
+			case UNKNOWN -> unknownPayment();
+			case SUCCEEDED -> succeededPayment();
+			case FAILED -> failedPayment();
+			case REJECTED -> rejectedPayment();
+			case EXPIRED -> expiredPayment();
+		};
 	}
 
 	/** 환불은 결제를 식별자로 참조하므로 소유 대조가 성립하려면 저장된 결제처럼 그 값이 있어야 한다 */
@@ -39,295 +88,646 @@ class PaymentTest {
 
 	private Payment approvedPayment(int approvedAmount) {
 		Payment payment = inProgressPayment();
-		payment.succeed(approvedAmount, "pg-tx-1");
+		payment.succeed(approval(PAYMENT_NUMBER, approvedAmount));
 		return identified(payment, PAYMENT_ID);
 	}
 
-	/** 승인 금액은 담겼지만 아직 어느 종착에도 이르지 않은 결제. 종결 전이가 아직 남아 있다 */
-	private Payment pendingPaymentWithApproval(int approvedAmount) {
-		Payment payment = inProgressPayment();
-		payment.recordApproval(approvedAmount, "pg-tx-1");
-		return identified(payment, PAYMENT_ID);
+	private static PgApproval approval(String paymentNumber, int approvedAmount) {
+		return PgApproval.of(paymentNumber, REVEALED_PG_PAYMENT_KEY, approvedAmount, PgMethod.CARD, "pg-tx-1");
 	}
 
-	@DisplayName("결제를 시작하면 승인 호출 전 상태가 되고 그 자리에서 활성 슬롯을 잡는다")
+	private static String repeat(char c, int length) {
+		return String.valueOf(c).repeat(length);
+	}
+
+	/** 전이가 바꾸지 않았다고 답할 때 상태·종결 값·거절 사유가 그대로인지 본다 */
+	private static void assertUnchanged(Payment payment, PaymentStatus before, String reasonBefore) {
+		assertThat(payment.getStatus()).as("%s", before).isEqualTo(before);
+		assertThat(payment.getFailureReason()).as("%s", before).isEqualTo(reasonBefore);
+	}
+
+	@DisplayName("결제를 시작하면 결제 대기가 되고 그 자리에서 활성 슬롯을 잡는다")
 	@Test
 	void start_whenCalled_createsReadyPaymentHoldingActiveSlot() {
 		Payment payment = readyPayment();
 
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(payment.getPaymentNumber()).isEqualTo(PAYMENT_NUMBER);
 		assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
-		assertThat(payment.getAttemptSeq()).isZero();
 		assertThat(payment.getReconcileCount()).isZero();
 		assertThat(payment.getRefundOpenedAmount()).isZero();
 		assertThat(payment.getRefundSucceededAmount()).isZero();
 		assertThat(payment.getApprovedAmount()).isNull();
+		assertThat(payment.getPgPaymentKey()).isNull();
+		assertThat(payment.isRejectedWithoutReason()).isFalse();
 	}
 
-	@DisplayName("승인 호출 직전 전이는 결제사 번호를 심고 첫 시도 번호를 올리며 부른 시각을 남긴다")
-	@Test
-	void markInProgress_fromReady_recordsPgPaymentIdAndFirstAttempt() {
-		Payment payment = readyPayment();
+	@Nested
+	@DisplayName("대조")
+	class Matching {
 
-		payment.markInProgress("pg-payment-1", NOW);
+		@DisplayName("드러난 승인의 결제 번호가 이 시도의 것일 때만 이 시도의 승인이다")
+		@Test
+		void isApprovalOf_comparesPaymentNumber() {
+			Payment payment = readyPayment();
 
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
-		assertThat(payment.getPgPaymentId()).isEqualTo("pg-payment-1");
-		assertThat(payment.getAttemptSeq()).isEqualTo(1);
-		assertThat(payment.getLastRequestedAt()).isEqualTo(NOW);
-		assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
-	}
+			assertThat(payment.isApprovalOf(approval(PAYMENT_NUMBER, AMOUNT))).isTrue();
+			assertThat(payment.isApprovalOf(approval(OTHER_PAYMENT_NUMBER, AMOUNT))).isFalse();
+		}
 
-	@DisplayName("이미 승인을 부른 결제에 승인 호출 직전 전이를 다시 걸면 막힌다")
-	@Test
-	void markInProgress_whenAlreadyCalled_throws() {
-		Payment payment = inProgressPayment();
+		@DisplayName("다른 주문을 넘기면 이 시도가 그 주문의 것이 아니라고 답한다")
+		@Test
+		void belongsTo_comparesOrderId() {
+			Payment payment = readyPayment();
 
-		assertThatThrownBy(() -> payment.markInProgress("pg-payment-2", NOW))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
-	}
-
-	@DisplayName("승인이 확정되면 승인 금액과 거래 번호가 남고 성공한 결제는 활성 슬롯을 계속 쥔다")
-	@Test
-	void succeed_fromInProgress_recordsApprovalAndKeepsActiveSlot() {
-		Payment payment = inProgressPayment();
-
-		payment.succeed(10_000, "pg-tx-1");
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
-		assertThat(payment.getApprovedAmount()).isEqualTo(10_000);
-		assertThat(payment.getPgTransactionId()).isEqualTo("pg-tx-1");
-		assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
-	}
-
-	@DisplayName("승인 금액이 0이면 확정하지 못한다 — 한도가 처음부터 0이라 되돌릴 환불을 만들 수 없다")
-	@Test
-	void succeed_whenApprovedAmountIsZero_throwsAndLeavesPaymentUnconfirmed() {
-		Payment payment = inProgressPayment();
-
-		assertThatThrownBy(() -> payment.succeed(0, "pg-tx-1"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_APPROVED_AMOUNT_INVALID.getMessage());
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
-		assertThat(payment.getApprovedAmount()).isNull();
-	}
-
-	@DisplayName("승인을 부른 뒤 실패로 종결하면 종결 코드가 남고 활성 슬롯을 반납한다")
-	@Test
-	void fail_fromInProgress_recordsCloseCodeAndReleasesActiveSlot() {
-		Payment payment = inProgressPayment();
-
-		payment.fail(PaymentCloseCode.PG_DECLINED, "잔액 부족");
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
-		assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.PG_DECLINED);
-		assertThat(payment.getCloseDetail()).isEqualTo("잔액 부족");
-		assertThat(payment.getActiveOrderKey()).isNull();
-	}
-
-	@DisplayName("승인을 부르지 않았는데 실패로 종결할 수는 없다")
-	@Test
-	void fail_fromReady_throws() {
-		Payment payment = readyPayment();
-
-		assertThatThrownBy(() -> payment.fail(PaymentCloseCode.PG_DECLINED, "잔액 부족"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
-	}
-
-	@DisplayName("받아들일 승인이 아직 없는 결제를 반려할 수는 없다")
-	@Test
-	void reject_fromReady_throws() {
-		Payment payment = readyPayment();
-
-		assertThatThrownBy(() -> payment.reject(PaymentCloseCode.AMOUNT_MISMATCH, "금액 불일치"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
-	}
-
-	@DisplayName("반려로 종결하면 되돌릴 금액이 남고 활성 슬롯을 반납한다")
-	@Test
-	void reject_fromInProgress_recordsApprovedAmountAndReleasesActiveSlot() {
-		Payment payment = inProgressPayment();
-		payment.recordApproval(10_000, "pg-tx-1");
-
-		boolean closed = payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
-
-		assertThat(closed).isTrue();
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
-		assertThat(payment.getApprovedAmount()).isEqualTo(10_000);
-		assertThat(payment.getActiveOrderKey()).isNull();
-	}
-
-	@DisplayName("이미 종착인 결제를 반려하면 전이를 건너뛰고 그 사실을 알려 준다")
-	@Test
-	void reject_whenAlreadyClosed_skipsTransitionAndReportsIt() {
-		Payment payment = inProgressPayment();
-		payment.succeed(10_000, "pg-tx-1");
-
-		boolean closed = payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
-
-		// 전이가 안 됐다고 되돌릴 근거까지 롤백하면 이미 나간 돈이 그대로 남는다.
-		assertThat(closed).isFalse();
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
-	}
-
-	@DisplayName("승인을 부르지 않은 채 만료되면 활성 슬롯을 반납한다")
-	@Test
-	void expire_fromReady_releasesActiveSlot() {
-		Payment payment = readyPayment();
-
-		payment.expire(PaymentCloseCode.SUPERSEDED);
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
-		assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
-		assertThat(payment.getActiveOrderKey()).isNull();
-	}
-
-	@DisplayName("승인을 이미 부른 결제는 만료로 종결하지 못한다 — 그 승인이 성공이면 한 주문에 승인이 둘 성립한다")
-	@Test
-	void expire_whenApprovalAlreadyCalled_throws() {
-		Payment payment = inProgressPayment();
-
-		assertThatThrownBy(() -> payment.expire(PaymentCloseCode.SESSION_TIMEOUT))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
-	}
-
-	@DisplayName("승인을 부르지 않은 결제를 주문 만료로 닫으면 종결 코드만으로 대체·세션 경과 종결과 가려진다")
-	@Test
-	void tryExpire_fromReady_closesWithDistinctOrderExpiredCode() {
-		Payment payment = readyPayment();
-
-		boolean closed = payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED);
-
-		assertThat(closed).isTrue();
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
-		assertThat(payment.getCloseCode())
-			.isEqualTo(PaymentCloseCode.ORDER_EXPIRED)
-			.isNotIn(PaymentCloseCode.SUPERSEDED, PaymentCloseCode.SESSION_TIMEOUT);
-		assertThat(payment.getActiveOrderKey()).isNull();
-	}
-
-	@DisplayName("승인을 부른 뒤의 결제는 던지지 않고 종결하지 않았다고 답하며 그대로 남는다")
-	@Test
-	void tryExpire_whenApprovalAlreadyCalled_reportsNotClosedAndKeepsPayment() {
-		Payment inProgress = inProgressPayment();
-		Payment unknown = inProgressPayment();
-		unknown.markUnknown();
-		Payment succeeded = inProgressPayment();
-		succeeded.succeed(10_000, "pg-tx-1");
-
-		for (Payment payment : List.of(inProgress, unknown, succeeded)) {
-			PaymentStatus before = payment.getStatus();
-
-			boolean closed = payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED);
-
-			assertThat(closed).as("%s", before).isFalse();
-			assertThat(payment.getStatus()).isEqualTo(before);
-			assertThat(payment.getCloseCode()).isNull();
-			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
+			assertThat(payment.belongsTo(ORDER_ID)).isTrue();
+			assertThat(payment.belongsTo(ORDER_ID + 1)).isFalse();
 		}
 	}
 
-	@DisplayName("이미 종결된 결제는 종결하지 않았다는 답에 섞지 않고 전이 불가로 막는다")
-	@Test
-	void tryExpire_whenAlreadyClosed_throws() {
-		Payment expired = readyPayment();
-		expired.expire(PaymentCloseCode.SUPERSEDED);
-		Payment failed = inProgressPayment();
-		failed.fail(PaymentCloseCode.PG_DECLINED, "거절");
-		Payment rejected = inProgressPayment();
-		rejected.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "결제 불가");
+	@Nested
+	@DisplayName("승인 호출 직전")
+	class MarkInProgress {
 
-		for (Payment payment : List.of(expired, failed, rejected)) {
-			assertThatThrownBy(() -> payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED))
-				.as("%s", payment.getStatus())
+		@DisplayName("결제 대기에서 결제 키와 승인 요청 시각을 담고 확인 중이 된다")
+		@Test
+		void markInProgress_fromReady_recordsKeyAndRequestedAt() {
+			Payment payment = readyPayment();
+
+			payment.markInProgress(SENT_PG_PAYMENT_KEY, NOW);
+
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
+			assertThat(payment.getPgPaymentKey()).isEqualTo(SENT_PG_PAYMENT_KEY);
+			assertThat(payment.getApprovalRequestedAt()).isEqualTo(NOW);
+			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
+		}
+
+		@DisplayName("결제 대기가 아니면 할 수 없는 전이라 막히고 승인 요청 시각은 처음 값 그대로다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+		void markInProgress_whenNotReady_throws(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			LocalDateTime before = payment.getApprovalRequestedAt();
+
+			assertThatThrownBy(() -> payment.markInProgress("tgen_again", NOW.plusMinutes(1)))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
+			assertThat(payment.getApprovalRequestedAt()).isEqualTo(before);
+		}
+	}
+
+	@Nested
+	@DisplayName("승인 호출 전 금액 대조")
+	class FailBeforeCall {
+
+		@DisplayName("결제창 금액이 주문 금액과 다르면 승인을 보내지 않고 실패로 끝내며 슬롯을 반납한다")
+		@Test
+		void failBeforeCall_whenAmountsDiffer_failsWithWindowAmountMismatch() {
+			Payment payment = readyPayment();
+
+			boolean closed = payment.failBeforeCall(AMOUNT - 1, AMOUNT);
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.WINDOW_AMOUNT_MISMATCH);
+			assertThat(payment.getActiveOrderKey()).isNull();
+			assertThat(payment.getApprovalRequestedAt()).isNull();
+		}
+
+		@DisplayName("두 금액이 같으면 바꾸지 않았다고 답한다")
+		@Test
+		void failBeforeCall_whenAmountsMatch_keepsReady() {
+			Payment payment = readyPayment();
+
+			boolean closed = payment.failBeforeCall(AMOUNT, AMOUNT);
+
+			assertThat(closed).isFalse();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+			assertThat(payment.getCloseCode()).isNull();
+		}
+
+		@DisplayName("결제 대기가 아니면 할 수 없는 전이라 막힌다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+		void failBeforeCall_whenNotReady_throws(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThatThrownBy(() -> payment.failBeforeCall(AMOUNT - 1, AMOUNT))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
+			assertThat(payment.getStatus()).isEqualTo(status);
+		}
+	}
+
+	@Nested
+	@DisplayName("판단할 수 없는 승인 답")
+	class MarkUnknown {
+
+		@DisplayName("승인 호출 직후면 결과 불명이 되고 이유 없는 거절 여부와 거절 사유를 담으며 슬롯은 묶여 있다")
+		@Test
+		void markUnknown_fromInProgress_recordsAnswerAndKeepsSlot() {
+			Payment payment = inProgressPayment();
+
+			boolean changed = payment.markUnknown(true, "일시적인 오류입니다");
+
+			assertThat(changed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+			assertThat(payment.isRejectedWithoutReason()).isTrue();
+			assertThat(payment.getFailureReason()).isEqualTo("일시적인 오류입니다");
+			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
+		}
+
+		@DisplayName("승인 호출 직후가 아니면 바꾸지 않았다고 답한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
+		void markUnknown_whenNotInProgress_returnsFalse(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			String reasonBefore = payment.getFailureReason();
+
+			boolean changed = payment.markUnknown(true, "일시적인 오류입니다");
+
+			assertThat(changed).isFalse();
+			assertUnchanged(payment, status, reasonBefore);
+			assertThat(payment.isRejectedWithoutReason()).isFalse();
+		}
+	}
+
+	@Nested
+	@DisplayName("바로 실패")
+	class Decline {
+
+		@DisplayName("승인 호출 직후면 거절 사유를 담고 실패로 끝나 슬롯을 반납한다")
+		@Test
+		void decline_fromInProgress_failsWithReason() {
+			Payment payment = inProgressPayment();
+
+			boolean closed = payment.decline("카드사에서 거절했습니다");
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.PG_DECLINED);
+			assertThat(payment.getFailureReason()).isEqualTo("카드사에서 거절했습니다");
+			assertThat(payment.getActiveOrderKey()).isNull();
+		}
+
+		@DisplayName("승인 호출 직후가 아니면 바꾸지 않았다고 답한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
+		void decline_whenNotInProgress_returnsFalse(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			String reasonBefore = payment.getFailureReason();
+
+			boolean closed = payment.decline("카드사에서 거절했습니다");
+
+			assertThat(closed).isFalse();
+			assertUnchanged(payment, status, reasonBefore);
+		}
+	}
+
+	@Nested
+	@DisplayName("다시 확인한 답으로 실패")
+	class FailByLookup {
+
+		@DisplayName("확인 중이면 실패로 끝나고 종결 코드와 상세가 남는다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void failByLookup_whenPending_fails(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			boolean closed = payment.failByLookup(PaymentCloseCode.PG_DECLINED,
+				PgLookupAnswer.notApprovable(PAYMENT_NUMBER, AMOUNT, null), "ABORTED");
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.PG_DECLINED);
+			assertThat(payment.getCloseDetail()).isEqualTo("ABORTED");
+			assertThat(payment.getActiveOrderKey()).isNull();
+		}
+
+		@DisplayName("확인 중이 아니면 바꾸지 않았다고 답한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void failByLookup_whenNotPending_returnsFalse(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			String reasonBefore = payment.getFailureReason();
+
+			boolean closed = payment.failByLookup(PaymentCloseCode.PG_DECLINED,
+				PgLookupAnswer.notApprovable(PAYMENT_NUMBER, AMOUNT, "다른 문구"), null);
+
+			assertThat(closed).isFalse();
+			assertUnchanged(payment, status, reasonBefore);
+		}
+
+		@DisplayName("판단할 수 없는 답의 문구를 담은 시도가 그런 결제 없음으로 실패하면 그 문구가 거절 사유로 남는다")
+		@Test
+		void failByLookup_whenNotFound_keepsReasonFromApprovalAnswer() {
+			Payment payment = inProgressPayment();
+			payment.markUnknown(false, "승인 가능 시간이 지났습니다");
+
+			payment.failByLookup(PaymentCloseCode.PG_PAYMENT_NOT_FOUND, PgLookupAnswer.notFound(), null);
+
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.PG_PAYMENT_NOT_FOUND);
+			assertThat(payment.getFailureReason()).isEqualTo("승인 가능 시간이 지났습니다");
+			assertThat(payment.visibleState(false).failureReason()).isEqualTo("승인 가능 시간이 지났습니다");
+		}
+
+		@DisplayName("답의 결제 번호가 다른 번호면 승인 답에서 담아 둔 문구도 비운다")
+		@Test
+		void failByLookup_whenAnswerIsOfAnotherNumber_clearsReason() {
+			Payment payment = inProgressPayment();
+			payment.markUnknown(true, "승인 가능 시간이 지났습니다");
+
+			payment.failByLookup(PaymentCloseCode.PAYMENT_KEY_MISMATCH,
+				PgLookupAnswer.notApprovable(OTHER_PAYMENT_NUMBER, AMOUNT, "남의 결제 문구"), null);
+
+			assertThat(payment.getFailureReason()).isNull();
+		}
+
+		@DisplayName("담아 둔 문구가 없고 답의 결제 번호가 이 시도의 것이면 답의 실패 문구를 담는다")
+		@Test
+		void failByLookup_whenOwnAnswerAndNoReason_takesFailureMessage() {
+			Payment payment = unknownPayment();
+
+			payment.failByLookup(PaymentCloseCode.PG_DECLINED,
+				PgLookupAnswer.notApprovable(PAYMENT_NUMBER, AMOUNT, "결제가 취소됐습니다"), null);
+
+			assertThat(payment.getFailureReason()).isEqualTo("결제가 취소됐습니다");
+		}
+
+		@DisplayName("담아 둔 문구가 있으면 이 시도의 답이어도 그 문구가 거절 사유다")
+		@Test
+		void failByLookup_whenOwnAnswerAndReasonExists_keepsReason() {
+			Payment payment = inProgressPayment();
+			payment.markUnknown(false, "승인 가능 시간이 지났습니다");
+
+			payment.failByLookup(PaymentCloseCode.PG_DECLINED,
+				PgLookupAnswer.notApprovable(PAYMENT_NUMBER, AMOUNT, "결제가 취소됐습니다"), null);
+
+			assertThat(payment.getFailureReason()).isEqualTo("승인 가능 시간이 지났습니다");
+		}
+
+		@DisplayName("실패가 아닌 종결 코드로는 실패로 끝낼 수 없다")
+		@Test
+		void failByLookup_withCloseCodeOfAnotherStatus_throws() {
+			Payment payment = unknownPayment();
+
+			assertThatThrownBy(() -> payment.failByLookup(PaymentCloseCode.ORDER_EXPIRED,
+				PgLookupAnswer.notFound(), null))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+		}
+	}
+
+	@Nested
+	@DisplayName("다른 결제 번호의 것으로 드러난 결제 키")
+	class FailByRevealedOther {
+
+		@DisplayName("확인 중이면 실패로 끝나고 보낸 결제 키는 그대로이며 드러난 값이 상세에 남고 거절 사유는 비운다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void failByRevealedOther_whenPending_failsWithKeyMismatch(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			ReflectionTestUtils.setField(payment, "failureReason", "앞서 담은 문구");
+
+			boolean closed = payment.failByRevealedOther(approval(OTHER_PAYMENT_NUMBER, AMOUNT));
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.PAYMENT_KEY_MISMATCH);
+			assertThat(payment.getPgPaymentKey()).isEqualTo(SENT_PG_PAYMENT_KEY);
+			assertThat(payment.getCloseDetail()).contains(OTHER_PAYMENT_NUMBER, REVEALED_PG_PAYMENT_KEY);
+			assertThat(payment.getFailureReason()).isNull();
+			assertThat(payment.getApprovedAmount()).isNull();
+		}
+
+		@DisplayName("확인 중이 아니면 바꾸지 않았다고 답한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void failByRevealedOther_whenNotPending_returnsFalse(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			String reasonBefore = payment.getFailureReason();
+
+			boolean closed = payment.failByRevealedOther(approval(OTHER_PAYMENT_NUMBER, AMOUNT));
+
+			assertThat(closed).isFalse();
+			assertUnchanged(payment, status, reasonBefore);
+		}
+
+		@DisplayName("확인 중이 아니면 이 시도의 승인이 와도 결제 번호 대조보다 먼저 바꾸지 않았다고 답한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void failByRevealedOther_whenNotPendingWithOwnApproval_returnsFalseBeforeNumberCheck(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThat(payment.failByRevealedOther(approval(PAYMENT_NUMBER, AMOUNT))).isFalse();
+		}
+
+		@DisplayName("드러난 승인이 이 시도의 것이면 부르는 쪽의 결함이라 거부하고 바꾸지 않는다")
+		@Test
+		void failByRevealedOther_whenApprovalIsOwn_throws() {
+			Payment payment = unknownPayment();
+
+			assertThatThrownBy(() -> payment.failByRevealedOther(approval(PAYMENT_NUMBER, AMOUNT)))
+				.isInstanceOf(IllegalStateException.class);
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+		}
+	}
+
+	@Nested
+	@DisplayName("완료")
+	class Succeed {
+
+		@DisplayName("확인 중이면 드러난 승인의 결제 키·금액·거래 키를 담고 완료되며 슬롯을 계속 쥔다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void succeed_whenPending_recordsApproval(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+			ReflectionTestUtils.setField(payment, "failureReason", "앞서 담은 문구");
+
+			payment.succeed(approval(PAYMENT_NUMBER, AMOUNT));
+
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+			assertThat(payment.getPgPaymentKey()).isEqualTo(REVEALED_PG_PAYMENT_KEY);
+			assertThat(payment.getApprovedAmount()).isEqualTo(AMOUNT);
+			assertThat(payment.getPgTransactionId()).isEqualTo("pg-tx-1");
+			assertThat(payment.getFailureReason()).isNull();
+			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
+		}
+
+		@DisplayName("드러난 승인이 다른 결제 번호의 것이면 부르는 쪽의 결함이라 거부하고 바꾸지 않는다")
+		@Test
+		void succeed_whenApprovalIsOfAnotherNumber_throws() {
+			Payment payment = unknownPayment();
+
+			assertThatThrownBy(() -> payment.succeed(approval(OTHER_PAYMENT_NUMBER, AMOUNT)))
+				.isInstanceOf(IllegalStateException.class);
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+			assertThat(payment.getApprovedAmount()).isNull();
+		}
+
+		@DisplayName("확인 중이 아니면 할 수 없는 전이라 막힌다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void succeed_whenNotPending_throws(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThatThrownBy(() -> payment.succeed(approval(PAYMENT_NUMBER, AMOUNT)))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
+			assertThat(payment.getStatus()).isEqualTo(status);
+		}
+	}
+
+	@Nested
+	@DisplayName("받아들이지 않음")
+	class Reject {
+
+		@DisplayName("완료·받아들이지 않음이 아니면 드러난 승인의 결제 키를 담고 그 승인 금액 전부의 환불을 만든다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"SUCCEEDED", "REJECTED"}, mode = EnumSource.Mode.EXCLUDE)
+		void reject_whenNotSettled_storesRevealedKeyAndOpensFullRefund(PaymentStatus status) {
+			Payment payment = identified(paymentIn(status), PAYMENT_ID);
+
+			Optional<Refund> refund = payment.reject(PaymentCloseCode.ATTEMPT_NOT_PENDING,
+				approval(PAYMENT_NUMBER, 12_000));
+
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ATTEMPT_NOT_PENDING);
+			// 승인 요청을 받은 적 없는 시도와 다른 결제 키를 쥔 시도도 결제사에서 취소할 키가 남는다.
+			assertThat(payment.getPgPaymentKey()).isEqualTo(REVEALED_PG_PAYMENT_KEY);
+			assertThat(payment.getApprovedAmount()).isEqualTo(12_000);
+			assertThat(payment.getActiveOrderKey()).isNull();
+			assertThat(refund).isPresent();
+			assertThat(refund.get().getPaymentId()).isEqualTo(PAYMENT_ID);
+			assertThat(refund.get().getAmount()).isEqualTo(12_000);
+			assertThat(refund.get().getRequester()).isEqualTo(RefundRequester.SYSTEM);
+			assertThat(refund.get().getReason()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING);
+			assertThat(refund.get().getIdempotencyKey()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING.name());
+			assertThat(payment.getRefundOpenedAmount()).isEqualTo(12_000);
+			assertThat(payment.visibleState(false).refundAmount()).isEqualTo(12_000);
+		}
+
+		@DisplayName("실패로 끝났던 시도를 받아들이지 않음으로 바꾸면 앞선 실패의 종결 상세를 남기지 않는다")
+		@Test
+		void reject_whenFailedBefore_clearsPreviousCloseDetail() {
+			Payment payment = identified(paymentIn(PaymentStatus.FAILED), PAYMENT_ID);
+			ReflectionTestUtils.setField(payment, "closeDetail", "앞선 실패의 상세");
+
+			payment.reject(PaymentCloseCode.ATTEMPT_NOT_PENDING, approval(PAYMENT_NUMBER, AMOUNT));
+
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ATTEMPT_NOT_PENDING);
+			assertThat(payment.getCloseDetail()).isNull();
+		}
+
+		@DisplayName("종결 코드가 그대로 환불 사유가 된다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentCloseCode.class,
+			names = {"AMOUNT_MISMATCH", "METHOD_NOT_ALLOWED", "ATTEMPT_NOT_PENDING", "ORDER_NOT_INIT"})
+		void reject_withEachRejectedCode_usesItAsRefundReason(PaymentCloseCode closeCode) {
+			Payment payment = identified(unknownPayment(), PAYMENT_ID);
+
+			Refund refund = payment.reject(closeCode, approval(PAYMENT_NUMBER, AMOUNT)).orElseThrow();
+
+			assertThat(refund.getReason().name()).isEqualTo(closeCode.name());
+		}
+
+		@DisplayName("완료·받아들이지 않음이면 같은 승인이 다시 드러나도 아무것도 바꾸지 않고 환불도 만들지 않는다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"SUCCEEDED", "REJECTED"})
+		void reject_whenSettled_returnsEmptyAndKeepsPayment(PaymentStatus status) {
+			Payment payment = identified(paymentIn(status), PAYMENT_ID);
+			int openedBefore = payment.getRefundOpenedAmount();
+			Integer approvedBefore = payment.getApprovedAmount();
+
+			Optional<Refund> refund = payment.reject(PaymentCloseCode.AMOUNT_MISMATCH,
+				approval(PAYMENT_NUMBER, AMOUNT + 5));
+
+			assertThat(refund).isEmpty();
+			assertThat(payment.getStatus()).isEqualTo(status);
+			assertThat(payment.getRefundOpenedAmount()).isEqualTo(openedBefore);
+			assertThat(payment.getApprovedAmount()).isEqualTo(approvedBefore);
+		}
+
+		@DisplayName("완료·받아들이지 않음이면 다른 결제 번호의 승인이 와도 결제 번호 대조보다 먼저 빈 값을 돌려준다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"SUCCEEDED", "REJECTED"})
+		void reject_whenSettledWithOtherNumber_returnsEmptyBeforeNumberCheck(PaymentStatus status) {
+			Payment payment = identified(paymentIn(status), PAYMENT_ID);
+
+			assertThat(payment.reject(PaymentCloseCode.AMOUNT_MISMATCH, approval(OTHER_PAYMENT_NUMBER, AMOUNT)))
+				.isEmpty();
+		}
+
+		@DisplayName("드러난 승인이 다른 결제 번호의 것이면 부르는 쪽의 결함이라 거부하고 환불을 만들지 않는다")
+		@Test
+		void reject_whenApprovalIsOfAnotherNumber_throws() {
+			Payment payment = identified(unknownPayment(), PAYMENT_ID);
+
+			assertThatThrownBy(() -> payment.reject(PaymentCloseCode.AMOUNT_MISMATCH,
+				approval(OTHER_PAYMENT_NUMBER, AMOUNT)))
+				.isInstanceOf(IllegalStateException.class);
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+			assertThat(payment.getRefundOpenedAmount()).isZero();
+		}
+
+		@DisplayName("받아들이지 않음이 아닌 종결 코드로는 끝낼 수 없다")
+		@Test
+		void reject_withCloseCodeOfAnotherStatus_throws() {
+			Payment payment = identified(unknownPayment(), PAYMENT_ID);
+
+			assertThatThrownBy(() -> payment.reject(PaymentCloseCode.PG_DECLINED, approval(PAYMENT_NUMBER, AMOUNT)))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
+		}
+	}
+
+	@Nested
+	@DisplayName("중단")
+	class Expire {
+
+		@DisplayName("승인을 부르지 않은 채 만료되면 활성 슬롯을 반납한다")
+		@Test
+		void expire_fromReady_releasesActiveSlot() {
+			Payment payment = readyPayment();
+
+			payment.expire(PaymentCloseCode.SUPERSEDED);
+
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
+			assertThat(payment.getActiveOrderKey()).isNull();
+		}
+
+		@DisplayName("결제 대기가 아니면 만료로 종결하지 못한다 — 그 승인이 성공이면 한 주문에 승인이 둘 성립한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+		void expire_whenNotReady_throws(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThatThrownBy(() -> payment.expire(PaymentCloseCode.SUPERSEDED))
 				.isInstanceOf(PaymentException.class)
 				.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
 		}
+
+		@DisplayName("승인을 부르지 않은 결제를 주문 만료로 닫으면 종결 코드만으로 대체 종결과 가려진다")
+		@Test
+		void tryExpire_fromReady_closesWithDistinctOrderExpiredCode() {
+			Payment payment = readyPayment();
+
+			boolean closed = payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED);
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_EXPIRED);
+			assertThat(payment.getActiveOrderKey()).isNull();
+		}
+
+		@DisplayName("확인 중·완료인 결제는 던지지 않고 바꾸지 않았다고 답하며 그대로 남는다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN", "SUCCEEDED"})
+		void tryExpire_whenApprovalAlreadyCalled_returnsFalse(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			boolean closed = payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED);
+
+			assertThat(closed).isFalse();
+			assertThat(payment.getStatus()).isEqualTo(status);
+			assertThat(payment.getCloseCode()).isNull();
+			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
+		}
+
+		@DisplayName("이미 종결된 결제는 바꾸지 않았다는 답에 섞지 않고 전이 불가로 막는다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"FAILED", "REJECTED", "EXPIRED"})
+		void tryExpire_whenAlreadyClosed_throws(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThatThrownBy(() -> payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
+		}
+
+		@DisplayName("만료 종결이 아닌 종결 코드로는 만료 전이를 시도할 수 없다")
+		@Test
+		void tryExpire_withCloseCodeOfAnotherTerminalStatus_throws() {
+			Payment payment = readyPayment();
+
+			assertThatThrownBy(() -> payment.tryExpire(PaymentCloseCode.ORDER_NOT_INIT))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		}
 	}
 
-	@DisplayName("만료 종결이 아닌 종결 코드로는 만료 전이를 시도할 수 없다")
-	@Test
-	void tryExpire_withCloseCodeOfAnotherTerminalStatus_throws() {
-		Payment payment = readyPayment();
+	@Nested
+	@DisplayName("바깥에 보이는 상태")
+	class Visible {
 
-		assertThatThrownBy(() -> payment.tryExpire(PaymentCloseCode.ORDER_NOT_PAYABLE))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		@DisplayName("결제 대기는 결제할 수 없는 주문이면 중단으로, 그 밖이면 결제 대기로 보인다")
+		@Test
+		void visibleState_whenReady_dependsOnOrderPayability() {
+			Payment payment = readyPayment();
+
+			assertThat(payment.visibleState(true)).isEqualTo(new VisibleState(VisibleState.Status.EXPIRED, null, null));
+			assertThat(payment.visibleState(false)).isEqualTo(new VisibleState(VisibleState.Status.READY, null, null));
+		}
+
+		@DisplayName("확인 중은 주문과 상관없이 PENDING으로 보인다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void visibleState_whenPending_isPending(PaymentStatus status) {
+			Payment payment = paymentIn(status);
+
+			assertThat(payment.visibleState(true).status()).isEqualTo(VisibleState.Status.PENDING);
+			assertThat(payment.visibleState(false).status()).isEqualTo(VisibleState.Status.PENDING);
+		}
+
+		@DisplayName("완료와 중단은 함께 싣는 것 없이 그 상태로 보인다")
+		@Test
+		void visibleState_whenSucceededOrExpired_carriesNothing() {
+			assertThat(succeededPayment().visibleState(true))
+				.isEqualTo(new VisibleState(VisibleState.Status.SUCCEEDED, null, null));
+			assertThat(expiredPayment().visibleState(false))
+				.isEqualTo(new VisibleState(VisibleState.Status.EXPIRED, null, null));
+		}
+
+		@DisplayName("실패는 거절 사유가 있으면 함께 싣는다")
+		@Test
+		void visibleState_whenFailed_carriesFailureReason() {
+			assertThat(failedPayment().visibleState(false))
+				.isEqualTo(new VisibleState(VisibleState.Status.FAILED, "한도 초과", null));
+
+			Payment withoutReason = readyPayment();
+			withoutReason.failBeforeCall(AMOUNT - 1, AMOUNT);
+			assertThat(withoutReason.visibleState(false))
+				.isEqualTo(new VisibleState(VisibleState.Status.FAILED, null, null));
+		}
+
+		@DisplayName("받아들이지 않음은 접수한 환불 금액을 함께 싣는다")
+		@Test
+		void visibleState_whenRejected_carriesRefundAmount() {
+			assertThat(rejectedPayment().visibleState(false))
+				.isEqualTo(new VisibleState(VisibleState.Status.REJECTED, null, AMOUNT + 1));
+		}
 	}
 
-	@DisplayName("그 종결 상태의 것이 아닌 종결 코드는 받지 않는다")
-	@Test
-	void fail_withCloseCodeOfAnotherTerminalStatus_throws() {
-		Payment payment = inProgressPayment();
+	@Nested
+	@DisplayName("결제 번호와 결제 키의 길이")
+	class Lengths {
 
-		assertThatThrownBy(() -> payment.fail(PaymentCloseCode.SESSION_TIMEOUT, "만료"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
-	}
+		@DisplayName("200자 결제 키와 510자 거절 사유가 잘리지 않고 담긴다")
+		@Test
+		void transitions_keepLongestValuesWhole() {
+			String longKey = repeat('k', 200);
+			String longReason = repeat('r', 510);
+			Payment payment = readyPayment();
 
-	@DisplayName("응답을 못 받으면 결과 불명이 되고 활성 슬롯은 그대로 묶여 있다")
-	@Test
-	void markUnknown_fromInProgress_keepsActiveSlot() {
-		Payment payment = inProgressPayment();
+			payment.markInProgress(longKey, NOW);
+			payment.decline(longReason);
 
-		payment.markUnknown();
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
-		assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
-	}
-
-	@DisplayName("남의 승인 응답으로 드러난 결제를 회수하면 결제사 번호가 심기고 결과 불명으로 남는다")
-	@Test
-	void reclaim_fromReady_recordsPgPaymentIdAndMarksUnknown() {
-		Payment payment = readyPayment();
-
-		payment.reclaim("pg-payment-other");
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
-		assertThat(payment.getPgPaymentId()).isEqualTo("pg-payment-other");
-		assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
-	}
-
-	@DisplayName("승인을 이미 부른 결제는 회수하지 않는다 — 그 행은 자기 경로로 풀린다")
-	@Test
-	void reclaim_whenApprovalAlreadyCalled_throws() {
-		Payment payment = inProgressPayment();
-
-		assertThatThrownBy(() -> payment.reclaim("pg-payment-other"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
-	}
-
-	@DisplayName("다시 시도할 수 있는 실패를 받으면 상태는 그대로 두고 시도 번호만 오른다")
-	@Test
-	void recordRetryableFailure_whenCalled_raisesAttemptSeqAndKeepsStatus() {
-		Payment payment = inProgressPayment();
-
-		payment.recordRetryableFailure();
-
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
-		assertThat(payment.getAttemptSeq()).isEqualTo(2);
-	}
-
-	@DisplayName("결제사 호출 멱등키는 결제 키에 시도 번호를 붙인 값이고 시도 번호가 오를 때만 바뀐다")
-	@Test
-	void pgIdempotencyKey_whenAttemptSeqRaised_derivesNewKey() {
-		Payment payment = inProgressPayment();
-
-		String firstAttemptKey = payment.pgIdempotencyKey();
-		payment.recordReconciled(0, NOW.plusMinutes(1));
-		String sameAttemptKey = payment.pgIdempotencyKey();
-		payment.recordRetryableFailure();
-		String nextAttemptKey = payment.pgIdempotencyKey();
-
-		assertThat(firstAttemptKey).isEqualTo("PK-1-1");
-		assertThat(sameAttemptKey).isEqualTo(firstAttemptKey);
-		assertThat(nextAttemptKey).isEqualTo("PK-1-2");
+			assertThat(payment.getPgPaymentKey()).hasSize(200);
+			assertThat(payment.getFailureReason()).hasSize(510);
+		}
 	}
 
 	@DisplayName("대사가 집을 때마다 회차가 오르고 집은 시각이 남는다")
@@ -365,17 +765,6 @@ class PaymentTest {
 		payment.recordNotified(NOW.plusHours(1));
 
 		assertThat(payment.getLastNotifyAt()).isEqualTo(NOW.plusHours(1));
-	}
-
-	@DisplayName("종착 상태가 된 결제는 다시 전이시키지 못한다")
-	@Test
-	void transition_whenAlreadyTerminal_throws() {
-		Payment payment = inProgressPayment();
-		payment.succeed(10_000, "pg-tx-1");
-
-		assertThatThrownBy(() -> payment.fail(PaymentCloseCode.PG_DECLINED, "거절"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
 	}
 
 	@DisplayName("같은 멱등키로 다시 온 요청이 이 결제를 만든 요청과 같으면 통과한다")
@@ -451,54 +840,6 @@ class PaymentTest {
 
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
 		assertThat(payment.getRefundSucceededAmount()).isZero();
-	}
-
-	@DisplayName("성공으로 끝난 환불도 한도를 계속 잡아 남은 금액을 넘는 요청이 거절된다")
-	@Test
-	void openRefund_whenSucceededRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund succeeded = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		succeeded.markInProgress(NOW);
-		succeeded.complete("pg-refund-tx-1");
-		payment.recordRefundSuccess(succeeded.getAmount());
-
-		// 한도는 돌려주기로 한 금액만 읽는다. 성공한 몫을 풀어 주면 이미 나간 돈만큼 새 환불이 끼어든다.
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
-
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-	}
-
-	@DisplayName("결과를 모르는 환불도 한도를 잡고 있어 남은 금액을 넘는 요청이 거절된다")
-	@Test
-	void openRefund_whenPendingRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund pending = payment.openRefund(Optional.empty(), 6_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		pending.markInProgress(NOW);
-		pending.markUnknown();
-
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 5_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
-	}
-
-	@DisplayName("자동 처리가 멈춘 환불도 한도를 잡고 있다")
-	@Test
-	void openRefund_whenManualReviewRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund stuck = payment.openRefund(Optional.empty(), 6_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		stuck.markInProgress(NOW);
-		stuck.flagForReview(RefundReviewCode.CANCEL_NOT_ALLOWED, "취소 불가");
-
-		// 상태로 예외를 두면 아직 돌려주지도 않은 금액만큼 새 환불이 끼어든다.
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
 	}
 
 	@DisplayName("전액이 이미 환불된 결제에는 금액이 얼마든 더 환불할 수 없다")
@@ -578,167 +919,27 @@ class PaymentTest {
 			.hasMessage(PaymentErrorCode.REFUND_NOT_OWNED_BY_PAYMENT.getMessage());
 	}
 
-	// ── 승인 반려가 여는 환불 ────────────────────────────────────
-
-	@DisplayName("반려 환불은 남은 한도만큼 시스템 요청으로 만들어지고 요청 키에 사유가 담긴다")
-	@Test
-	void openRejectionRefund_whenNoExistingRefund_createsSystemRefundForRemainingLimit() {
-		Payment payment = approvedPayment(10_000);
-
-		Optional<Refund> refund = payment.openRejectionRefund(Optional.empty(), RefundReason.ORDER_NOT_PAYABLE);
-
-		assertThat(refund).isPresent();
-		assertThat(refund.get().getAmount()).isEqualTo(10_000);
-		assertThat(refund.get().getRequester()).isEqualTo(RefundRequester.SYSTEM);
-		// 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못한다.
-		assertThat(refund.get().getIdempotencyKey()).isEqualTo(RefundReason.ORDER_NOT_PAYABLE.name());
-		assertThat(refund.get().getReason()).isEqualTo(RefundReason.ORDER_NOT_PAYABLE);
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(10_000);
-	}
-
-	@DisplayName("반려 환불이 이미 있으면 금액을 다시 계산하지 않고 그것을 돌려준다")
-	@Test
-	void openRejectionRefund_whenSystemRefundExists_returnsItWithoutRecalculating() {
-		Payment payment = approvedPayment(10_000);
-		Refund existing = payment.openRejectionRefund(
-			Optional.empty(), RefundReason.ORDER_NOT_PAYABLE).orElseThrow();
-
-		Optional<Refund> again = payment.openRejectionRefund(
-			Optional.of(existing), RefundReason.ORDER_NOT_PAYABLE);
-
-		// 다시 계산하면 그 환불이 이미 한도를 잡고 있어 남은 한도가 0이 된다.
-		assertThat(again).containsSame(existing);
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(10_000);
-	}
-
-	@DisplayName("한도가 모자란 채로 반려가 와도 남은 만큼은 되돌릴 근거로 남는다")
-	@Test
-	void openRejectionRefund_whenLimitIsPartlyTaken_createsRefundForWhatIsLeft() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		Optional<Refund> refund = payment.openRejectionRefund(Optional.empty(), RefundReason.AMOUNT_MISMATCH);
-
-		// 승인 금액으로 고정하면 한도를 넘어 반려가 통째로 막힌다.
-		assertThat(refund).isPresent();
-		assertThat(refund.get().getAmount()).isEqualTo(6_000);
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(10_000);
-	}
-
-	@DisplayName("남은 한도가 0이면 반려 환불을 만들지 않고 비어 있는 결과를 돌려준다")
-	@Test
-	void openRejectionRefund_whenNoLimitIsLeft_returnsEmpty() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 10_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		Optional<Refund> refund = payment.openRejectionRefund(Optional.empty(), RefundReason.AMOUNT_MISMATCH);
-
-		// 예외로 터뜨리면 반려가 통째로 롤백되어 되돌릴 근거도 조사할 근거도 사라진다.
-		assertThat(refund).isEmpty();
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(10_000);
-	}
-
-	// ── 환불 성공을 결제가 받아들인다 ───────────────────────────
-
-	@DisplayName("환불 성공을 받아들이면 실제로 돌아간 금액만 오르고 돌려주기로 한 금액은 그대로다")
-	@Test
-	void recordRefundSuccess_whenRefundIsOpen_raisesSucceededAmountOnly() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		payment.recordRefundSuccess(3_000);
-
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-	}
-
-	@DisplayName("종결된 결제도 환불 성공을 받아들인다 — 반려는 환불을 먼저 열고 그 뒤에 결제를 닫는다")
-	@Test
-	void recordRefundSuccess_whenPaymentAlreadyClosed_stillRecords() {
-		Payment payment = pendingPaymentWithApproval(10_000);
-		payment.openRejectionRefund(Optional.empty(), RefundReason.ORDER_NOT_PAYABLE);
-		payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
-
-		payment.recordRefundSuccess(10_000);
-
-		// 상태로 막으면 반려 환불의 성공이 반영되지 않고 그 예외는 흐름이 흡수해 조용히 사라진다.
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(10_000);
-	}
-
-	@DisplayName("받아들일 금액이 0 이하이면 실제로 돌아간 금액을 올리지 않는다")
-	@Test
-	void recordRefundSuccess_whenAmountIsNotPositive_throws() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		// 이 자리는 환불을 만드는 관문을 지나지 않아 그 관문의 금액 검사가 뒤에 서 주지 않는다.
-		assertThatThrownBy(() -> payment.recordRefundSuccess(0))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN.getMessage());
-		assertThat(payment.getRefundSucceededAmount()).isZero();
-	}
-
-	@DisplayName("실제로 돌아간 금액이 돌려주기로 한 금액을 넘게 되는 성공은 거부한다")
-	@Test
-	void recordRefundSuccess_whenItWouldExceedOpenedAmount_throws() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		payment.recordRefundSuccess(3_000);
-
-		// 넘는다는 것은 저장된 두 금액이 이미 어긋났다는 뜻이라 조용히 더하지 않는다.
-		assertThatThrownBy(() -> payment.recordRefundSuccess(1))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN.getMessage());
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-	}
-
-	@DisplayName("결제 자신의 종결 전이는 두 금액을 바꾸지 않는다")
-	@Test
-	void reject_whenRefundIsOpen_leavesBothRefundAmounts() {
-		Payment payment = pendingPaymentWithApproval(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		payment.recordRefundSuccess(3_000);
-
-		payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
-
-		// 두 금액은 상태와 직교한다. 종결됐는지는 얼마가 열렸고 얼마가 돌아갔는지와 무관하다.
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-	}
-
 	@DisplayName("어느 전이를 거치든 상태와 활성 슬롯이 어긋나지 않는다")
 	@Test
 	void everyTransition_keepsActiveSlotConsistentWithStatus() {
-		assertSlotMatchesStatus(readyPayment());
+		for (PaymentStatus status : PaymentStatus.values()) {
+			assertSlotMatchesStatus(paymentIn(status));
+		}
+		Payment failedBeforeCall = readyPayment();
+		failedBeforeCall.failBeforeCall(AMOUNT - 1, AMOUNT);
+		assertSlotMatchesStatus(failedBeforeCall);
 
-		Payment inProgress = inProgressPayment();
-		assertSlotMatchesStatus(inProgress);
+		Payment revealedOther = unknownPayment();
+		revealedOther.failByRevealedOther(approval(OTHER_PAYMENT_NUMBER, AMOUNT));
+		assertSlotMatchesStatus(revealedOther);
 
-		Payment unknown = inProgressPayment();
-		unknown.markUnknown();
-		assertSlotMatchesStatus(unknown);
+		Payment failedByLookup = unknownPayment();
+		failedByLookup.failByLookup(PaymentCloseCode.PG_PAYMENT_NOT_FOUND, PgLookupAnswer.notFound(), null);
+		assertSlotMatchesStatus(failedByLookup);
 
-		Payment reclaimed = readyPayment();
-		reclaimed.reclaim("pg-payment-other");
-		assertSlotMatchesStatus(reclaimed);
-
-		Payment succeeded = inProgressPayment();
-		succeeded.succeed(10_000, "pg-tx-1");
-		assertSlotMatchesStatus(succeeded);
-
-		Payment failed = inProgressPayment();
-		failed.fail(PaymentCloseCode.PG_DECLINED, "거절");
-		assertSlotMatchesStatus(failed);
-
-		Payment rejected = inProgressPayment();
-		rejected.recordApproval(10_000, "pg-tx-1");
-		rejected.reject(PaymentCloseCode.AMOUNT_MISMATCH, "금액 불일치");
-		assertSlotMatchesStatus(rejected);
-
-		Payment expired = readyPayment();
-		expired.expire(PaymentCloseCode.SESSION_TIMEOUT);
-		assertSlotMatchesStatus(expired);
+		Payment rejectedFromReady = identified(readyPayment(), PAYMENT_ID);
+		rejectedFromReady.reject(PaymentCloseCode.ORDER_NOT_INIT, approval(PAYMENT_NUMBER, AMOUNT));
+		assertSlotMatchesStatus(rejectedFromReady);
 	}
 
 	private void assertSlotMatchesStatus(Payment payment) {

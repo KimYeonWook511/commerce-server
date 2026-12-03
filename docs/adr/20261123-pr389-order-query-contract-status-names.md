@@ -1,6 +1,6 @@
 # 주문 조회는 결제·환불 상태를 웹과 합의한 이름으로 내보낸다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-order-query-contract-status-names](20261203-pr437-order-query-contract-status-names.md)
 - Date: 2026-11-23
 
 ## Context

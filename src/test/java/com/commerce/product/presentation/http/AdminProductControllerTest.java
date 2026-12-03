@@ -184,7 +184,7 @@ class AdminProductControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("AUTH-403"))
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -209,7 +209,7 @@ class AdminProductControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data.name").value("상품명은 필수입니다"))
 			.andExpect(jsonPath("$.data.price").value("가격은 양수여야 합니다"))
@@ -237,7 +237,7 @@ class AdminProductControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -263,7 +263,7 @@ class AdminProductControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 

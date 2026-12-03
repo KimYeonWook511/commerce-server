@@ -3,8 +3,12 @@ package com.commerce.order.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -25,6 +30,7 @@ import com.commerce.order.application.port.OrderPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
 import com.commerce.order.application.port.dto.OrderPaymentSummary;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -43,6 +49,9 @@ class OrderQueryServiceTest {
 	@Mock
 	private OrderPaymentReader orderPaymentReader;
 
+	@Spy
+	private OrderPaymentDeadline orderPaymentDeadline = new OrderPaymentDeadline(Duration.ofMinutes(60));
+
 	@InjectMocks
 	private OrderQueryService orderQueryService;
 
@@ -52,7 +61,7 @@ class OrderQueryServiceTest {
 		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 3))
 			.willReturn(List.of(order(30L), order(20L), order(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyCollection())).willReturn(Map.of());
+		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
 
 		OrderListResult result = orderQueryService.getMyOrders(MEMBER_ID, null, 2);
 
@@ -66,7 +75,7 @@ class OrderQueryServiceTest {
 		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, 30L, 3))
 			.willReturn(List.of(order(20L), order(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyCollection())).willReturn(Map.of());
+		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
 
 		OrderListResult result = orderQueryService.getMyOrders(MEMBER_ID, 30L, 2);
 
@@ -82,7 +91,7 @@ class OrderQueryServiceTest {
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
 		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21)).willReturn(List.of(order));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyCollection()))
+		given(orderPaymentReader.findLatestByOrderIds(anyMap()))
 			.willReturn(Map.of(10L, new OrderPaymentSummary(10L, OrderPaymentStatus.PENDING, 0, 0, 0)));
 
 		OrderSummaryResult summary = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
@@ -97,7 +106,7 @@ class OrderQueryServiceTest {
 	void getMyOrders_whenNoPayment_leavesPaymentStatusNull() {
 		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21)).willReturn(List.of(order(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyCollection())).willReturn(Map.of());
+		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
 
 		OrderSummaryResult summary = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
 
@@ -113,12 +122,46 @@ class OrderQueryServiceTest {
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
 		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(order));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyCollection())).willReturn(Map.of());
+		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
 
 		OrderDetailResult result = orderQueryService.getMyOrder(MEMBER_ID, 10L);
 
 		assertThat(result.items()).extracting(item -> item.productName()).containsExactly("둘째 상품", "첫 상품");
 		assertThat(result.payment()).isNull();
+	}
+
+	@DisplayName("목록은 주문마다 결제할 수 없는지를 구해 결제 상태를 읽는 쪽에 넘긴다")
+	@Test
+	void getMyOrders_passesWhetherEachOrderIsUnpayable() {
+		Order cancelled = order(30L);
+		cancelled.cancelBeforePayment();
+		Order expired = order(20L);
+		ReflectionTestUtils.setField(expired, "createdAt", LocalDateTime.now().minusHours(2));
+		Order payable = order(10L);
+		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21))
+			.willReturn(List.of(cancelled, expired, payable));
+		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
+		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+
+		orderQueryService.getMyOrders(MEMBER_ID, null, 20);
+
+		then(orderPaymentReader).should().findLatestByOrderIds(Map.of(30L, true, 20L, true, 10L, false));
+	}
+
+	@DisplayName("상세도 그 주문을 결제할 수 없는지를 구해 결제 상태를 읽는 쪽에 넘긴다")
+	@Test
+	void getMyOrder_passesWhetherOrderIsUnpayable() {
+		Order cancelled = order(10L);
+		cancelled.cancelBeforePayment();
+		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(cancelled));
+		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
+		given(orderPaymentReader.findLatestByOrderIds(anyMap()))
+			.willReturn(Map.of(10L, new OrderPaymentSummary(10L, OrderPaymentStatus.EXPIRED, 0, 0, 0)));
+
+		OrderDetailResult result = orderQueryService.getMyOrder(MEMBER_ID, 10L);
+
+		then(orderPaymentReader).should().findLatestByOrderIds(Map.of(10L, true));
+		assertThat(result.payment().status()).isEqualTo(OrderPaymentStatus.EXPIRED);
 	}
 
 	@DisplayName("회원의 주문이 아니면 주문을 찾을 수 없다고 답한다")
@@ -135,6 +178,7 @@ class OrderQueryServiceTest {
 		Order order = Order.create(MEMBER_ID);
 		order.addOrderItem(100L, 2, 5_000);
 		ReflectionTestUtils.setField(order, "id", orderId);
+		ReflectionTestUtils.setField(order, "createdAt", LocalDateTime.now());
 		ReflectionTestUtils.setField(order.getOrderItems().getFirst(), "id", 1L);
 		return order;
 	}

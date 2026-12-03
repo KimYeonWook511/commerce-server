@@ -1,6 +1,6 @@
 # 실제로 돌아간 금액 갱신을 환불의 상태 가드 안쪽에 둔다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-independent-aggregate](20261203-pr437-refund-independent-aggregate.md)
 - Date: 2026-09-01
 
 ## Context

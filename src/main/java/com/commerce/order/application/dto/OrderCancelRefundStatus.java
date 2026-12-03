@@ -4,9 +4,7 @@ import com.commerce.payment.domain.RefundStatus;
 
 /**
  * 주문 취소 응답이 말하는 환불 진행 상태. 값이 둘뿐이고 환불 상태 다섯이 그중 둘로 접힌다.
- *
- * <p>접는 자리를 두지 않으면 프론트가 모르는 값을 받는다. 주문 취소 요청 안에서 결제사가 다시 시도할 수
- * 없는 실패로 답하면 그 자리에서 검토 상태가 되므로, 실제로 나갈 수 있는 값이다.
+ * 접는 자리를 두지 않으면 프론트가 모르는 값을 받는다.
  */
 public enum OrderCancelRefundStatus {
 

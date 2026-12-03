@@ -75,7 +75,7 @@ T2: 같은 일을 한다 → 충돌하지 않는다               ← 합이 한
 
 - 변경할 때만 이렇게 한다. 읽기만 하는 조회에서 버전을 올리면 쓸데없는 충돌이 생긴다.
 - 되돌리는 쪽에는 적용하지 않는다. 이미 만들어진 것의 상태를 바꾸는 일은 판정이 읽는 값을 건드리지 않으므로 루트를 올릴 이유가 없다. 올리면 배치가 한 바퀴 돌 때마다 회원 요청이 충돌로 밀린다.
-- 루트에 다른 값을 남겨야 하는 전이는 있다. 그때는 그 값을 지키려고 루트를 저장한다(예: 환불 성공 확정이 결제에 실제로 돌려준 금액을 올린다). 그 전이가 사건당 한 번뿐인지 보고 되풀이되는 전이라면 위 이유로 올리지 않는다.
+- 루트에 다른 값을 남겨야 하는 전이는 있다. 그때는 그 값을 지키려고 루트를 저장한다(예: 환불 접수가 결제에 돌려주기로 한 금액을 올린다). 그 전이가 사건당 한 번뿐인지 보고 되풀이되는 전이라면 위 이유로 올리지 않는다.
 - 겉으로는 잘 돌고 경합에서만 틀린다. 단위 테스트도 수동 확인도 통과하고 동시 요청에서만 드러나기 때문에 규칙으로 남긴다.
 
 ### 1.5 목록을 조회한 뒤 건별로 갱신하는 배치는 낙관 락만으로 선점을 가리지 못한다
@@ -164,24 +164,27 @@ class PaymentService {   // application/service/ — tx 단위작업, 독립 빈
     private final PaymentRepository repo;   // domain port
 
     @Transactional
-    public void markUnknown(Long id) {
-        Payment p = repo.findById(id)
-                        .orElseThrow(() -> new PaymentException(PAYMENT_NOT_FOUND));
-        p.markUnknown();                    // 가드 위반이면 PAYMENT_STATUS_TRANSITION_NOT_ALLOWED
-        repo.saveChecked(p);                // adapter: 충돌이면 PAYMENT_CONCURRENTLY_MODIFIED
+    public Payment markInProgress(Long id, String pgPaymentKey, LocalDateTime requestedAt) {
+        Payment p = load(id);
+        p.markInProgress(pgPaymentKey, requestedAt);  // 할 수 없는 전이면 PAYMENT_STATUS_TRANSITION_NOT_ALLOWED
+        return repo.saveChecked(p);                   // adapter: 충돌이면 PAYMENT_CONCURRENTLY_MODIFIED
         // 충돌도 가드 위반도 catch하지 않고 전파한다. tx는 깨끗이 롤백된다.
     }
 
     @Transactional
-    public void fail(Long id, ...)    { /* 같은 형태 */ }
-
-    @Transactional
-    public void expire(Long id, ...)  { /* 같은 형태 */ }
+    public boolean decline(Long id, String failureReason) {
+        Payment p = load(id);
+        if (!p.decline(failureReason)) {              // 받을 수 있는 상태가 아니면 바꾸지 않고 false
+            return false;
+        }
+        repo.saveChecked(p);
+        return true;
+    }
 }
 ```
 
 - tx 단위작업은 내부 식별자로 다시 읽는다. 밖에서 받은 값으로 한 건을 집는 조회는 소유 확인이 걸린 자리라 늘리지 않고 자기 aggregate의 대리키는 `id`로 부른다.
-- 이 빈은 정책을 모른다. 일을 하거나 도메인 예외를 던질 뿐이다. 가드 위반(`PAYMENT_STATUS_TRANSITION_NOT_ALLOWED`)과 버전 충돌(`PAYMENT_CONCURRENTLY_MODIFIED`)은 둘 다 "누가 이미 이 결제를 전이시켰다"는 뜻이라 둘 다 도메인 예외로 드러난다.
+- 이 빈은 정책을 모른다. 일을 하거나, 바꾸지 않았다는 값을 돌려주거나, 도메인 예외를 던질 뿐이다. 전이가 값을 돌려주고 끝나는 상태는 도메인이 정한다(결제사 답을 반영하는 전이는 다시 읽은 시도가 받을 수 있는 상태가 아니면 바꾸지 않는다). 그 밖의 가드 위반(`PAYMENT_STATUS_TRANSITION_NOT_ALLOWED`)과 버전 충돌(`PAYMENT_CONCURRENTLY_MODIFIED`)은 둘 다 "누가 이미 이 결제를 전이시켰다"는 뜻이라 도메인 예외로 드러나고, 부르는 쪽이 다시 판정한다.
 - 결제 안에서 끝나는 전이는 이 한 클래스에 모으고 다른 도메인까지 바꾸는 트랜잭션만 클래스를 따로 둔다([package-structure.md](package-structure.md)의 "application — 책임으로 나눈다").
 
 ### 3.2 Adapter
@@ -221,37 +224,22 @@ class PaymentRepositoryAdapter implements PaymentRepository {
 skip(충돌이면 조용히 넘어간다)은 보통 그것을 쓰는 흐름 하나에만 의미가 있다. 별도 클래스로 빼지 않고 그 클래스 안의 private 메서드로 둔다. 흐름 바로 옆에 있어 그 skip이 왜 허용되는지가 코드에 남고 클래스·빈·주입이 늘지 않는다. 여러 Service가 같은 skip을 쓰게 되면 그때 별도 클래스로 뺀다.
 
 ```java
-// application/usecase/ — 환불 발송 orchestrator, tx 없음 (외부 호출은 tx 밖, DB 쓰기만 짧은 tx)
+// application/usecase/ — 결제 대사 orchestrator, tx 없음 (외부 호출은 tx 밖, DB 쓰기만 짧은 tx)
 @Component
-class ExecuteRefundUseCase {
+class ReconcilePaymentUseCase {
 
-    private static final Set<PaymentErrorCode> SKIPPABLE = EnumSet.of(
-        REFUND_CONCURRENTLY_MODIFIED,          // 버전 충돌 = 누가 이미 전이시킴
-        REFUND_STATUS_TRANSITION_NOT_ALLOWED   // 가드 위반 = 이미 다른 상태
-    );
-
-    private final RefundService refundService;   // 별도 빈 (프록시를 타야 한다)
-    private final PaymentGatewayPort gateway;
-
-    public RefundStatus send(Payment payment, Refund refund, PgCallSource source) {
-        Refund calling = beginCall(refund);      // 충돌이면 아래에서 조용히 물러난다
-        if (calling == null) {
-            return refund.getStatus();           // 이긴 쪽이 지금 부르고 있다. 두 번 보내지 않는다
-        }
-        return dispatch(payment, calling, source);   // 결제사 호출 (tx 밖)
-    }
+    private final PaymentService paymentService;   // 별도 빈 (프록시를 타야 한다)
 
     // 이 흐름에서만 의미 있는 skip이라 private. catch는 tx 경계 밖이다(이 메서드엔 @Transactional 없음)
-    private Refund beginCall(Refund refund) {
+    private Optional<Payment> pick(ReconcileTarget target) {
         try {
-            return refundService.markInProgress(refund.getId(), now());  // 여기서 tx가 열리고 닫힌다
-        } catch (PaymentException e) {
-            if (SKIPPABLE.contains(e.getErrorCode())) {
-                log.info("부르기 직전 전이에 밀려 환불을 부르지 않는다 refundId={} 사유={}",
-                    refund.getId(), e.getErrorCode());
-                return null;                     // 흡수가 이 흐름의 정책이다
+            return paymentService.recordReconciled(target.id(), target.reconcileCount(), now());
+        } catch (PaymentException ex) {
+            if (ex.getErrorCode() == PAYMENT_CONCURRENTLY_MODIFIED) {
+                log.info("다른 주기와 겹쳐 이번 주기는 물러난다 paymentId={}", target.id());
+                return Optional.empty();         // 이긴 주기가 이 건을 집었다. 결제사를 두 번 부르지 않는다
             }
-            throw e;                             // 예상 밖이면 전파
+            throw ex;                            // 예상 밖이면 전파
         }
     }
 }
@@ -259,21 +247,23 @@ class ExecuteRefundUseCase {
 
 ### 3.4 retry — skip과 같은 기준
 
-retry(충돌이면 다시 시도한다)를 두는 자리도 skip과 같다. 쓰는 곳이 하나면 private 메서드로, 여러 도메인이 같은 루프·최대 시도 횟수·backoff를 복사하게 되면 그때 `support/`·`common/`의 헬퍼로 뺀다. 지금 이 저장소에는 retry 루프가 없다.
+retry(충돌이면 다시 시도한다)를 두는 자리도 skip과 같다. 쓰는 곳이 하나면 private 메서드로, 한 도메인 안 여러 usecase가 함께 쓰면 그 도메인의 `application/support/` 헬퍼로, 여러 도메인이 같은 루프·최대 시도 횟수·backoff를 복사하게 되면 그때 `common/`의 헬퍼로 뺀다.
+
+결제 API는 경합에 지면 409로 끝내지 않고 처음부터 다시 판정해 계약의 코드로 답한다. 처음 것을 포함해 최대 세 번, 시도 사이에 10~50ms 무작위 대기를 두고, 트랜잭션 밖의 usecase가 부른다(`payment/application/support/ContentionRetry`). 결제사를 부르기 전에 세 번 다 지면 `INTERNAL_ERROR`, 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 지금 상태로 200을 답한다 — 결제사가 이미 답을 줬는데 실패로 답하면 회원이 다시 결제한다.
 
 retry에서 꼭 지킬 것은 넷이다.
 
 1. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 한다. 자기 클래스의 다른 메서드를 부르면 self-invocation으로 tx 프록시가 적용되지 않아 "시도마다 새 tx"가 깨진다.
 2. rollback-only가 된 tx 안에서는 다시 시도할 수 없다. 반드시 tx 단위작업을 통째로 다시 불러 새 tx로 들어간다.
 3. 엔티티도 시도마다 새로 읽는다. 낡은 엔티티를 다시 쓰지 않는다.
-4. 시도 사이에 짧은 backoff와 jitter를 둔다. 바로 다시 시도하면 경합하던 요청들이 같은 순간에 또 부딪혀 시도 횟수를 다 쓰고 409로 끝난다.
+4. 시도 사이에 짧은 backoff와 jitter를 둔다. 바로 다시 시도하면 경합하던 요청들이 같은 순간에 또 부딪혀 시도 횟수를 다 쓴다.
 
 retry가 무엇을 잡는지는 그 경로가 예외를 바꾸는지에 달렸다.
 
 - 단순 재시도(변환 없음): DAO 추상 예외 `OptimisticLockingFailureException`을 tx 경계 밖에서 직접 잡는다.
 - skip 분기를 위해 변환하는 경로: adapter가 이미 도메인 예외로 바꿨으므로 `@Retryable(ObjectOptimisticLockingFailureException.class)`는 동작하지 않는다. 재시도한다면 도메인 충돌 코드를 기준으로 잡는다.
 
-어느 쪽이든 orchestrator가 다시 시도할 수 있는 충돌과 비즈니스 규칙 위반을 구분한다.
+어느 쪽이든 orchestrator가 다시 시도할 수 있는 충돌과 비즈니스 규칙 위반을 구분한다. 결제 API만 다르다. 결제 시작의 유일 제약 위반과 새로 읽은 행에서 할 수 없는 전이도 다시 판정한다. 이긴 쪽이 이미 시도를 바꿨으므로 다시 판정하면 계약의 답이 나오기 때문이다. 데드락과 락 대기 시간 초과는 다시 하지 않는다 — 락 대기는 한 번에 수십 초라 다시 하면 요청 스레드와 DB 연결을 그만큼 더 쥔다.
 
 ---
 
@@ -285,13 +275,13 @@ retry가 무엇을 잡는지는 그 경로가 예외를 바꾸는지에 달렸�
 | --- | --- | --- | --- |
 | 전파(기본) | 코드 없음 | 클라이언트가 요청 전체를 다시 보내면 되는 경우 | 변환 없이 전파된 DAO 추상 예외를 `GlobalExceptionHandler`가 받아 409로 |
 | skip | 쓰는 흐름의 private 메서드 (tx 밖) | 충돌이 "이미 처리됐으니 내 작업은 의미 없다"는 뜻일 때 | 도메인 예외를 잡고 로그를 남기고 계속한다 |
-| retry | private 메서드나 헬퍼 (tx 밖) | 재고·장바구니처럼 정당하게 경합이 큰 경우 | tx 단위작업 전체를 새 tx로 다시 실행한다(시도마다 새로 읽기) |
+| retry | private 메서드나 헬퍼 (tx 밖) | 재고·장바구니처럼 정당하게 경합이 큰 경우, 결제 API처럼 진 요청도 계약의 코드로 답해야 하는 경우 | tx 단위작업 전체를 새 tx로 다시 실행한다(시도마다 새로 읽기) |
 
 부르는 맥락별로는 이렇다.
 
-- **회원 요청**: tx 단위작업을 바로 부르고 잡지 않는다. 충돌은 409가 된다.
-- **결제사를 부르기 직전의 전이**: private skip. 충돌이나 가드 위반이면 부르지 않고 물러난다. 졌다는 것은 이긴 쪽이 지금 부르고 있다는 뜻이라, 그대로 부르면 같은 요청이 두 번 나간다.
-- **결제사 응답을 반영하는 전이**: private skip. 그 사이 다른 주체가 먼저 옮겼으면 그대로 둔다. 루트에 값을 함께 남기는 전이라면 그 루트 행의 충돌도 같은 자리로 오고 처리도 같다. 돈이 어떻게 됐는지는 대사가 이력으로 확정한다.
+- **회원 요청**: tx 단위작업을 바로 부르고 잡지 않는다. 충돌은 409가 된다. 결제 API만 다르다. 처음부터 다시 판정한다(3.4).
+- **결제사를 부르기 직전의 전이**: 지면 부르지 않고 물러난 뒤 처음부터 다시 판정한다. 졌다는 것은 이긴 쪽이 지금 부르고 있거나 시도를 끝냈다는 뜻이라, 그대로 부르면 같은 요청이 두 번 나간다.
+- **결제사 응답을 반영하는 전이**(승인 답, 다시 확인): 같은 답으로 3.4의 횟수만큼 다시 판정하고, 바꿀지는 도메인이 정한다. 그 사이 다른 주체가 먼저 끝냈으면 그대로 둔다. 못 끝내면 확인 중으로 두고, 돈이 어떻게 됐는지는 대사가 결제 키 조회로 확정한다.
 - **후처리 배치 루프**: 건별 처리를 별도 빈의 자기 tx로 두고 루프에서 건마다 try-catch로 격리해 다음 건으로 넘어간다.
 
 ---
@@ -311,7 +301,7 @@ adapter가 `OptimisticLockException`을 도메인 예외로 바꾸면 domain은 
 정책이 갈리는 단위보다 더 잘게도, 더 굵게도 나누지 않는다.
 
 - 버전 충돌은 보통 정책이 하나(skip이나 retry)라서 엔티티마다 일반 충돌 코드 하나면 된다(`PAYMENT_CONCURRENTLY_MODIFIED`·`REFUND_CONCURRENTLY_MODIFIED`). 코드를 엔티티별로 나누는 것은 로그에서 어느 행이 밀렸는지 바로 보이게 하려는 것이다. 진단용으로 엔티티 종류와 id는 예외에 싣는다.
-- 버전 충돌과 unique 위반은 한 코드로 합치지 않는다. unique 위반은 중복이라 보상하고 버전 충돌은 재시도하거나 skip해 정책이 다르다. `PAYMENT_DUPLICATE`(unique)와 `PAYMENT_CONCURRENTLY_MODIFIED`(version)는 따로 둔다.
+- 버전 충돌과 unique 위반은 한 코드로 합치지 않는다. 대개 unique 위반은 중복이라 보상하고 버전 충돌은 재시도하거나 skip해 정책이 다르다. 결제 시작에서는 둘 다 다시 판정하지만 예외는 따로 둔다(`DuplicatePaymentAttemptException`, `PAYMENT_CONCURRENTLY_MODIFIED`).
 - 충돌이 났을 때 지금 상태가 무엇인지 알아야 분기할 수 있다면 예외에 담지 말고 다시 읽는다. 이긴 트랜잭션이 어떤 상태로 커밋했는지 예외가 정확히 담을 수 없다. 충돌 예외는 "누가 옮겼으니 멈춰"라는 뜻으로만 쓰고 어디로 옮겼는지 알아야 하면 다시 읽는다.
 
 ### 5.4 "이미 ~됨" 같은 의미 코드는 기본값으로 쓰지 않는다

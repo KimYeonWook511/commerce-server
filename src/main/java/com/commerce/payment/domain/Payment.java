@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import com.commerce.common.jpa.BaseTimeEntity;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
@@ -38,7 +39,7 @@ import org.hibernate.type.SqlTypes;
 @Table(
 	name = "tbl_payment",
 	uniqueConstraints = {
-		@UniqueConstraint(name = "uk_payment_payment_key", columnNames = {"payment_key"}),
+		@UniqueConstraint(name = "uk_payment_payment_number", columnNames = {"payment_number"}),
 		@UniqueConstraint(name = "uk_payment_member_idempotency",
 			columnNames = {"member_id", "idempotency_key"}),
 		@UniqueConstraint(name = "uk_payment_active_order_key", columnNames = {"active_order_key"})
@@ -53,15 +54,14 @@ import org.hibernate.type.SqlTypes;
 @Getter
 public class Payment extends BaseTimeEntity {
 
-	/** 결제사 호출 멱등키를 결제 키에서 파생할 때 쓰는 구분자 */
-	private static final String ATTEMPT_SEPARATOR = "-";
-
 	/**
 	 * 환불 사건 키 접두어. 시도 번호를 붙인 값이 결제사 한도를 넘지 못하도록 짧게 두고, 뒤에는 붙임표를
 	 * 뺀 UUID를 붙여 35자로 고정한다 — 길이를 정해 두지 않으면 파생값이 한도에서 잘려 서로 다른 시도가
 	 * 한 키로 접힌다.
 	 */
 	private static final String REFUND_KEY_PREFIX = "RF-";
+
+	private static final Pattern PAYMENT_NUMBER_FORMAT = Pattern.compile("[A-Za-z0-9_=-]{6,64}");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -77,19 +77,22 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "member_id", nullable = false)
 	private Long memberId;
 
-	/** 우리가 발급해 결제사에 보내는 결제 키. 시도마다 새로 발급한다 */
-	@Column(name = "payment_key", nullable = false, length = 64)
-	private String paymentKey;
+	/** 우리가 시도마다 새로 발급해 결제사에 주문 번호로 보내는 결제 번호 */
+	@Column(name = "payment_number", nullable = false, length = 64)
+	private String paymentNumber;
 
 	/** 밖에서 받은 결제 시작 요청 멱등키. 유일 범위가 회원이라 같은 주문을 다시 결제하는 재시도는 막지 않는다 */
 	@Column(name = "idempotency_key", nullable = false, length = 64)
 	private String idempotencyKey;
 
-	/** 결제사가 발급한 결제 번호. 승인 인증 뒤에 채워지므로 그 전에는 없다 */
-	@Column(name = "pg_payment_id", length = 64)
-	private String pgPaymentId;
+	/**
+	 * 결제사가 결제창 인증 뒤 발급한 결제 키. 승인 요청에 실려 와 승인 호출 직전에 담기고, 승인이 드러나면
+	 * 그 승인의 값으로 덮인다. 클라이언트가 보낸 값을 검증 전에 담으므로 유일 제약을 두지 않는다
+	 */
+	@Column(name = "pg_payment_key", length = 200)
+	private String pgPaymentKey;
 
-	/** 결제사가 발급한 거래 번호. 승인이라는 거래 하나를 가리키며 판정에는 쓰지 않는다 */
+	/** 결제사가 발급한 거래 번호. 승인이라는 거래 하나를 가리키며 판정에 쓰지 않는다 */
 	@Column(name = "pg_transaction_id", length = 64)
 	private String pgTransactionId;
 
@@ -97,7 +100,7 @@ public class Payment extends BaseTimeEntity {
 	@Column(nullable = false)
 	private int amount;
 
-	/** 결제사가 실제로 승인한 금액. 한도 계산의 기준이며 승인 결과를 확정하기 전에는 없다 */
+	/** 결제사가 실제로 승인한 금액. 한도 계산의 기준이며 승인이 드러나기 전에는 없다 */
 	@Column(name = "approved_amount")
 	private Integer approvedAmount;
 
@@ -112,13 +115,8 @@ public class Payment extends BaseTimeEntity {
 	private int refundOpenedAmount;
 
 	/**
-	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이며 줄지 않는다.
-	 * 구조상 {@code refundOpenedAmount} 이하다 — 환불 하나가 열릴 때 그쪽이 오르고, 그 환불이 성공할
-	 * 때 같은 금액만큼 이쪽이 오른다.
-	 *
-	 * <p>세는 것은 결제사가 확정했다고 답한 돈이지 실제로 나간 돈이 아니다. 운영자가 결제사 콘솔에서
-	 * 직접 처리한 건은 안 들어오고, 결제사가 곧 자동으로 다시 처리한다고 답한 건은 돈이 나가기 전에
-	 * 들어온다. 어긋나는 방향이 하나가 아니므로 읽는 쪽이 한쪽을 가정하면 안 된다.
+	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이다. 환불을 결제사로 보내지
+	 * 않으므로 이 값을 올리는 곳이 없다.
 	 */
 	@Column(name = "refund_succeeded_amount", nullable = false)
 	private int refundSucceededAmount;
@@ -142,13 +140,21 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "close_code")
 	private PaymentCloseCode closeCode;
 
-	/** 결제사가 준 문구. 장애 조사에서 읽는 값이고 분기에 쓰지 않는다 */
-	@Column(name = "close_detail")
+	/** 장애 조사에서 읽는 값. 응답과 분기에 쓰지 않는다 */
+	@Column(name = "close_detail", length = 1000)
 	private String closeDetail;
 
-	/** 마지막으로 결제사를 부른 시각. 부를 때마다 갱신한다 */
-	@Column(name = "last_requested_at")
-	private LocalDateTime lastRequestedAt;
+	/** 구매자에게 보이는 거절 사유. 전이 메서드만 담거나 비운다 */
+	@Column(name = "failure_reason", length = 510)
+	private String failureReason;
+
+	/** 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 번호·금액이 다를 때 실패로 끝내는 근거다 */
+	@Column(name = "rejected_without_reason", nullable = false)
+	private boolean rejectedWithoutReason;
+
+	/** 승인 요청이 이 시도를 확인 중으로 바꾼 시각. 승인을 다시 보내지 않으므로 한 번만 찍힌다 */
+	@Column(name = "approval_requested_at")
+	private LocalDateTime approvalRequestedAt;
 
 	/** 마지막으로 대사가 이 건을 집은 시각. 확정했든 못 했든 남긴다 */
 	@Column(name = "last_reconcile_at")
@@ -157,14 +163,6 @@ public class Payment extends BaseTimeEntity {
 	/** 마지막으로 운영자에게 알린 시각. 통지를 보낸 뒤에 찍는다 */
 	@Column(name = "last_notify_at")
 	private LocalDateTime lastNotifyAt;
-
-	/**
-	 * 시도 번호. 승인 호출 멱등키에 붙일 번호를 만든다.
-	 * 부른 횟수가 아니다 — 결과를 모를 때는 같은 키로 다시 부르므로 그때는 오르지 않고, 다시 시도할 수
-	 * 있는 실패를 받아 새 키를 만들 때만 오른다.
-	 */
-	@Column(name = "attempt_seq", nullable = false)
-	private int attemptSeq;
 
 	/**
 	 * 대사가 이 건을 몇 번 집었나. 다시 집는 간격이 회차마다 벌어지므로 그 간격을 고르는 데 쓰며,
@@ -177,19 +175,18 @@ public class Payment extends BaseTimeEntity {
 		Long orderId,
 		Long memberId,
 		PaymentPg pg,
-		String paymentKey,
+		String paymentNumber,
 		String idempotencyKey,
 		int amount
 	) {
 		this.orderId = orderId;
 		this.memberId = memberId;
 		this.pg = pg;
-		this.paymentKey = paymentKey;
+		this.paymentNumber = paymentNumber;
 		this.idempotencyKey = idempotencyKey;
 		this.amount = amount;
 		this.refundOpenedAmount = 0;
 		this.refundSucceededAmount = 0;
-		this.attemptSeq = 0;
 		this.reconcileCount = 0;
 		changeStatus(PaymentStatus.READY);
 	}
@@ -202,11 +199,16 @@ public class Payment extends BaseTimeEntity {
 		Long orderId,
 		Long memberId,
 		PaymentPg pg,
-		String paymentKey,
+		String paymentNumber,
 		String idempotencyKey,
 		int amount
 	) {
-		return new Payment(orderId, memberId, pg, paymentKey, idempotencyKey, amount);
+		return new Payment(orderId, memberId, pg, paymentNumber, idempotencyKey, amount);
+	}
+
+	/** 밖에서 받은 값이 결제 번호 형식인가. 우리가 만드는 결제 번호는 모두 이 형식이다 */
+	public static boolean isPaymentNumberFormat(String value) {
+		return value != null && PAYMENT_NUMBER_FORMAT.matcher(value).matches();
 	}
 
 	/**
@@ -220,79 +222,165 @@ public class Payment extends BaseTimeEntity {
 		}
 	}
 
-	/** 승인 호출 직전. 결제사 번호를 심고 첫 호출의 시도 번호를 올린다. 부르기 전에 따로 커밋한다 */
-	public void markInProgress(String pgPaymentId, LocalDateTime requestedAt) {
+	/** 드러난 승인의 결제 번호가 이 시도의 것인가 */
+	public boolean isApprovalOf(PgApproval approval) {
+		return paymentNumber.equals(approval.paymentNumber());
+	}
+
+	/** 이 시도가 그 주문의 것인가 */
+	public boolean belongsTo(Long orderId) {
+		return this.orderId.equals(orderId);
+	}
+
+	/**
+	 * 응답과 조회에 싣는 상태. 결제할 수 없는 주문의 결제 대기는 중단으로 보인다 — 주문을 결제할 수 없게
+	 * 만드는 길이 끝내지 못하고 남긴 행이라도 승인 요청은 받아 주지 않기 때문이다.
+	 *
+	 * @param orderUnpayable 이 시도의 주문을 결제할 수 없는가
+	 */
+	public VisibleState visibleState(boolean orderUnpayable) {
+		return switch (status) {
+			case READY -> new VisibleState(
+				orderUnpayable ? VisibleState.Status.EXPIRED : VisibleState.Status.READY, null, null);
+			case IN_PROGRESS, UNKNOWN -> new VisibleState(VisibleState.Status.PENDING, null, null);
+			case SUCCEEDED -> new VisibleState(VisibleState.Status.SUCCEEDED, null, null);
+			case FAILED -> new VisibleState(VisibleState.Status.FAILED, failureReason, null);
+			case REJECTED -> new VisibleState(VisibleState.Status.REJECTED, null, refundOpenedAmount);
+			case EXPIRED -> new VisibleState(VisibleState.Status.EXPIRED, null, null);
+		};
+	}
+
+	/**
+	 * 결제창 금액이 주문 금액과 다르면 승인을 보내지 않고 실패로 끝낸다.
+	 *
+	 * @return 끝냈으면 true, 두 금액이 같아 바꾸지 않았으면 false
+	 */
+	public boolean failBeforeCall(int windowAmount, int orderAmount) {
 		requireStatusIn(PaymentStatus.READY);
-		this.pgPaymentId = pgPaymentId;
-		this.attemptSeq++;
-		this.lastRequestedAt = requestedAt;
+		if (windowAmount == orderAmount) {
+			return false;
+		}
+		close(PaymentCloseCode.WINDOW_AMOUNT_MISMATCH, null);
+		return true;
+	}
+
+	/**
+	 * 승인 호출 직전. 결제 키와 승인 요청 시각을 담는다. 부르기 전에 따로 커밋하므로 응답을 못 받아도 그
+	 * 결제를 다시 확인할 결제 키가 우리 쪽에 남는다. 결제 대기에서만 오므로 시각은 한 번만 찍힌다.
+	 */
+	public void markInProgress(String pgPaymentKey, LocalDateTime approvalRequestedAt) {
+		requireStatusIn(PaymentStatus.READY);
+		this.pgPaymentKey = pgPaymentKey;
+		this.approvalRequestedAt = approvalRequestedAt;
 		changeStatus(PaymentStatus.IN_PROGRESS);
 	}
 
 	/**
-	 * 승인을 다시 부르기 직전. 상태를 그대로 두고 부른 시각만 남긴다.
+	 * 승인 답으로 결과를 판단할 수 없다.
 	 *
-	 * <p>같은 키로 다시 불러도 찍는다 — 대사 유예를 이 값으로 재므로, 안 찍으면 방금 부른 건이 아직
-	 * 부르는 중인 건과 구분되지 않아 다음 주기가 곧바로 겹쳐 부른다.
-	 *
-	 * <p>시도 번호는 여기서 올리지 않는다. 결과를 모르는 동안은 같은 키를 그대로 실어 결제사가 저장해
-	 * 둔 응답을 되돌려주게 하고, 다시 시도할 수 있는 실패라는 것을 알게 된 자리에서만 새 키가 된다.
+	 * @param rejectedWithoutReason 결제사가 이유를 밝히지 않고 거절했나
+	 * @param failureReason         거절 사유로 쓸 수 있는 문구. 없을 수 있다
+	 * @return 바꿨으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
 	 */
-	public void recordRequested(LocalDateTime requestedAt) {
-		requireStatusIn(PaymentStatus.IN_PROGRESS, PaymentStatus.UNKNOWN);
-		this.lastRequestedAt = requestedAt;
-	}
-
-	/** 응답을 못 받아 승인 결과를 모른다 */
-	public void markUnknown() {
-		requireStatusIn(PaymentStatus.IN_PROGRESS);
+	public boolean markUnknown(boolean rejectedWithoutReason, String failureReason) {
+		if (status != PaymentStatus.IN_PROGRESS) {
+			return false;
+		}
+		this.rejectedWithoutReason = rejectedWithoutReason;
+		this.failureReason = failureReason;
 		changeStatus(PaymentStatus.UNKNOWN);
+		return true;
 	}
 
 	/**
-	 * 다른 결제의 승인이 이 결제의 승인이었음이 드러났다. 번호를 심고 결과 불명으로 두어 대사에 넘긴다.
-	 * 확정하지 않는 것은 확정이냐 환불이냐가 주문 상태에 따라 갈리고 그 판정이 승인 확정 흐름에 이미
-	 * 있기 때문이다. 승인을 아직 부르지 않은 행만 회수한다 — 그 밖의 상태는 각자 자기 경로로 풀린다.
+	 * 결제사가 그 답만으로 승인되지 않았다는 것이 분명한 거절을 줬다.
+	 *
+	 * @return 끝냈으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
 	 */
-	public void reclaim(String pgPaymentId) {
-		requireStatusIn(PaymentStatus.READY);
-		this.pgPaymentId = pgPaymentId;
-		changeStatus(PaymentStatus.UNKNOWN);
+	public boolean decline(String failureReason) {
+		if (status != PaymentStatus.IN_PROGRESS) {
+			return false;
+		}
+		this.failureReason = failureReason;
+		close(PaymentCloseCode.PG_DECLINED, null);
+		return true;
 	}
 
-	/** 승인이 성립했고 우리도 받아들인다. 성공한 결제는 활성 슬롯을 계속 쥔다 */
-	public void succeed(int approvedAmount, String pgTransactionId) {
+	/**
+	 * 다시 확인한 답이 실패를 정했다. 거절 사유는 답의 결제 번호로 정한다 — 다른 결제 번호면 승인 답에서
+	 * 담아 둔 문구도 이 시도의 것이 아니라 비우고, 이 시도의 번호면 비어 있을 때만 답의 문구를 담는다.
+	 * 결제 번호가 없는 답(그런 결제 없음)은 담아 둔 문구를 그대로 둔다.
+	 *
+	 * @return 끝냈으면 true, 확인 중이 아니라 바꾸지 않았으면 false
+	 */
+	public boolean failByLookup(PaymentCloseCode closeCode, PgLookupAnswer answer, String closeDetail) {
+		requireCloseCodeFor(closeCode, PaymentStatus.FAILED);
+		if (!status.isPending()) {
+			return false;
+		}
+		if (answer.orderId() != null) {
+			if (!paymentNumber.equals(answer.orderId())) {
+				this.failureReason = null;
+			} else if (this.failureReason == null) {
+				this.failureReason = answer.failureMessage();
+			}
+		}
+		close(closeCode, closeDetail);
+		return true;
+	}
+
+	/**
+	 * 이 시도로 보낸 결제 키의 승인이 다른 결제 번호의 것으로 드러났다. 이 시도의 결제 키는 보낸 값
+	 * 그대로 두고, 드러난 값은 조사용으로 남긴다. 거절 사유는 이 시도의 것이 아니라 비운다.
+	 *
+	 * @return 끝냈으면 true, 확인 중이 아니라 바꾸지 않았으면 false
+	 * @throws IllegalStateException 드러난 승인이 이 시도의 결제 번호의 것일 때. 부르는 쪽의 결함이다
+	 */
+	public boolean failByRevealedOther(PgApproval approval) {
+		if (!status.isPending()) {
+			return false;
+		}
+		if (isApprovalOf(approval)) {
+			throw new IllegalStateException("드러난 승인이 이 시도의 것이다 paymentId=" + id);
+		}
+		this.failureReason = null;
+		close(PaymentCloseCode.PAYMENT_KEY_MISMATCH,
+			"revealedPaymentNumber=" + approval.paymentNumber() + " revealedPgPaymentKey=" + approval.pgPaymentKey());
+		return true;
+	}
+
+	/**
+	 * 이 결제 번호의 받아들일 수 있는 승인. 성공한 결제는 활성 슬롯을 계속 쥔다.
+	 *
+	 * @throws IllegalStateException 드러난 승인이 다른 결제 번호의 것일 때. 부르는 쪽의 결함이다
+	 */
+	public void succeed(PgApproval approval) {
 		requireStatusIn(PaymentStatus.IN_PROGRESS, PaymentStatus.UNKNOWN);
-		recordApproval(approvedAmount, pgTransactionId);
+		requireOwnApproval(approval);
+		recordApproval(approval);
 		changeStatus(PaymentStatus.SUCCEEDED);
 	}
 
-	/** 승인을 불렀는데 성립하지 않았다 */
-	public void fail(PaymentCloseCode closeCode, String closeDetail) {
-		requireCloseCodeFor(closeCode, PaymentStatus.FAILED);
-		requireStatusIn(PaymentStatus.IN_PROGRESS, PaymentStatus.UNKNOWN);
-		close(closeCode, closeDetail);
-	}
-
 	/**
-	 * 승인은 났는데 우리가 그 결제를 받아들일 수 없어 반려로 종결한다. 되돌릴 환불을 먼저 연 자리에서
-	 * 부르므로 승인 금액은 이미 담겨 있다. 환불 생성은 이 메서드가 하지 않는다 — 결제를 종결하는 것과
-	 * 별개의 일이다.
+	 * 이 결제 번호의 받아들일 수 없는 승인. 드러난 승인 금액 전부를 돌려줄 환불을 이 전이와 함께 만든다 —
+	 * 받아들이지 않음이 된 시도에는 언제나 그 환불이 있어야 하고, 환불을 여는 길이 여기 하나여야 두 번
+	 * 열리지 않는다. 같은 승인이 다시 드러나 이미 끝난 시도면 아무것도 바꾸지 않는다.
 	 *
-	 * <p>이미 종착이면 전이를 건너뛰고 그 사실을 돌려준다. 전이가 안 됐다고 되돌릴 근거까지 롤백하면
-	 * 이미 나간 돈이 그대로 남기 때문이다. 반려하는 시점에 종착이 아닌 것이 정상이므로 그 조합은
-	 * 어딘가 어긋났다는 신호이며, 알리는 것은 커밋 뒤를 아는 호출자가 한다.
-	 *
-	 * @return 전이가 일어났으면 true
+	 * @return 바꿨으면 저장할 환불, 완료·받아들이지 않음이라 바꾸지 않았으면 비어 있다
+	 * @throws IllegalStateException 드러난 승인이 다른 결제 번호의 것일 때. 부르는 쪽의 결함이다
 	 */
-	public boolean reject(PaymentCloseCode closeCode, String closeDetail) {
+	public Optional<Refund> reject(PaymentCloseCode closeCode, PgApproval approval) {
 		requireCloseCodeFor(closeCode, PaymentStatus.REJECTED);
-		if (this.status.isTerminal()) {
-			return false;
+		if (status == PaymentStatus.SUCCEEDED || status == PaymentStatus.REJECTED) {
+			return Optional.empty();
 		}
-		requireStatusIn(PaymentStatus.IN_PROGRESS, PaymentStatus.UNKNOWN);
-		close(closeCode, closeDetail);
-		return true;
+		requireOwnApproval(approval);
+		recordApproval(approval);
+		// 앞선 실패의 상세를 남기면 새 종결 코드와 맞지 않는다. 드러난 승인 값은 recordApproval이 남겼다.
+		close(closeCode, null);
+		// 요청 멱등키에 사유 값을 담는다. 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못한다.
+		RefundReason reason = RefundReason.ofRejection(closeCode);
+		return Optional.of(addRefund(RefundRequester.SYSTEM, reason.name(), approval.approvedAmount(), reason));
 	}
 
 	/**
@@ -312,33 +400,7 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
-	 * 승인 반려로 환불을 연다. 금액을 받지 않고 그 시점의 남은 한도(승인 금액 − 돌려주기로 한 금액)를 스스로
-	 * 계산한다 — 상태에서 파생되는 판단이라 밖에서 계산해 넘기면 호출자가 도메인 규칙을 들게 된다.
-	 * 승인 금액으로 고정하지도 않는다. 정상 경로에서는 둘이 같고, 다른 순간은 이미 어긋난 상태라
-	 * 고정값을 쓰면 한도를 넘어 반려가 통째로 막힌다.
-	 *
-	 * <p>반려는 결제당 한 건이라 시스템이 요청한 환불이 이미 있으면 금액을 다시 계산하지 않고 그것을
-	 * 돌려준다. 계산하면 그 환불이 이미 한도를 잡고 있어 남은 한도가 0이 되고, 저장된 금액과 달라
-	 * 내용 불일치로 거절된다.
-	 *
-	 * <p>남은 한도가 0이면 비어 있는 결과를 돌려준다. 예외로 터뜨리면 반려가 통째로 롤백되어 이미 나간
-	 * 돈을 되돌릴 근거가 사라진다. 호출자는 그것이 비었는지만 보고 저장 여부를 가른다.
-	 */
-	public Optional<Refund> openRejectionRefund(Optional<Refund> existing, RefundReason reason) {
-		if (existing.isPresent()) {
-			return Optional.of(requireOwnRefund(existing.get()));
-		}
-		int remaining = remainingRefundableAmount();
-		if (remaining <= 0) {
-			return Optional.empty();
-		}
-		// 요청 멱등키에 사유 값을 담는다. 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못하고, 고정
-		// 문자열로 두면 사유가 늘었을 때 두 번째 종류가 제약에 막혀 조용히 안 만들어진다.
-		return Optional.of(addRefund(RefundRequester.SYSTEM, reason.name(), remaining, reason));
-	}
-
-	/**
-	 * 승인을 한 번도 부르지 않은 채 끝난다. 자리를 내준 것도 세션이 지난 것도 여기로 오며, 어느 쪽인지는
+	 * 승인을 한 번도 부르지 않은 채 끝난다. 자리를 내준 것도 주문이 만료된 것도 여기로 오며, 어느 쪽인지는
 	 * 종결 코드가 말한다.
 	 */
 	public void expire(PaymentCloseCode closeCode) {
@@ -366,18 +428,8 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
-	 * 다시 시도할 수 있는 실패를 받았다. 상태는 그대로 두고 시도 번호만 올려 다음 호출이 새 키로
-	 * 나가게 한다. 그 사실이 상태에 남지 않으므로 사유를 알게 된 이 자리에서 올린다.
-	 */
-	public void recordRetryableFailure() {
-		requireStatusIn(PaymentStatus.IN_PROGRESS, PaymentStatus.UNKNOWN);
-		this.attemptSeq++;
-	}
-
-	/**
-	 * 대사가 이 건을 집었다. 조회로 끝난 주기도 그 자리에서 다시 부른 주기도 하나로 세며, 결제사를
-	 * 부르기 전에 따로 커밋한다 — 결과 반영과 묶으면 호출이 깨졌을 때 회차가 함께 롤백되어 다시 집는
-	 * 간격이 영영 첫 값에 머문다.
+	 * 대사가 이 건을 집었다. 결제사를 부르기 전에 따로 커밋한다 — 결과 반영과 묶으면 호출이 깨졌을 때
+	 * 회차가 함께 롤백되어 다시 집는 간격이 영영 첫 값에 머문다.
 	 *
 	 * <p>집을 때 본 회차가 그대로일 때만 오른다. 대상을 고른 조회와 이 갱신 사이에 다른 주기가 같은
 	 * 건을 집어 갈 수 있고, 그 갱신이 이미 커밋됐으면 낙관 락이 새 버전을 읽어 충돌 없이 통과한다.
@@ -399,51 +451,20 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
-	 * 승인 호출에 실을 결제사 호출 멱등키. 결제 키에 시도 번호를 붙여 파생하므로 시도 번호가 오르면
-	 * 함께 새것이 되고, 결과를 모르는 동안 다시 부를 때는 같은 값이 그대로 나간다 — 같은 시도를 다시
-	 * 묻는 것이지 새 요청이 아니라는 표시다.
-	 *
-	 * <p>이 값으로 앞선 호출의 결과를 알아내지는 않는다. 같은 키에 이전 응답을 되돌려주는지는 결제사와
-	 * 부르는 API가 정하는 것이고 승인에서는 오지 않는다. 승인이 이미 났는지는 결제사가 그 사실을 알려주는
-	 * 응답 코드로 갈리고, 얼마가 승인됐는지는 이력을 읽어 정한다.
-	 *
-	 * <p>파생 규칙을 이 자리 하나에 두는 것은 보내는 값과 기록에 남기는 값이 갈리면 어느 호출이 어느
-	 * 시도였는지를 되짚을 수 없기 때문이다.
+	 * 드러난 승인의 값을 담는다. 결제 키는 클라이언트가 보낸 값이 아니라 결제사가 승인한 값으로 덮는다 —
+	 * 받아들이지 않은 승인을 결제사에서 취소하려면 그 결제의 키가 있어야 한다.
 	 */
-	public String pgIdempotencyKey() {
-		return paymentKey + ATTEMPT_SEPARATOR + attemptSeq;
+	private void recordApproval(PgApproval approval) {
+		this.pgPaymentKey = approval.pgPaymentKey();
+		this.approvedAmount = approval.approvedAmount();
+		this.pgTransactionId = approval.pgTransactionId();
+		this.failureReason = null;
 	}
 
-	/**
-	 * 결제사가 승인한 사실을 결제 행에 남긴다. 되돌릴 금액이 이 값에서 나오므로 반려가 환불을 열기
-	 * 전에 먼저 담는다 — 결제가 이미 종착이라 전이를 건너뛰는 경로에서도 이 값이 있어야 얼마를
-	 * 돌려줄지 정해진다.
-	 */
-	public void recordApproval(int approvedAmount, String pgTransactionId) {
-		if (approvedAmount <= 0) {
-			throw new PaymentException(PaymentErrorCode.PAYMENT_APPROVED_AMOUNT_INVALID);
+	private void requireOwnApproval(PgApproval approval) {
+		if (!isApprovalOf(approval)) {
+			throw new IllegalStateException("드러난 승인이 다른 결제 번호의 것이다 paymentId=" + id);
 		}
-		this.approvedAmount = approvedAmount;
-		this.pgTransactionId = pgTransactionId;
-	}
-
-	/**
-	 * 환불 하나가 성공했다는 사실을 결제 행에 남긴다. 실제로 돌아간 금액이 그 금액만큼 오르며, 이 값을
-	 * 바꾸는 길은 여기뿐이다.
-	 *
-	 * <p>결제 상태를 조건으로 삼지 않는다. 승인 반려는 환불을 먼저 열고 그 뒤에 결제를 종결하므로
-	 * 종결된 결제에 열린 환불이 딸린 상태가 정상이고, 상태로 막으면 그 환불의 성공이 반영되지 않은 채
-	 * 부르는 흐름에 흡수되어 조용히 사라진다.
-	 *
-	 * <p>금액이 0보다 큰지도 함께 본다. 이 자리는 환불을 만드는 관문을 지나지 않아 그 관문의 금액
-	 * 검사가 뒤에 서 주지 않는다. 어느 쪽을 어겼든 구조상 나올 수 없는 값이며, 그때는 저장된 두 금액이
-	 * 이미 어긋났다는 뜻이라 조용히 더하지 않고 거부한다.
-	 */
-	public void recordRefundSuccess(int amount) {
-		if (amount <= 0 || this.refundSucceededAmount + amount > this.refundOpenedAmount) {
-			throw new PaymentException(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN);
-		}
-		this.refundSucceededAmount += amount;
 	}
 
 	/**

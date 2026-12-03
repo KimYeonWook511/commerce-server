@@ -1,6 +1,6 @@
 # 결제사 전용 타입을 인프라에 가두고 나가는 호출을 어댑터 하나와 읽기 제한 시간 아래 둔다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-pg-adapter-boundary-and-read-timeout](20261203-pr437-pg-adapter-boundary-and-read-timeout.md)
 - Date: 2026-08-16
 
 ## Context

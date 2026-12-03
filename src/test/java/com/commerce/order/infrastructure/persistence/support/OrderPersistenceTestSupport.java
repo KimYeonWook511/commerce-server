@@ -1,5 +1,6 @@
 package com.commerce.order.infrastructure.persistence.support;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,15 @@ public class OrderPersistenceTestSupport implements PersistenceTestSupport {
 	@Transactional
 	public void incrementVersion(Long orderId) {
 		entityManager.createQuery("update Order o set o.version = o.version + 1 where o.id = :orderId")
+			.setParameter("orderId", orderId)
+			.executeUpdate();
+	}
+
+	/** 주문을 만든 시각을 옮겨 커밋한다. 결제 기한이 지난 주문을 만든다 */
+	@Transactional
+	public void moveCreatedAt(Long orderId, LocalDateTime createdAt) {
+		entityManager.createNativeQuery("UPDATE tbl_order SET created_at = :createdAt WHERE id = :orderId")
+			.setParameter("createdAt", createdAt)
 			.setParameter("orderId", orderId)
 			.executeUpdate();
 	}

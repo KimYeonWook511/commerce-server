@@ -1,6 +1,6 @@
 # 주문 만료로 종결된 결제의 승인 실패를 조회 시점 기준으로만 가른다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-payment-contention-redecide](20261203-pr437-payment-contention-redecide.md)
 - Date: 2026-10-22
 
 ## Context

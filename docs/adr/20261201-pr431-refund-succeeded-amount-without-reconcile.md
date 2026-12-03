@@ -1,6 +1,6 @@
 # 실제로 돌아간 금액을 결제 행에 저장하고 환불 행이나 결제사 금액과 맞춰 보지 않는다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-succeeded-amount-without-reconcile](20261203-pr437-refund-succeeded-amount-without-reconcile.md)
 - Date: 2026-12-01
 
 ## Context

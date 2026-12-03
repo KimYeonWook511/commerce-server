@@ -1,6 +1,6 @@
 # 환불 사유를 값이 정해진 목록으로 둔다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-reason-enumerated](20261203-pr437-refund-reason-enumerated.md)
 - Date: 2026-08-16
 
 ## Context

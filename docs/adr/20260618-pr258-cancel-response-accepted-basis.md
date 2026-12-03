@@ -1,6 +1,6 @@
 # 취소 응답은 취소 접수 시점에서 끊고 PG 환불 결과는 best-effort로 담는다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-cancel-response-accepted-basis](20261203-pr437-cancel-response-accepted-basis.md)
 - Date: 2026-06-18
 - 부분 대체: PR#305. 아래 Decision 중 **standalone CANCEL 대사가 마무리하는 것**이 환불 발송 배치와 환불 대사가 마무리하는 것으로 대체됐다([20260816-pr305-transaction-service-domain-boundary](20260816-pr305-transaction-service-domain-boundary.md)). 나머지(취소 접수 커밋을 기준으로 응답하는 것, 커밋 뒤 환불을 best-effort로 시도하는 것, 응답에 환불 진행 상태를 두는 것)는 유지된다.
 

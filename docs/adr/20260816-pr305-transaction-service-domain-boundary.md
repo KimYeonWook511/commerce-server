@@ -1,6 +1,6 @@
 # 트랜잭션 서비스는 다른 도메인까지 바꿀 때만 클래스를 가른다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-transaction-service-domain-boundary](20261203-pr437-transaction-service-domain-boundary.md)
 - Date: 2026-08-16
 - 부분 대체: PR#322. 아래 Decision 중 **환불 발송 대상의 상태 이름**이 `REQUESTED`에서 `READY`로 바뀌었다. 이유는 [20260816-pr305-refund-no-automatic-failure-terminal](20260816-pr305-refund-no-automatic-failure-terminal.md) 본문의 `부분 갱신` 문단에 있다. 나머지(다른 도메인까지 바꾸는 트랜잭션만 서비스 클래스를 가르는 것, 유스케이스를 조회 조건으로 가르는 것)는 유지된다.
 

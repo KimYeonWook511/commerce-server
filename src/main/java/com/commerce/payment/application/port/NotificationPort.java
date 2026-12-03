@@ -8,7 +8,7 @@ package com.commerce.payment.application.port;
  */
 public interface NotificationPort {
 
-	void notifyManualReviewRequired(Long orderId, String paymentKey, String reason);
+	void notifyManualReviewRequired(Long orderId, String paymentNumber, String reason);
 
 	/**
 	 * 한 회차의 대사 대상이 너무 많다는 것을 알린다. 대상을 개수로 자르지 않으므로 밀렸다는 사실은 이

@@ -1,6 +1,6 @@
 # 결제 대사는 빈 이력으로 실패를 확정하지 않고 승인을 다시 불러 확정한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-unknown-approval-resolved-by-key-lookup](20261203-pr437-unknown-approval-resolved-by-key-lookup.md)
 - Date: 2026-08-16
 
 ## Context

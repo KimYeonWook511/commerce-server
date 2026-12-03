@@ -1,5 +1,6 @@
 package com.commerce.order.application.service.concurrency;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willAnswer;
@@ -29,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
@@ -84,6 +86,9 @@ class ExpireOrderServiceConcurrencyTest {
 	@Autowired
 	private PaymentApprovalService paymentApprovalService;
 
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
+
 	/** 만료 반영이 주문을 읽는 시점을 잡으려고 감싼다 */
 	@MockitoSpyBean
 	private OrderRepository orderRepository;
@@ -121,7 +126,7 @@ class ExpireOrderServiceConcurrencyTest {
 	void expireOrder_whenConcurrentRequests_convergesToOneCancellation() throws Exception {
 		// given
 		Order saved = saveOrder();
-		LocalDateTime requestedAt = LocalDateTime.now();
+		LocalDateTime requestedAt = pastDeadline();
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
@@ -150,9 +155,9 @@ class ExpireOrderServiceConcurrencyTest {
 		assertThat(paymentStatus(payment)).isEqualTo(PaymentStatus.IN_PROGRESS);
 
 		// 다시 판정해도 승인을 부른 뒤의 결제라 만료하지 않고, 승인은 그대로 이어져 확정된다.
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), pastDeadline());
 		assertNotExpired(order);
-		paymentApprovalService.complete(payment.getId(), order.getId(), payment.getAmount(), "pg-tx-1");
+		paymentApprovalService.complete(payment.getId(), order.getId(), approvalOf(payment, payment.getAmount(), "pg-tx-1"));
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.PAID);
 		assertThat(paymentStatus(payment)).isEqualTo(PaymentStatus.SUCCEEDED);
 	}
@@ -165,7 +170,7 @@ class ExpireOrderServiceConcurrencyTest {
 		Payment previous = saveReadyPayment(order);
 		AtomicReference<Payment> restarted = new AtomicReference<>();
 		Expiration expiration = expireWhilePausedAfter(pauseAfterPaymentRead(), order, () ->
-			restarted.set(paymentService.start(order.getId(), MEMBER_ID, PaymentPg.NAVERPAY,
+			restarted.set(paymentService.start(order.getId(), MEMBER_ID, PaymentPg.TOSSPAYMENTS,
 				"idem-restart-" + (++uniqueSuffix), order.getTotalPrice())));
 
 		// then
@@ -176,7 +181,7 @@ class ExpireOrderServiceConcurrencyTest {
 		assertThat(paymentStatus(restarted.get())).isEqualTo(PaymentStatus.READY);
 
 		// 다시 판정한 반영은 새 결제를 읽어 함께 종결한다.
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), pastDeadline());
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
 		assertThat(outboxPersistence.count()).isEqualTo(1L);
 		Payment closed = reload(restarted.get());
@@ -193,7 +198,7 @@ class ExpireOrderServiceConcurrencyTest {
 		Payment payment = saveReadyPayment(order);
 		Expiration expiration = expireWhilePausedAfter(pauseAfterPaymentRead(), order, () -> {
 			paymentService.markInProgress(payment.getId(), "pg-payment-" + payment.getId(), LocalDateTime.now());
-			paymentApprovalService.complete(payment.getId(), order.getId(), payment.getAmount(), "pg-tx-1");
+			paymentApprovalService.complete(payment.getId(), order.getId(), approvalOf(payment, payment.getAmount(), "pg-tx-1"));
 		});
 
 		// then
@@ -201,7 +206,7 @@ class ExpireOrderServiceConcurrencyTest {
 		assertPaidAndNotExpired(order, payment);
 
 		// 다시 판정하면 결제가 종결할 수 없다고 답해 오류 없이 멈춘다.
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), pastDeadline());
 		assertPaidAndNotExpired(order, payment);
 	}
 
@@ -211,17 +216,19 @@ class ExpireOrderServiceConcurrencyTest {
 		// given
 		Order order = saveOrder();
 		Payment payment = saveReadyPayment(order);
-		Expiration expiration = expireWhilePausedAfter(pauseAfterPaymentRead(), order, () ->
-			paymentService.expire(payment.getId()));
+		Expiration expiration = expireWhilePausedAfter(pauseAfterPaymentRead(), order, () -> {
+			paymentService.markInProgress(payment.getId(), "pg-payment-" + payment.getId(), LocalDateTime.now());
+			paymentService.decline(payment.getId(), "거절");
+		});
 
 		// then
 		expiration.assertLostOptimisticLock();
 		assertNotExpired(order);
 		// 결제 행에는 상대가 쓴 종결만 남고 반영이 쓴 종결 코드는 남지 않는다.
-		assertThat(reload(payment).getCloseCode()).isEqualTo(PaymentCloseCode.SESSION_TIMEOUT);
+		assertThat(reload(payment).getCloseCode()).isEqualTo(PaymentCloseCode.PG_DECLINED);
 
 		// 다시 판정한 반영은 활성 결제가 없음을 보고 주문을 만료시킨다.
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), pastDeadline());
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
 		assertThat(outboxPersistence.count()).isEqualTo(1L);
 	}
@@ -256,10 +263,10 @@ class ExpireOrderServiceConcurrencyTest {
 		Order order = saveOrder();
 		AtomicReference<Payment> approved = new AtomicReference<>();
 		Expiration expiration = expireWhilePausedAfter(pauseAfterOrderRead(), order, () -> {
-			Payment started = paymentService.start(order.getId(), MEMBER_ID, PaymentPg.NAVERPAY,
+			Payment started = paymentService.start(order.getId(), MEMBER_ID, PaymentPg.TOSSPAYMENTS,
 				"idem-late-" + (++uniqueSuffix), order.getTotalPrice());
 			paymentService.markInProgress(started.getId(), "pg-payment-" + started.getId(), LocalDateTime.now());
-			paymentApprovalService.complete(started.getId(), order.getId(), started.getAmount(), "pg-tx-1");
+			paymentApprovalService.complete(started.getId(), order.getId(), approvalOf(started, started.getAmount(), "pg-tx-1"));
 			approved.set(started);
 		});
 
@@ -268,7 +275,7 @@ class ExpireOrderServiceConcurrencyTest {
 		assertPaidAndNotExpired(order, approved.get());
 
 		// 다시 판정하면 이번에는 그 결제를 읽고, 결제가 종결할 수 없다고 답해 오류 없이 멈춘다.
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), pastDeadline());
 		assertPaidAndNotExpired(order, approved.get());
 	}
 
@@ -304,7 +311,7 @@ class ExpireOrderServiceConcurrencyTest {
 		Expiration expiration = new Expiration();
 		Thread thread = new Thread(() -> {
 			try {
-				expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+				expireOrderService.expireOrder(order.getId(), pastDeadline());
 			} catch (Throwable ex) {
 				expiration.thrown.set(ex);
 			}
@@ -353,6 +360,11 @@ class ExpireOrderServiceConcurrencyTest {
 
 	// ── 헬퍼 ──
 
+	/** 지금까지 만든 주문이 모두 만료 시점을 지난 시각 */
+	private LocalDateTime pastDeadline() {
+		return orderPaymentDeadline.expiresAt(LocalDateTime.now());
+	}
+
 	private void assertNotExpired(Order order) {
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(outboxPersistence.count()).isZero();
@@ -372,7 +384,7 @@ class ExpireOrderServiceConcurrencyTest {
 
 	private Payment saveReadyPayment(Order order) {
 		int suffix = ++uniqueSuffix;
-		return paymentPersistence.save(Payment.start(order.getId(), MEMBER_ID, PaymentPg.NAVERPAY,
+		return paymentPersistence.save(Payment.start(order.getId(), MEMBER_ID, PaymentPg.TOSSPAYMENTS,
 			"PK-expire-" + suffix, "IDEM-expire-" + suffix, order.getTotalPrice()));
 	}
 

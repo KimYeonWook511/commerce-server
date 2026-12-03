@@ -24,14 +24,13 @@ import com.commerce.common.jpa.JpaConfig;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
-import com.commerce.payment.domain.RefundReviewCode;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
-import com.commerce.payment.domain.repository.ReconcileTarget;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 환불 요청 멱등키의 유일 범위와 배치 조회를 실제 DB로 확인한다. 찾는 범위와 제약 범위가 어긋나면
+ * 환불 요청 멱등키의 유일 범위와 통지 조회를 실제 DB로 확인한다. 찾는 범위와 제약 범위가 어긋나면
  * 조회가 못 찾은 것을 제약이 잡아 안전망이 정상 흐름에서 터지는데, 그 어긋남은 실제 제약 위에서만
  * 드러난다.
  */
@@ -50,8 +49,6 @@ class RefundRepositoryAdapterIntegrationTest {
 	@Autowired
 	private RefundRepository refundRepository;
 
-	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
-
 	// 결제는 식별자로만 참조하고 외래 키가 없으므로 실제 행 없이 가상 식별자를 쓴다.
 	private static long nextPaymentId = 9000L;
 	private static int nextRefundKeySeq = 0;
@@ -62,7 +59,7 @@ class RefundRepositoryAdapterIntegrationTest {
 
 	private Refund openedRefund(long paymentId, RefundRequester requester, String idempotencyKey) {
 		return Refund.open(paymentId, newRefundKey(), requester, idempotencyKey, 10_000,
-			requester == RefundRequester.MEMBER ? RefundReason.ORDER_CANCELED : RefundReason.ORDER_NOT_PAYABLE);
+			requester == RefundRequester.MEMBER ? RefundReason.ORDER_CANCELED : RefundReason.ORDER_NOT_INIT);
 	}
 
 	@DisplayName("다른 결제에 같은 환불 요청 멱등키가 오면 각각 만들어진다")
@@ -97,7 +94,7 @@ class RefundRepositoryAdapterIntegrationTest {
 	@Test
 	void save_whenMemberAndSystemUseTheSameKeyString_createsBoth() {
 		long paymentId = ++nextPaymentId;
-		String sharedKey = RefundReason.ORDER_NOT_PAYABLE.name();
+		String sharedKey = RefundReason.ORDER_NOT_INIT.name();
 
 		Refund memberRefund = refundRepository.save(openedRefund(paymentId, RefundRequester.MEMBER, sharedKey));
 		Refund systemRefund = refundRepository.save(openedRefund(paymentId, RefundRequester.SYSTEM, sharedKey));
@@ -132,55 +129,31 @@ class RefundRepositoryAdapterIntegrationTest {
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
-	@DisplayName("아직 안 나간 환불은 시간 조건 없이 발송 대상이 된다")
+	@DisplayName("보내지 않은 환불은 승급 시각보다 먼저 접수됐을 때만 통지 대상이 된다")
 	@Test
-	void findDispatchTargets_includesRefundsThatHaveNotBeenSent() {
-		Refund waiting = refundRepository.save(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-send-1"));
+	void findNotifyTargets_includesReadyRefundOnlyAfterEscalation() {
+		Refund ready = refundRepository.save(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-ready"));
 
-		Refund sent = openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-send-2");
-		sent.markInProgress(NOW);
-		refundRepository.save(sent);
+		List<Refund> escalated = refundRepository.findNotifyTargets(
+			LocalDateTime.now().plusMinutes(1), LocalDateTime.now(), PageRequest.of(0, 10));
+		List<Refund> notYet = refundRepository.findNotifyTargets(
+			LocalDateTime.now().minusDays(1), LocalDateTime.now(), PageRequest.of(0, 10));
 
-		List<Refund> targets = refundRepository.findDispatchTargets(PageRequest.of(0, 10));
-
-		assertThat(targets).contains(waiting).doesNotContain(sent);
-	}
-
-	@DisplayName("대사 대상은 회차와 마지막으로 집은 시각으로 좁혀진다")
-	@Test
-	void findUnknownReconcileTargets_narrowsByReconcileCountAndPickedAt() {
-		Refund firstRound = openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-rec-1");
-		firstRound.markInProgress(NOW);
-		firstRound.markUnknown();
-		refundRepository.save(firstRound);
-
-		Refund secondRound = openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-rec-2");
-		secondRound.markInProgress(NOW);
-		secondRound.markUnknown();
-		secondRound.recordReconciled(0, NOW);
-		refundRepository.save(secondRound);
-
-		List<ReconcileTarget> zeroRound = refundRepository.findUnknownReconcileTargets(
-			0, 0, NOW.plusMinutes(1));
-
-		assertThat(idsOf(zeroRound)).contains(firstRound.getId()).doesNotContain(secondRound.getId());
+		assertThat(escalated).contains(ready);
+		assertThat(notYet).doesNotContain(ready);
 	}
 
 	@DisplayName("사람이 처리해야 하는 환불은 승급을 기다리지 않고 통지 대상이 된다")
 	@Test
 	void findNotifyTargets_includesManualReviewWithoutEscalationDelay() {
 		Refund manualReview = openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-notify");
-		manualReview.markInProgress(NOW);
-		manualReview.flagForReview(RefundReviewCode.CANCEL_NOT_ALLOWED, "취소 불가");
+		// 접수 뒤로 옮기는 전이가 없어 사람이 처리한 상태를 직접 담는다.
+		ReflectionTestUtils.setField(manualReview, "status", RefundStatus.MANUAL_REVIEW);
 		refundRepository.save(manualReview);
 
 		List<Refund> targets = refundRepository.findNotifyTargets(
 			LocalDateTime.now().minusDays(1), LocalDateTime.now(), PageRequest.of(0, 10));
 
 		assertThat(targets).contains(manualReview);
-	}
-
-	private static List<Long> idsOf(List<ReconcileTarget> targets) {
-		return targets.stream().map(ReconcileTarget::id).toList();
 	}
 }

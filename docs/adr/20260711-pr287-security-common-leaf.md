@@ -1,6 +1,6 @@
 # 인증/인가 진입점은 common.security leaf가 소유하고, 토큰 인증만 port로 역전한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-security-common-leaf](20261203-pr437-security-common-leaf.md)
 - Date: 2026-07-11
 
 ## Context

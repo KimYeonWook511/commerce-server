@@ -1,5 +1,6 @@
 package com.commerce.order.domain;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -113,10 +114,17 @@ public class Order extends BaseTimeEntity {
 		this.status = OrderStatus.PAID;
 	}
 
-	public void checkPayable() {
-		if (this.status != OrderStatus.INIT) {
-			throw new OrderException(OrderErrorCode.ORDER_PAYMENT_NOT_ALLOWED);
+	/**
+	 * 이 주문을 더는 결제할 수 없는지 답한다. 결제 전 주문은 만료 시점부터 결제할 수 없지만, 승인 결과를
+	 * 확인 중인 시도가 있으면 그 결과가 나올 때까지 결제할 수 없다고 보지 않는다.
+	 */
+	public boolean isUnpayable(LocalDateTime now, OrderPaymentDeadline deadline, boolean hasPendingPayment) {
+		if (this.status == OrderStatus.CANCELED) {
+			return true;
 		}
+		return this.status == OrderStatus.INIT
+			&& !hasPendingPayment
+			&& !now.isBefore(deadline.expiresAt(getCreatedAt()));
 	}
 
 	/**

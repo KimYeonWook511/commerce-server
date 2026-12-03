@@ -1,6 +1,6 @@
 # 승인 반려를 한 트랜잭션으로 커밋하고 그 결제를 REJECTED로 종결한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-approval-rejection-single-tx-rejected-status](20261203-pr437-approval-rejection-single-tx-rejected-status.md)
 - Date: 2026-08-16
 - 부분 대체: PR#389. 아래 Consequences 중 **결제 상태가 API 응답에 실리지 않는다는 것**이 회원 주문 조회가 결제 상태를 내보내며 대체됐다([20261123-pr389-order-query-contract-status-names](20261123-pr389-order-query-contract-status-names.md)). 나머지(결제 종결과 환불 생성을 한 트랜잭션으로 커밋하는 것, 반려한 결제를 `REJECTED`로 종결하는 것)는 유지된다.
 

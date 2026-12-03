@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,7 +98,7 @@ class CancelPaidOrderServiceTest {
 
 		assertThat(result.refund().getAmount()).isEqualTo(APPROVED_AMOUNT);
 		assertThat(result.remainingAmount()).isZero();
-		assertThat(result.payment().getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(payment.getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
 	}
 
 	@DisplayName("같은 요청 키의 환불이 이미 있으면 앞 결과를 돌려주고 주문·재고·결제 어느 것도 건드리지 않는다")
@@ -112,7 +113,7 @@ class CancelPaidOrderServiceTest {
 
 		assertThat(result.replayed()).isTrue();
 		assertThat(result.refund().getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
-		assertThat(result.payment().getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(payment.getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
 		then(increaseStockService).shouldHaveNoInteractions();
 		then(orderRepository).should(never()).save(any());
@@ -247,7 +248,7 @@ class CancelPaidOrderServiceTest {
 	@Test
 	void cancelPaidOrder_whenApprovedAmountMissing_throws() {
 		Order order = paidOrder();
-		Payment payment = Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.NAVERPAY, "PK-1", "idem-1", APPROVED_AMOUNT);
+		Payment payment = Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-1", "idem-1", APPROVED_AMOUNT);
 		ReflectionTestUtils.setField(payment, "id", 7L);
 
 		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
@@ -348,9 +349,9 @@ class CancelPaidOrderServiceTest {
 
 	private Payment succeededPayment() {
 		Payment payment = Payment.start(
-			ORDER_ID, MEMBER_ID, PaymentPg.NAVERPAY, "PK-1", "idem-1", APPROVED_AMOUNT);
+			ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-1", "idem-1", APPROVED_AMOUNT);
 		payment.markInProgress("pg-payment-1", LocalDateTime.now());
-		payment.succeed(APPROVED_AMOUNT, "pg-tx-1");
+		payment.succeed(approvalOf(payment, APPROVED_AMOUNT, "pg-tx-1"));
 		ReflectionTestUtils.setField(payment, "id", 7L);
 		return payment;
 	}

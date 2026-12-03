@@ -23,16 +23,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.commerce.payment.application.port.NotificationPort;
-import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.service.PaymentService;
-import com.commerce.payment.application.service.PgCallLogService;
 import com.commerce.payment.domain.policy.PaymentPostProcessPolicy;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.ReconcileTarget;
 
 /**
  * 한 회차가 대상을 개수로 자르지 않고 다 처리하는지, 그리고 밀렸을 때 알리는 판정이 맞는지 본다.
- * 집기부터는 물러나게 두어 결제사 호출 없이 그 두 가지만 남긴다.
+ * 집기는 물러나게 두어 그 두 가지만 남긴다.
  *
  * <p>정책은 대역이 아니라 진짜를 쓴다. 밀림 판정과 재알림 간격이 이 유스케이스의 분기를 정하므로,
  * 대역으로 답을 정해 주면 그 경계가 검증되지 않은 채 통과한다. 회차 간격표는 창이 하나만 나오게 두어
@@ -46,15 +44,11 @@ class ReconcilePaymentUseCaseTest {
 	@Mock
 	private PaymentRepository paymentRepository;
 	@Mock
-	private PaymentGatewayPort paymentGatewayPort;
-	@Mock
 	private PaymentService paymentService;
 	@Mock
-	private PgCallLogService pgCallLogService;
-	@Mock
-	private ConfirmApprovalUseCase confirmApprovalUseCase;
-	@Mock
 	private NotificationPort notificationPort;
+	@Mock
+	private ResolveLookupUseCase resolveLookupUseCase;
 
 	@DisplayName("대상이 임계를 넘으면 밀렸다고 알린다")
 	@Test
@@ -152,9 +146,8 @@ class ReconcilePaymentUseCaseTest {
 	private ReconcilePaymentUseCase useCaseWith(Duration notifyInterval) {
 		PaymentPostProcessPolicy policy = new PaymentPostProcessPolicy(
 			Duration.ofSeconds(30), List.of(Duration.ofSeconds(10)), Duration.ofHours(1),
-			notifyInterval, Duration.ofHours(1), THRESHOLD);
-		return new ReconcilePaymentUseCase(paymentRepository, paymentGatewayPort, paymentService,
-			pgCallLogService, confirmApprovalUseCase, notificationPort, policy);
+			notifyInterval, THRESHOLD);
+		return new ReconcilePaymentUseCase(paymentRepository, paymentService, notificationPort, policy, resolveLookupUseCase);
 	}
 
 	private void givenTargets(int count) {
@@ -166,7 +159,7 @@ class ReconcilePaymentUseCaseTest {
 			.willReturn(List.of());
 	}
 
-	/** 집기에서 물러나게 두어 결제사 호출 없이 대상 수만 센다 */
+	/** 집기에서 물러나게 두어 대상 수만 센다 */
 	private void givenEveryClaimYields() {
 		given(paymentService.recordReconciled(anyLong(), anyInt(), any())).willReturn(Optional.empty());
 	}

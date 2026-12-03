@@ -1,0 +1,2914 @@
+{
+  "generated_at": "2026-12-03T12:06:33+09:00",
+  "closed_at": "2026-12-03T14:21:55.295879+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "H1",
+      "category": "상태 전이/주문 결제 완료 누락",
+      "severity": "HIGH",
+      "location": "data-model.md#받아들일 수 있는 승인 판정·#Aggregate, architecture.md#승인 요청 흐름, adr.md#ADR-L7",
+      "summary": "승인 확정이 완료일 때 주문을 INIT→PAID로 바꾸는 단계가 없고 'Order aggregate는 상태를 바꾸지 않는다'고 적혔다",
+      "scenario": "completeOtherAndFail이 상대 시도만 완료로 바꾸면 그 주문이 만료 배치로 취소돼 돈은 빠졌는데 주문은 취소된다",
+      "recommendation": "완료면 같은 트랜잭션에서 completePayment, F01-SCN-040에 ORDER_ALREADY_PAID 확인",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "HIGH",
+          "ref": "D1"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "H2",
+      "category": "공통 오류 코드 매핑",
+      "severity": "HIGH",
+      "location": "api-spec.md#오류 코드, architecture.md#오류 코드, verification.md#P-SCN-011",
+      "summary": "토큰 만료·무효·없음으로 막힌 호출의 AUTH-401-2~4가 UNAUTHORIZED로 나가는지 없다",
+      "scenario": "웹이 로그인 필요 처리를 코드로 가르지 못한다",
+      "recommendation": "호출한 곳 기준으로 매핑을 적고 슬라이스 확인을 더한다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "HIGH",
+          "ref": "C1"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M1",
+      "category": "확인 사례 누락/호출 뒤 반영",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-021, adr.md#ADR-L9, architecture.md#승인 요청 흐름",
+      "summary": "markUnknown 커밋 실패, decline 경합, 마지막 다시 읽기 실패의 사례가 없고 그 500을 '안전망'이라 불러 실제 안전장치(커밋된 IN_PROGRESS와 대사)가 적히지 않았다",
+      "scenario": "그 경우를 어긴 구현이 통과하고 spec-constitution의 안전망 정의와 어긋난다",
+      "recommendation": "'안전망'을 빼고 IN_PROGRESS와 대사를 적고 P-SCN-021에 세 사례를 더한다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM",
+          "ref": "T1"
+        },
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM",
+          "ref": "R3"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M2",
+      "category": "확인 사례 누락/서킷",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-010",
+      "summary": "열린 서킷이 요청 안 다시 확인을 막는 것과 대사가 서킷을 거치지 않는 것을 확인하지 않는다",
+      "scenario": "허락 검사를 빠뜨려도 통과한다",
+      "recommendation": "P-SCN-010 통합에 호출 수로 더한다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM",
+          "ref": "T2"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M3",
+      "category": "알림 횟수",
+      "severity": "MEDIUM",
+      "location": "spec.md#P-FR-011, verification.md#P-SCN-022, architecture.md#다시 확인 답",
+      "summary": "P-FR-011 '한 번'이 빠짐 수용과 어긋나고 동시 확정의 알림 수, 환불·주문 반영 없음을 확인하지 않는다",
+      "scenario": "동시 확정에 알림 둘, 환불 행을 만드는 구현이 통과한다",
+      "recommendation": "'많아야 한 번'으로 낮추고 동시성 사례와 환불 행 없음·주문 결제 완료 확인을 더한다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM",
+          "ref": "CC1"
+        },
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM",
+          "ref": "T3"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed",
+      "note": "빠짐을 막으라는 것이 아니다. 6회차 사용자 결정 그대로"
+    },
+    {
+      "id": "M4",
+      "category": "용어집",
+      "severity": "MEDIUM",
+      "location": "data-model.md#용어집",
+      "summary": "승인 뒤 취소됨과 승인 확정의 답에 용어집 항목과 코드 이름이 없다",
+      "scenario": "이름이 갈리고 상대 시도가 없을 때 null로 NPE",
+      "recommendation": "canceledAfterApproval, ApprovalDecision을 더하고 상대 시도 없으면 변경 없음",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "MEDIUM",
+          "ref": "DE25"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M5",
+      "category": "판정표 빈칸",
+      "severity": "MEDIUM",
+      "location": "architecture.md#다시 확인 답",
+      "summary": "다시 확인한 답에 결제 번호가 없을 때 NOT_APPROVABLE·NOT_FINISHED 처리가 없다",
+      "scenario": "같은 답에 FAILED와 확인 중으로 갈린다",
+      "recommendation": "결제 번호가 없으면 UNANSWERED, P-SCN-017 어댑터 사례",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM",
+          "ref": "C2"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M6",
+      "category": "응답 필드",
+      "severity": "MEDIUM",
+      "location": "api-spec.md#엔드포인트",
+      "summary": "결제 시작 응답 필드가 두 줄에서 다르다",
+      "scenario": "refundAmount·failureReason이 빠진다",
+      "recommendation": "Payment 필드에 amount를 더한 것으로 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM",
+          "ref": "C3"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M7",
+      "category": "ADR 대체 누락",
+      "severity": "MEDIUM",
+      "location": "adr.md#ADR-L2",
+      "summary": "pr320-external-cancel-does-not-close-payment가 대체 목록에 없다",
+      "scenario": "전송 때 잔액 부족이 드러나고 통지가 닿는다는 옛 약속을 믿는다",
+      "recommendation": "ADR-L2 목록과 결정에 더한다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM",
+          "ref": "R1"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "M8",
+      "category": "규칙 문서 고칠 목록",
+      "severity": "MEDIUM",
+      "location": "plan.md#원칙 점검",
+      "summary": "optimistic-lock.md retry가 잡는 예외와 exception.md 안전망의 비관 락·409 설명이 목록에 없다",
+      "scenario": "다음 작업자가 할 수 없는 전이 retry를 빼 ORDER_NOT_PAYABLE 대신 500",
+      "recommendation": "두 줄을 더한다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM",
+          "ref": "R2"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "L1",
+      "category": "끝난 시도 판정",
+      "severity": "LOW",
+      "location": "adr.md#ADR-L9, architecture.md#승인 요청 흐름, data-model.md#Aggregate",
+      "summary": "'끝난 시도면 바꾸지 않는다'를 누가 정하는지 없고 FAILED·EXPIRED→REJECTED와 다르게 읽힌다",
+      "scenario": "usecase 상태 분기가 받아들이지 않음과 환불을 막는다",
+      "recommendation": "도메인 정책과 전이 메서드가 정하고 usecase는 거르지 않는다",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW",
+          "ref": "DE26"
+        },
+        {
+          "inspector": "domain",
+          "severity": "LOW",
+          "ref": "D2"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "L2",
+      "category": "표현 차이",
+      "severity": "LOW",
+      "location": "spec.md#Clarifications",
+      "summary": "10분 규칙이 '답을 받으면'으로 적혔다",
+      "scenario": "받은 시각으로 잰다",
+      "recommendation": "'보낸 다시 확인에서'로 고친다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW",
+          "ref": "C4"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "L3",
+      "category": "응답 서술",
+      "severity": "LOW",
+      "location": "api-spec.md#엔드포인트",
+      "summary": "네이버페이 복귀 경로가 404로만 적혔다",
+      "scenario": "비로그인은 UNAUTHORIZED",
+      "recommendation": "두 경우를 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW",
+          "ref": "C5"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "L4",
+      "category": "빈 산출물",
+      "severity": "LOW",
+      "location": "common-handling-checks.md",
+      "summary": "공통 처리로 둔 예외 목록이 비었다",
+      "scenario": "나중에 확인할 목록이 없다",
+      "recommendation": "세 경우를 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW",
+          "ref": "C6"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    },
+    {
+      "id": "L5",
+      "category": "ADR 괄호 누락",
+      "severity": "LOW",
+      "location": "adr.md#ADR-L9",
+      "summary": "pr245 괄호에 충돌을 곧바로 흡수하는 것이 없다",
+      "scenario": "한 ADR에 흡수와 세 번 다시가 함께 남는다",
+      "recommendation": "괄호에 더한다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW",
+          "ref": "R4"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": "fixed"
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "가져온 시나리오 67개가 모두 매핑됐고 구분도 같다"
+    ],
+    "access": [
+      "세 엔드포인트가 계약의 '로그인한 회원, 자기 것만'을 지킨다. 남의 것과 없는 것이 같은 404다"
+    ],
+    "concurrency": [
+      "결제사 호출은 모두 트랜잭션 밖이다. 호출 전 멈춤은 대사가 결제 키 조회로 회수한다"
+    ],
+    "rules": [
+      "P-FR-001~008은 가져온 요구를 약하게 만들지 않는다. V18 번호·enum DDL 유지가 persistence.md와 맞다"
+    ],
+    "domain": [
+      "다시 확인한 답 규칙·거절 사유 규칙·종결 코드가 가져온 전이와 한 줄씩 맞는다"
+    ],
+    "clarity": [
+      "미해소 표시가 없고 P-FR끼리 겹치지 않는다"
+    ],
+    "domain-expert": [
+      "aggregate 참조는 ID, 새 전이 메서드는 이름이 있다"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "98969cd8068a",
+    "verification.md": "a7d01f7576e0",
+    "plan.md": "f0cac641b151",
+    "architecture.md": "f106ce7f9035",
+    "data-model.md": "b1b09f678fee",
+    "db-schema.md": "3ea28d55cffc",
+    "api-spec.md": "a71ceff1c08a",
+    "adr.md": "7a044c3bea58",
+    "upstream/contract.md": "449131084888",
+    "upstream/domain/README.md": "5c98a7767b39",
+    "upstream/domain/member.md": "e24973a9976b",
+    "upstream/domain/order.md": "9b108b35b9c9",
+    "upstream/domain/payment.md": "b120a553b02e",
+    "upstream/domain/product.md": "748f7a1d4120",
+    "upstream/domain/refund.md": "4f013f7cf1a7",
+    "upstream/glossary.md": "e674460c953d",
+    "upstream/openapi.yaml": "c9e75278aa32",
+    "upstream/scenarios.md": "c2e5911c32f1",
+    "upstream/spec.md": "39fc0a7e17d4"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "G1",
+          "category": "상태 전이/받아들일 수 있는 승인",
+          "severity": "CRITICAL",
+          "location": "data-model.md#종결 코드, architecture.md#승인 요청 흐름·#다시 확인 흐름",
+          "summary": "받아들일 수 있는 승인 판정의 도메인 자리가 없고, 완료·받아들이지 않음 시도를 먼저 거르는 규칙과 실패·중단 시도로 가는 길이 없다",
+          "scenario": "완료된 시도 A의 결제 키가 시도 B 승인 요청에 실려 A의 승인이 드러난다 → ATTEMPT_NOT_PENDING으로 reject에 가 결제 완료 주문 A에 전액 환불이 접수된다. 반대로 FAILED·EXPIRED 시도의 승인이 드러나면 complete의 succeed가 예외를 던져 환불 없이 끝나고, 다시 확인 흐름 2가 확인 중 아닌 시도를 버린다",
+          "recommendation": "도메인 정책 하나가 시도·주문·드러난 승인으로 '변경 없음/완료/받아들이지 않음(코드)'을 정한다. SUCCEEDED·REJECTED면 변경 없음이 먼저다. 이 시도 번호의 승인이면 시도 상태와 상관없이 이 판정으로 간다. 환불 접수는 REJECTED 전이가 실제로 일어날 때만 한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "CRITICAL",
+              "ref": "DE1"
+            },
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL",
+              "ref": "D1"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D6"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G2",
+          "category": "식별/드러난 승인의 결제 키",
+          "severity": "CRITICAL",
+          "location": "architecture.md#다시 확인 흐름, data-model.md#Aggregate",
+          "summary": "드러난 승인의 결제 키를 시도에 남기는 규칙이 '없으면 저장'뿐이고 이를 맡는 전이 메서드가 없으며 옛 reclaim(READY→UNKNOWN)을 지운다는 말이 없다",
+          "scenario": "시도 B가 남의 키 K_A로 실패한 뒤 B 번호의 승인(K_B)이 드러나면 B는 REJECTED가 되지만 K_A를 쥔 채라 환불이 A의 결제를 가리킨다. reclaim이 남으면 READY B가 UNKNOWN을 거쳐 SUCCEEDED가 된다(F01-SCN-054 위반)",
+          "recommendation": "REJECTED·SUCCEEDED로 가는 전이 메서드가 드러난 승인(결제 키·승인 금액·거래 키)을 받아 pgPaymentKey를 그 값으로 덮어쓴다. reclaim·failAndReclaim을 지운다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL",
+              "ref": "D2"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH",
+              "ref": "DE2"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R7"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "conflicts_with": [
+            "R7-비어 있을 때만 기록 권고와 부딪힘"
+          ]
+        },
+        {
+          "id": "G3",
+          "category": "부분 커밋/두 시도에 걸친 확정",
+          "severity": "CRITICAL",
+          "location": "architecture.md#다시 확인 흐름 3·4, #승인 요청 흐름 8",
+          "summary": "다른 결제 번호의 승인이 드러났을 때 이 시도의 FAILED와 상대 시도의 확정 순서가 없고, 상대 시도를 어느 회원 범위로 찾는지도 없다",
+          "scenario": "X의 FAILED가 먼저 커밋되고 Y의 REJECTED·환불 접수 전에 서버가 멈추면 X는 대사 대상이 아니고 Y는 아무도 묻지 않아 승인된 돈의 환불이 접수되지 않는다. 상대 시도를 요청자 회원 범위로 찾으면 다른 회원의 시도를 못 찾는다",
+          "recommendation": "상대 시도의 확정(또는 시도가 없을 때 운영자 알림 기록)과 이 시도의 FAILED를 한 트랜잭션으로 커밋한다. 상대 시도는 결제 번호로만 찾고 주인 기준으로 처리하며, 요청자 응답은 자기 시도만 다시 읽어 만든다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL",
+              "ref": "CC2"
+            },
+            {
+              "inspector": "access",
+              "severity": "HIGH",
+              "ref": "A1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G4",
+          "category": "동시성/진 요청의 응답",
+          "severity": "CRITICAL",
+          "location": "architecture.md#결제 시작 흐름, #승인 요청 흐름 6, #동시성 정리",
+          "summary": "회원 결제 요청에서 낙관 락에 진 경우를 정하지 않아 계약에 없는 COMMON-409-1이 나가고, 승인 요청의 진 쪽 응답이 두 곳에서 다르게 적혔다",
+          "scenario": "결제 대기가 있는 주문에 같은 키 결제 시작 둘이 동시에 오면 진 쪽이 앞 시도 중단에서 버전 충돌로 져 409 COMMON-409-1을 받는다. 승인 요청이 판정 뒤 주문 만료에 지면 200 EXPIRED가 나가 ORDER_NOT_PAYABLE과 다르다",
+          "recommendation": "결제 시작이 결제 행 충돌(유일 제약이든 버전 충돌이든)로 지면 처음부터 다시 판정한다(최대 세 번, 넘으면 INTERNAL_ERROR). 승인 요청이 결제사 호출 전 전이에서 지면 결제사를 부르지 않고 '요청을 받을 때' 판정을 처음부터 다시 한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL",
+              "ref": "CC1"
+            },
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R4"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "ref": "CC3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G5",
+          "category": "규칙 문서와 부딪힘",
+          "severity": "CRITICAL",
+          "location": "plan.md#원칙 점검, docs/conventions/exception.md, optimistic-lock.md",
+          "summary": "설계가 exception.md(결제사 결과 네 갈래, UNKNOWN 표시·차단, 유일 제약 변환 표, 보상 catch 예)와 optimistic-lock.md(retry 없음)와 다른 규칙을 세우는데 규칙 문서를 고칠 계획이 없다",
+          "scenario": "머지 뒤 작업자가 exception.md의 네 갈래대로 토스 401·403·429를 다시 시도할 수 있는 실패로 되돌려 돈이 빠진 결제를 실패로 보이게 하고, 리뷰도 같은 문서로 통과시킨다",
+          "recommendation": "이 작업에서 exception.md·optimistic-lock.md의 해당 절을 새 규칙으로 고친다고 plan.md에 적고 Root Sync에서 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G6",
+          "category": "ADR staging 누락",
+          "severity": "CRITICAL",
+          "location": "adr.md, spec.md#기존 결정과 부딪히는 곳",
+          "summary": "spec.md가 대체한다고 적은 루트 ADR 대부분과 Design에서 정한 돈을 지키는 장치(멱등키=결제 번호, 목록 밖 거절은 확인 중, 자동 재전송 없는 HTTP 클라이언트)의 ADR이 없다",
+          "scenario": "Root Sync가 L1~L4만 옮겨 four-outcomes·reconcile-reauthorize가 accepted로 남고, 다음 작업자가 그것을 근거로 승인을 다시 보내게 되돌린다",
+          "recommendation": "spec.md 표의 줄마다, 그리고 Design에서 고른 장치마다 대체하는 루트 ADR·대안·근거를 adr.md에 staging한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G7",
+          "category": "금전 안전/10분 뒤 그런 결제 없음",
+          "severity": "CRITICAL",
+          "location": "data-model.md#다시 확인한 답으로 정하는 규칙",
+          "summary": "승인 요청 시각 10분 뒤 '그런 결제 없음'이면 FAILED로 끝내는 가져온 규칙에 안전장치가 없다",
+          "scenario": "토스가 승인했지만 조회에 10분 넘게 늦게 보이면 FAILED로 끝나고 다시 조회되지 않아, 같은 주문을 다시 결제하면 돈이 두 번 빠진다",
+          "recommendation": "docs 저장소에 기능 변경 요청(그런 결제 없음으로 실패한 시도를 정해진 기간 계속 다시 확인)하거나, 가져온 spec이 가정으로 받아들인 위험이라는 근거로 반려한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "결제사는 답을 안 줄 수는 있어도 준 답은 맞다고 본다. 승인된 결제를 결제 키 조회가 10분 넘게 못 찾는 것은 결제사가 틀린 답을 주는 경우라 이 설계가 막는 범위 밖이다. 실제로 그런 결제가 없다는 답은 결제 키가 틀렸을 때 나오고, 그때는 돈이 빠지지 않았다."
+          }
+        },
+        {
+          "id": "H1",
+          "category": "토스 응답 나누기/EXPIRED_PAYMENT",
+          "severity": "HIGH",
+          "location": "architecture.md#승인 답",
+          "summary": "승인 가능 시간이 지난 거절(EXPIRED_PAYMENT)을 가져온 전이는 바로 실패의 예로 드는데 설계는 확인 중으로 보낸다",
+          "scenario": "EXPIRED_PAYMENT 뒤 서킷이 열렸거나 다시 확인이 답을 못 받으면 시도가 PENDING으로 남는다",
+          "recommendation": "EXPIRED_PAYMENT를 바로 실패 목록에 넣거나 일부러 뺀 근거를 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH",
+              "ref": "C1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "EXPIRED_PAYMENT는 토스 문서에 없는 코드라 답만으로 승인되지 않았다고 볼 근거가 없다. 그 자리의 다시 확인이 ABORTED를 받아 실패로 끝내므로 결과는 같다."
+          }
+        },
+        {
+          "id": "H2",
+          "category": "추적성/지운 배치를 전제한 요구",
+          "severity": "HIGH",
+          "location": "spec.md#P-FR-006, verification.md#P-SCN-009",
+          "summary": "결제 만료 배치를 지웠는데 P-FR-006·P-SCN-009가 그 배치를 전제로 남아 있다",
+          "scenario": "구현자 A는 P-FR-006대로 배치를 만들고 B는 plan.md대로 지운다",
+          "recommendation": "P-FR-006·P-SCN-009를 주문 만료 배치가 결제할 수 없게 된 주문의 결제 대기를 끝낸다는 내용으로 고친다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH",
+              "ref": "T1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H3",
+          "category": "추적성/플랫폼 시나리오 확인 방법",
+          "severity": "HIGH",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "플랫폼 시나리오 12개에 확인 방법이 없고 경합 시나리오 몇 개는 시나리오 자체가 없다",
+          "scenario": "시크릿 키를 예외 로그에 남겨도 P-SCN-004를 확인할 테스트가 없어 통과한다. P-SCN-001·002를 단위 테스트로만 보면 실제 잠금 거동을 못 잡는다",
+          "recommendation": "표에 확인 방법 칸을 더하고, 경합(주문 만료×승인 요청, 결제 시작×승인 요청, 결제 시작×주문 만료)을 시나리오로 더해 동시성으로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH",
+              "ref": "T2"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC6"
+            },
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "A5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H4",
+          "category": "접근/호출 기록 개인정보",
+          "severity": "HIGH",
+          "location": "architecture.md#토스 HTTP 클라이언트",
+          "summary": "호출 기록에서 가리는 필드가 넷뿐이라 휴대폰 번호·계좌번호·예금주·영수증 링크가 지울 수 없는 행에 남는다",
+          "scenario": "휴대폰 결제 응답 원본이 tbl_pg_call_log.raw_response에 구매자 휴대폰 번호와 함께 저장된다",
+          "recommendation": "호출 기록은 판정·조사에 쓰는 필드만 남기는 허용 목록으로 바꾸고, 읽지 못한 본문은 개인정보 없는 요약만 남긴다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "HIGH",
+              "ref": "A2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H5",
+          "category": "레이어/도메인 정책의 입력 타입",
+          "severity": "HIGH",
+          "location": "data-model.md#다시 확인한 답으로 정하는 규칙",
+          "summary": "PgLookupVerdict의 입력이 application port DTO라 domain이 application에 의존한다",
+          "scenario": "적힌 대로 만들면 ArchitectureRulesTest가 깨지고 피하는 법이 구현자마다 갈린다",
+          "recommendation": "다시 확인한 답·드러난 승인·결제수단을 domain 타입으로 정하고 usecase가 port 결과를 옮겨 넘긴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH",
+              "ref": "DE3"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H6",
+          "category": "불변식/바깥에 보이는 상태",
+          "severity": "HIGH",
+          "location": "data-model.md#주문 결제 가능 판정, architecture.md#결제 시작 흐름",
+          "summary": "결제할 수 없는 주문의 READY를 EXPIRED로 보이는 규칙이 조회에만 걸려 있고 결제 시작·승인 요청 응답과 공유할 자리가 없다",
+          "scenario": "만료 시점 뒤·배치 전 같은 키 결제 시작 재전송에 READY가 나가 웹이 결제창을 다시 연다(F01-SCN-018 위반)",
+          "recommendation": "바깥에 보이는 상태를 계산하는 도메인 메서드 하나를 두고 세 응답이 모두 쓴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH",
+              "ref": "DE4"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "ref": "D3"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H7",
+          "category": "용어/결제할 수 없는 주문 판정",
+          "severity": "HIGH",
+          "location": "data-model.md#주문 결제 가능 판정, #종결 코드",
+          "summary": "isPayable과 종결 코드 ORDER_NOT_PAYABLE이 가져온 '결제할 수 없는 주문'과 다른 뜻을 같은 이름으로 쓴다",
+          "scenario": "결제 완료 주문을 false로 만들면 끝난 시도의 승인 요청에 PAYMENT_ATTEMPT_CLOSED 대신 ORDER_NOT_PAYABLE이 나간다(F01-SCN-035)",
+          "recommendation": "판정을 가져온 용어대로(만료 지났고 확인 중 없는 INIT, 또는 CANCELED. PAID는 아님) 이름·뜻을 적고 REJECTED 종결 코드 이름을 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "ref": "D4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "H8",
+          "category": "시간 기준/10분 규칙의 지금",
+          "severity": "HIGH",
+          "location": "data-model.md#다시 확인한 답으로 정하는 규칙",
+          "summary": "10분 규칙의 '지금'이 다시 확인을 보낸 때인지 처리한 때인지 정해지지 않았다",
+          "scenario": "9분 55초에 보낸 확인을 10분 3초에 처리하며 처리 시각을 쓰면 10분 전에 보낸 확인으로 실패를 확정한다",
+          "recommendation": "다시 확인을 보내기 직전에 읽은 시각을 넘긴다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "ref": "D5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M1",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "결제 시작 흐름 5: 같은 키·다른 주문 동시 도착은 다시 읽은 뒤 2번 판정으로 돌아가 CONFLICT를 낸다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "결제 시작 흐름 5: 같은 키·다른 주문 동시 도착은 다시 읽은 뒤 2번 판정으로 돌아가 CONFLICT를 낸다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "서킷 허락을 호출 직전 한 번만 얻는 지점을 하나로 정한다(5번에서 얻고 markInProgress 뒤 호출)",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "서킷 허락을 호출 직전 한 번만 얻는 지점을 하나로 정한다(5번에서 얻고 markInProgress 뒤 호출)",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "유예 값·간격표 소진 뒤 동작·서킷 임계값을 숫자로 적고 1시간 확정 근거를 적는다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "유예 값·간격표 소진 뒤 동작·서킷 임계값을 숫자로 적고 1시간 확정 근거를 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C5/T3"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "C5/T3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M4",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "용어집을 가져온 용어집 뜻에 맞추고 식별자를 설계 문서와 하나로(중단 정의, PgLookup 갈래, paymentKey·provider API 이름)",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "용어집을 가져온 용어집 뜻에 맞추고 식별자를 설계 문서와 하나로(중단 정의, PgLookup 갈래, paymentKey·provider API 이름)",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C6/DE7"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "C6/DE7"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "정리",
+          "severity": "LOW",
+          "location": "",
+          "summary": "다른 문서의 번호 대신 조건 이름으로 가리킨다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "다른 문서의 번호 대신 조건 이름으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C7"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M6",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "F01-SCN-002 확인: 배포 때 사람이 운영 상점 설정을 확인하고 PR 본문 점검 항목에 올린다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "F01-SCN-002 확인: 배포 때 사람이 운영 상점 설정을 확인하고 PR 본문 점검 항목에 올린다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M7",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "결제 상태 조회 흐름(회원 범위, 없으면 PAYMENT_NOT_FOUND)을 적는다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "결제 상태 조회 흐름(회원 범위, 없으면 PAYMENT_NOT_FOUND)을 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "A3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M8",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "인증 예외 목록의 네이버페이 복귀 경로를 지우고 P-SCN-006은 로그인한 호출로 404",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "인증 예외 목록의 네이버페이 복귀 경로를 지우고 P-SCN-006은 로그인한 호출로 404",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "A4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M9",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "시크릿 키·응답 원본을 앱 로그에 쓰지 않고 Basic 값 마스킹, P-SCN-004는 로그를 잡는 어댑터 테스트",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "시크릿 키·응답 원본을 앱 로그에 쓰지 않고 Basic 값 마스킹, P-SCN-004는 로그를 잡는 어댑터 테스트",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "A5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M10",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "결제 시작과 주문 만료가 겹쳐 취소된 주문에 READY 행이 남을 수 있다 — 남아도 된다고 명시하거나 막는 규칙",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "결제 시작과 주문 만료가 겹쳐 취소된 주문에 READY 행이 남을 수 있다 — 남아도 된다고 명시하거나 막는 규칙",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M11",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "만료 시점 계산을 결제 기한 정책 하나로 모으고 만료 배치도 그것을 쓴다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "만료 시점 계산을 결제 기한 정책 하나로 모으고 만료 배치도 그것을 쓴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M12",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "환불 생성·금액 한도는 Payment가 관문, REJECTED-환불은 reject 한 트랜잭션이라고 aggregate에 적는다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "환불 생성·금액 한도는 Payment가 관문, REJECTED-환불은 reject 한 트랜잭션이라고 aggregate에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE6"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M13",
+          "category": "정리",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "Root Sync에서 규칙 문서의 옛 코드 이름·MDC 키·지운 클래스 예시를 갱신한다",
+          "scenario": "각 검사관 리포트 참조",
+          "recommendation": "Root Sync에서 규칙 문서의 옛 코드 이름·MDC 키·지운 클래스 예시를 갱신한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R6"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "K1",
+          "category": "규칙/코드 주석의 내부 ID",
+          "severity": "CRITICAL",
+          "location": "architecture.md#토스 HTTP 클라이언트, adr.md#ADR-L1",
+          "summary": "타임아웃 옆 코드 주석에 staging ADR 번호 ADR-L1을 적으라고 지시한다",
+          "scenario": "Root Sync에서 L1 번호가 사라져 다음 작업자가 근거를 못 찾고 토스 권고대로 읽기 제한을 60초로 고친다",
+          "recommendation": "주석은 근거를 문장으로 쓴다고 바꾸고, 코드·테스트명에 spec·staging ID를 남기라는 지시를 설계 문서에서 없앤다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R1"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K2",
+          "category": "예외/정상 경로에서 나올 수 없는 승인 값",
+          "severity": "CRITICAL",
+          "location": "architecture.md#토스 응답 나누기, data-model.md#받아들일 수 있는 승인 판정·#다시 확인한 답으로 정하는 규칙",
+          "summary": "승인 금액 0 이하·결제 번호/키가 빈 승인 답을 확정하지 않는 규칙이 빠졌다",
+          "scenario": "DONE인데 totalAmount가 0으로 읽힘 → AMOUNT_MISMATCH reject → 0원 환불로 REJECTED가 되거나, 막으면 승인 뒤 500과 대사마다 같은 예외",
+          "recommendation": "어댑터가 승인으로 보이는 답이라도 금액 0 이하이거나 결제 번호·결제 키가 비면 승인 답은 UNDETERMINED(답 받음), 다시 확인 답은 UNANSWERED로 나누고 어댑터·PgLookupVerdict 테스트로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "ref": "R2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K3",
+          "category": "동시성/경합에 진 경우의 정의",
+          "severity": "HIGH",
+          "location": "architecture.md#승인 요청 흐름·#다시 확인 흐름·#결제 시작 흐름",
+          "summary": "'경합에 졌다'를 낙관 락 충돌로만 정해, 상대 커밋 뒤 새로 읽어 '할 수 없는 전이'를 받는 순서는 다시 판정으로 가지 않는다. 결제 시작의 yieldActiveSlot 상태 분기도 남는다",
+          "scenario": "승인 요청 판정 뒤 주문 만료가 EXPIRED를 커밋 → markInProgress가 전이 불가 예외 → 500이 나가 P-SCN-013의 ORDER_NOT_PAYABLE과 다르다. 결제 시작 4번이 완료 시도를 만나면 계약 밖 PAYMENT_DUPLICATE",
+          "recommendation": "'경합에 졌다'를 버전 충돌과 '다시 읽은 행에서 할 수 없는 전이' 둘로 정의한다. 결제사 호출 전이면 처음부터 다시 판정, 호출 뒤면 다시 읽어 응답한다. 결제 시작·승인 요청의 받을 때 판정은 도메인 정책 하나씩에 두고 yieldActiveSlot 분기는 지운다. 동시성 테스트는 커밋 전·후 두 순서를 재현한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "ref": "CC1"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE9"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K4",
+          "category": "동시성/진 쪽 결과",
+          "severity": "HIGH",
+          "location": "verification.md#P-SCN-014, architecture.md#동시성 정리·#결제 시작 흐름·#승인 요청 흐름",
+          "summary": "진 쪽의 답을 특정 코드 하나로 적었지만 다시 판정한 답은 이긴 쪽 진행에 따라 갈린다",
+          "scenario": "승인 요청이 이기고 결제사가 바로 승인 → 결제 시작은 ORDER_ALREADY_PAID를 받아 P-SCN-014가 깨진다",
+          "recommendation": "진 쪽은 이긴 쪽이 커밋한 상태로 다시 판정한 결과를 받는다고 쓰고, 특정 코드는 이긴 쪽이 확인 중일 때의 예로만 둔다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "ref": "CC2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K5",
+          "category": "트랜잭션 위치/두 시도 확정",
+          "severity": "HIGH",
+          "location": "data-model.md#Aggregate, architecture.md#승인 요청 흐름·#다시 확인 흐름 5·#환불",
+          "summary": "reject+환불 접수 트랜잭션이 PaymentService와 PaymentApprovalService 두 곳으로 적혔고, 두 시도 확정의 메서드와 상대 시도를 읽는 순서가 없다",
+          "scenario": "complete 안에서 PaymentService.reject를 불러 서비스 사이 호출이 생긴다. 상대 시도를 먼저 읽으면 REPEATABLE READ 스냅숏 때문에 완료된 Y를 확인 중으로 보고 받아들이지 않음을 시도한다",
+          "recommendation": "주문을 잠그는 확정은 모두 PaymentApprovalService의 이름 있는 메서드가 리포지토리·도메인을 직접 다룬다. 상대 orderId는 트랜잭션 전에 따로 읽고, 트랜잭션 안에서는 주문 잠금 뒤 처음 상대 시도를 읽어 버전 검사로 저장한다. 'X가 드러낸 Y 승인과 Y 자신의 확정이 겹쳐도 Y는 하나로, 환불 접수는 많아야 한 번' 동시성 시나리오를 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R4"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC4"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K6",
+          "category": "규칙 문서 고칠 목록 누락",
+          "severity": "HIGH",
+          "location": "plan.md#원칙 점검",
+          "summary": "exception.md·optimistic-lock.md의 부딪히는 대목 몇 곳이 고칠 목록에 없고, 새 retry의 상한·backoff가 없다",
+          "scenario": "Root Sync 뒤 '이력이 비었다는 것만으로 실패를 확정하지 않는다'가 남아 10분 규칙을 되돌리는 근거가 된다",
+          "recommendation": "exception.md(낙관 락 409, UNKNOWN 해소·표시·차단)와 optimistic-lock.md(4의 맥락별 목록, 3.4 backoff)를 목록에 더하고, 결제 시작·다시 확인 4의 상한·backoff와 초과 처리를 architecture.md에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "K7",
+          "category": "ADR staging 누락",
+          "severity": "HIGH",
+          "location": "adr.md, spec.md#기존 결정과 부딪히는 곳",
+          "summary": "이 설계가 바꾸는 루트 ADR 다섯 개가 대체 대상에 없다",
+          "scenario": "pr410-gateway-fault-decided-by-adapter가 accepted로 남아 '읽지 못한 2xx'를 다시 서킷 실패로 센다",
+          "recommendation": "pr410-gateway-fault-decided-by-adapter, pr305-pg-adapter-boundary-and-read-timeout, pr305-attempt-request-reconcile-vocabulary, pr305-reconcile-three-timestamps-and-precommit, pr410-approval-circuit-breaker-only를 해당 staging ADR과 spec.md 표에 적고, 서킷이 세는 실패 기준을 ADR-L5에 싣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R6"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M1",
+          "category": "ADR 대체 방식",
+          "severity": "MEDIUM",
+          "location": "adr.md#L2·L3·L7·L8·L9",
+          "summary": "'…부분만 대체'로 적어 그대로 남는 결정을 옮길 계획이 없다",
+          "scenario": "옛 ADR의 남는 결정이 superseded 문서에만 남는다",
+          "recommendation": "일부만 바꾸는 루트 ADR마다 남는 결정을 합쳐 새 ADR에 쓴다고 적고 시점을 Root Sync로 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R7"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "쓰이지 않는 코드",
+          "severity": "MEDIUM",
+          "location": "architecture.md#바뀌는 것 한눈에, adr.md#ADR-L2",
+          "summary": "READY 뒤 환불 전이와 그 ArchUnit 규칙을 남길지 지울지 없다",
+          "scenario": "환불 전송을 지우면 RefundService 전이 7개가 쓰이지 않거나, 지우면 ArchUnit·package-structure.md가 낡는다",
+          "recommendation": "지운다. ArchUnit refundSuccessIsRecordedOnlyWhereTheRefundTransitions와 package-structure.md 해당 줄을 고칠 목록에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R5"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "사용자 결정: READY 뒤 환불 전이를 지금 지운다"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "테스트/sandboxTest",
+          "severity": "MEDIUM",
+          "location": "verification.md",
+          "summary": "토스 테스트 환경으로 확인하는 실패 갈래가 하나뿐이다",
+          "scenario": "에러 본문을 잘못 읽어도 흉내 서버가 같이 틀려 통과한다",
+          "recommendation": "결제창 없이 만들 수 있는 실패 답(잘못된 시크릿 키, 없는 결제 키로 승인·조회)을 sandboxTest로 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R8"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M4",
+          "category": "부분 실패/호출 기록 커밋 실패",
+          "severity": "MEDIUM",
+          "location": "architecture.md#승인 요청 흐름",
+          "summary": "8번 실패 갈래가 없고, 허락 전인 5번에도 허락을 돌려준다고 적었다",
+          "scenario": "호출 기록 insert 실패 시 구현마다 기록 없이 부르거나 허락을 안 돌려줘 반열림 서킷이 닫히지 않는다",
+          "recommendation": "6번 뒤 부르지 않고 끝나는 모든 갈래에서 허락을 돌려주고, 8번이 실패하면 부르지 않고 다시 읽어 200 PENDING(다시 읽기 실패면 INTERNAL_ERROR), 대사가 회수한다. '5나'를 지운다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "시나리오 범위",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-015",
+          "summary": "경합한 결제 시작 자신의 응답은 READY라 '응답에 중단으로 보인다'를 지킬 수 없다",
+          "scenario": "만료 배치와 겹친 결제 시작이 READY로 답한다",
+          "recommendation": "'그 뒤의 응답과 조회에 중단'으로 좁히고, 이어지는 승인 요청이 ORDER_NOT_PAYABLE이라 승인이 나가지 않는다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC6"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M6",
+          "category": "측정 기준/1시간 확정",
+          "severity": "MEDIUM",
+          "location": "plan.md#기술 맥락, architecture.md#다시 확인 흐름",
+          "summary": "1시간 확정의 조건이 문서마다 다르고, 근거가 가상계좌(WAITING_FOR_DEPOSIT)를 빼며, 알림 기준(만든 때)이 승인 요청 시각과 다르다",
+          "scenario": "가상계좌가 켜진 채 배포되면 PENDING이 며칠 가고, 결제 시작 55분 뒤 승인 요청한 정상 시도가 5분 뒤 알림을 낸다",
+          "recommendation": "plan에 '결제사가 다시 확인에 응답하는 동안'과 가상계좌가 꺼져 있다는 전제(배포 점검)를 적고, 알림 기준을 승인 요청 시각부터 1시간으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL4"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M7",
+          "category": "순서/결제 시작 입력 판정",
+          "severity": "MEDIUM",
+          "location": "architecture.md#결제 시작 흐름·#승인 요청 흐름 1",
+          "summary": "결제 시작에 입력·결제 방식 판정 단계가 없고, 승인 요청 1번의 본문·경로 형식 순서가 없다",
+          "scenario": "없는 주문에 NAVERPAY로 결제 시작 → ORDER_NOT_FOUND가 나가 계약의 PAYMENT_PG_NOT_SUPPORTED와 다르다",
+          "recommendation": "결제 시작 앞에 입력 → 결제 방식 → 주문 순서를 적고, 승인 요청은 본문 검증을 경로 형식보다 앞에 둔다. 정본은 upstream '요청을 받을 때'",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M8",
+          "category": "용어/결제사 장애",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-005, verification.md#P-SCN-010",
+          "summary": "'결제사 장애'가 용어집(503)과 P-FR-005·P-SCN-010(서킷이 세는 실패)에서 다르다",
+          "scenario": "승인 5xx를 결제사 장애로 읽어 503을 내면 확인 중이어야 할 시도가 결제 대기로 남는다",
+          "recommendation": "P-FR-005·P-SCN-010을 '서킷이 세는 실패(gatewayFault)'로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M9",
+          "category": "충돌/결제할 수 없는 주문이 생기는 길",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L8, spec.md#Clarifications·#P-FR-006, plan.md#구조 결정, verification.md#P-SCN-009",
+          "summary": "'주문 만료뿐', '주문 만료 배치로만 끝난다'가 주문 포기와 새 결제 시작·승인 요청 전이와 어긋난다",
+          "scenario": "주문 포기 뒤 결제 대기를 끝내는 코드를 넣는 구현과 안 넣는 구현으로 갈린다",
+          "recommendation": "길은 주문 만료와 주문 포기이고, 만료 배치는 만료 주문의 결제 대기를 끝내며 포기된 주문의 결제 대기는 READY로 남되 중단으로 보인다고 한 번 적는다. '~로만 끝난다'는 '시도의 나이로 끝나지 않는다'로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M10",
+          "category": "충돌/결제 시작 동시 도착",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3, spec.md#Clarifications",
+          "summary": "L3·Clarifications는 진 요청이 그 키의 시도를 받는다고 하고, 흐름과 L9는 다시 판정한다",
+          "scenario": "같은 키·다른 주문 동시 도착에서 다른 주문의 시도가 200으로 나간다",
+          "recommendation": "L3과 Clarifications를 '처음부터 다시 판정(ADR-L9). 같은 주문이면 이긴 시도, 다른 주문이면 PAYMENT_IDEMPOTENCY_KEY_CONFLICT'로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M11",
+          "category": "미해소처럼 읽히는 중복 결정",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "같은 질문의 앞 답이 '다시 이야기하기로 했다'로 끝나 결정 전처럼 읽힌다",
+          "scenario": "앞 줄만 본 사람이 조회 우선 설계를 아직 열린 안으로 본다",
+          "recommendation": "대체된 앞 답에 '뒤 Design 결정이 대신한다'를 붙인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL6"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M12",
+          "category": "용어/이름 겹침",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드·#토스 응답 나누기, adr.md#ADR-L8",
+          "summary": "지울 오류 코드 이름이 남길 종결 코드와 같고, 다시 확인의 '전송 실패'가 정의되지 않았고, 쓰지 않는 말 '결제 만료'를 쓴다",
+          "scenario": "오류 코드를 지우며 종결 코드 PAYMENT_KEY_MISMATCH까지 지운다",
+          "recommendation": "응답 오류 코드로서의 이름이고 종결 코드는 남는다고 적고, '전송 실패'를 '연결 실패·읽기 시간 초과'로, '결제 만료 배치'를 ExpirePaymentUseCase로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL7"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M13",
+          "category": "전이 캡슐화/Payment 공개 메서드",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Aggregate",
+          "summary": "Payment 공개 메서드가 다 정해지지 않아 recordApproval·openRejectionRefund·시도 번호 메서드가 남고, 다시 확인의 FAILED 전이에 메서드·인자가 없다",
+          "scenario": "다른 번호의 '더는 승인될 수 없음' 답이면 fail(closeCode, detail)이 orderId를 못 받아 거절 사유를 비우지 못한다",
+          "recommendation": "공개 메서드를 빠짐없이 적는다. 다시 확인 FAILED는 PgLookupOutcome·PgApproval을 받고, recordApproval은 감추고, 환불을 여는 길은 reject 하나로, recordRequested·recordRetryableFailure·pgIdempotencyKey는 지울 목록에",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE8"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M14",
+          "category": "부분 커밋/번호에 맞는 시도 없음",
+          "severity": "MEDIUM",
+          "location": "data-model.md#다시 확인한 답으로 정하는 규칙, architecture.md#다시 확인 흐름",
+          "summary": "운영자 알림을 FAILED와 같은 트랜잭션에 두는지 커밋 뒤에 보내는지 두 문서가 다르다",
+          "scenario": "커밋 뒤 알림 전에 서버가 멈추면 승인된 돈이 closeDetail에만 남는다",
+          "recommendation": "트랜잭션 안에서는 종결 코드와 closeDetail만 남기고 알림은 커밋 뒤에 보낸다. 우리 결제 번호에 없는 승인은 결제사가 틀린 답을 주는 경우라 알림이 빠질 수 있음을 받아들인다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D7"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "사용자 결정: 알림은 커밋 뒤, 빠질 수 있음을 받아들인다"
+          }
+        },
+        {
+          "id": "M15",
+          "category": "로그/예외 경로",
+          "severity": "MEDIUM",
+          "location": "architecture.md#토스 HTTP 클라이언트, verification.md#P-SCN-004",
+          "summary": "마스킹과 P-SCN-004가 예외 stack trace와 'Basic <값>'을 덮지 못한다",
+          "scenario": "해석 실패 예외의 본문 조각(휴대폰 번호)이 stack trace에 찍히고, Basic 키워드만 가려 base64가 남는다",
+          "recommendation": "어댑터는 예외를 남길 때 예외 종류·HTTP 상태만 남기고, Basic은 값 전체를 가리는 별도 패턴으로 하며, P-SCN-004에 해석 실패·전송 실패를 넣어 메시지·throwable·MDC를 본다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "AC1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M16",
+          "category": "추적성/결제 키 200자",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-004, verification.md#P-SCN-007",
+          "summary": "결제 키 200자 제한을 확인하는 시나리오가 없다",
+          "scenario": "pg_payment_key를 64자로 두면 긴 토스 키가 잘려 다시 확인이 엉뚱한 결제를 가리킨다",
+          "recommendation": "P-SCN-007에 200자 키가 잘리지 않고 저장·조회된다를 통합으로, 승인 본문 길이 경계(1·200 통과, 201 INVALID_REQUEST)를 슬라이스로 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T1"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L1",
+          "category": "용어집",
+          "severity": "LOW",
+          "location": "data-model.md#용어집",
+          "summary": "다시 확인한 답·결제 멱등 키 정의가 가져온 용어집과 어긋나고 바깥에 보이는 상태가 없다",
+          "scenario": "'답 없음'도 다시 확인한 답으로 세게 된다",
+          "recommendation": "'답 없음'은 코드 값이라 notes에 두고 정의는 네 가지로, 멱등 키 정의를 가져온 뜻으로, 바깥에 보이는 상태를 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE10"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L2",
+          "category": "입출력 타입",
+          "severity": "LOW",
+          "location": "data-model.md#받아들일 수 있는 승인 판정·#바깥에 보이는 상태·#주문 결제 가능 판정",
+          "summary": "ApprovalAcceptance 입력에 주문 금액이 없고 visibleState 반환 타입과 OrderPaymentDeadline 패키지가 없다",
+          "scenario": "visibleState가 PaymentView를 돌려주면 domain이 application에 기댄다",
+          "recommendation": "주문 금액을 입력에 넣고, visibleState의 domain 값 타입과 refundAmount 출처, OrderPaymentDeadline의 order domain 패키지를 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE11"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "L3",
+          "category": "시간 경계",
+          "severity": "LOW",
+          "location": "data-model.md#다시 확인한 답으로 정하는 규칙·#주문 결제 가능 판정",
+          "summary": "같은 시각일 때 10분 '이후'와 만료 '이전'이 가져온 문장과 다르게 읽힌다",
+          "scenario": "정확히 10분째 다시 확인을 설계는 실패로, 가져온 문장은 확인 중으로 둔다",
+          "recommendation": "가져온 문장대로 10분은 '지난 뒤'(같은 시각은 확인 중), 만료는 '만료 시점 전'(같은 시각은 결제할 수 없음)으로 정하고 SCN-069 테스트에 같은 시각을 넣는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "ref": "D8"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "findings": [
+        {
+          "id": "H1",
+          "category": "동시성/승인 요청×기존 주문 포기",
+          "severity": "HIGH",
+          "location": "data-model.md#주문 결제 가능 판정, architecture.md#동시성 정리",
+          "summary": "기존 주문 포기가 결제 대기 시도를 건드리지 않아 승인 요청과 겹치면 막을 행이 없다",
+          "scenario": "승인 요청 판정 직후 포기가 CANCELED 커밋 → markInProgress가 충돌 없이 커밋돼 승인이 나가고 받아들이지 않음+환불 READY. 반대 순서면 확인 중 시도가 있는 주문이 CANCELED",
+          "recommendation": "주문을 결제할 수 없게 만드는 모든 길은 같은 트랜잭션에서 그 주문의 READY 시도를 낙관 락으로 중단시킨다. 포기 쪽은 F07이 지킬 제약으로 넘기고 P-SCN-013을 두 길로 넓힌다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "ref": "CC1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "사용자 결정: 포기 쪽은 F07이 지킬 제약으로 넘긴다"
+        },
+        {
+          "id": "H2",
+          "category": "낙관 락/retry backoff",
+          "severity": "HIGH",
+          "location": "architecture.md#승인 요청 흐름·#결제 시작 흐름·#다시 확인 흐름, adr.md#ADR-L9",
+          "summary": "다시 판정의 횟수 표현과 backoff가 세 흐름에서 다르고 backoff 값이 없다",
+          "scenario": "구현마다 3번째 패배에 500을 내거나 4번째까지 허용하고, backoff를 넣거나 빼 리뷰에서 막힌다",
+          "recommendation": "세 흐름 모두 '처음 판정을 포함해 최대 세 번, 시도 사이 10~50ms 무작위 backoff'로 한 곳(ADR-L9)에서 정하고 나머지가 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R1"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC2"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL1"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "H3",
+          "category": "의존 방향/accepted ADR",
+          "severity": "HIGH",
+          "location": "data-model.md#요청을 받을 때 판정·#받아들일 수 있는 승인 판정",
+          "summary": "결제 도메인 정책이 주문 타입·상태를 받아 pr262(payment.domain은 order를 모른다)와 어긋난다",
+          "scenario": "구현마다 Order를 결제 도메인에 들이거나 completePayment 예외로 판정해 주문 상태 판정이 두 곳이 된다",
+          "recommendation": "정책 입력을 결제 쪽 값(주문 결제 완료 여부, 결제할 수 없음 여부, 주문 금액)으로 바꾸고 usecase가 주문에서 읽어 넘긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "H4",
+          "category": "ADR staging 누락",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L2·L8·L9·L5, spec.md#기존 결정과 부딪히는 곳",
+          "summary": "바뀌는데 대체 대상에 없는 accepted ADR이 더 있다(pr245 skip, pr344 order-expiry-closes-payment, pr305 pg-call-log, 환불 성공 기록·금액 가드·환불 대사 ADR 여덟)",
+          "scenario": "Root Sync 뒤 pr305-pg-call-log가 남아 호출 기록에 응답 원본을 되살린다. pr431 refund-succeeded가 남아 F02가 ArchUnit 보호를 믿는다",
+          "recommendation": "이름으로 각 staging ADR 대체 대상에 넣고, spec.md 표는 adr.md를 정본으로 가리키게 한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R3"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R4"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL4"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "H5",
+          "category": "ADR 대체 방식",
+          "severity": "HIGH",
+          "location": "adr.md#머리 문단·L6·L8",
+          "summary": "통지 기준 변경 결정에 staging ADR이 없고, 대체 괄호가 바뀌는 결정을 다 가리키지 않으며 옛 ADR 하나가 새 ADR 둘에 걸린다",
+          "scenario": "Root Sync가 '통지는 created_at'을 남는 결정으로 옮겨 다음 작업자가 되돌린다",
+          "recommendation": "통지 기준을 staging ADR(L10)로 적고, 괄호에 바뀌는 결정을 빠짐없이 적고, 옛 ADR 하나는 새 ADR 하나가 대체하게 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "H6",
+          "category": "규칙 문서 고칠 목록 누락",
+          "severity": "HIGH",
+          "location": "plan.md#원칙 점검",
+          "summary": "exception.md '결제 결과 UNKNOWN'의 표시 첫 두 줄과 차단 첫 줄이 목록에 없다",
+          "scenario": "남은 '차단' 첫 줄을 근거로 확인 중 시도의 재승인 요청을 409로 고쳐 200 PENDING이 깨진다",
+          "recommendation": "세 줄을 목록에 이름으로 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R6"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M1",
+          "category": "불변식/바깥에 보이는 상태",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L8, data-model.md#바깥에 보이는 상태",
+          "summary": "남은 READY가 결제 API에서는 중단이지만 주문 목록·상세(OrderPaymentReaderAdapter)에서는 READY로 보인다",
+          "scenario": "결제 시작과 주문 만료가 겹친 주문 상세가 영영 READY를 보인다",
+          "recommendation": "사용자 결정 대상",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "사용자 결정: 주문 목록·상세도 지금 같은 판정으로 맞춘다"
+        },
+        {
+          "id": "M2",
+          "category": "전이 캡슐화",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Aggregate, architecture.md#승인 요청 흐름 9",
+          "summary": "다른 번호 승인이 드러나 이 시도가 실패하는 메서드가 PgLookupAnswer만 받아 승인 답 경로가 없고, completeOtherAndFail 인자가 없다",
+          "scenario": "구현마다 가짜 PgLookupAnswer를 만들거나 새 메서드를 둔다",
+          "recommendation": "PgApproval을 받는 failByRevealedOther(PgApproval) 하나로 정해 승인 답·다시 확인 답이 함께 쓰고, completeOtherAndFail 인자를 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE13"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M3",
+          "category": "불변식 관문",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Aggregate",
+          "summary": "받아들이지 않음과 환불 접수가 reject·openRejectionRefund 두 호출로 나뉘고 PgApproval에 생성 관문이 없다",
+          "scenario": "reject만 부르면 환불 없는 REJECTED, 반대면 SUCCEEDED에 환불",
+          "recommendation": "reject가 전이와 함께 환불을 만들어 돌려주게 해 길을 하나로 하고, PgApproval은 정적 팩토리에서 금액 1 이상·번호·키를 검사한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE12"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M4",
+          "category": "옛 규칙 잔존",
+          "severity": "MEDIUM",
+          "location": "architecture.md#바뀌는 것 한눈에",
+          "summary": "Order.checkPayable, PaymentPostProcessPolicy의 만료 기준·만든 시각 통지 기준이 지울·바꿀 목록에 없다",
+          "scenario": "checkPayable이 남아 결제 완료 주문에 계약 밖 코드가 나간다",
+          "recommendation": "지우는 것에 넣고 통지 기준은 정책 메서드와 통지 질의에서 승인 요청 시각으로 바꾼다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE14"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M5",
+          "category": "거절 사유/결제 번호 없는 답",
+          "severity": "MEDIUM",
+          "location": "data-model.md#거절 사유를 정하는 법",
+          "summary": "답에 orderId가 없을 때 비우는지가 두 가지로 읽힌다",
+          "scenario": "그런 결제 없음으로 실패할 때 승인 답 문구를 비우는 구현과 보이는 구현이 갈린다",
+          "recommendation": "'답에 orderId가 있고 이 시도의 것이 아니면 비운다'로 좁히고 단위 테스트를 넣는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D3"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M6",
+          "category": "서킷 허락",
+          "severity": "MEDIUM",
+          "location": "architecture.md#승인 요청 흐름·#다시 확인 흐름",
+          "summary": "다시 확인용 허락의 보고·반납 규칙이 없고, 허락 전인 5번에도 돌려준다는 문구가 남았다",
+          "scenario": "반열림 서킷에서 다시 확인 허락이 새어 서킷이 닫히지 않는다",
+          "recommendation": "'결제사를 부를 때마다 받은 허락은 부르면 결과로 보고하고 부르지 않고 끝나면 돌려준다' 한 줄로 두 호출에 걸고, 허락 문구는 7에서 진 경우에만",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M7",
+          "category": "입력 검증",
+          "severity": "MEDIUM",
+          "location": "architecture.md#결제 시작 흐름, api-spec.md",
+          "summary": "결제 시작 1번이 본문만 가리켜 Idempotency-Key 헤더 제약이 빠져 보인다",
+          "scenario": "헤더 없는 요청이 주문 조회까지 가 다른 답을 받는다",
+          "recommendation": "'헤더·본문이 입력 제약을 어기면'으로 바꾸고 api-spec에 한 줄, 슬라이스로 확인",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M8",
+          "category": "종결 코드 표",
+          "severity": "MEDIUM",
+          "location": "data-model.md#종결 코드",
+          "summary": "PG_DECLINED 행에 번호 조건이 없어 규칙 표와 다르다",
+          "scenario": "더는 승인될 수 없음+다른 번호의 closeCode가 갈린다",
+          "recommendation": "PG_DECLINED에 '답의 번호가 이 시도의 것'을 붙인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M9",
+          "category": "규칙 문서 고칠 목록/예시",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "지운 흐름을 가리키는 규칙 문서 예시들이 목록에 없고 testing.md 항목이 없다",
+          "scenario": "logging.md 예시대로 5xx 재시도·응답 본문 DEBUG 로그를 넣는다",
+          "recommendation": "exception·optimistic-lock·logging·testing·package-structure의 해당 대목을 목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R7"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M10",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "retry 자리가 package-structure.md(Service private)와 optimistic-lock.md(tx 밖 orchestrator)로 다르다",
+          "scenario": "Service 안으로 옮기면 rollback-only로 500",
+          "recommendation": "optimistic-lock.md대로 usecase(tx 밖)에 두고 package-structure.md 해당 줄을 목록에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R8"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "사용자 결정: 재시도 루프는 트랜잭션 밖 usecase에 둔다"
+        },
+        {
+          "id": "M11",
+          "category": "시나리오 확인 방법",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-017",
+          "summary": "PgLookupVerdict 단위로는 접힌 값을 다룰 수 없다",
+          "scenario": "빈 테스트가 된다",
+          "recommendation": "어댑터(접힘)+통합(접힌 답 받은 시도가 확인 중)으로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M12",
+          "category": "요구 없는 시나리오",
+          "severity": "MEDIUM",
+          "location": "spec.md#플랫폼 요구, verification.md#P-SCN-017·018",
+          "summary": "P-SCN-017·018을 받치는 플랫폼 요구가 없다",
+          "scenario": "리뷰에서 요구에 없는 동작으로 지운다",
+          "recommendation": "P-FR-009로 두 보장을 적고 두 시나리오가 가리키게 한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M13",
+          "category": "확인 방법이 설계 근거를 재현 못함",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-003",
+          "summary": "끊긴 keep-alive POST 재전송을 재현하지 않는다",
+          "scenario": "HttpURLConnection을 써도 통과",
+          "recommendation": "흉내 서버가 앞 응답 뒤 연결을 닫은 뒤 다시 부르면 받은 요청이 한 번인 어댑터 케이스를 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T3"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M14",
+          "category": "로그 확인 범위",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-004",
+          "summary": "P-SCN-004가 승인과 다시 확인 두 호출을 다 덮는다고 정하지 않았다",
+          "scenario": "조회 응답 해석 실패 로그에 휴대폰 번호가 남아도 통과",
+          "recommendation": "경우마다 두 호출을 다 부른다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "A1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L1",
+          "category": "용어·참조",
+          "severity": "LOW",
+          "location": "architecture.md, data-model.md, adr.md#ADR-L1",
+          "summary": "활성 시도 정의 없음, 없는 절 참조, 남은 따옴표, ADR-L1 결제사 장애, 받아들일 수 있는 승인·돌려줄 금액 용어, 승인 요청 시각 notes, PgLookupOutcome 값·패키지·PgLookupVerdict 반환 타입",
+          "scenario": "구현마다 해석이 갈린다",
+          "recommendation": "용어집·참조를 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "CL6"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE16"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE17"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L2",
+          "category": "결제창 금액 판정",
+          "severity": "LOW",
+          "location": "data-model.md#요청을 받을 때 판정",
+          "summary": "결제창 금액 줄만 정책 밖이고 failBeforeCall은 인자가 없다",
+          "scenario": "지금은 결과 같음",
+          "recommendation": "failBeforeCall(windowAmount, orderAmount)가 직접 확인한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE15"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L3",
+          "category": "서술 범위",
+          "severity": "LOW",
+          "location": "data-model.md#주문 결제 가능 판정, adr.md#ADR-L8, spec.md, plan.md",
+          "summary": "'결제할 수 없는 주문이 생기는 길' 문장이 모든 길을 세지 못하고, 포기 확인 위치가 없다",
+          "scenario": "CANCELED를 포기·만료 결과로만 가정",
+          "recommendation": "'결제 대기가 남는 결제할 수 없는 주문'으로 좁히고 포기 경로 확인은 F07이라 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "ref": "D4"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "LOW",
+              "ref": "T4"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L4",
+          "category": "번호로 가리킴",
+          "severity": "LOW",
+          "location": "architecture.md, plan.md, data-model.md",
+          "summary": "다른 문서를 장·단계 번호로 가리킨다",
+          "scenario": "절이 바뀌면 엉뚱한 곳",
+          "recommendation": "절 제목으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW",
+              "ref": "R9"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "findings": [
+        {
+          "id": "H1",
+          "category": "ADR staging 누락",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L7·L8",
+          "summary": "pr305-payment-active-slot-acquire-at-start(되돌리는 경로를 만들지 않는다)와 pr389-order-query-contract-status-names(주문 조회 상태 접기)가 대체 대상에 없다",
+          "scenario": "pr389가 남아 다음 작업자가 주문 조회를 되돌려 취소된 주문이 다시 READY로 보인다",
+          "recommendation": "전수 대조 뒤 이름으로 L7·L8에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "전수 대조로 이름 배정"
+        },
+        {
+          "id": "H2",
+          "category": "ADR 대체 괄호 누락",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L3·L10·L11",
+          "summary": "괄호가 옛 ADR의 바뀌는 결정을 다 가리키지 않는다(reconcile-three의 attempt_seq·발송 시간 조건·환불 시각, pg-call-log의 한 테이블·이력 조회, pr433의 끝내 실패 409)",
+          "scenario": "Root Sync가 빠진 결정을 남는 결정으로 옮겨 attempt_seq를 되살린다",
+          "recommendation": "옛 ADR Decision·Consequences를 문장 단위로 대조해 괄호를 채운다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "괄호 채움"
+        },
+        {
+          "id": "H3",
+          "category": "ADR 대체 방식",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L2·L4",
+          "summary": "L2·L4 포괄 문구가 겹쳐 옛 ADR 하나가 새 ADR 둘에 걸린다(pr220-unknown-already-complete-extension 등)",
+          "scenario": "pr220 Status에 링크 둘, 200 PENDING 결정이 어느 새 ADR에도 없다",
+          "recommendation": "포괄 문구를 지우고 이름으로 하나씩 배정, 빠진 새 결정은 맡을 ADR 본문에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R3"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "포괄 문구 삭제, pr220은 L6에 배정하고 200 PENDING 결정을 L6 본문에 더함. 사용자 결정: 대체 목록을 지금 빠짐없이 채운다"
+        },
+        {
+          "id": "M1",
+          "category": "요구 없는 시나리오",
+          "severity": "MEDIUM",
+          "location": "spec.md#플랫폼 요구, verification.md#P-SCN-003·004",
+          "summary": "로그·호출 기록·자동 재전송 금지를 받치는 P-FR이 없다",
+          "scenario": "리뷰에서 요구 없는 동작으로 지운다",
+          "recommendation": "P-FR-010을 더하고 두 시나리오가 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M2",
+          "category": "호출 기록 개인정보",
+          "severity": "MEDIUM",
+          "location": "db-schema.md",
+          "summary": "raw_response가 허용 필드만 담는다는 것이 db-schema.md에 없다",
+          "scenario": "루트 db-schema의 '응답 원본 그대로'가 남아 F02가 원본을 저장한다",
+          "recommendation": "tbl_pg_call_log 줄에 ADR-L11 내용을 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "AC1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "사용자 결정: 결제 키 조회는 호출 기록에 남기지 않는다(callRecord를 승인 결과에만)"
+        },
+        {
+          "id": "M3",
+          "category": "판정 입력 출처",
+          "severity": "MEDIUM",
+          "location": "data-model.md#주문 결제 가능 판정, architecture.md#주문 목록·상세의 결제 상태",
+          "summary": "isUnpayable의 hasPendingPayment 출처가 없고 주문 목록만 '늘 거짓'",
+          "scenario": "SUPERSEDED 시도 A·확인 중 B·만료 지남에서 A 승인 요청이 ORDER_NOT_PAYABLE(F01-SCN-035 위반)",
+          "recommendation": "언제나 그 주문의 활성 시도가 확인 중인지로 구한다고 한 곳에 적고 '늘 거짓'을 지운다. F01-SCN-035 통합에 그 경우를 넣는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL2"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE18"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M4",
+          "category": "포기 전이",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Aggregate·#종결 코드",
+          "summary": "기존 주문 포기가 결제 대기를 끝내는 전이·종결 코드가 없다",
+          "scenario": "F07이 ORDER_EXPIRED를 재사용해 포기가 주문 만료로 기록된다",
+          "recommendation": "전이 줄에 포기(F07): tryExpire, 종결 코드는 F07이 정한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL3"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE21"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M5",
+          "category": "승인 요청 시각",
+          "severity": "MEDIUM",
+          "location": "data-model.md#용어집·#Aggregate, db-schema.md",
+          "summary": "정의와 notes가 어긋나고 확인 중 시도에 이 값이 있다는 불변식이 없다",
+          "scenario": "값이 빈 IN_PROGRESS가 대사·통지에 모두 안 잡힌다",
+          "recommendation": "정의를 markInProgress 기준으로 바꾸고 불변식·db-schema 비고를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "CL4"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M6",
+          "category": "대사 대상과 유예",
+          "severity": "MEDIUM",
+          "location": "architecture.md#다시 확인 흐름",
+          "summary": "유예가 UNKNOWN에도 걸리는지 두 가지로 읽힌다",
+          "scenario": "요청 안 다시 확인 중에 대사가 같은 시도를 집는지 구현이 갈린다",
+          "recommendation": "UNKNOWN은 유예 없이(지금 코드), IN_PROGRESS만 유예로 적고 근거를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "CL1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "옛 ADR(reconcile-three-timestamps)의 '결과를 모르는 건에는 유예를 두지 않는다'를 따른다"
+        },
+        {
+          "id": "M7",
+          "category": "돌려줄 금액",
+          "severity": "MEDIUM",
+          "location": "data-model.md#용어집·#Aggregate",
+          "summary": "돌려줄 금액과 환불 접수가 서로를 가리켜 금액이 없다",
+          "scenario": "주문 금액으로 환불을 열어 차액이 돌아가지 않는다(F01-SCN-042)",
+          "recommendation": "드러난 승인의 승인 금액 전부로 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE19"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M8",
+          "category": "경합 재현",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-013·014",
+          "summary": "failBeforeCall이 경합에 지는 순서를 재현하지 않는다",
+          "scenario": "충돌을 놓친 구현이 INTERNAL_ERROR를 내도 통과",
+          "recommendation": "두 시나리오에 markInProgress·failBeforeCall 각각 커밋 전·후 순서를 넣는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M9",
+          "category": "규칙 문서 고칠 목록",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "optimistic-lock.md '판정을 통과시키는 루트는…'의 환불 성공 예, exception.md '보상 catch 안의 2차 작업' 첫 예가 목록에 없다",
+          "scenario": "F02가 지운 전이·커밋 뒤 발송을 되살린다",
+          "recommendation": "두 대목을 목록에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R4"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L1",
+          "category": "용어",
+          "severity": "LOW",
+          "location": "data-model.md, verification.md",
+          "summary": "'전송 실패'가 세 곳에 남았다",
+          "scenario": "읽기 시간 초과 로그 검사가 빠진다",
+          "recommendation": "'연결 실패·읽기 시간 초과'로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "CL5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L2",
+          "category": "만료 경계",
+          "severity": "LOW",
+          "location": "data-model.md#용어집",
+          "summary": "용어집 '만료 시점이 지났고'가 판정 절의 같은 시각 포함과 다르다",
+          "scenario": "now > expiresAt 구현",
+          "recommendation": "'만료 시점이거나 그 뒤'로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "CL6"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L3",
+          "category": "용어 식별자",
+          "severity": "LOW",
+          "location": "data-model.md#용어집",
+          "summary": "활성 시도 code_identifier가 DB 열이다",
+          "scenario": "DB 쿼리에 기댄 판정이 둘이 된다",
+          "recommendation": "PaymentStatus.holdsActiveSlot()로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW",
+              "ref": "DE20"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L4",
+          "category": "표기",
+          "severity": "LOW",
+          "location": "architecture.md#승인 요청 흐름",
+          "summary": "4번이 '시도와 주문으로'라 적어 주문 타입을 넘기는 것으로 읽힌다",
+          "scenario": "결제 domain이 주문을 알게 된다",
+          "recommendation": "'시도와 주문이 결제할 수 없는지로'로 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW",
+              "ref": "R5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "findings": [
+        {
+          "id": "H1",
+          "category": "ADR 대체 괄호·누락",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L7·L8",
+          "summary": "승인 확정 재설계와 부딪히는 옛 결정 넷(single-tx-rejected-status의 환불 조건 없이 먼저·종착이어도 환불, refund-independent-aggregate의 종착이어도 누적액, transaction-service-domain-boundary의 반려를 결제 서비스에, pr262 facade)이 빠졌다",
+          "scenario": "Root Sync가 '종착이어도 환불은 만든다'를 새 ADR에 옮겨 F02가 reject를 고치면 PAID 주문에 환불이 나간다",
+          "recommendation": "괄호와 목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "ref": "R1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M1",
+          "category": "도메인 정책 입력",
+          "severity": "MEDIUM",
+          "location": "data-model.md#받아들일 수 있는 승인 판정, adr.md#ADR-L7",
+          "summary": "'같은 주문의 다른 완료 유무' 입력은 활성 시도 불변식과 코드 순서 때문에 결과를 못 바꾸는데 ADR-L7은 ORDER_NOT_INIT로 끝낸다고 적었다",
+          "scenario": "F01-SCN-043 테스트가 ORDER_NOT_INIT를 기대해 깨진다",
+          "recommendation": "입력을 빼고 ATTEMPT_NOT_PENDING이 덮는다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE22"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M2",
+          "category": "승인 금액 필드",
+          "severity": "MEDIUM",
+          "location": "architecture.md#토스 응답 나누기",
+          "summary": "승인 금액이 토스 응답의 어느 필드인지 없다",
+          "scenario": "부분 취소된 결제가 구현마다 SUCCEEDED·REJECTED로 갈린다",
+          "recommendation": "totalAmount로 적고 시나리오를 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C1"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M3",
+          "category": "문서 충돌",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L6, plan.md",
+          "summary": "ADR-L6 '결과 모르면 200 PENDING'이 그 자리의 다시 확인과 다르게 읽힌다",
+          "scenario": "5xx 뒤 바로 PENDING을 내는 구현",
+          "recommendation": "'그 자리의 다시 확인으로 끝나지 않으면'으로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M4",
+          "category": "호출 뒤 반영 실패의 응답",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L9, architecture.md#승인 요청 흐름·#다시 확인 흐름",
+          "summary": "결제사를 부른 뒤 반영이 경합·락·커밋으로 끝나지 못할 때 200 PENDING인지 INTERNAL_ERROR인지, 다시 하는지가 갈린다",
+          "scenario": "구현·테스트 기대값이 500과 200으로 갈린다",
+          "recommendation": "호출 뒤 반영은 같은 답으로 세 번까지 다시 하고, 못 끝내면 확인 중으로 두고 승인 요청은 200. INTERNAL_ERROR는 호출 전 판정만",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C3"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC1"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M5",
+          "category": "대상 없는 요구",
+          "severity": "MEDIUM",
+          "location": "architecture.md#토스 응답 나누기",
+          "summary": "CANCELED·PARTIAL_CANCELED 운영자 알림의 주체·시점·시나리오가 없다",
+          "scenario": "구현마다 알림을 넣거나 뺀다",
+          "recommendation": "ResolveLookupUseCase가 완료로 바꿨을 때 커밋 뒤 한 번, P-SCN-022",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C4"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M6",
+          "category": "ADR 대체 누락",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2",
+          "summary": "READY 환불 통지(P-FR-008)가 refund-no-automatic-failure-terminal의 통지 약속을 바꾸는데 담을 ADR이 없다",
+          "scenario": "F02가 READY를 통지에서 뺀다",
+          "recommendation": "ADR-L2 결정에 더하고 대체 목록에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R2"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M7",
+          "category": "예외 상속",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드, adr.md#ADR-L3",
+          "summary": "DuplicatePaymentAttemptException의 코드·상속이 없다",
+          "scenario": "새어 나가 계약에 없는 409",
+          "recommendation": "RuntimeException 직접 상속(exception.md 기준), pr362 대체, plan 목록",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R3"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L1",
+          "category": "호출 기록 값",
+          "severity": "LOW",
+          "location": "architecture.md#토스 HTTP 클라이언트, db-schema.md, adr.md#ADR-L11",
+          "summary": "응답이 없는 호출의 기록 값이 없다",
+          "scenario": "구현마다 null·예외 종류",
+          "recommendation": "CONNECT_FAILURE·READ_TIMEOUT 중 하나",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C5"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L2",
+          "category": "시나리오 재현 조건",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-013·014",
+          "summary": "failBeforeCall 경합은 금액이 다른 요청일 때만 쓰기가 생긴다",
+          "scenario": "충돌 없이 통과하는 테스트",
+          "recommendation": "금액이 다른 요청으로 만든다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C6"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L3",
+          "category": "표기",
+          "severity": "LOW",
+          "location": "architecture.md#주문 목록·상세의 결제 상태",
+          "summary": "hasPendingPayment를 구하는 순서가 안 맞다",
+          "scenario": "N+1 조회",
+          "recommendation": "READY일 때만 쓰이고 그때 거짓이라고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C7"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L4",
+          "category": "규칙 문서 고칠 목록",
+          "severity": "LOW",
+          "location": "plan.md#원칙 점검",
+          "summary": "이름 바꾸기가 규칙 문서 전체에 적용된다는 줄이 없다",
+          "scenario": "pg_payment_key에 유일 제약이 생긴다",
+          "recommendation": "목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW",
+              "ref": "R4"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "findings": [
+        {
+          "id": "H1",
+          "category": "도메인 정책 입력",
+          "severity": "HIGH",
+          "location": "architecture.md#결제사 port·#다시 확인 답·#승인 요청 흐름, data-model.md#용어집",
+          "summary": "밖에서 취소된 승인이라는 사실과 승인 확정이 이번에 완료로 바꿨는지를 실어 나를 값이 없어 알림 근거가 없고, 알림이 빠지면 흔적도 없다",
+          "scenario": "CANCELED가 DONE과 같은 값이 되고 complete가 반환값이 없어 알림이 빠지거나 토스 문자열이 application으로 샌다. 커밋 뒤 알림 전에 멈추면 돈이 돌아간 주문이 결제 완료로 남는다",
+          "recommendation": "PgLookupResult·PgLookupAnswer에 승인 뒤 취소됨 여부, complete·completeOtherAndFail이 판정 결과를 돌려줌. 흔적은 남기지 않고 알림 빠짐을 받아들임",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH",
+              "ref": "DE23"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "사용자 결정: 흔적(새 칸·close_detail)은 남기지 않는다. 진짜 문제는 밖에서 돌아간 돈을 환불·주문에 반영하는 것이고 기능 spec이 F02로 나눴으므로 이번 단계에서 완성할 수 없다. 알림 빠짐을 받아들이는 근거를 architecture에 적고, 토스 어댑터의 이 분기에 남은 일을 주석으로 두며 최종 보고에 F02 일로 올린다"
+        },
+        {
+          "id": "M1",
+          "category": "도메인 정책 입력",
+          "severity": "MEDIUM",
+          "location": "architecture.md#주문 목록·상세의 결제 상태, data-model.md#주문 결제 가능 판정",
+          "summary": "주문 목록이 hasPendingPayment를 거짓으로 넘기는데 data-model은 언제나 활성 시도로 구한다고 적었다",
+          "scenario": "두 문서대로 구현이 갈리고 그 isUnpayable을 다른 표시에 쓰면 확인 중 주문이 결제 불가로 보인다",
+          "recommendation": "data-model 문장을 두 쓰임으로 나누고, 그 값은 visibleState에만 넘긴다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "ref": "DE24"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "권고(마지막 시도 isPending으로 구함) 대신 data-model 약속을 좁히고 쓰임을 visibleState로 한정했다. 주문 조회 구조를 바꾸지 않는다"
+        },
+        {
+          "id": "M2",
+          "category": "부분 실패/호출 뒤 반영",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L9, architecture.md#승인 요청 흐름·#다시 확인 흐름, verification.md#P-SCN-021",
+          "summary": "결제사를 부른 뒤 반영의 범위(decline·markUnknown)와 다시 하는 실패 분류, 이미 끝난 시도를 만났을 때, 다시 읽기 실패의 INTERNAL_ERROR가 문서마다 다르고 시나리오가 낙관 락만 시험한다",
+          "scenario": "락 대기 초과에 바로 200과 150초 재시도로 갈리고, 이미 완료된 시도에 markUnknown이 500을 낸다",
+          "recommendation": "ADR-L9 한 곳에 범위·다시 하는 실패(낙관 락·데드락·유일 제약)·바로 확인 중(락 대기·그 밖 커밋 실패)·끝난 시도는 변경 없음·다시 읽기 실패만 안전망 500을 정하고 P-SCN-021에 네 경우",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C1"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "ref": "C2"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "ref": "CC2"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "ref": "D1"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed",
+          "note": "5회차 사용자 결정(호출 뒤는 200)의 세부라 권고대로 정했다"
+        },
+        {
+          "id": "M3",
+          "category": "추적성/요구 없는 시나리오",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-022, spec.md",
+          "summary": "P-SCN-022의 알림을 요구하는 P-FR이 없다",
+          "scenario": "알림을 빼거나 넓혀도 어떤 요구도 어기지 않는다",
+          "recommendation": "P-FR-011을 더하고 P-SCN-022가 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "ref": "T2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M4",
+          "category": "비밀값 로그",
+          "severity": "MEDIUM",
+          "location": "architecture.md#토스 HTTP 클라이언트, verification.md#P-SCN-004, plan.md",
+          "summary": "로그 마스킹이 시크릿 키 원문을 가리지 않는다",
+          "scenario": "설정 객체 문자열이나 기동 실패 로그로 live_sk_ 원문이 남는다",
+          "recommendation": "test_sk_·live_sk_ 패턴, 설정 객체 문자열, 인코더 단위 케이스, logging.md 줄",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "ref": "AC1"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M5",
+          "category": "ADR 대체 누락",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L9·L7",
+          "summary": "pr226-approve-record-failure-complete-first가 대체 목록에 없고 single-tx 괄호에 반려 사유 둘이 빠졌다",
+          "scenario": "Root Sync가 '기록 실패는 500'과 '반려는 둘'을 남는 결정으로 옮긴다",
+          "recommendation": "ADR-L9 목록과 ADR-L7 괄호에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R1"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "M6",
+          "category": "규칙 문서 고칠 목록",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "exception.md·optimistic-lock.md 고칠 줄이 호출 뒤 200 결정과 retry 대목을 담지 못했다",
+          "scenario": "Root Sync가 호출 뒤 실패를 500으로 적는다",
+          "recommendation": "호출 전·후를 나눠 적고 optimistic-lock의 두 대목을 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "ref": "R2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L1",
+          "category": "출처 없는 값",
+          "severity": "LOW",
+          "location": "architecture.md#결제 시작 흐름",
+          "summary": "결제 시작 응답 amount의 출처가 없다",
+          "scenario": "같은 키 재요청이 저장값과 지금 주문 금액으로 갈린다",
+          "recommendation": "시도에 저장된 amount로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C3"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L2",
+          "category": "지시어 모호",
+          "severity": "LOW",
+          "location": "architecture.md#다시 확인 흐름",
+          "summary": "'그 시도'의 결제 키 덮어쓰기가 어느 시도인지 모호하다",
+          "scenario": "이 시도가 보낸 키가 사라진다",
+          "recommendation": "상대 시도만 덮고 이 시도는 그대로라고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW",
+              "ref": "C4"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L3",
+          "category": "종결 코드 순서",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L7, data-model.md#받아들일 수 있는 승인 판정",
+          "summary": "ADR-L7은 ATTEMPT_NOT_PENDING으로 지정하고 data-model은 표 순서다",
+          "scenario": "실패 시도에 금액이 다른 승인이면 코드가 갈린다",
+          "recommendation": "ADR-L7은 표 순서를 가리키고 data-model은 받아들이지 않음에 먼저 걸린다로 고친다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "ref": "D2"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        },
+        {
+          "id": "L4",
+          "category": "ADR 대체 누락",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L3",
+          "summary": "pr431-infra-unavailable-503-inheritance가 지워지는 결제 멱등 저장소를 결정으로 남긴다",
+          "scenario": "지워진 저장소를 상속 근거로 삼는다",
+          "recommendation": "ADR-L3 목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW",
+              "ref": "R3"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": "fixed"
+        }
+      ]
+    }
+  ],
+  "stop_rule_note": "7회차: 바뀐 곳의 HIGH가 5·6·7회차 연속 1건으로 줄지 않아 멈춤 규칙에 걸렸다. 사용자 결정: 모두 고치고 다시 검사하지 않고 닫는다. Analyze가 설계 문서와 step을 다시 검사한다",
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "api-spec.md",
+      "architecture.md",
+      "data-model.md",
+      "db-schema.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "Analyze 4회차 지적 반영으로 verification.md의 F01-SCN-027·P-SCN-002·P-SCN-021 문장을 data-model 전이 줄과 거절 사유 규칙에 맞춤(사용자: 모두 고친다)",
+    "at": "2026-12-03T14:21:55.295033+09:00"
+  }
+}

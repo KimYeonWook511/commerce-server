@@ -14,8 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 public class LogNotificationAdapter implements NotificationPort {
 
 	@Override
-	public void notifyManualReviewRequired(Long orderId, String paymentKey, String reason) {
-		log.error("수동 검토 필요 orderId={} paymentKey={} reason={}", orderId, paymentKey, reason);
+	public void notifyManualReviewRequired(Long orderId, String paymentNumber, String reason) {
+		log.error("수동 검토 필요 orderId={} paymentNumber={} reason={}", orderId, paymentNumber, reason);
 	}
 
 	@Override

@@ -2,17 +2,17 @@ package com.commerce.order.application.usecase.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,18 +35,20 @@ import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
-import com.commerce.payment.application.dto.ApprovalResult;
-import com.commerce.payment.application.dto.ApprovalStatus;
+import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
+import com.commerce.payment.application.dto.PaymentView;
+import com.commerce.payment.application.dto.StartPaymentCommand;
+import com.commerce.payment.application.port.FakePaymentGateway;
+import com.commerce.payment.application.port.FakePgCallGuard;
+import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
-import com.commerce.payment.application.port.dto.PgCallRecord;
-import com.commerce.payment.application.port.dto.PgApproveResult;
-import com.commerce.payment.application.port.dto.PgRefundResult;
-import com.commerce.payment.application.usecase.RequestApprovalUseCase;
-import com.commerce.payment.domain.Payment;
+import com.commerce.payment.application.port.PgCallGuard;
+import com.commerce.payment.application.usecase.ApprovePaymentUseCase;
+import com.commerce.payment.application.usecase.StartPaymentUseCase;
 import com.commerce.payment.domain.PaymentPg;
-import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
+import com.commerce.payment.domain.VisibleState;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -62,12 +64,8 @@ import com.commerce.support.TestcontainersSupport;
  * 승인 확정과 회원의 취소 요청이 같은 주문 행을 두고 겹칠 때를 실제 DB 위에서 확인한다. 두 흐름 모두
  * 주문 행을 잠근 뒤에야 자기 판정을 하므로, 어느 쪽이 먼저 잠그느냐로 결말이 갈린다.
  *
- * <p>승인 쪽 참여자는 반드시 {@link RequestApprovalUseCase}를 통째로 부른다. 주문 예외를 받아 반려
- * 사유 환불을 여는 자리가 그 흐름의 catch이지, 주문 행을 잠그는 확정 트랜잭션 자신이 아니기 때문이다 —
- * 그 트랜잭션만 직접 몰면 반려 환불이 원리적으로 만들어질 수 없어 회귀가 있어도 통과한다.
- *
- * <p>어느 쪽이 이기는지는 이 시험이 각 시험마다 강제한다. 실제 운영에서 어느 쪽이 먼저 잠그는지는
- * 타이밍에 달려 있어 단언하지 않는다.
+ * <p>어느 쪽이 이기는지는 시험마다 강제한다. 실제 운영에서 어느 쪽이 먼저 잠그는지는 타이밍에 달려 있어
+ * 단언하지 않는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -78,6 +76,7 @@ import com.commerce.support.TestcontainersSupport;
 	MemberPersistenceTestSupport.class,
 	ProductPersistenceTestSupport.class,
 	OrderPersistenceTestSupport.class,
+	OutboxPersistenceTestSupport.class,
 	PaymentPersistenceTestSupport.class,
 	RefundPersistenceTestSupport.class,
 	PgCallLogPersistenceTestSupport.class,
@@ -91,11 +90,16 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 	/** 순서를 강제할 참여자를 이 이름으로 돌려, 대역이 그 참여자만 세워 두게 한다 */
 	private static final String PAUSED_PARTICIPANT = "settlement-race-paused-participant";
 
+	private static final AtomicInteger uniqueSuffix = new AtomicInteger();
+
 	@Autowired
 	private CancelOrderUseCase cancelOrderUseCase;
 
 	@Autowired
-	private RequestApprovalUseCase requestApprovalUseCase;
+	private ApprovePaymentUseCase approvePaymentUseCase;
+
+	@Autowired
+	private StartPaymentUseCase startPaymentUseCase;
 
 	/** 주문 행을 잠그는 시점을 잡으려고 감싼다. 잠그는 값과 그 뒤 판정은 진짜 리포지토리와 진짜 도메인이 정한다 */
 	@MockitoSpyBean
@@ -103,6 +107,12 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
+
+	@MockitoBean
+	private PgCallGuard pgCallGuard;
+
+	@MockitoBean
+	private NotificationPort notificationPort;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -117,6 +127,9 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 	private OrderPersistenceTestSupport orderPersistence;
 
 	@Autowired
+	private OutboxPersistenceTestSupport outboxPersistence;
+
+	@Autowired
 	private PaymentPersistenceTestSupport paymentPersistence;
 
 	@Autowired
@@ -128,42 +141,43 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 	@Autowired
 	private StockPersistenceTestSupport stockPersistence;
 
-	private static int uniqueSuffix = 0;
-
 	@DynamicPropertySource
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
 	}
 
+	@BeforeEach
+	void setUp() {
+		FakePaymentGateway.delegatedFrom(paymentGatewayPort);
+		FakePgCallGuard.delegatedFrom(pgCallGuard);
+	}
+
 	@AfterEach
 	void tearDown() {
 		persistenceCleanup.deleteAllInBatch(
-			pgCallLogPersistence, refundPersistence, paymentPersistence,
-			memberPersistence, productPersistence, orderPersistence, stockPersistence
+			pgCallLogPersistence, refundPersistence, paymentPersistence, memberPersistence,
+			productPersistence, orderPersistence, outboxPersistence, stockPersistence
 		);
 	}
 
-	@DisplayName("취소가 주문 행을 먼저 잠그면 거부되고, 뒤이은 승인 확정은 정상 결제완료로 끝나 반려 사유 환불이 생기지 않는다")
+	@DisplayName("취소가 주문 행을 먼저 잠그면 거부되고, 뒤이은 승인 확정은 결제완료로 끝나 환불이 생기지 않는다")
 	@Test
-	void cancelAndApprove_whenCancelLocksOrderFirst_rejectsCancelAndSettlesWithoutRejectionRefund()
+	void cancelAndApprove_whenCancelLocksOrderFirst_rejectsCancelAndSettlesWithoutRefund()
 		throws InterruptedException {
-		Fixture fixture = readyPayment();
-		givenApproveSucceeds();
+		Fixture fixture = readyAttempt();
 
 		AtomicBoolean paused = new AtomicBoolean(true);
 		CountDownLatch resume = new CountDownLatch(1);
 		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused);
 
 		AtomicReference<Throwable> cancelFailure = new AtomicReference<>();
-		Thread cancelling = startPausedParticipant(cancelFailure, () ->
-			cancelOrderUseCase.cancel(fixture.memberId(), fixture.orderId(), "member-cancel-key", List.of()));
+		Thread cancelling = startPausedParticipant(cancelFailure, () -> cancel(fixture));
 		assertThat(orderLocked.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
 
-		AtomicReference<ApprovalResult> approved = new AtomicReference<>();
+		AtomicReference<PaymentView> approved = new AtomicReference<>();
 		AtomicReference<Throwable> approveFailure = new AtomicReference<>();
-		Thread approving = startThread("settlement-participant", approveFailure, () ->
-			approved.set(requestApprovalUseCase.approve(fixture.memberId(), fixture.paymentKey(), "pg-payment-1")));
+		Thread approving = startThread("settlement-participant", approveFailure, () -> approved.set(approve(fixture)));
 		resume.countDown();
 		cancelling.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
 		approving.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
@@ -171,44 +185,39 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 		// 순서가 서지 않으면 아래 단언이 순차 실행도 통과시키므로 창이 실제로 열렸는지를 먼저 본다.
 		assertThat(paused).isTrue();
 		assertThat(cancelFailure.get()).isInstanceOf(OrderException.class);
-		assertThat(((OrderException) cancelFailure.get()).getErrorCode())
+		assertThat(((OrderException)cancelFailure.get()).getErrorCode())
 			.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
 		assertThat(approveFailure.get()).isNull();
-		assertThat(approved.get().status()).isEqualTo(ApprovalStatus.SUCCESS);
+		assertThat(approved.get().status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		assertThat(orderPersistence.getOrderStatusById(fixture.orderId())).isEqualTo(OrderStatus.PAID);
 		assertThat(refundPersistence.findAll()).isEmpty();
 	}
 
-	@DisplayName("승인이 주문 행을 먼저 잠그면 결제완료로 확정되고, 뒤이은 취소는 결제완료 취소 경로로 정상 사유 환불을 연다")
+	@DisplayName("승인이 주문 행을 먼저 잠그면 결제완료로 확정되고, 뒤이은 취소는 결제완료 취소 경로로 주문 취소 사유 환불을 연다")
 	@Test
 	void cancelAndApprove_whenApprovalLocksOrderFirst_settlesThenCancelsThroughPaidOrderPath()
 		throws InterruptedException {
-		Fixture fixture = readyPayment();
-		givenApproveSucceeds();
-		givenRefundSucceeds();
+		Fixture fixture = readyAttempt();
 
 		AtomicBoolean paused = new AtomicBoolean(true);
 		CountDownLatch resume = new CountDownLatch(1);
 		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused);
 
-		AtomicReference<ApprovalResult> approved = new AtomicReference<>();
+		AtomicReference<PaymentView> approved = new AtomicReference<>();
 		AtomicReference<Throwable> approveFailure = new AtomicReference<>();
-		Thread approving = startPausedParticipant(approveFailure, () ->
-			approved.set(requestApprovalUseCase.approve(fixture.memberId(), fixture.paymentKey(), "pg-payment-1")));
+		Thread approving = startPausedParticipant(approveFailure, () -> approved.set(approve(fixture)));
 		assertThat(orderLocked.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
 
 		AtomicReference<OrderCancelResult> canceled = new AtomicReference<>();
 		AtomicReference<Throwable> cancelFailure = new AtomicReference<>();
-		Thread cancelling = startThread("cancel-participant", cancelFailure, () ->
-			canceled.set(cancelOrderUseCase.cancel(
-				fixture.memberId(), fixture.orderId(), "member-cancel-key", List.of())));
+		Thread cancelling = startThread("cancel-participant", cancelFailure, () -> canceled.set(cancel(fixture)));
 		resume.countDown();
 		approving.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
 		cancelling.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
 
 		assertThat(paused).isTrue();
 		assertThat(approveFailure.get()).isNull();
-		assertThat(approved.get().status()).isEqualTo(ApprovalStatus.SUCCESS);
+		assertThat(approved.get().status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		assertThat(cancelFailure.get()).isNull();
 		assertThat(canceled.get().getStatus()).isEqualTo(OrderStatus.CANCELED);
 		assertThat(orderPersistence.getOrderStatusById(fixture.orderId())).isEqualTo(OrderStatus.CANCELED);
@@ -272,41 +281,31 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 
 	// ── 헬퍼 ──
 
-	private void givenApproveSucceeds() {
-		given(paymentGatewayPort.approve(any(Payment.class))).willAnswer(invocation -> {
-			Payment payment = invocation.getArgument(0);
-			return PgApproveResult.succeeded(
-				payment.getPaymentKey(), String.valueOf(payment.getMemberId()), payment.getAmount(),
-				"hist-1", "성공", new PgCallRecord(PgErrorType.NONE, "Success", 200, "{\"code\":\"Success\"}"));
-		});
+	private PaymentView approve(Fixture fixture) {
+		return approvePaymentUseCase.approve(fixture.memberId(), fixture.paymentNumber(),
+			"pg-key-" + uniqueSuffix.incrementAndGet(), UNIT_PRICE);
 	}
 
-	private void givenRefundSucceeds() {
-		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.succeeded("pg-cancel-tx-1", "성공",
-				new PgCallRecord(PgErrorType.NONE, "Success", 200, "{}")));
+	private OrderCancelResult cancel(Fixture fixture) {
+		return cancelOrderUseCase.cancel(fixture.memberId(), fixture.orderId(), "member-cancel-key", List.of());
 	}
 
-	private Fixture readyPayment() {
-		int suffix = ++uniqueSuffix;
-		Member member = memberPersistence.save(Member.createUser(
-			"settlement-race-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com",
-			"password123", "u-" + UUID.randomUUID().toString().substring(0, 5)));
-		Product product = productPersistence.save(Product.create(
-			"상품-" + UUID.randomUUID().toString().substring(0, 6), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-
+	private Fixture readyAttempt() {
+		int suffix = uniqueSuffix.incrementAndGet();
+		Member member = memberPersistence.save(
+			Member.createUser("settlement-race-" + suffix + "@example.com", "password123", "race-" + suffix));
+		Product product = productPersistence.save(
+			Product.create("상품-" + suffix, UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());
 		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
-		Order savedOrder = orderPersistence.saveAndFlush(order);
+		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
-			"PK-settlement-" + suffix, "idem-settlement-" + suffix, savedOrder.getTotalPrice());
-		Payment savedPayment = paymentPersistence.save(payment);
-
-		return new Fixture(member.getId(), savedOrder.getId(), savedPayment.getPaymentKey());
+		PaymentView started = startPaymentUseCase.start(new StartPaymentCommand(
+			member.getId(), saved.getId(), PaymentPg.TOSSPAYMENTS, "idem-settlement-" + suffix));
+		return new Fixture(member.getId(), saved.getId(), started.paymentNumber());
 	}
 
-	private record Fixture(Long memberId, Long orderId, String paymentKey) {
+	private record Fixture(Long memberId, Long orderId, String paymentNumber) {
 	}
 }

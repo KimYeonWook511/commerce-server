@@ -1,6 +1,6 @@
 # 보상 정책은 payment.application 책임으로 두고, PG 어댑터는 cancel 콜백만 제공한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-revealed-approval-single-acceptance](20261203-pr437-revealed-approval-single-acceptance.md)
 - Date: 2026-05-20
 - 부분 대체: PR#305. 아래 Decision 중 **보상 전용 서비스와 `PgCanceller` 콜백**이 결제사를 감춘 port 하나로 대체됐고([20260816-pr305-pg-adapter-boundary-and-read-timeout](20260816-pr305-pg-adapter-boundary-and-read-timeout.md)), **단계마다 따로 커밋하는 것**이 결제 종결과 환불 생성을 한 트랜잭션으로 커밋하는 것으로 대체됐다([20260816-pr305-approval-rejection-single-tx-rejected-status](20260816-pr305-approval-rejection-single-tx-rejected-status.md)). 나머지(어떤 승인을 되돌릴지 결제의 응용 계층이 정하고 결제사 전용 타입을 모르는 것)는 유지된다.
 

@@ -16,13 +16,20 @@
     <property name="MASK_PATTERN"
               value="(?i)(password|accessToken|refreshToken|token)([&quot;\u0027\s]*[:=][&quot;\u0027\s]*)([^&quot;\u0027\s,\u007D]+)"/>
 
+    <!--
+        결제사 시크릿 키 마스킹 정규식 — Authorization 헤더 값(Basic 뒤)과 시크릿 키 원문을 가린다.
+        MaskingMessageJsonProvider.SECRET_MASK_PATTERN과 함께 고친다.
+    -->
+    <property name="SECRET_MASK_PATTERN"
+              value="(Basic\s+)[A-Za-z0-9+/=]+|(?:test|live)_g?sk_[A-Za-z0-9_]+"/>
+
     <!-- 콘솔 패턴 (plain): 운영/테스트 환경. ANSI 색상 없음. -->
     <property name="CONSOLE_PATTERN_PLAIN"
-              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%logger{36}] [traceId=%X{traceId:-} memberId=%X{memberId:-}] - %replace(%msg){'${MASK_PATTERN}', '$1$2***'}%n"/>
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%logger{36}] [traceId=%X{traceId:-} memberId=%X{memberId:-}] - %replace(%replace(%msg){'${MASK_PATTERN}', '$1$2***'}){'${SECRET_MASK_PATTERN}', '$1***'}%n"/>
 
     <!-- 콘솔 패턴 (color): 로컬 개발 환경. 색상 토큰 적용. -->
     <property name="CONSOLE_PATTERN_COLOR"
-              value="%cyan(%d{yyyy-MM-dd HH:mm:ss.SSS}) %highlight(%-5level) [%thread] [%magenta(%logger{36})] [%yellow(traceId=%X{traceId:-} memberId=%X{memberId:-})] - %replace(%msg){'${MASK_PATTERN}', '$1$2***'}%n"/>
+              value="%cyan(%d{yyyy-MM-dd HH:mm:ss.SSS}) %highlight(%-5level) [%thread] [%magenta(%logger{36})] [%yellow(traceId=%X{traceId:-} memberId=%X{memberId:-})] - %replace(%replace(%msg){'${MASK_PATTERN}', '$1$2***'}){'${SECRET_MASK_PATTERN}', '$1***'}%n"/>
 
     <!-- 콘솔 appender: 색상 (local) -->
     <appender name="CONSOLE_COLOR" class="ch.qos.logback.core.ConsoleAppender">

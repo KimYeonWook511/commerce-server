@@ -1,6 +1,6 @@
 # 주문 취소 요청은 멱등키를 헤더로 받고 동시 도착은 선점 층이 받는다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-cancel-idempotency-key-header-and-claim](20261203-pr437-cancel-idempotency-key-header-and-claim.md)
 - Date: 2026-08-16
 - 부분 대체: PR#305. 아래 Decision 중 **유일 제약 위반을 정상 흐름에서 잡지 않는 것**이 adapter가 도메인 예외로 옮겨 처리 중으로 답하는 것으로 대체됐다. 주문 취소는 [20260816-pr305-unique-constraint-translation-in-adapter](20260816-pr305-unique-constraint-translation-in-adapter.md)이 정했고, 결제 시작도 같게 동작한다는 것은 [20261118-pr362-exception-type-and-inheritance-split](20261118-pr362-exception-type-and-inheritance-split.md)에 적혀 있다. 남은 것은 아래 줄에 적는다.
 - 부분 대체: PR#340. 아래 Decision 중 **주문 취소의 순차 재요청을 `(회원, 키)` 조회로 흡수하는 것**이 취소 트랜잭션 안에서 환불이 이미 있는지 보는 것으로 대체됐다([20260906-pr340-replay-by-refund-existence](20260906-pr340-replay-by-refund-existence.md)). 나머지(주문 취소가 멱등키를 헤더로 받는 것, 동시 도착을 선점 층이 받아 처리 중으로 답하는 것)는 유지된다.

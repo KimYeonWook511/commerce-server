@@ -1,6 +1,6 @@
 # 승인 반려의 환불 호출 출처는 반려를 부른 흐름이 정한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-pg-call-source-from-caller](20261203-pr437-pg-call-source-from-caller.md)
 - Date: 2026-11-30
 
 ## Context

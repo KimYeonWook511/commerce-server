@@ -88,7 +88,7 @@ public class PgCallLog extends BaseTimeEntity {
 	@Column(name = "http_status")
 	private Integer httpStatus;
 
-	/** 응답 원본 그대로. 뽑아낸 값만 담으면 나중에 무슨 일이 있었는지 되짚을 수 없다 */
+	/** 응답에서 허용한 필드만 담는다. 원본에는 개인정보가 실려 오고 이 행은 지우지 않는다 */
 	@JdbcTypeCode(SqlTypes.LONGVARCHAR)
 	@Column(name = "raw_response")
 	private String rawResponse;
@@ -110,16 +110,6 @@ public class PgCallLog extends BaseTimeEntity {
 	/** 승인 호출을 부르기 직전에 남긴다. 환불 참조는 비운다 */
 	public static PgCallLog startApproveCall(Long paymentId, String pgIdempotencyKey, LocalDateTime requestedAt) {
 		return new PgCallLog(paymentId, null, PgCallType.APPROVE, pgIdempotencyKey, requestedAt);
-	}
-
-	/** 환불 호출을 부르기 직전에 남긴다. 한 결제의 경위를 한 번에 볼 수 있도록 결제 참조도 함께 담는다 */
-	public static PgCallLog startRefundCall(
-		Long paymentId,
-		Long refundId,
-		String pgIdempotencyKey,
-		LocalDateTime requestedAt
-	) {
-		return new PgCallLog(paymentId, refundId, PgCallType.REFUND, pgIdempotencyKey, requestedAt);
 	}
 
 	/**

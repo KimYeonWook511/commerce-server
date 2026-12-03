@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -32,8 +34,9 @@ import lombok.extern.slf4j.Slf4j;
  * 순간 승인이 나가 돈이 빠졌다가 되돌려진다. 종결해 두면 승인 호출 직전 전이가 막혀 결제사를 부르지
  * 않는다. 커밋 뒤 이벤트로 넘기면 그 사이 결제창이 살아 있으므로 넘기지 않는다.
  *
- * <p>승인을 부른 뒤의 결제가 걸렸으면 만료하지 않는다. 종결할 수 있는지는 결제가 답하고 여기서는 그 답으로
- * 멈출지만 정한다 — 결제 상태로 분기하면 그 규칙의 사본이 생긴다.
+ * <p>결제할 수 없는 주문인지 주문이 먼저 답하고, 아니면 아무것도 바꾸지 않는다. 그다음 승인을 부른 뒤의 결제가
+ * 걸렸으면 만료하지 않는다. 종결할 수 있는지는 결제가 답하고 여기서는 그 답으로 멈출지만 정한다 — 결제
+ * 상태로 분기하면 그 규칙의 사본이 생긴다.
  *
  * <p>이 트랜잭션은 배치 청크 트랜잭션에 참여하므로 커밋 경계가 주문 하나가 아니라 청크다. 낙관 락 충돌은
  * 잡지 않고 그대로 내보내 배치가 밖에서 재시도·건너뛰기로 받게 한다.
@@ -46,14 +49,26 @@ public class ExpireOrderService {
 	private final OrderRepository orderRepository;
 	private final PaymentRepository paymentRepository;
 	private final StockRestoreOutboxCreateService stockRestoreOutboxCreateService;
+	private final OrderPaymentDeadline orderPaymentDeadline;
 
+	/** {@code now}는 결제할 수 없는지 가르는 시각이자 재고 복구 요청 시각이다 */
 	@Transactional
-	public void expireOrder(Long orderId, LocalDateTime requestedAt) {
+	public void expireOrder(Long orderId, LocalDateTime now) {
 		Order order = orderRepository.findByIdWithItems(orderId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
+		// 겹쳐 돌거나 다시 돈 배치가 이미 만료한 주문이다. 다시 취소하면 예외가 나 건너뛰기 한도를 쓴다.
+		if (order.getStatus() == OrderStatus.CANCELED) {
+			log.info("이미 취소된 주문이라 만료하지 않는다 orderId={}", orderId);
+			return;
+		}
 
 		// 대상 조회가 이미 걸렀어도 다시 본다. 충돌 뒤 다시 판정할 때 새로 읽은 결제는 승인을 부른 뒤일 수 있다.
 		Optional<Payment> activePayment = paymentRepository.findActiveByOrderId(orderId);
+		boolean hasPendingPayment = activePayment.filter(payment -> payment.getStatus().isPending()).isPresent();
+		if (!order.isUnpayable(now, orderPaymentDeadline, hasPendingPayment)) {
+			log.info("결제할 수 없는 주문이 아니라 만료하지 않는다 orderId={} status={}", orderId, order.getStatus());
+			return;
+		}
 		if (activePayment.isPresent() && !closeWithOrder(activePayment.get())) {
 			log.info("승인을 부른 뒤의 결제가 걸려 주문을 만료하지 않는다 orderId={} paymentId={}",
 				orderId, activePayment.get().getId());
@@ -62,7 +77,7 @@ public class ExpireOrderService {
 
 		order.cancelBeforePayment();
 
-		stockRestoreOutboxCreateService.createOutboxEvent(toStockRestoreOutboxCreateCommand(order, requestedAt));
+		stockRestoreOutboxCreateService.createOutboxEvent(toStockRestoreOutboxCreateCommand(order, now));
 
 		log.info("주문 만료 orderId={} itemCount={}", order.getId(), order.getOrderItems().size());
 	}

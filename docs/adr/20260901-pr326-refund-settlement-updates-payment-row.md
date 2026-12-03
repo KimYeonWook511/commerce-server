@@ -1,6 +1,6 @@
 # 환불이 성공으로 확정되는 자리만 결제 행을 함께 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-independent-aggregate](20261203-pr437-refund-independent-aggregate.md)
 - Date: 2026-09-01
 
 ## Context

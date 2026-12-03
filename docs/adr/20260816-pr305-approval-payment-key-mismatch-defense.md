@@ -1,6 +1,6 @@
 # 승인 요청 인자의 소유를 사전에 확인할 수 없다고 보고 방어를 넷으로 나눈다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-approval-payment-key-mismatch-defense](20261203-pr437-approval-payment-key-mismatch-defense.md)
 - Date: 2026-08-16
 
 ## Context

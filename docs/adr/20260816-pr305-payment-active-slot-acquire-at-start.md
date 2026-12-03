@@ -1,6 +1,6 @@
 # 활성 슬롯을 결제 시작 시점에 잡고 아직 승인을 부르지 않은 행에서만 빼앗는다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-payment-active-slot-acquire-at-start](20261203-pr437-payment-active-slot-acquire-at-start.md)
 - Date: 2026-08-16
 - 부분 대체: PR#342. 아래 Consequences 중 **회원이 잠긴 주문을 취소해 재고를 돌려받는 것**이 결제 전 주문의 회원 취소를 닫으며 대체됐다([20260907-pr342-close-pre-payment-cancel](20260907-pr342-close-pre-payment-cancel.md)). 남은 것은 아래 줄에 적는다.
 - 부분 대체: PR#344. 아래 Consequences 중 **활성 슬롯을 쥔 결제가 있는 주문을 만료 배치가 건드리지 않는 것**이 승인을 부른 뒤의 결제만 건너뛰는 것으로 대체됐다([20261022-pr344-order-expiry-closes-payment](20261022-pr344-order-expiry-closes-payment.md)). 나머지(결제 시작 시점에 슬롯을 잡는 것, `READY`인 결제에서만 슬롯을 빼앗는 것)는 유지된다.

@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.commerce.payment.infrastructure.pg.naverpay.ClientConfig;
+import com.commerce.payment.infrastructure.pg.toss.TossProperties;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -23,8 +23,9 @@ import lombok.extern.slf4j.Slf4j;
 public class PgCircuitBreakerConfig {
 
 	@Bean
-	public CircuitBreaker pgCircuitBreaker(PgCircuitBreakerProperties properties, ClientConfig clientConfig) {
-		requireOpenLongerThanOneCall(properties.waitDurationInOpenState(), clientConfig.memberRequestMaxCallDuration());
+	public CircuitBreaker pgCircuitBreaker(PgCircuitBreakerProperties properties, TossProperties tossProperties) {
+		requireOpenLongerThanOneCall(
+			properties.waitDurationInOpenState(), tossProperties.memberRequestMaxCallDuration());
 
 		CircuitBreakerConfig config = CircuitBreakerConfig.custom()
 			.slidingWindowType(SlidingWindowType.COUNT_BASED)

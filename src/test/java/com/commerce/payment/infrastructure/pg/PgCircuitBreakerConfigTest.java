@@ -17,7 +17,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import com.commerce.payment.application.port.PgCallGuard;
 import com.commerce.payment.application.port.PgCallPermit;
-import com.commerce.payment.infrastructure.pg.naverpay.ClientConfig;
+import com.commerce.payment.infrastructure.pg.toss.TossClientConfig;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -36,7 +36,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowT
 class PgCircuitBreakerConfigTest {
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
-		.withUserConfiguration(ClientConfig.class, PgCircuitBreakerConfig.class, CircuitBreakerPgCallGuard.class);
+		.withUserConfiguration(TossClientConfig.class, PgCircuitBreakerConfig.class, CircuitBreakerPgCallGuard.class)
+		.withPropertyValues("payment.pg.toss.secret-key=test-secret");
 
 	private Logger logger;
 	private ListAppender<ILoggingEvent> logs;
@@ -123,8 +124,8 @@ class PgCircuitBreakerConfigTest {
 	void pgCircuitBreaker_whenOpenDurationNotLongerThanConfiguredTimeouts_failsToStart() {
 		// Given · When · Then
 		runner.withPropertyValues(
-			"payment.pg.naverpay.timeout.connect-millis=1000",
-			"payment.pg.naverpay.timeout.read-millis=2000",
+			"payment.pg.toss.timeout.connect=1s",
+			"payment.pg.toss.timeout.read=2s",
 			"payment.pg.circuit-breaker.wait-duration-in-open-state=3s"
 		).run(context -> assertThat(context).hasFailed());
 	}
@@ -133,8 +134,8 @@ class PgCircuitBreakerConfigTest {
 	@Test
 	void stateTransition_logsOncePerTransition() {
 		runner.withPropertyValues(
-			"payment.pg.naverpay.timeout.connect-millis=10",
-			"payment.pg.naverpay.timeout.read-millis=10",
+			"payment.pg.toss.timeout.connect=10ms",
+			"payment.pg.toss.timeout.read=10ms",
 			"payment.pg.circuit-breaker.wait-duration-in-open-state=100ms"
 		).run(context -> {
 			// Given

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
@@ -210,8 +212,8 @@ class GlobalExceptionHandlerTest {
 	}
 
 	@Test
-	@DisplayName("락 대기 타임아웃과 데드락은 일반 DAO 오류와 구분된 코드로 남는다")
-	void handlePessimisticLockingFailureException_separatesLockContention() {
+	@DisplayName("락 대기 타임아웃과 데드락은 응답 코드는 같지만 로그의 원인 값이 일반 DAO 오류와 갈린다")
+	void handlePessimisticLockingFailureException_separatesLockContentionInLog() {
 		// Given: 락 대기 타임아웃과 데드락이 그 아래에 함께 걸린다
 		CannotAcquireLockException waitTimeout = new CannotAcquireLockException("락 대기 시간 초과");
 		DeadlockLoserDataAccessException deadlock =
@@ -222,16 +224,65 @@ class GlobalExceptionHandlerTest {
 			handler.handlePessimisticLockingFailureException(waitTimeout);
 		ResponseEntity<ApiResponse<Void>> deadlockResponse =
 			handler.handlePessimisticLockingFailureException(deadlock);
+		ResponseEntity<ApiResponse<Void>> daoResponse =
+			handler.handleDataAccessException(new DataAccessException("DAO 오류") {});
 
-		// Then: 회원 응답 상태는 기존 실패 그대로이고 코드만 갈린다
+		// Then: 회원에게는 같은 서버 오류로 보이고, 로그에서만 원인이 갈린다
 		assertThat(timeoutResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 		assertThat(deadlockResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-		assertThat(timeoutResponse.getBody().getCode())
-			.isEqualTo(CommonErrorCode.LOCK_ACQUISITION_FAILED.getCode())
-			.isNotEqualTo(CommonErrorCode.DATA_ACCESS_ERROR.getCode());
-		assertThat(listAppender.list).hasSize(2);
+		assertThat(timeoutResponse.getBody().getCode()).isEqualTo("INTERNAL_ERROR");
+		assertThat(daoResponse.getBody().getCode()).isEqualTo("INTERNAL_ERROR");
+		assertThat(listAppender.list).hasSize(3);
+		assertThat(listAppender.list.get(0).getFormattedMessage()).contains("cause=LOCK_ACQUISITION_FAILED");
+		assertThat(listAppender.list.get(1).getFormattedMessage()).contains("cause=LOCK_ACQUISITION_FAILED");
+		assertThat(listAppender.list.get(2).getFormattedMessage())
+			.contains("cause=DATA_ACCESS_ERROR")
+			.doesNotContain("LOCK_ACQUISITION_FAILED");
 		assertThat(listAppender.list.get(0).getLevel()).isEqualTo(Level.ERROR);
 		assertThat(listAppender.list.get(0).getThrowableProxy()).isNotNull();
+	}
+
+	@ParameterizedTest
+	@MethodSource("serverErrors")
+	@DisplayName("서버 오류는 원인과 상관없이 INTERNAL_ERROR와 빈 data로 답하고 로그에 원인 값을 남긴다")
+	void serverErrors_respondInternalErrorAndLogCause(
+		Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>> handle,
+		String expectedCause
+	) {
+		// When
+		ResponseEntity<ApiResponse<Void>> response = handle.apply(handler);
+
+		// Then
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+		assertThat(response.getBody().getCode()).isEqualTo("INTERNAL_ERROR");
+		assertThat(response.getBody().getMessage()).isEqualTo(CommonErrorCode.INTERNAL_ERROR.getMessage());
+		assertThat(response.getBody().getData()).isNull();
+		assertThat(listAppender.list).hasSize(1);
+		ILoggingEvent event = listAppender.list.get(0);
+		assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+		assertThat(event.getFormattedMessage()).contains("cause=" + expectedCause);
+		assertThat(event.getThrowableProxy()).isNotNull();
+	}
+
+	static Stream<Arguments> serverErrors() {
+		return Stream.of(
+			Arguments.of(
+				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
+					h -> h.handleException(new RuntimeException("예상 못한 예외")),
+				"INTERNAL_ERROR"),
+			Arguments.of(
+				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
+					h -> h.handleDataIntegrityViolationException(new DataIntegrityViolationException("유일 제약 위반")),
+				"DATA_INTEGRITY_VIOLATION"),
+			Arguments.of(
+				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
+					h -> h.handleDataAccessException(new DataAccessException("DAO 오류") {}),
+				"DATA_ACCESS_ERROR"),
+			Arguments.of(
+				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
+					h -> h.handlePessimisticLockingFailureException(new CannotAcquireLockException("락 대기 시간 초과")),
+				"LOCK_ACQUISITION_FAILED")
+		);
 	}
 
 	@Test

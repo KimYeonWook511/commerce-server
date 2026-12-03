@@ -23,10 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 회원 돈이 아직 안 돌아간 환불을 운영자에게 알린다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
  *
- * <p>대사와 조회 조건이 달라 유스케이스가 갈린다 — 대사는 읽은 지 얼마나 됐는지를 보고, 통지는 만들어진
- * 지와 알린 지를 본다. 하나로 묶으면 임계 시각을 하나만 줄 수 있다.
- *
- * <p>알린 뒤에도 회수를 멈추지 않는다. 통지는 자동 처리와 다른 축이고, 멈추면 돈이 안 돌아간 채 남는다.
+ * <p>접수한 환불을 결제사로 보내는 코드가 없으므로, 접수된 지 승급 시간이 넘도록 접수 상태인 환불도 알린다.
+ * 알리지 않으면 돌려줘야 할 돈이 쌓여도 아무도 모른다.
  *
  * <p>상태가 이어지는 동안 반복한다. 사람이 처리하면 상태가 바뀌어 저절로 멈추고, 알림이 계속 온다는 것이
  * 곧 아직 아무도 처리하지 않았다는 사실이다.
@@ -37,6 +35,8 @@ import lombok.extern.slf4j.Slf4j;
 public class NotifyRefundUseCase {
 
 	private static final int BATCH_SIZE = 100;
+
+	private static final String NOT_SENT_REASON = "접수한 환불을 결제사로 보내지 않은 채 통지 기준 시간을 넘겼다";
 
 	private static final String UNSETTLED_REASON = "환불 결과를 확정하지 못한 채 통지 기준 시간을 넘겼다";
 
@@ -78,12 +78,16 @@ public class NotifyRefundUseCase {
 			.orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 
 		notificationPort.notifyManualReviewRequired(
-			payment.getOrderId(), payment.getPaymentKey(), reason(target));
+			payment.getOrderId(), payment.getPaymentNumber(), reason(target));
 		refundService.recordNotified(target.getId(), LocalDateTime.now());
 	}
 
-	/** 운영자가 할 일이 갈린다 — 결과를 기다릴 건인지, 다른 수단으로 돌려줄 건인지 */
+	/** 운영자가 할 일이 갈린다 — 돌려줄 건인지, 결과를 기다릴 건인지, 다른 수단으로 돌려줄 건인지 */
 	private String reason(Refund target) {
-		return target.getStatus() == RefundStatus.MANUAL_REVIEW ? REVIEW_REASON : UNSETTLED_REASON;
+		return switch (target.getStatus()) {
+			case READY -> NOT_SENT_REASON;
+			case MANUAL_REVIEW -> REVIEW_REASON;
+			default -> UNSETTLED_REASON;
+		};
 	}
 }

@@ -68,7 +68,7 @@ class SecurityWebMvcTest {
 		// when & then
 		mockMvc.perform(get("/test/secure"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("AUTH-401"))
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
 			.andExpect(jsonPath("$.message").value("인증이 필요합니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 	}
@@ -97,7 +97,7 @@ class SecurityWebMvcTest {
 		mockMvc.perform(get("/test/admin")
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("AUTH-403"))
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 	}

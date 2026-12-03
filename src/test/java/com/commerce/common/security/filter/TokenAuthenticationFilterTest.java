@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -111,6 +113,24 @@ class TokenAuthenticationFilterTest {
 
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(LogContext.getMemberId()).isNull();
+	}
+
+	@DisplayName("토큰이 만료·무효·비어 있어도 세부 사유를 싣지 않고 UNAUTHORIZED 하나로 답한다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = AuthErrorCode.class, names = {"TOKEN_EXPIRED", "TOKEN_INVALID", "TOKEN_EMPTY"})
+	void authFailure_respondsWithCommonUnauthorizedCode(AuthErrorCode cause) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders");
+		request.addHeader("Authorization", "Bearer some-token");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+
+		when(tokenValidator.validate("some-token")).thenThrow(new AuthException(cause));
+
+		filter.doFilter(request, response, new MockFilterChain());
+
+		assertThat(response.getStatus()).isEqualTo(401);
+		assertThat(objectMapper.readTree(response.getContentAsString()).path("code").asText())
+			.isEqualTo("UNAUTHORIZED");
+		assertThat(response.getContentAsString()).doesNotContain(cause.name(), cause.getCode());
 	}
 
 	@DisplayName("WHITELIST 경로(/products)는 MDC.put을 호출하지 않는다")

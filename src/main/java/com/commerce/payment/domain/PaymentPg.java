@@ -5,5 +5,5 @@ package com.commerce.payment.domain;
  * 하나는 그 상대가 누구인지를, 하나는 그 상대가 준 값인지를 가리킨다.
  */
 public enum PaymentPg {
-	NAVERPAY
+	TOSSPAYMENTS
 }

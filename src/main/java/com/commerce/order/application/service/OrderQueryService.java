@@ -1,8 +1,10 @@
 package com.commerce.order.application.service;
 
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import com.commerce.order.application.port.ProductNameReader;
 import com.commerce.order.application.port.dto.OrderPaymentSummary;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderItem;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -34,6 +37,7 @@ public class OrderQueryService {
 	private final OrderRepository orderRepository;
 	private final ProductNameReader productNameReader;
 	private final OrderPaymentReader orderPaymentReader;
+	private final OrderPaymentDeadline orderPaymentDeadline;
 
 	@Transactional(readOnly = true)
 	public OrderListResult getMyOrders(Long memberId, Long cursor, int size) {
@@ -43,8 +47,7 @@ public class OrderQueryService {
 		List<Order> orders = hasNext ? fetched.subList(0, size) : fetched;
 
 		Map<Long, String> productNames = productNameReader.findNamesByIds(productIds(orders));
-		Map<Long, OrderPaymentSummary> payments = orderPaymentReader.findLatestByOrderIds(
-			orders.stream().map(Order::getId).toList());
+		Map<Long, OrderPaymentSummary> payments = orderPaymentReader.findLatestByOrderIds(unpayableByOrderId(orders));
 
 		List<OrderSummaryResult> summaries = orders.stream()
 			.map(order -> summary(order, productNames, payments.get(order.getId())))
@@ -59,7 +62,8 @@ public class OrderQueryService {
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
 
 		Map<Long, String> productNames = productNameReader.findNamesByIds(productIds(List.of(order)));
-		OrderPaymentSummary payment = orderPaymentReader.findLatestByOrderIds(List.of(orderId)).get(orderId);
+		OrderPaymentSummary payment = orderPaymentReader.findLatestByOrderIds(unpayableByOrderId(List.of(order)))
+			.get(orderId);
 
 		List<OrderItemResult> items = sortedItems(order).stream()
 			.map(item -> OrderItemResult.of(item, productNames.get(item.getProductId())))
@@ -72,6 +76,16 @@ public class OrderQueryService {
 			items,
 			payment == null ? null : OrderPaymentResult.from(payment)
 		);
+	}
+
+	/**
+	 * 결제할 수 없는지는 마지막 시도가 결제 대기일 때 그 결제 상태에만 쓰인다. 그때는 그 시도가 활성 시도라 확인
+	 * 중인 시도가 따로 없으므로 결제 쪽을 읽지 않고 없다고 넘긴다.
+	 */
+	private Map<Long, Boolean> unpayableByOrderId(List<Order> orders) {
+		LocalDateTime now = LocalDateTime.now();
+		return orders.stream().collect(Collectors.toMap(
+			Order::getId, order -> order.isUnpayable(now, orderPaymentDeadline, false)));
 	}
 
 	private static OrderSummaryResult summary(

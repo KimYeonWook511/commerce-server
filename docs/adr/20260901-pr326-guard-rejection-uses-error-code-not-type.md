@@ -1,6 +1,6 @@
 # 흐름이 삼키는 실패라도 골라낼 수단이 있으면 전용 예외 타입을 만들지 않는다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-exception-type-and-inheritance-split](20261203-pr437-exception-type-and-inheritance-split.md)
 - Date: 2026-09-01
 - 부분 대체: PR#362. 아래 Decision 중 **상속 전략의 판단축을 무엇으로 골라내느냐 하나로 두는 것**이 전용 타입이 필요한지와 무엇을 상속할지를 따로 정하는 것으로 대체됐다([20261118-pr362-exception-type-and-inheritance-split](20261118-pr362-exception-type-and-inheritance-split.md)). 나머지(가드 거부에 전용 타입을 만들지 않고 오류 코드로 골라 잡는 것)는 유지된다.
 

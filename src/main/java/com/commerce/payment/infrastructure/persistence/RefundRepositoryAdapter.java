@@ -15,7 +15,6 @@ import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
-import com.commerce.payment.domain.repository.ReconcileTarget;
 import com.commerce.payment.domain.repository.RefundRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -86,32 +85,6 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	@Override
 	public Optional<Refund> findSystemRefundByPaymentId(Long paymentId) {
 		return jpaRefundRepository.findByPaymentIdAndRequester(paymentId, RefundRequester.SYSTEM);
-	}
-
-	@Override
-	public List<Refund> findDispatchTargets(Pageable pageable) {
-		return jpaRefundRepository.findDispatchTargets(pageable);
-	}
-
-	@Override
-	public List<ReconcileTarget> findInProgressReconcileTargets(
-		LocalDateTime requestedBefore,
-		int minReconcileCount,
-		int maxReconcileCount,
-		LocalDateTime reconciledBefore
-	) {
-		return jpaRefundRepository.findInProgressReconcileTargets(
-			requestedBefore, minReconcileCount, maxReconcileCount, reconciledBefore);
-	}
-
-	@Override
-	public List<ReconcileTarget> findUnknownReconcileTargets(
-		int minReconcileCount,
-		int maxReconcileCount,
-		LocalDateTime reconciledBefore
-	) {
-		return jpaRefundRepository.findUnknownReconcileTargets(
-			minReconcileCount, maxReconcileCount, reconciledBefore);
 	}
 
 	@Override
