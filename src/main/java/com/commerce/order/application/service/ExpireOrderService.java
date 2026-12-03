@@ -21,7 +21,6 @@ import com.commerce.outbox.stock.application.dto.StockRestoreOutboxCreateCommand
 import com.commerce.outbox.stock.application.service.StockRestoreOutboxCreateService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
-import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.repository.PaymentRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -65,7 +64,8 @@ public class ExpireOrderService {
 
 		// 대상 조회가 이미 걸렀어도 다시 본다. 충돌 뒤 다시 판정할 때 새로 읽은 결제는 승인을 부른 뒤일 수 있다.
 		Optional<Payment> activePayment = paymentRepository.findActiveByOrderId(orderId);
-		if (!order.isUnpayable(now, orderPaymentDeadline, activePayment.filter(this::isPending).isPresent())) {
+		boolean hasPendingPayment = activePayment.filter(payment -> payment.getStatus().isPending()).isPresent();
+		if (!order.isUnpayable(now, orderPaymentDeadline, hasPendingPayment)) {
 			log.info("결제할 수 없는 주문이 아니라 만료하지 않는다 orderId={} status={}", orderId, order.getStatus());
 			return;
 		}
@@ -80,10 +80,6 @@ public class ExpireOrderService {
 		stockRestoreOutboxCreateService.createOutboxEvent(toStockRestoreOutboxCreateCommand(order, now));
 
 		log.info("주문 만료 orderId={} itemCount={}", order.getId(), order.getOrderItems().size());
-	}
-
-	private boolean isPending(Payment payment) {
-		return payment.getStatus() == PaymentStatus.IN_PROGRESS || payment.getStatus() == PaymentStatus.UNKNOWN;
 	}
 
 	private boolean closeWithOrder(Payment payment) {
