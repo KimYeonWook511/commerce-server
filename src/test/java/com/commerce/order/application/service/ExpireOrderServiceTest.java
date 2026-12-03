@@ -213,9 +213,9 @@ class ExpireOrderServiceTest {
 			.isEqualTo(OrderErrorCode.ORDER_NOT_FOUND);
 	}
 
-	@DisplayName("주문이 이미 취소 상태면 만료 처리 시 예외가 발생한다")
+	@DisplayName("주문이 이미 취소 상태면 오류 없이 멈추고 재고 복구를 다시 요청하지 않는다")
 	@Test
-	void expireOrder_whenOrderAlreadyCanceled_throwException() {
+	void expireOrder_whenOrderAlreadyCanceled_doNothing() {
 		// given
 		Order order = createOrderWithItem();
 		LocalDateTime requestedAt = PAST_DEADLINE;
@@ -223,11 +223,12 @@ class ExpireOrderServiceTest {
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 
-		// when & then
-		assertThatThrownBy(() -> expireOrderService.expireOrder(order.getId(), requestedAt))
-			.isInstanceOf(OrderException.class)
-			.extracting("errorCode")
-			.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+		// when
+		expireOrderService.expireOrder(order.getId(), requestedAt);
+
+		// then
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+		then(paymentRepository).should(never()).save(any(Payment.class));
 		then(stockRestoreOutboxCreateService).should(never())
 			.createOutboxEvent(org.mockito.ArgumentMatchers.any(StockRestoreOutboxCreateCommand.class));
 	}

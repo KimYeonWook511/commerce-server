@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -56,6 +57,11 @@ public class ExpireOrderService {
 	public void expireOrder(Long orderId, LocalDateTime now) {
 		Order order = orderRepository.findByIdWithItems(orderId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
+		// 겹쳐 돌거나 다시 돈 배치가 이미 만료한 주문이다. 다시 취소하면 예외가 나 건너뛰기 한도를 쓴다.
+		if (order.getStatus() == OrderStatus.CANCELED) {
+			log.info("이미 취소된 주문이라 만료하지 않는다 orderId={}", orderId);
+			return;
+		}
 
 		// 대상 조회가 이미 걸렀어도 다시 본다. 충돌 뒤 다시 판정할 때 새로 읽은 결제는 승인을 부른 뒤일 수 있다.
 		Optional<Payment> activePayment = paymentRepository.findActiveByOrderId(orderId);
