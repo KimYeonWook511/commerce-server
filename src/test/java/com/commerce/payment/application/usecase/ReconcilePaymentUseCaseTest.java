@@ -47,6 +47,8 @@ class ReconcilePaymentUseCaseTest {
 	private PaymentService paymentService;
 	@Mock
 	private NotificationPort notificationPort;
+	@Mock
+	private ResolveLookupUseCase resolveLookupUseCase;
 
 	@DisplayName("대상이 임계를 넘으면 밀렸다고 알린다")
 	@Test
@@ -145,7 +147,7 @@ class ReconcilePaymentUseCaseTest {
 		PaymentPostProcessPolicy policy = new PaymentPostProcessPolicy(
 			Duration.ofSeconds(30), List.of(Duration.ofSeconds(10)), Duration.ofHours(1),
 			notifyInterval, THRESHOLD);
-		return new ReconcilePaymentUseCase(paymentRepository, paymentService, notificationPort, policy);
+		return new ReconcilePaymentUseCase(paymentRepository, paymentService, notificationPort, policy, resolveLookupUseCase);
 	}
 
 	private void givenTargets(int count) {

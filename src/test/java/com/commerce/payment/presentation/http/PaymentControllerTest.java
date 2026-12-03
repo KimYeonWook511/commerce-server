@@ -1,6 +1,10 @@
 package com.commerce.payment.presentation.http;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
@@ -23,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
@@ -35,6 +40,7 @@ import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.PaymentView;
+import com.commerce.payment.application.usecase.ApprovePaymentUseCase;
 import com.commerce.payment.application.usecase.GetPaymentUseCase;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
 import com.commerce.payment.domain.VisibleState;
@@ -72,6 +78,9 @@ class PaymentControllerTest {
 
 	@MockitoBean
 	private GetPaymentUseCase getPaymentUseCase;
+
+	@MockitoBean
+	private ApprovePaymentUseCase approvePaymentUseCase;
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
@@ -312,6 +321,89 @@ class PaymentControllerTest {
 		then(getPaymentUseCase).should(never()).get(any(), any());
 	}
 
+	@DisplayName("승인 요청이 처리되면 결제 번호와 바깥에 보이는 상태가 응답된다")
+	@Test
+	void approvePayment_whenValidRequest_returnsView() throws Exception {
+		stubForValidToken();
+		given(approvePaymentUseCase.approve(1L, "PAY-000001", "pg-key-1", 1000)).willReturn(
+			new PaymentView("PAY-000001", VisibleState.Status.SUCCEEDED, null, null, null));
+
+		mockMvc.perform(approveRequest("pg-key-1", "1000"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.paymentNumber").value("PAY-000001"))
+			.andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data.length()").value(2));
+	}
+
+	@DisplayName("결제 키는 한 글자부터 200자까지 통과한다")
+	@ParameterizedTest
+	@ValueSource(ints = {1, 200})
+	void approvePayment_whenPaymentKeyWithinLimit_passes(int length) throws Exception {
+		stubForValidToken();
+		String paymentKey = "k".repeat(length);
+		given(approvePaymentUseCase.approve(1L, "PAY-000001", paymentKey, 1000)).willReturn(
+			new PaymentView("PAY-000001", VisibleState.Status.PENDING, null, null, null));
+
+		mockMvc.perform(approveRequest(paymentKey, "1000"))
+			.andExpect(status().isOk());
+
+		then(approvePaymentUseCase).should().approve(1L, "PAY-000001", paymentKey, 1000);
+	}
+
+	@DisplayName("결제 키가 비었거나 200자를 넘으면 잘라 담지 않고 요청 형식 오류다")
+	@ParameterizedTest
+	@ValueSource(ints = {0, 201})
+	void approvePayment_whenPaymentKeyOutOfLimit_returnsInvalidRequest(int length) throws Exception {
+		stubForValidToken();
+
+		mockMvc.perform(approveRequest("k".repeat(length), "1000"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data.paymentKey").exists());
+
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+	}
+
+	@DisplayName("결제창 금액이 없거나 양의 정수가 아니면 요청 형식 오류다")
+	@ParameterizedTest
+	@ValueSource(strings = {"null", "0", "-1"})
+	void approvePayment_whenAmountInvalid_returnsInvalidRequest(String amount) throws Exception {
+		stubForValidToken();
+
+		mockMvc.perform(approveRequest("pg-key-1", amount))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data.amount").exists());
+
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+	}
+
+	@DisplayName("로그인하지 않은 승인 요청은 결제 없음이 아니라 UNAUTHORIZED를 받고 시도에 닿지 않는다")
+	@Test
+	void approvePayment_whenNotLoggedIn_returnsUnauthorized() throws Exception {
+		mockMvc.perform(post("/payments/PAY-000001/approve")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"paymentKey\": \"pg-key-1\", \"amount\": 1000}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+	}
+
+	@DisplayName("결제사 장애로 승인을 보내지 못하면 503과 결제사 장애 코드로 답한다")
+	@Test
+	void approvePayment_whenGatewayUnavailable_returnsServiceUnavailable() throws Exception {
+		stubForValidToken();
+		given(approvePaymentUseCase.approve(anyLong(), eq("PAY-000001"), anyString(), anyInt()))
+			.willThrow(new PaymentException(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE));
+
+		mockMvc.perform(approveRequest("pg-key-1", "1000"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("PAYMENT_PG_UNAVAILABLE"))
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+	}
+
 	@DisplayName("지운 네이버페이 경로를 로그인하지 않고 부르면 인증 예외 없이 UNAUTHORIZED로 답한다")
 	@Test
 	void removedNaverPayPaths_whenNotLoggedIn_returnUnauthorized() throws Exception {
@@ -326,6 +418,13 @@ class PaymentControllerTest {
 				.content("{\"merchantPayKey\":\"PAY-1\",\"paymentId\":\"pg-payment-1\"}"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	private RequestBuilder approveRequest(String paymentKey, String amount) {
+		return post("/payments/PAY-000001/approve")
+			.header("Authorization", "Bearer access-token")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"paymentKey\": \"" + paymentKey + "\", \"amount\": " + amount + "}");
 	}
 
 	private void stubForValidToken() {

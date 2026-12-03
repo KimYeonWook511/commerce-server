@@ -2,6 +2,7 @@ package com.commerce.payment.application.usecase.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 
 import java.time.LocalDateTime;
@@ -13,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
+import com.commerce.payment.application.port.dto.PgLookupResult;
 import com.commerce.payment.application.usecase.NotifyPaymentUseCase;
 import com.commerce.payment.application.usecase.ReconcilePaymentUseCase;
 import com.commerce.payment.domain.Payment;
@@ -109,6 +112,12 @@ class PaymentPostProcessConcurrencyTest {
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
+	}
+
+	/** 집은 건을 결제 키로 다시 확인하는 데까지 간다. 여기서는 답을 받지 못한 것으로 두어 집기만 본다 */
+	@BeforeEach
+	void setUp() {
+		given(paymentGatewayPort.lookup(any(), any())).willReturn(PgLookupResult.unanswered(false));
 	}
 
 	@AfterEach
