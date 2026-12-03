@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.common.jpa.JpaConfig;
+import com.commerce.order.application.config.OrderPolicyConfig;
 import com.commerce.order.application.dto.OrderDetailResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.dto.OrderPaymentStatus;
@@ -73,6 +74,7 @@ import jakarta.persistence.EntityManagerFactory;
 @ActiveProfiles("test")
 @Import({
 	JpaConfig.class,
+	OrderPolicyConfig.class,
 	OrderQueryService.class,
 	OrderRepositoryAdapter.class,
 	ProductRepositoryAdapter.class,
@@ -164,6 +166,49 @@ class OrderQueryServiceIntegrationTest {
 				tuple(cancelled.getId(), OrderStatus.CANCELED, OrderPaymentStatus.SUCCEEDED),
 				tuple(expired.getId(), OrderStatus.CANCELED, OrderPaymentStatus.EXPIRED),
 				tuple(unpaid.getId(), OrderStatus.INIT, null));
+	}
+
+	@DisplayName("취소된 주문이나 결제 기한이 지난 주문에 남은 결제 대기는 목록과 상세에서 중단으로 보인다")
+	@Test
+	void getMyOrders_whenReadyLeftOnUnpayableOrder_showsExpired() {
+		long memberId = ++nextMemberId;
+		Order payable = saveOrder(memberId, product("상품"));
+		paymentRepository.save(startedPayment(payable));
+		Order overdue = saveOrder(memberId, product("상품"));
+		paymentRepository.save(startedPayment(overdue));
+		orderPersistence.moveCreatedAt(overdue.getId(), LocalDateTime.now().minusHours(2));
+		// 결제 시작과 주문 만료가 겹치면 결제 대기를 끝내지 못한 채 주문만 취소된다.
+		Order cancelled = saveOrder(memberId, product("상품"));
+		paymentRepository.save(startedPayment(cancelled));
+		cancelled.cancelBeforePayment();
+		orderRepository.save(cancelled);
+
+		OrderListResult list = orderQueryService.getMyOrders(memberId, null, 20);
+		OrderDetailResult detail = orderQueryService.getMyOrder(memberId, cancelled.getId());
+
+		assertThat(list.orders())
+			.extracting(OrderSummaryResult::orderId, OrderSummaryResult::status, OrderSummaryResult::paymentStatus)
+			.containsExactly(
+				tuple(cancelled.getId(), OrderStatus.CANCELED, OrderPaymentStatus.EXPIRED),
+				tuple(overdue.getId(), OrderStatus.INIT, OrderPaymentStatus.EXPIRED),
+				tuple(payable.getId(), OrderStatus.INIT, OrderPaymentStatus.READY));
+		assertThat(detail.status()).isEqualTo(OrderStatus.CANCELED);
+		assertThat(detail.payment().status()).isEqualTo(OrderPaymentStatus.EXPIRED);
+	}
+
+	@DisplayName("결제 기한이 지났어도 승인 결과를 확인 중인 결제는 PENDING으로 보인다")
+	@Test
+	void getMyOrder_whenOverdueButPending_returnsPending() {
+		long memberId = ++nextMemberId;
+		Order order = saveOrder(memberId, product("상품"));
+		Payment payment = startedPayment(order);
+		payment.markInProgress("pg-pending-" + order.getId(), NOW);
+		paymentRepository.save(payment);
+		orderPersistence.moveCreatedAt(order.getId(), LocalDateTime.now().minusHours(2));
+
+		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
+
+		assertThat(result.payment().status()).isEqualTo(OrderPaymentStatus.PENDING);
 	}
 
 	@DisplayName("돌려주기로 한 금액이 아직 다 돌아가지 않은 취소 주문은 환불 상태 PENDING으로 답한다")

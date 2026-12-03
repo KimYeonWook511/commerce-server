@@ -1,6 +1,5 @@
 package com.commerce.payment.infrastructure.persistence;
 
-import java.util.Collection;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -22,16 +21,16 @@ public class OrderPaymentReaderAdapter implements OrderPaymentReader {
 	private final PaymentRepository paymentRepository;
 
 	@Override
-	public Map<Long, OrderPaymentSummary> findLatestByOrderIds(Collection<Long> orderIds) {
-		return paymentRepository.findLatestByOrderIds(orderIds).stream()
-			.map(OrderPaymentReaderAdapter::summary)
+	public Map<Long, OrderPaymentSummary> findLatestByOrderIds(Map<Long, Boolean> unpayableByOrderId) {
+		return paymentRepository.findLatestByOrderIds(unpayableByOrderId.keySet()).stream()
+			.map(payment -> summary(payment, unpayableByOrderId.get(payment.getOrderId())))
 			.collect(Collectors.toMap(OrderPaymentSummary::orderId, Function.identity()));
 	}
 
-	private static OrderPaymentSummary summary(Payment payment) {
+	private static OrderPaymentSummary summary(Payment payment, boolean orderUnpayable) {
 		return new OrderPaymentSummary(
 			payment.getOrderId(),
-			OrderPaymentStatus.from(payment.getStatus()),
+			OrderPaymentStatus.from(payment.visibleState(orderUnpayable).status()),
 			payment.getApprovedAmount() == null ? 0 : payment.getApprovedAmount(),
 			payment.getRefundOpenedAmount(),
 			payment.getRefundSucceededAmount()
