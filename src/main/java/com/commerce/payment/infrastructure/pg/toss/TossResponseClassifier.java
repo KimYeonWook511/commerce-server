@@ -142,7 +142,7 @@ class TossResponseClassifier {
 		}
 
 		PgPaymentSnapshot payment = snapshot(body);
-		if (payment.paymentKey() == null) {
+		if (payment.paymentNumber() == null) {
 			return PgLookupResult.unanswered(false);
 		}
 		if (paymentStatus != null && NOT_APPROVABLE_STATUSES.contains(paymentStatus)) {
@@ -161,7 +161,7 @@ class TossResponseClassifier {
 	private static PgPaymentSnapshot approved(JsonNode body) {
 		PgPaymentSnapshot payment = snapshot(body);
 		boolean valid = payment.amount() != null && payment.amount() >= 1
-			&& payment.paymentKey() != null && payment.pgPaymentId() != null;
+			&& payment.paymentNumber() != null && payment.pgPaymentKey() != null;
 		return valid ? payment : null;
 	}
 

@@ -12,25 +12,27 @@ package com.commerce.payment.domain;
  */
 public enum PaymentCloseCode {
 
-	/** 결제사가 승인을 거절했다. 세부는 종결 상세에 담는다 */
+	/** 결제사가 그 답만으로 승인되지 않았다는 것이 분명한 거절을 줬거나, 다시 확인이 더는 승인될 수 없다고 답했다 */
 	PG_DECLINED(PaymentStatus.FAILED),
-	/** 결제사 점검·장애로 승인이 안 됐다 */
-	PG_UNAVAILABLE(PaymentStatus.FAILED),
-	/** 결제 키가 그 결제의 것이 아니다. 공격 또는 버그 */
+	/** 결제창 금액이 주문 금액과 달라 승인을 보내지 않았다 */
+	WINDOW_AMOUNT_MISMATCH(PaymentStatus.FAILED),
+	/** 이 시도로 보낸 결제 키가 다른 결제 번호의 것이다. 이유 없는 거절 뒤 다시 확인한 번호·금액이 다른 경우도 여기다 */
 	PAYMENT_KEY_MISMATCH(PaymentStatus.FAILED),
-	/** 승인을 다시 요청했고 결제사가 승인 가능 시간이 지났다고 답해 확정했다 */
-	UNCONFIRMED_CLOSED(PaymentStatus.FAILED),
+	/** 승인 요청 시각부터 10분이 지난 뒤 다시 확인에서 그런 결제가 없다는 답을 받았다 */
+	PG_PAYMENT_NOT_FOUND(PaymentStatus.FAILED),
 
-	/** 승인 금액이 우리 주문 금액과 다르다. 위변조 신호 */
+	/** 승인 금액이 주문 금액과 다르다 */
 	AMOUNT_MISMATCH(PaymentStatus.REJECTED),
-	/** 주문이 결제 가능한 상태가 아니다 */
-	ORDER_NOT_PAYABLE(PaymentStatus.REJECTED),
+	/** 결제수단이 카드나 간편결제가 아니다 */
+	METHOD_NOT_ALLOWED(PaymentStatus.REJECTED),
+	/** 승인이 드러났을 때 시도가 결제 대기·실패·중단이었다 */
+	ATTEMPT_NOT_PENDING(PaymentStatus.REJECTED),
+	/** 주문이 결제 전이 아니다 */
+	ORDER_NOT_INIT(PaymentStatus.REJECTED),
 
 	/** 새 결제 요청이 자리를 뺏었다 */
 	SUPERSEDED(PaymentStatus.EXPIRED),
-	/** 세션이 지나 만료 배치가 정리했다 */
-	SESSION_TIMEOUT(PaymentStatus.EXPIRED),
-	/** 승인을 부르기 전에 주문이 만료되어 함께 닫혔다. 승인 결과를 받은 뒤 걸러진 {@link #ORDER_NOT_PAYABLE}과 다르다 */
+	/** 승인을 부르기 전에 주문이 만료되어 함께 닫혔다 */
 	ORDER_EXPIRED(PaymentStatus.EXPIRED);
 
 	private final PaymentStatus closedStatus;

@@ -27,7 +27,8 @@ import org.hibernate.type.SqlTypes;
  * "얼마를 왜 돌려준다"는 의도 하나. 판정과 한도 계산이 기대는 금액의 정본이다.
  *
  * <p>결제와 각자 aggregate 루트라 결제를 식별자로 참조한다. 접수까지만 하고 결제사로 보내지 않으므로
- * 접수 상태에서 다른 상태로 옮기는 전이가 없다. 결제사 호출에 쓰는 컬럼은 접수할 때 채워 둔다.
+ * 접수 상태에서 다른 상태로 옮기는 전이가 없다. 결제사 호출에 쓰는 컬럼은 접수할 때 채워 두고, 결제사로
+ * 보낼 때만 쓰는 시도 번호와 호출 시각은 매핑하지 않아 테이블 기본값(0과 NULL)으로 남는다.
  */
 @Entity
 @Table(
@@ -48,8 +49,11 @@ import org.hibernate.type.SqlTypes;
 @Getter
 public class Refund extends BaseTimeEntity {
 
-	/** 결제사 호출 멱등키를 사건 키에서 파생할 때 쓰는 구분자 */
-	private static final String ATTEMPT_SEPARATOR = "-";
+	/**
+	 * 결제사 호출 멱등키를 사건 키에서 파생할 때 붙이는 첫 호출 표시. 결제사로 보내지 않는 동안에는 이
+	 * 값 하나다
+	 */
+	private static final String FIRST_CALL_SUFFIX = "-0";
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -88,7 +92,7 @@ public class Refund extends BaseTimeEntity {
 	@Column(nullable = false)
 	private RefundReason reason;
 
-	/** 결제사 호출 멱등키. 접수할 때 사건 키와 시도 번호 0으로 채운다 */
+	/** 결제사 호출 멱등키. 접수할 때 사건 키에서 파생해 채운다 */
 	@Column(name = "pg_idempotency_key", nullable = false, length = 64)
 	private String pgIdempotencyKey;
 
@@ -109,10 +113,6 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "review_detail")
 	private String reviewDetail;
 
-	/** 마지막으로 결제사를 부른 시각. 결제사로 보내지 않는 동안 비어 있다 */
-	@Column(name = "last_requested_at")
-	private LocalDateTime lastRequestedAt;
-
 	/** 마지막으로 대사가 이 건을 집은 시각. 결제사로 보내지 않는 동안 비어 있다 */
 	@Column(name = "last_reconcile_at")
 	private LocalDateTime lastReconcileAt;
@@ -120,10 +120,6 @@ public class Refund extends BaseTimeEntity {
 	/** 마지막으로 운영자에게 알린 시각. 통지를 보낸 뒤에 찍는다 */
 	@Column(name = "last_notify_at")
 	private LocalDateTime lastNotifyAt;
-
-	/** 시도 번호. 0이면 한 번도 결제사를 부르지 않은 건이다 */
-	@Column(name = "attempt_seq", nullable = false)
-	private int attemptSeq;
 
 	/** 대사가 이 건을 몇 번 집었나 */
 	@Column(name = "reconcile_count", nullable = false)
@@ -144,9 +140,8 @@ public class Refund extends BaseTimeEntity {
 		this.amount = amount;
 		this.reason = reason;
 		this.status = RefundStatus.READY;
-		this.attemptSeq = 0;
 		this.reconcileCount = 0;
-		this.pgIdempotencyKey = attemptKey(refundKey, 0);
+		this.pgIdempotencyKey = refundKey + FIRST_CALL_SUFFIX;
 	}
 
 	/**
@@ -186,9 +181,5 @@ public class Refund extends BaseTimeEntity {
 	/** 통지를 보낸 뒤에 남긴다 */
 	public void recordNotified(LocalDateTime notifiedAt) {
 		this.lastNotifyAt = notifiedAt;
-	}
-
-	private static String attemptKey(String refundKey, int attemptSeq) {
-		return refundKey + ATTEMPT_SEPARATOR + attemptSeq;
 	}
 }

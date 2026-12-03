@@ -19,9 +19,9 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 
 	Optional<Payment> findByMemberIdAndIdempotencyKey(Long memberId, String idempotencyKey);
 
-	Optional<Payment> findByPaymentKeyAndMemberId(String paymentKey, Long memberId);
+	Optional<Payment> findByPaymentNumberAndMemberId(String paymentNumber, Long memberId);
 
-	Optional<Payment> findByPaymentKey(String paymentKey);
+	Optional<Payment> findByPaymentNumber(String paymentNumber);
 
 	@Query("""
 		SELECT CASE WHEN COUNT(p) > 0 THEN TRUE ELSE FALSE END FROM Payment p
@@ -76,7 +76,7 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		WHERE p.status = 'IN_PROGRESS'
 		  AND p.reconcileCount >= :minReconcileCount
 		  AND p.reconcileCount <= :maxReconcileCount
-		  AND p.lastRequestedAt < :requestedBefore
+		  AND p.approvalRequestedAt < :requestedBefore
 		  AND (p.lastReconcileAt IS NULL OR p.lastReconcileAt < :reconciledBefore)
 		""")
 	List<ReconcileTarget> findInProgressReconcileTargets(

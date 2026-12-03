@@ -75,13 +75,13 @@ public class StartPaymentUseCase {
 		if (existing.isPresent()) {
 			Payment payment = existing.get();
 			payment.requireSameRequest(order.getId(), order.getTotalPrice());
-			log.info("결제 시작 멱등 응답 paymentKey={} orderId={} memberId={}",
-				payment.getPaymentKey(), order.getId(), command.memberId());
+			log.info("결제 시작 멱등 응답 paymentNumber={} orderId={} memberId={}",
+				payment.getPaymentNumber(), order.getId(), command.memberId());
 			return new Started(order, payment);
 		}
 
 		Optional<Payment> active = paymentRepository.findActiveByOrderId(order.getId());
-		boolean awaitingResult = active.filter(payment -> payment.getStatus().isAwaitingResult()).isPresent();
+		boolean awaitingResult = active.filter(payment -> payment.getStatus().isPending()).isPresent();
 		boolean unpayable = order.isUnpayable(LocalDateTime.now(), orderPaymentDeadline, awaitingResult);
 		switch (PaymentStartPolicy.decide(isPaid(order), active, unpayable)) {
 			case ALREADY_PAID -> throw new PaymentException(PaymentErrorCode.ORDER_ALREADY_PAID);
@@ -111,7 +111,7 @@ public class StartPaymentUseCase {
 			.collect(Collectors.toMap(Product::getId, Function.identity()));
 
 		return new StartPaymentResult(
-			payment.getPaymentKey(),
+			payment.getPaymentNumber(),
 			buildProductName(items, productsById),
 			productCount,
 			totalPayAmount,

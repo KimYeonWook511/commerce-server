@@ -78,7 +78,7 @@ public class NotifyRefundUseCase {
 			.orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 
 		notificationPort.notifyManualReviewRequired(
-			payment.getOrderId(), payment.getPaymentKey(), reason(target));
+			payment.getOrderId(), payment.getPaymentNumber(), reason(target));
 		refundService.recordNotified(target.getId(), LocalDateTime.now());
 	}
 

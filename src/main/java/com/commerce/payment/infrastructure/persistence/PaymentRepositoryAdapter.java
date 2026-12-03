@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class PaymentRepositoryAdapter implements PaymentRepository {
 
 	/**
-	 * 결제 테이블의 유일 제약 이름은 모두 이 접두어를 갖는다. 셋(활성 슬롯·회원 멱등키·결제 키) 중
+	 * 결제 테이블의 유일 제약 이름은 모두 이 접두어를 갖는다. 셋(활성 슬롯·회원 멱등키·결제 번호) 중
 	 * 무엇에 부딪혔든 뜻이 같아 이름을 하나하나 가리지 않는다.
 	 */
 	private static final String UK_PAYMENT_PREFIX = "uk_payment_";
@@ -35,7 +35,7 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
 	private final JpaPaymentRepository jpaPaymentRepository;
 
 	/**
-	 * 결제의 유일 제약에 부딪힌 것만 도메인 예외로 옮긴다. 활성 슬롯·회원 멱등키·결제 키 중 무엇이든
+	 * 결제의 유일 제약에 부딪힌 것만 도메인 예외로 옮긴다. 활성 슬롯·회원 멱등키·결제 번호 중 무엇이든
 	 * 같은 자리를 다른 요청이 먼저 잡았다는 뜻이라 결제 시작이 똑같이 다시 판정하므로 하나로 접는다.
 	 *
 	 * <p>나머지 무결성 위반(필수값 누락·외래 키 등)은 그대로 올려 보내 안전망이 받게 한다 — 회원이 할 수
@@ -90,13 +90,13 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
 	}
 
 	@Override
-	public Optional<Payment> findByPaymentKeyAndMemberId(String paymentKey, Long memberId) {
-		return jpaPaymentRepository.findByPaymentKeyAndMemberId(paymentKey, memberId);
+	public Optional<Payment> findByPaymentNumberAndMemberId(String paymentNumber, Long memberId) {
+		return jpaPaymentRepository.findByPaymentNumberAndMemberId(paymentNumber, memberId);
 	}
 
 	@Override
-	public Optional<Payment> findByPaymentKey(String paymentKey) {
-		return jpaPaymentRepository.findByPaymentKey(paymentKey);
+	public Optional<Payment> findByPaymentNumber(String paymentNumber) {
+		return jpaPaymentRepository.findByPaymentNumber(paymentNumber);
 	}
 
 	@Override

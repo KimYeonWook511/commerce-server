@@ -36,14 +36,15 @@ public interface PaymentRepository {
 	 */
 	Optional<Payment> findByMemberIdAndIdempotencyKey(Long memberId, String idempotencyKey);
 
-	/** 회원 요청 경로가 쓰는 결제 키 조회. 소유 확인이 이 조회를 타고 흐르므로 회원이 이름에 든다 */
-	Optional<Payment> findByPaymentKeyAndMemberId(String paymentKey, Long memberId);
+	/** 회원 요청 경로가 쓰는 결제 번호 조회. 소유 확인이 이 조회를 타고 흐르므로 회원이 이름에 든다 */
+	Optional<Payment> findByPaymentNumberAndMemberId(String paymentNumber, Long memberId);
 
 	/**
-	 * 회수 전용 결제 키 조회. 승인 응답의 결제 키가 어긋났을 때 그 주인의 결제 행을 찾는 자리이며,
-	 * 정의상 남의 결제라 회원으로 좁힐 수 없다. 회원 요청 경로가 이것을 그대로 쓰면 소유 확인이 사라진다.
+	 * 드러난 승인의 결제 번호로 그 시도를 찾는다. 다른 결제 번호의 승인이 드러났을 때 그 주인의 시도를 찾는
+	 * 자리이며, 정의상 남의 결제일 수 있어 회원으로 좁히지 않는다. 회원 요청 경로가 이것을 그대로 쓰면 소유
+	 * 확인이 사라진다.
 	 */
-	Optional<Payment> findByPaymentKey(String paymentKey);
+	Optional<Payment> findByPaymentNumber(String paymentNumber);
 
 	/** 그 주문에 승인 결과를 모르는 결제가 있나 */
 	boolean existsUnknownByOrderId(Long orderId);

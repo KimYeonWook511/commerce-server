@@ -26,7 +26,7 @@ public final class PaymentStartPolicy {
 		if (orderPaid) {
 			return PaymentStartDecision.ALREADY_PAID;
 		}
-		if (activeAttempt.filter(attempt -> attempt.getStatus().isAwaitingResult()).isPresent()) {
+		if (activeAttempt.filter(attempt -> attempt.getStatus().isPending()).isPresent()) {
 			return PaymentStartDecision.RESULT_PENDING;
 		}
 		if (orderUnpayable) {

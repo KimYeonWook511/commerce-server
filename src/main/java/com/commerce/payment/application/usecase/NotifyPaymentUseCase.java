@@ -65,7 +65,7 @@ public class NotifyPaymentUseCase {
 	 * 두 번 가는 것이 낫다.
 	 */
 	private void notifyOne(Payment target) {
-		notificationPort.notifyManualReviewRequired(target.getOrderId(), target.getPaymentKey(), REASON);
+		notificationPort.notifyManualReviewRequired(target.getOrderId(), target.getPaymentNumber(), REASON);
 		paymentService.recordNotified(target.getId(), LocalDateTime.now());
 	}
 }

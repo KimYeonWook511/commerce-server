@@ -30,15 +30,15 @@ public class TossPaymentGatewayAdapter implements PaymentGatewayPort {
 
 	@Override
 	public PgApproveResult approve(Payment payment, int amount) {
-		TossExchange exchange = client.approve(payment.getPgPaymentId(), payment.getPaymentKey(), amount);
-		logFailure("승인", "paymentKey", payment.getPaymentKey(), exchange);
+		TossExchange exchange = client.approve(payment.getPgPaymentKey(), payment.getPaymentNumber(), amount);
+		logFailure("승인", "paymentNumber", payment.getPaymentNumber(), exchange);
 		return classifier.approve(exchange);
 	}
 
 	@Override
-	public PgLookupResult lookup(String pgPaymentId, PgCallSource source) {
-		TossExchange exchange = client.lookup(pgPaymentId, source);
-		logFailure("결제 조회", "pgPaymentId", pgPaymentId, exchange);
+	public PgLookupResult lookup(String pgPaymentKey, PgCallSource source) {
+		TossExchange exchange = client.lookup(pgPaymentKey, source);
+		logFailure("결제 조회", "pgPaymentKey", pgPaymentKey, exchange);
 		return classifier.lookup(exchange);
 	}
 

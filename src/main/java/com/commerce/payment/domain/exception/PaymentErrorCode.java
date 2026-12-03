@@ -63,10 +63,6 @@ public enum PaymentErrorCode implements ErrorCode {
 		"결제 상태 전이가 허용되지 않습니다"),
 	PAYMENT_CLOSE_CODE_NOT_ALLOWED(ErrorCategory.INTERNAL, "PAYMENT-500-11",
 		"그 종결 상태의 종결 코드가 아닙니다"),
-	// 승인 금액이 0이면 한도가 처음부터 0이라 되돌릴 환불을 만들 수 없다. 정상 경로에서 나올 수 없는 값이므로
-	// 확정을 막고, 부르는 쪽이 그 결제를 결과 불명으로 남긴다.
-	PAYMENT_APPROVED_AMOUNT_INVALID(ErrorCategory.INTERNAL, "PAYMENT-500-12",
-		"승인 금액이 0보다 크지 않습니다"),
 	// 넘겨받은 기존 환불이 이 결제의 것이 아니다. 조회를 잘못 좁혔다는 뜻이며, 그대로 두면 남의 환불이
 	// 이번 요청의 결과로 돌아간다.
 	REFUND_NOT_OWNED_BY_PAYMENT(ErrorCategory.INTERNAL, "PAYMENT-500-14",

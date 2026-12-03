@@ -9,6 +9,7 @@ import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
@@ -40,7 +41,7 @@ public class PaymentApprovalService {
 	 * 이미 결제완료가 된 주문에 다시 완료를 건다 — 그 오인이 성공한 결제를 반려로 밀어낸다.
 	 */
 	@Transactional
-	public void complete(Long id, Long orderId, int approvedAmount, String pgTransactionId) {
+	public void complete(Long id, Long orderId, PgApproval approval) {
 		Order order = orderRepository.findByIdForUpdate(orderId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
 
@@ -52,11 +53,11 @@ public class PaymentApprovalService {
 			return;
 		}
 
-		payment.succeed(approvedAmount, pgTransactionId);
+		payment.succeed(approval);
 		order.completePayment();
 		paymentRepository.saveChecked(payment);
 		orderRepository.save(order);
 
-		log.info("승인 확정 paymentId={} orderId={} approvedAmount={}", id, orderId, approvedAmount);
+		log.info("승인 확정 paymentId={} orderId={} approvedAmount={}", id, orderId, approval.approvedAmount());
 	}
 }
