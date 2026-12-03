@@ -132,7 +132,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("AUTH-403"))
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -157,7 +157,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -182,7 +182,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data.quantity").value("재고 수량은 0 이상이어야 합니다"))
 			.andExpect(jsonPath("$.data.reason").value("재고 변경 사유가 올바르지 않습니다"));
@@ -206,7 +206,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data.quantity").value("재고 수량은 필수입니다"))
 			.andExpect(jsonPath("$.data.reason").value("재고 변경 사유는 필수입니다"));
@@ -314,7 +314,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("AUTH-403"))
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -339,7 +339,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -364,7 +364,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data.quantity").value("재고 수량은 0보다 커야 합니다"))
 			.andExpect(jsonPath("$.data.reason").value("재고 변경 사유가 올바르지 않습니다"));
@@ -388,7 +388,7 @@ class AdminStockControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data.quantity").value("재고 수량은 필수입니다"))
 			.andExpect(jsonPath("$.data.reason").value("재고 변경 사유는 필수입니다"));
@@ -451,7 +451,7 @@ class AdminStockControllerTest {
 		mockMvc.perform(get("/admin/products/1/stock/histories")
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("AUTH-403"))
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
@@ -468,7 +468,7 @@ class AdminStockControllerTest {
 		mockMvc.perform(get("/admin/products/0/stock/histories")
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 

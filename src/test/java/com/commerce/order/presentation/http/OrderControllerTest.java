@@ -126,7 +126,7 @@ class OrderControllerTest {
 				.param("cursor", cursor)
 				.param("size", size))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(orderQueryService).should(never()).getMyOrders(anyLong(), any(), anyInt());
 	}
@@ -201,7 +201,7 @@ class OrderControllerTest {
 					{"items": [{"productId": 1, "quantity": 2}]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@DisplayName("주문 상품 목록에 null 원소가 있으면 400으로 거절한다")
@@ -217,7 +217,7 @@ class OrderControllerTest {
 					{"items": [null]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(createOrderUseCase).should(never()).createOrder(any());
 	}
@@ -235,7 +235,7 @@ class OrderControllerTest {
 					{"items": []}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@DisplayName("유효한 주문 취소 요청이면 200과 함께 이번 환불액·남은 취소 가능 금액을 돌려준다")
@@ -271,7 +271,7 @@ class OrderControllerTest {
 		mockMvc.perform(post("/orders/1/cancel")
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@DisplayName("길이 상한을 넘는 멱등키는 잘라 담지 않고 400으로 거절한다")
@@ -283,7 +283,7 @@ class OrderControllerTest {
 				.header("Authorization", "Bearer access-token")
 				.header("Idempotency-Key", "k".repeat(65)))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@DisplayName("취소할 품목과 수량을 본문에 실으면 그대로 유스케이스에 전달된다")
@@ -351,7 +351,7 @@ class OrderControllerTest {
 					{"items": [{"orderItemId": 11, "quantity": 1}, {"orderItemId": 11, "quantity": 2}]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(cancelOrderUseCase).should(never()).cancel(anyLong(), anyLong(), anyString(), any());
 	}
@@ -369,7 +369,7 @@ class OrderControllerTest {
 					{"items": [{"orderItemId": 11, "quantity": 0}]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(cancelOrderUseCase).should(never()).cancel(anyLong(), anyLong(), anyString(), any());
 	}
@@ -387,7 +387,7 @@ class OrderControllerTest {
 					{"items": [null]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(cancelOrderUseCase).should(never()).cancel(anyLong(), anyLong(), anyString(), any());
 	}
@@ -404,7 +404,7 @@ class OrderControllerTest {
 					{"items": [{"orderItemId": 11, "quantity": 1}]}
 					"""))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	private void stubForToken() {

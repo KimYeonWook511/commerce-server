@@ -26,6 +26,12 @@ public class GlobalExceptionHandler {
 		return ErrorCategoryHttpStatus.of(errorCode.getCategory());
 	}
 
+	private ResponseEntity<ApiResponse<Void>> internalError(String message, CommonErrorCode cause, Exception ex) {
+		log.error("{} cause={}", message, cause.name(), ex);
+		return ResponseEntity.status(statusOf(cause))
+			.body(ApiResponse.error(cause));
+	}
+
 	@ExceptionHandler(CustomException.class)
 	public ResponseEntity<ApiResponse<Void>> handleCustomException(
 		CustomException ex
@@ -44,9 +50,7 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiResponse<Void>> handleException(
 		Exception ex
 	) {
-		log.error("처리되지 않은 예외 발생", ex);
-		return ResponseEntity.status(statusOf(CommonErrorCode.INTERNAL_ERROR))
-			.body(ApiResponse.error(CommonErrorCode.INTERNAL_ERROR));
+		return internalError("처리되지 않은 예외 발생", CommonErrorCode.INTERNAL_ERROR, ex);
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
@@ -83,32 +87,26 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolationException(
 		DataIntegrityViolationException ex
 	) {
-		log.error("데이터 무결성 위반 (안전망)", ex);
-		return ResponseEntity.status(statusOf(CommonErrorCode.DATA_INTEGRITY_VIOLATION))
-			.body(ApiResponse.error(CommonErrorCode.DATA_INTEGRITY_VIOLATION));
+		return internalError("데이터 무결성 위반 (안전망)", CommonErrorCode.DATA_INTEGRITY_VIOLATION, ex);
 	}
 
-	// 락 대기 타임아웃과 데드락을 일반 DB 오류와 갈라 받는다. 재고 복구가 주문 취소와 같은 트랜잭션에
+	// 락 대기 타임아웃과 데드락을 일반 DB 오류와 갈라 로그에 남긴다. 재고 복구가 주문 취소와 같은 트랜잭션에
 	// 있어 그 경합이 길어지면 취소 전체가 롤백되는데, 섞여 있으면 그 실패가 쌓여도 알 수 없다.
 	// 삼키지 않는다 — 구분해 남길 뿐이고 롤백은 그대로 일어난다.
 	@ExceptionHandler(PessimisticLockingFailureException.class)
 	public ResponseEntity<ApiResponse<Void>> handlePessimisticLockingFailureException(
 		PessimisticLockingFailureException ex
 	) {
-		log.error("락 획득 실패 (안전망)", ex);
-		return ResponseEntity.status(statusOf(CommonErrorCode.LOCK_ACQUISITION_FAILED))
-			.body(ApiResponse.error(CommonErrorCode.LOCK_ACQUISITION_FAILED));
+		return internalError("락 획득 실패 (안전망)", CommonErrorCode.LOCK_ACQUISITION_FAILED, ex);
 	}
 
 	// 안전망: 위 구체 DAO 핸들러(DataIntegrityViolationException, OptimisticLockingFailureException,
 	// PessimisticLockingFailureException)에 매칭되지 않는 모든 DAO 예외(BadSqlGrammarException 등)를 받는다.
-	// stack trace 와 함께 500 으로 응답해 운영 모니터링에서 DAO 카테고리(COMMON-500-2)로 분류된다.
+	// stack trace 와 함께 500 으로 응답하고, 로그의 cause로 DAO 카테고리가 갈린다.
 	@ExceptionHandler(DataAccessException.class)
 	public ResponseEntity<ApiResponse<Void>> handleDataAccessException(
 		DataAccessException ex
 	) {
-		log.error("DAO 예외 (안전망)", ex);
-		return ResponseEntity.status(statusOf(CommonErrorCode.DATA_ACCESS_ERROR))
-			.body(ApiResponse.error(CommonErrorCode.DATA_ACCESS_ERROR));
+		return internalError("DAO 예외 (안전망)", CommonErrorCode.DATA_ACCESS_ERROR, ex);
 	}
 }

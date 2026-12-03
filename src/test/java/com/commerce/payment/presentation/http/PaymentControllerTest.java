@@ -8,8 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -19,6 +22,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.commerce.auth.domain.exception.AuthErrorCode;
+import com.commerce.auth.domain.exception.AuthException;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.config.SecurityWebMvcConfig;
 import com.commerce.common.security.context.AuthenticationContext;
@@ -97,7 +102,7 @@ class PaymentControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(REQUEST_BODY))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(startPaymentUseCase).should(never()).start(any());
 	}
@@ -113,7 +118,7 @@ class PaymentControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(REQUEST_BODY))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"));
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(startPaymentUseCase).should(never()).start(any());
 	}
@@ -169,8 +174,26 @@ class PaymentControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON-400"))
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data.orderId").value("주문 ID는 필수입니다"));
+	}
+
+	@DisplayName("토큰이 만료·무효·비어 있어 막힌 결제 API 호출은 세부 사유 없이 UNAUTHORIZED로 답한다")
+	@ParameterizedTest
+	@EnumSource(value = AuthErrorCode.class, names = {"TOKEN_EXPIRED", "TOKEN_INVALID", "TOKEN_EMPTY"})
+	void startPayment_whenTokenRejected_returnsUnauthorized(AuthErrorCode reason) throws Exception {
+		given(tokenValidator.validate("rejected-token")).willThrow(new AuthException(reason));
+
+		mockMvc.perform(post("/payments")
+				.header("Authorization", "Bearer rejected-token")
+				.header(IDEMPOTENCY_KEY_HEADER, "idem-key-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(REQUEST_BODY))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+
+		then(startPaymentUseCase).should(never()).start(any());
 	}
 
 	private void stubForValidToken() {

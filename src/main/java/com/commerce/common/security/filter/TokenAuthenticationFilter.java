@@ -64,8 +64,8 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
 		try {
 			context = tokenValidator.validate(token);
 		} catch (CustomException e) {
-			// 토큰 만료·무효 등 auth가 판정한 코드를 공통 베이스로 받아 그대로 전파한다.
-			unauthorized(response, e.getErrorCode());
+			// 만료·무효 같은 세부 사유는 응답에 싣지 않고 공통 코드 하나로 답한다.
+			unauthorized(response, SecurityErrorCode.UNAUTHORIZED);
 			return;
 		}
 
