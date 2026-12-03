@@ -17,11 +17,13 @@ import com.commerce.common.exception.CommonException;
 import com.commerce.common.security.annotation.AuthenticatedMemberId;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.PaymentView;
+import com.commerce.payment.application.usecase.ApprovePaymentUseCase;
 import com.commerce.payment.application.usecase.GetPaymentUseCase;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.presentation.http.request.ApprovePaymentRequest;
 import com.commerce.payment.presentation.http.request.StartPaymentRequest;
 
 import jakarta.validation.Valid;
@@ -40,6 +42,7 @@ public class PaymentController {
 
 	private final StartPaymentUseCase startPaymentUseCase;
 	private final GetPaymentUseCase getPaymentUseCase;
+	private final ApprovePaymentUseCase approvePaymentUseCase;
 
 	@PostMapping
 	public ResponseEntity<ApiResponse<PaymentView>> startPayment(
@@ -59,6 +62,17 @@ public class PaymentController {
 			idempotencyKey
 		);
 		PaymentView result = startPaymentUseCase.start(command);
+		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
+	}
+
+	@PostMapping("/{paymentNumber}/approve")
+	public ResponseEntity<ApiResponse<PaymentView>> approvePayment(
+		@AuthenticatedMemberId Long memberId,
+		@PathVariable String paymentNumber,
+		@Valid @RequestBody ApprovePaymentRequest request
+	) {
+		PaymentView result = approvePaymentUseCase.approve(
+			memberId, paymentNumber, request.getPaymentKey(), request.getAmount());
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
 	}
 

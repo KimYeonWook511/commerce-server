@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 import com.commerce.payment.application.port.NotificationPort;
+import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
@@ -21,7 +22,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 결과를 모르는 결제를 다시 확인할 대상을 고르고 집는다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
+ * 확인 중인 결제를 다시 확인할 대상을 고르고 집은 뒤 결제 키로 다시 확인해 정한다. 주기 실행으로만 돌고 밖에서
+ * 부를 수 있는 경로가 없다. 승인을 다시 보내지 않는다.
  *
  * <p>회수를 멈추지 않는다. 멈추면 결과를 모르는 결제가 활성 슬롯을 쥔 채 남아 그 주문을 영영 결제할 수
  * 없고, 그 건은 자동으로도 수동으로도 풀리지 않는다. 상한이 있는 것은 다시 집는 간격뿐이다.
@@ -50,6 +52,7 @@ public class ReconcilePaymentUseCase {
 	private final PaymentService paymentService;
 	private final NotificationPort notificationPort;
 	private final PaymentPostProcessPolicy policy;
+	private final ResolveLookupUseCase resolveLookupUseCase;
 
 	/**
 	 * 집은 대상을 개수로 자르지 않고 다 처리한다. 자르면 남은 건이 다음 주기로 밀릴 뿐 총 처리 시간은
@@ -65,13 +68,31 @@ public class ReconcilePaymentUseCase {
 		log.info("결제 대사 시작 targets={}", targets.size());
 		alertIfBacklogged(targets.size(), LocalDateTime.now());
 		for (ReconcileTarget target : targets) {
+			Optional<Payment> picked;
 			try {
-				pick(target);
+				picked = pick(target);
 			} catch (Exception ex) {
 				// 집기 자체가 깨진 자리다. 그 행을 읽어 온 적이 없어 남길 것이 식별자뿐이며, 집은 뒤의
 				// 실패는 행을 손에 들고 더 자세히 남긴다.
 				log.error("결제 대사가 집지 못했다 paymentId={}", target.id(), ex);
+				continue;
 			}
+			picked.ifPresent(this::settle);
+		}
+	}
+
+	/**
+	 * 결제 키로 다시 확인해 그 답대로 정한다. 한 건이 깨져도 나머지는 돈다 — 확정하지 못한 건은 확인 중으로
+	 * 남아 다음 회차가 다시 집는다.
+	 */
+	private void settle(Payment picked) {
+		try {
+			resolveLookupUseCase.resolve(picked.getId(), picked.getPgPaymentKey(), PgCallSource.BATCH);
+		} catch (Exception ex) {
+			// 집은 뒤라 행을 손에 들고 있다. 대사가 무더기로 깨질 때 무엇이 어느 상태에서 깨지는지는
+			// 이 값들로만 갈리며, 없으면 건마다 다시 조회해야 한다.
+			log.error("결제 대사 처리 실패 paymentId={} orderId={} status={}",
+				picked.getId(), picked.getOrderId(), picked.getStatus(), ex);
 		}
 	}
 

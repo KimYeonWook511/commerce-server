@@ -10,6 +10,7 @@ import com.commerce.common.util.UlidGenerator;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
@@ -54,10 +55,28 @@ public class PaymentService {
 	}
 
 	/**
+	 * 결제창 금액이 주문 금액과 다르면 승인을 보내지 않고 실패로 끝낸다. 다시 읽은 시도가 결제 대기가 아니면
+	 * 금액이 같아도 전이가 거부되고, 부르는 쪽이 처음부터 다시 판정한다.
+	 *
+	 * @return 끝냈으면 true, 두 금액이 같아 바꾸지 않았으면 false
+	 */
+	@Transactional
+	public boolean failBeforeCall(Long id, int windowAmount, int orderAmount) {
+		Payment payment = load(id);
+		if (!payment.failBeforeCall(windowAmount, orderAmount)) {
+			return false;
+		}
+		paymentRepository.saveChecked(payment);
+		log.info("결제창 금액이 달라 결제 실패 종결 paymentId={} orderId={} windowAmount={} orderAmount={}",
+			id, payment.getOrderId(), windowAmount, orderAmount);
+		return true;
+	}
+
+	/**
 	 * 승인 호출 직전. 결제 키를 담고 승인 요청 시각을 찍는다. 부르기 전에 따로 커밋하므로 응답을 못
 	 * 받아도 그 결제를 다시 확인할 결제 키가 우리 쪽에 남는다.
 	 *
-	 * <p>이 저장에 지면 부르는 쪽이 물러난다 — 진 것이 곧 "다른 쪽이 이미 집었다"는 뜻이다.
+	 * <p>이 저장에 지면 부르는 쪽이 결제사를 부르지 않고 처음부터 다시 판정한다.
 	 */
 	@Transactional
 	public Payment markInProgress(Long id, String pgPaymentKey, LocalDateTime approvalRequestedAt) {
@@ -98,6 +117,23 @@ public class PaymentService {
 		paymentRepository.saveChecked(payment);
 		log.info("결제 실패 종결 paymentId={} orderId={} closeCode={}",
 			id, payment.getOrderId(), payment.getCloseCode());
+		return true;
+	}
+
+	/**
+	 * 다시 확인한 답이 실패를 정했다.
+	 *
+	 * @return 끝냈으면 true, 확인 중이 아니라 바꾸지 않았으면 false
+	 */
+	@Transactional
+	public boolean failByLookup(Long id, PaymentCloseCode closeCode, PgLookupAnswer answer, String closeDetail) {
+		Payment payment = load(id);
+		if (!payment.failByLookup(closeCode, answer, closeDetail)) {
+			return false;
+		}
+		paymentRepository.saveChecked(payment);
+		log.info("다시 확인으로 결제 실패 종결 paymentId={} orderId={} closeCode={}",
+			id, payment.getOrderId(), closeCode);
 		return true;
 	}
 

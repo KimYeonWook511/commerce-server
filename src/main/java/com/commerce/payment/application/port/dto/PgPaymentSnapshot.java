@@ -1,5 +1,6 @@
 package com.commerce.payment.application.port.dto;
 
+import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.PgMethod;
 
 /**
@@ -21,4 +22,9 @@ public record PgPaymentSnapshot(
 	PgMethod method,
 	String pgTransactionId
 ) {
+
+	/** 승인으로 나뉜 답의 결제를 드러난 승인으로 옮긴다 */
+	public PgApproval toApproval() {
+		return PgApproval.of(paymentNumber, pgPaymentKey, amount, method, pgTransactionId);
+	}
 }
