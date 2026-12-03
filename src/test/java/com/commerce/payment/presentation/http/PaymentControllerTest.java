@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -33,8 +34,12 @@ import com.commerce.common.security.interceptor.AuthorizationInterceptor;
 import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
 import com.commerce.payment.application.dto.StartPaymentCommand;
-import com.commerce.payment.application.dto.StartPaymentResult;
+import com.commerce.payment.application.dto.PaymentView;
+import com.commerce.payment.application.usecase.GetPaymentUseCase;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
+import com.commerce.payment.domain.VisibleState;
+import com.commerce.payment.domain.exception.PaymentErrorCode;
+import com.commerce.payment.domain.exception.PaymentException;
 
 @WebMvcTest(PaymentController.class)
 @AutoConfigureMockMvc(addFilters = true)
@@ -48,6 +53,9 @@ import com.commerce.payment.application.usecase.StartPaymentUseCase;
 class PaymentControllerTest {
 
 	private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
+	private static final PaymentView READY_STARTED =
+		new PaymentView("PAY-000001", VisibleState.Status.READY, null, null, 1000);
 
 	private static final String REQUEST_BODY = """
 		{
@@ -63,14 +71,16 @@ class PaymentControllerTest {
 	private StartPaymentUseCase startPaymentUseCase;
 
 	@MockitoBean
+	private GetPaymentUseCase getPaymentUseCase;
+
+	@MockitoBean
 	private TokenValidator tokenValidator;
 
-	@DisplayName("결제 시작 요청이 유효하면 결제창을 여는 값이 그대로 응답된다")
+	@DisplayName("결제 시작이 받아들여지면 결제 번호·상태·결제 금액만 응답된다")
 	@Test
-	void startPayment_whenValidRequest_returnsCheckoutValues() throws Exception {
+	void startPayment_whenValidRequest_returnsPaymentNumberStatusAndAmount() throws Exception {
 		stubForValidToken();
-		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
+		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(READY_STARTED);
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -80,13 +90,10 @@ class PaymentControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
 			.andExpect(jsonPath("$.message").value("OK"))
-			.andExpect(jsonPath("$.data.merchantPayKey").value("PAY-1"))
-			.andExpect(jsonPath("$.data.productName").value("상품명"))
-			.andExpect(jsonPath("$.data.productCount").value(1))
-			.andExpect(jsonPath("$.data.totalPayAmount").value(1000))
-			.andExpect(jsonPath("$.data.taxScopeAmount").value(1000))
-			.andExpect(jsonPath("$.data.taxExScopeAmount").value(0))
-			.andExpect(jsonPath("$.data.length()").value(6));
+			.andExpect(jsonPath("$.data.paymentNumber").value("PAY-000001"))
+			.andExpect(jsonPath("$.data.status").value("READY"))
+			.andExpect(jsonPath("$.data.amount").value(1000))
+			.andExpect(jsonPath("$.data.length()").value(3));
 	}
 
 	@DisplayName("멱등키 헤더가 없으면 요청 형식 검증으로 거절된다")
@@ -125,7 +132,7 @@ class PaymentControllerTest {
 	void startPayment_whenIdempotencyKeyIsOneCharacter_passes() throws Exception {
 		stubForValidToken();
 		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
+			READY_STARTED);
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -142,7 +149,7 @@ class PaymentControllerTest {
 	void startPayment_whenIdempotencyKeyAtMaxLength_passes() throws Exception {
 		stubForValidToken();
 		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
+			READY_STARTED);
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -152,16 +159,17 @@ class PaymentControllerTest {
 			.andExpect(status().isOk());
 	}
 
-	@DisplayName("지원하지 않는 결제 수단이면 요청이 실패한다")
-	@Test
-	void startPayment_whenProviderNotSupported_returnsBadRequest() throws Exception {
+	@DisplayName("결제 방식이 토스페이먼츠가 아니면 지원하지 않는 결제 방식이라는 거부를 받는다")
+	@ParameterizedTest
+	@ValueSource(strings = {"NAVERPAY", "INVALID", ""})
+	void startPayment_whenProviderNotSupported_returnsPgNotSupported(String provider) throws Exception {
 		stubForValidToken();
 		String requestBody = """
 			{
 			  "orderId": 1,
-			  "provider": "INVALID"
+			  "provider": "%s"
 			}
-			""";
+			""".formatted(provider);
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -169,7 +177,45 @@ class PaymentControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(requestBody))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("PAYMENT-400-19"));
+			.andExpect(jsonPath("$.code").value("PAYMENT_PG_NOT_SUPPORTED"))
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+
+		then(startPaymentUseCase).should(never()).start(any());
+	}
+
+	@DisplayName("결제 방식이 없으면 요청 형식 오류다")
+	@Test
+	void startPayment_whenProviderMissing_returnsInvalidRequest() throws Exception {
+		stubForValidToken();
+
+		mockMvc.perform(post("/payments")
+				.header("Authorization", "Bearer access-token")
+				.header(IDEMPOTENCY_KEY_HEADER, "idem-key-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"orderId\": 1}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data.provider").exists());
+
+		then(startPaymentUseCase).should(never()).start(any());
+	}
+
+	@DisplayName("주문 번호가 양의 정수가 아니면 요청 형식 오류다")
+	@ParameterizedTest
+	@ValueSource(longs = {0, -1})
+	void startPayment_whenOrderIdNotPositive_returnsInvalidRequest(long orderId) throws Exception {
+		stubForValidToken();
+
+		mockMvc.perform(post("/payments")
+				.header("Authorization", "Bearer access-token")
+				.header(IDEMPOTENCY_KEY_HEADER, "idem-key-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"orderId\": " + orderId + ", \"provider\": \"TOSSPAYMENTS\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data.orderId").exists());
+
+		then(startPaymentUseCase).should(never()).start(any());
 	}
 
 	@DisplayName("주문 ID가 없으면 요청 값 검증에 실패한다")
@@ -208,6 +254,62 @@ class PaymentControllerTest {
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
 		then(startPaymentUseCase).should(never()).start(any());
+	}
+
+	@DisplayName("결제 상태 조회는 실패의 거절 사유를 싣고 결제 금액은 싣지 않는다")
+	@Test
+	void getPayment_whenFailed_returnsStatusWithFailureReason() throws Exception {
+		stubForValidToken();
+		given(getPaymentUseCase.get(1L, "PAY-000001")).willReturn(
+			new PaymentView("PAY-000001", VisibleState.Status.FAILED, "카드 한도 초과", null, null));
+
+		mockMvc.perform(get("/payments/PAY-000001")
+				.header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.paymentNumber").value("PAY-000001"))
+			.andExpect(jsonPath("$.data.status").value("FAILED"))
+			.andExpect(jsonPath("$.data.failureReason").value("카드 한도 초과"))
+			.andExpect(jsonPath("$.data.length()").value(3));
+	}
+
+	@DisplayName("받아들이지 않음은 실패와 다른 상태로 돌려줄 금액과 함께 응답된다")
+	@Test
+	void getPayment_whenRejected_returnsStatusWithRefundAmount() throws Exception {
+		stubForValidToken();
+		given(getPaymentUseCase.get(1L, "PAY-000001")).willReturn(
+			new PaymentView("PAY-000001", VisibleState.Status.REJECTED, null, 5000, null));
+
+		mockMvc.perform(get("/payments/PAY-000001")
+				.header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.status").value("REJECTED"))
+			.andExpect(jsonPath("$.data.refundAmount").value(5000))
+			.andExpect(jsonPath("$.data.length()").value(3));
+	}
+
+	@DisplayName("결제를 찾지 못하면 결제 없음으로 답한다")
+	@Test
+	void getPayment_whenNotFound_returnsPaymentNotFound() throws Exception {
+		stubForValidToken();
+		given(getPaymentUseCase.get(1L, "PAY-000001"))
+			.willThrow(new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+
+		mockMvc.perform(get("/payments/PAY-000001")
+				.header("Authorization", "Bearer access-token"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PAYMENT_NOT_FOUND"))
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+	}
+
+	@DisplayName("로그인하지 않은 결제 상태 조회는 결제 없음이 아니라 UNAUTHORIZED를 받는다")
+	@Test
+	void getPayment_whenNotLoggedIn_returnsUnauthorized() throws Exception {
+		mockMvc.perform(get("/payments/PAY-000001"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(getPaymentUseCase).should(never()).get(any(), any());
 	}
 
 	@DisplayName("지운 네이버페이 경로를 로그인하지 않고 부르면 인증 예외 없이 UNAUTHORIZED로 답한다")

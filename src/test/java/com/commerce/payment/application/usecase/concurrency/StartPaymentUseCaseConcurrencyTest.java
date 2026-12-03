@@ -37,7 +37,7 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
-import com.commerce.payment.application.dto.StartPaymentResult;
+import com.commerce.payment.application.dto.PaymentView;
 import com.commerce.payment.application.service.PaymentApprovalService;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
@@ -155,7 +155,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	void start_whenSameNewKeyOverReadyLoserReadBeforeWinnerCommit_keepsNewAttempt() throws InterruptedException {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		StartPaymentResult previous = start(member, order, "first-key");
+		PaymentView previous = start(member, order, "first-key");
 
 		Race race = raceWithLoserReadingFirst(
 			() -> start(member, order, "second-key"),
@@ -169,7 +169,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	void start_whenSameNewKeyOverReadyLoserReadAfterWinnerCommit_keepsNewAttempt() {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		StartPaymentResult previous = start(member, order, "first-key");
+		PaymentView previous = start(member, order, "first-key");
 
 		Race race = raceWithWinnerCommittingFirst(
 			() -> start(member, order, "second-key"),
@@ -189,7 +189,7 @@ class StartPaymentUseCaseConcurrencyTest {
 		assertThat(outcome.unexpected).isEmpty();
 		assertThat(outcome.rejections).isEmpty();
 		assertThat(outcome.successes).hasSize(THREADS);
-		assertThat(outcome.successes.stream().map(StartPaymentResult::merchantPayKey).distinct()).hasSize(1);
+		assertThat(outcome.successes.stream().map(PaymentView::paymentNumber).distinct()).hasSize(1);
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 	}
 
@@ -243,7 +243,7 @@ class StartPaymentUseCaseConcurrencyTest {
 		Member member = saveMember();
 		Order winnerOrder = saveOrder(member);
 		Order loserOrder = saveOrder(member);
-		StartPaymentResult loserReady = start(member, loserOrder, "loser-order-first");
+		PaymentView loserReady = start(member, loserOrder, "loser-order-first");
 
 		Race race = raceWithLoserReadingFirst(
 			() -> start(member, winnerOrder, "shared-key"),
@@ -258,7 +258,7 @@ class StartPaymentUseCaseConcurrencyTest {
 		Member member = saveMember();
 		Order winnerOrder = saveOrder(member);
 		Order loserOrder = saveOrder(member);
-		StartPaymentResult loserReady = start(member, loserOrder, "loser-order-first");
+		PaymentView loserReady = start(member, loserOrder, "loser-order-first");
 
 		Race race = raceWithWinnerCommittingFirst(
 			() -> start(member, winnerOrder, "shared-key"),
@@ -275,7 +275,7 @@ class StartPaymentUseCaseConcurrencyTest {
 		Member member = saveMember();
 		Order order = saveOrder(member);
 		Payment previous = paymentPersistence.findByPaymentNumber(
-			start(member, order, "first-key").merchantPayKey()).orElseThrow();
+			start(member, order, "first-key").paymentNumber()).orElseThrow();
 
 		Race race = raceWithLoserReadingFirst(
 			() -> completeApproval(previous, order),
@@ -290,7 +290,7 @@ class StartPaymentUseCaseConcurrencyTest {
 		Member member = saveMember();
 		Order order = saveOrder(member);
 		Payment previous = paymentPersistence.findByPaymentNumber(
-			start(member, order, "first-key").merchantPayKey()).orElseThrow();
+			start(member, order, "first-key").paymentNumber()).orElseThrow();
 
 		Race race = raceWithWinnerCommittingFirst(
 			() -> completeApproval(previous, order),
@@ -326,39 +326,39 @@ class StartPaymentUseCaseConcurrencyTest {
 	// ── 단언 ─────────────────────────────────────────────────────
 
 	private void assertSameKeyOutcome(Race race, Order order) {
-		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
-		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+		PaymentView winner = (PaymentView) race.winnerResult();
+		PaymentView loser = race.loserResult(PaymentView.class);
 
-		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
+		assertThat(loser.paymentNumber()).isEqualTo(winner.paymentNumber());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
-		Payment payment = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
+		Payment payment = paymentPersistence.findByPaymentNumber(winner.paymentNumber()).orElseThrow();
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
 	}
 
-	private void assertSameNewKeyOverReadyOutcome(Race race, Order order, StartPaymentResult previous) {
-		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
-		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+	private void assertSameNewKeyOverReadyOutcome(Race race, Order order, PaymentView previous) {
+		PaymentView winner = (PaymentView) race.winnerResult();
+		PaymentView loser = race.loserResult(PaymentView.class);
 
-		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
+		assertThat(loser.paymentNumber()).isEqualTo(winner.paymentNumber());
 		assertThat(paymentPersistence.count()).isEqualTo(2);
-		Payment current = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
+		Payment current = paymentPersistence.findByPaymentNumber(winner.paymentNumber()).orElseThrow();
 		assertThat(current.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(current.getActiveOrderKey()).isEqualTo(order.getId());
-		Payment superseded = paymentPersistence.findByPaymentNumber(previous.merchantPayKey()).orElseThrow();
+		Payment superseded = paymentPersistence.findByPaymentNumber(previous.paymentNumber()).orElseThrow();
 		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
 	}
 
 	private void assertDifferentKeyOutcome(Race race, Order order) {
-		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
-		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+		PaymentView winner = (PaymentView) race.winnerResult();
+		PaymentView loser = race.loserResult(PaymentView.class);
 
-		assertThat(loser.merchantPayKey()).isNotEqualTo(winner.merchantPayKey());
+		assertThat(loser.paymentNumber()).isNotEqualTo(winner.paymentNumber());
 		assertThat(activeCount()).isEqualTo(1);
 		assertThat(paymentPersistence.findActiveByOrderId(order.getId()).orElseThrow().getPaymentNumber())
-			.isEqualTo(loser.merchantPayKey());
-		Payment superseded = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
+			.isEqualTo(loser.paymentNumber());
+		Payment superseded = paymentPersistence.findByPaymentNumber(winner.paymentNumber()).orElseThrow();
 		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
 	}
@@ -367,16 +367,16 @@ class StartPaymentUseCaseConcurrencyTest {
 		Race race,
 		Order winnerOrder,
 		Order loserOrder,
-		StartPaymentResult loserReady
+		PaymentView loserReady
 	) {
-		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
+		PaymentView winner = (PaymentView) race.winnerResult();
 		assertThat(race.loserThrown())
 			.isInstanceOfSatisfying(PaymentException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT));
 
-		assertThat(paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow().getOrderId())
+		assertThat(paymentPersistence.findByPaymentNumber(winner.paymentNumber()).orElseThrow().getOrderId())
 			.isEqualTo(winnerOrder.getId());
-		Payment kept = paymentPersistence.findByPaymentNumber(loserReady.merchantPayKey()).orElseThrow();
+		Payment kept = paymentPersistence.findByPaymentNumber(loserReady.paymentNumber()).orElseThrow();
 		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(kept.getActiveOrderKey()).isEqualTo(loserOrder.getId());
 		assertThat(paymentPersistence.count()).isEqualTo(2);
@@ -479,7 +479,7 @@ class StartPaymentUseCaseConcurrencyTest {
 			.count();
 	}
 
-	private StartPaymentResult start(Member member, Order order, String idempotencyKey) {
+	private PaymentView start(Member member, Order order, String idempotencyKey) {
 		return startPaymentUseCase.start(
 			new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.TOSSPAYMENTS, idempotencyKey));
 	}
@@ -524,11 +524,11 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	@FunctionalInterface
 	private interface RequestSender {
-		StartPaymentResult send(int index);
+		PaymentView send(int index);
 	}
 
 	private static class Outcome {
-		private final List<StartPaymentResult> successes = new CopyOnWriteArrayList<>();
+		private final List<PaymentView> successes = new CopyOnWriteArrayList<>();
 		private final ConcurrentLinkedQueue<CustomException> rejections = new ConcurrentLinkedQueue<>();
 		private final ConcurrentLinkedQueue<Exception> unexpected = new ConcurrentLinkedQueue<>();
 	}
