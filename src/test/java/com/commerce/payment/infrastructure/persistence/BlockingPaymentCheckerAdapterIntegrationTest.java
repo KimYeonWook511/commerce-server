@@ -107,7 +107,7 @@ class BlockingPaymentCheckerAdapterIntegrationTest {
 	void findOrderIdsWithBlockingPayment_excludesOrdersWhoseSlotWasReleased() {
 		long expiredOrderId = ++nextOrderId;
 		Payment expired = startedPayment(expiredOrderId, "expired");
-		expired.expire(PaymentCloseCode.SESSION_TIMEOUT);
+		expired.expire(PaymentCloseCode.SUPERSEDED);
 		paymentRepository.save(expired);
 
 		long failedOrderId = ++nextOrderId;

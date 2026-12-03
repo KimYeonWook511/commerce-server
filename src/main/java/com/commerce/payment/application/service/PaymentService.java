@@ -199,21 +199,6 @@ public class PaymentService {
 	}
 
 	/**
-	 * 승인을 한 번도 부르지 않은 채 방치된 결제를 종결하고 슬롯을 반납한다. 실패로 종결하지 않는 것은
-	 * 승인을 부른 적이 없어 성립하지 않은 승인이라는 것이 없기 때문이다.
-	 *
-	 * <p>종결 코드를 밖에서 받지 않는다. 자리를 내주는 종결과 이 배치가 하는 종결이 상태는 같아도 다른
-	 * 일이고, 어느 쪽인지는 그것을 일으킨 자리가 안다.
-	 */
-	@Transactional
-	public void expire(Long id) {
-		Payment payment = load(id);
-		payment.expire(PaymentCloseCode.SESSION_TIMEOUT);
-		paymentRepository.saveChecked(payment);
-		log.info("방치된 결제 만료 종결 paymentId={} orderId={}", id, payment.getOrderId());
-	}
-
-	/**
 	 * 다시 시도할 수 있는 실패를 받았다. 상태는 그대로 두고 시도 번호만 올려 다음 호출이 새 키로 나가게
 	 * 한다. 상태를 되돌리면 시간 조건 없이 집히는 자리로 가 실패가 돌아올 때마다 곧바로 다시 나간다.
 	 */

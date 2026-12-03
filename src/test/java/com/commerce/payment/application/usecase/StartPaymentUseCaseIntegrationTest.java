@@ -20,6 +20,7 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -64,6 +65,9 @@ class StartPaymentUseCaseIntegrationTest {
 
 	@Autowired
 	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -213,7 +217,7 @@ class StartPaymentUseCaseIntegrationTest {
 		Member member = saveMember();
 		Order order = saveOrder(member, 1);
 		startPaymentUseCase.start(command(member, order, "idem-before-expiry"));
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-after-expiry")))

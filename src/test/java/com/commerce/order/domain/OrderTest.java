@@ -3,6 +3,9 @@ package com.commerce.order.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -11,6 +14,12 @@ import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 
 class OrderTest {
+
+	private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 5, 6, 9, 0);
+
+	private static final OrderPaymentDeadline DEADLINE = new OrderPaymentDeadline(Duration.ofMinutes(60));
+
+	private static final LocalDateTime EXPIRES_AT = CREATED_AT.plusMinutes(60);
 
 	@DisplayName("주문을 생성하면 상태가 INIT이고 총액이 0이다")
 	@Test
@@ -269,6 +278,62 @@ class OrderTest {
 				OrderException orderException = (OrderException) exception;
 				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
 			});
+	}
+
+	@DisplayName("결제 전 주문은 만료 시점 1초 전까지 결제할 수 있다")
+	@Test
+	void isUnpayable_whenOneSecondBeforeExpiry_isFalse() {
+		Order order = createdOrder();
+
+		assertThat(order.isUnpayable(EXPIRES_AT.minusSeconds(1), DEADLINE, false)).isFalse();
+	}
+
+	@DisplayName("결제 전 주문은 만료 시점과 같은 시각에 이미 결제할 수 없다")
+	@Test
+	void isUnpayable_whenAtExpiry_isTrue() {
+		Order order = createdOrder();
+
+		assertThat(order.isUnpayable(EXPIRES_AT, DEADLINE, false)).isTrue();
+	}
+
+	@DisplayName("결제 전 주문은 만료 시점이 지나면 결제할 수 없다")
+	@Test
+	void isUnpayable_whenAfterExpiry_isTrue() {
+		Order order = createdOrder();
+
+		assertThat(order.isUnpayable(EXPIRES_AT.plusSeconds(1), DEADLINE, false)).isTrue();
+	}
+
+	@DisplayName("만료 시점이 지나도 결과를 확인 중인 시도가 있으면 결제할 수 없는 주문이 아니다")
+	@Test
+	void isUnpayable_whenAfterExpiryWithPendingPayment_isFalse() {
+		Order order = createdOrder();
+
+		assertThat(order.isUnpayable(EXPIRES_AT.plusSeconds(1), DEADLINE, true)).isFalse();
+	}
+
+	@DisplayName("취소된 주문은 만료 시점 전이어도 결제할 수 없다")
+	@Test
+	void isUnpayable_whenCanceled_isTrue() {
+		Order order = createdOrder();
+		setStatus(order, OrderStatus.CANCELED);
+
+		assertThat(order.isUnpayable(CREATED_AT, DEADLINE, false)).isTrue();
+	}
+
+	@DisplayName("결제완료 주문은 만료 시점이 지나도 결제할 수 없는 주문이 아니다")
+	@Test
+	void isUnpayable_whenPaidAfterExpiry_isFalse() {
+		Order order = createdOrder();
+		setStatus(order, OrderStatus.PAID);
+
+		assertThat(order.isUnpayable(EXPIRES_AT.plusSeconds(1), DEADLINE, false)).isFalse();
+	}
+
+	private Order createdOrder() {
+		Order order = Order.create(1L);
+		ReflectionTestUtils.setField(order, "createdAt", CREATED_AT);
+		return order;
 	}
 
 	private void setStatus(Order order, OrderStatus status) {

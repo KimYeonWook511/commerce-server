@@ -40,6 +40,7 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
@@ -111,6 +112,9 @@ class RequestApprovalUseCaseConcurrencyTest {
 
 	@Autowired
 	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@Autowired
 	private CircuitBreaker circuitBreaker;
@@ -310,7 +314,7 @@ class RequestApprovalUseCaseConcurrencyTest {
 		approval.start();
 
 		assertThat(pause.reached.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
-		expireOrderService.expireOrder(order.getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(order.getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
 		pause.resume.countDown();
 		approval.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
 

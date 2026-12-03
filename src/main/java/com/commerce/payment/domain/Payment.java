@@ -333,7 +333,7 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
-	 * 승인을 한 번도 부르지 않은 채 끝난다. 자리를 내준 것도 세션이 지난 것도 여기로 오며, 어느 쪽인지는
+	 * 승인을 한 번도 부르지 않은 채 끝난다. 자리를 내준 것도 주문이 만료된 것도 여기로 오며, 어느 쪽인지는
 	 * 종결 코드가 말한다.
 	 */
 	public void expire(PaymentCloseCode closeCode) {

@@ -152,7 +152,7 @@ class ReconcilePaymentUseCaseTest {
 	private ReconcilePaymentUseCase useCaseWith(Duration notifyInterval) {
 		PaymentPostProcessPolicy policy = new PaymentPostProcessPolicy(
 			Duration.ofSeconds(30), List.of(Duration.ofSeconds(10)), Duration.ofHours(1),
-			notifyInterval, Duration.ofHours(1), THRESHOLD);
+			notifyInterval, THRESHOLD);
 		return new ReconcilePaymentUseCase(paymentRepository, paymentGatewayPort, paymentService,
 			pgCallLogService, confirmApprovalUseCase, notificationPort, policy);
 	}

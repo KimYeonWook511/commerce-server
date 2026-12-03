@@ -214,22 +214,6 @@ class PaymentRepositoryAdapterIntegrationTest {
 		assertThat(dueAgain).contains(payment);
 	}
 
-	@DisplayName("만료 대상은 승인을 아직 부르지 않은 결제뿐이다")
-	@Test
-	void findExpireTargets_onlyIncludesPaymentsBeforeApprovalCall() {
-		Payment ready = startedPayment(++nextOrderId, "exp-ready");
-		paymentRepository.save(ready);
-
-		Payment called = startedPayment(++nextOrderId, "exp-called");
-		called.markInProgress("pg-exp", NOW);
-		paymentRepository.save(called);
-
-		List<Payment> targets = paymentRepository.findExpireTargets(
-			LocalDateTime.now().plusDays(1), PageRequest.of(0, 10));
-
-		assertThat(targets).contains(ready).doesNotContain(called);
-	}
-
 	private static List<Long> idsOf(List<ReconcileTarget> targets) {
 		return targets.stream().map(ReconcileTarget::id).toList();
 	}

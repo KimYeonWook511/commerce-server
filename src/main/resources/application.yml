@@ -20,7 +20,7 @@ spring:
 payment:
   postprocess:
     scheduler:
-      # 대사를 뺀 셋(결제 통지·환불 통지·만료)이 쓴다. 실측이 아니라 추정값이다.
+      # 대사를 뺀 둘(결제 통지·환불 통지)이 쓴다. 실측이 아니라 추정값이다.
       pool-size: 2
       # 대사 전용. 한 주기에 대상을 다 처리하므로 밀린 만큼 스레드를 오래 잡아 위 풀과 나눈다.
       # 결제 대사 하나만 돈다.
@@ -38,9 +38,6 @@ payment:
       cron: "0 */10 * * * *"
       escalation: 1h
       interval: 1h
-    expire:
-      cron: "0 */10 * * * *"
-      threshold: 1h
     refund:
       notify:
         cron: "0 */10 * * * *"

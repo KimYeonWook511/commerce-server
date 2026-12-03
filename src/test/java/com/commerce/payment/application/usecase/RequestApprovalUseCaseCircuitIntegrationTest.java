@@ -35,6 +35,7 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
@@ -117,6 +118,9 @@ class RequestApprovalUseCaseCircuitIntegrationTest {
 
 	@Autowired
 	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -297,7 +301,7 @@ class RequestApprovalUseCaseCircuitIntegrationTest {
 	void approve_whenCircuitOpenAndOrderExpired_answersOrderExpired() {
 		// Given
 		Fixture fixture = readyPayment();
-		expireOrderService.expireOrder(fixture.order().getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(fixture.order().getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
 		circuitBreaker.transitionToOpenState();
 
 		// When / Then

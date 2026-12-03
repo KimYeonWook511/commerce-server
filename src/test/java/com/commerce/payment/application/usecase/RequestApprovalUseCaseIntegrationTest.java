@@ -29,6 +29,7 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -99,6 +100,9 @@ class RequestApprovalUseCaseIntegrationTest {
 
 	@Autowired
 	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -248,7 +252,7 @@ class RequestApprovalUseCaseIntegrationTest {
 	@Test
 	void approve_whenPaymentClosedByOrderExpiry_rejectsAsOrderExpiredWithoutCallingGateway() {
 		Fixture fixture = readyPayment();
-		expireOrderService.expireOrder(fixture.order().getId(), LocalDateTime.now());
+		expireOrderService.expireOrder(fixture.order().getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
 
 		assertThatThrownBy(() -> approve(fixture))
 			.isInstanceOf(PaymentException.class)

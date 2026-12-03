@@ -79,7 +79,7 @@ public interface JpaOrderRepository extends JpaRepository<Order, Long> {
 		select o
 		from Order o
 		where o.status = :status
-		and o.createdAt < :cutoff
+		and o.createdAt <= :cutoff
 		and o.id > :lastId
 		order by o.id asc
 		""")

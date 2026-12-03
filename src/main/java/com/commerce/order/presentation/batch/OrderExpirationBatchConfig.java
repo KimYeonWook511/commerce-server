@@ -29,6 +29,7 @@ import com.commerce.order.presentation.batch.listener.OrderExpirationItemWriteLi
 import com.commerce.order.presentation.batch.listener.OrderExpirationRetryListener;
 import com.commerce.order.presentation.batch.listener.OrderExpirationSkipListener;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 
@@ -83,12 +84,14 @@ public class OrderExpirationBatchConfig {
 	public ItemReader<Order> expiredOrderReader(
 		OrderRepository orderRepository,
 		BlockingPaymentChecker blockingPaymentChecker,
-		@Value("#{jobParameters['cutoff']}") String cutoff
+		OrderPaymentDeadline orderPaymentDeadline,
+		@Value("#{jobParameters['now']}") String now
 	) {
 		return new ItemReader<>() {
 			private Long lastId = 0L;
 			private Iterator<Order> iterator = Collections.emptyIterator();
-			private final LocalDateTime cutoffTime = LocalDateTime.parse(cutoff);
+			private final LocalDateTime cutoffTime =
+				orderPaymentDeadline.latestExpiredCreatedAt(LocalDateTime.parse(now));
 
 			@Override
 			public Order read() {
@@ -116,21 +119,15 @@ public class OrderExpirationBatchConfig {
 		};
 	}
 
+	/** 대상을 고른 시각으로 다시 판정해야 고를 때와 반영할 때의 만료 기준이 같다 */
 	@Bean
-	public ItemWriter<Order> expiredOrderWriter(ExpireOrderService expireOrderService) {
-		// return new ItemWriter<Order>() {
-		// 	@Override
-		// 	public void write(@NonNull Chunk<? extends Order> chunk) throws Exception {
-		// 		LocalDateTime requestedAt = LocalDateTime.now();
-		// 		for (Order order : chunk) {
-		// 			orderExpirationService.expireOrder(order.getId(), requestedAt);
-		// 		}
-		// 	}
-		// };
-		return chunk -> {
-			LocalDateTime requestedAt = LocalDateTime.now();
-			chunk.forEach(order -> expireOrderService.expireOrder(order.getId(), requestedAt));
-		};
+	@StepScope
+	public ItemWriter<Order> expiredOrderWriter(
+		ExpireOrderService expireOrderService,
+		@Value("#{jobParameters['now']}") String now
+	) {
+		LocalDateTime judgedAt = LocalDateTime.parse(now);
+		return chunk -> chunk.forEach(order -> expireOrderService.expireOrder(order.getId(), judgedAt));
 	}
 
 	/**

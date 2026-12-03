@@ -7,18 +7,20 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.domain.exception.OrderErrorCode;
@@ -43,15 +45,25 @@ class ExpireOrderServiceTest {
 	@Mock
 	private StockRestoreOutboxCreateService stockRestoreOutboxCreateService;
 
-	@InjectMocks
+	private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 5, 6, 9, 0);
+
+	/** 결제 기한 60분이 지난 시각 */
+	private static final LocalDateTime PAST_DEADLINE = CREATED_AT.plusMinutes(60);
+
 	private ExpireOrderService expireOrderService;
+
+	@BeforeEach
+	void setUp() {
+		expireOrderService = new ExpireOrderService(orderRepository, paymentRepository,
+			stockRestoreOutboxCreateService, new OrderPaymentDeadline(Duration.ofMinutes(60)));
+	}
 
 	@DisplayName("결제가 걸리지 않은 만료 주문을 취소하고 재고 복구 outbox 이벤트를 저장한다")
 	@Test
 	void expireOrder_whenExpired_cancelOrderAndSaveOutbox() {
 		// given
 		Order order = createOrderWithItem();
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 
@@ -77,7 +89,7 @@ class ExpireOrderServiceTest {
 		// given
 		Order order = createOrderWithItem();
 		Payment payment = startedPayment(order);
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
@@ -101,7 +113,7 @@ class ExpireOrderServiceTest {
 		Order order = createOrderWithItem();
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-payment-1", LocalDateTime.of(2026, 5, 6, 9, 0));
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
@@ -126,7 +138,7 @@ class ExpireOrderServiceTest {
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-payment-1", LocalDateTime.of(2026, 5, 6, 9, 0));
 		payment.succeed(payment.getAmount(), "pg-tx-1");
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
@@ -142,11 +154,55 @@ class ExpireOrderServiceTest {
 			.createOutboxEvent(any(StockRestoreOutboxCreateCommand.class));
 	}
 
+	@DisplayName("만료 시점 1초 전이면 승인 전 결제가 걸려 있어도 주문과 결제를 바꾸지 않는다")
+	@Test
+	void expireOrder_whenBeforeDeadline_leavesOrderAndPayment() {
+		// given
+		Order order = createOrderWithItem();
+		Payment payment = startedPayment(order);
+
+		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
+
+		// when
+		expireOrderService.expireOrder(order.getId(), PAST_DEADLINE.minusSeconds(1));
+
+		// then
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		then(paymentRepository).should(never()).save(any(Payment.class));
+		then(stockRestoreOutboxCreateService).should(never())
+			.createOutboxEvent(any(StockRestoreOutboxCreateCommand.class));
+	}
+
+	@DisplayName("승인 전 결제 없이 결과를 모르는 결제만 걸린 만료 주문은 취소하지 않는다")
+	@Test
+	void expireOrder_whenOnlyUnknownPayment_leavesOrderAndPayment() {
+		// given
+		Order order = createOrderWithItem();
+		Payment payment = startedPayment(order);
+		payment.markInProgress("pg-payment-1", CREATED_AT.plusMinutes(1));
+		payment.markUnknown();
+
+		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
+
+		// when
+		expireOrderService.expireOrder(order.getId(), PAST_DEADLINE);
+
+		// then
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+		then(paymentRepository).should(never()).save(any(Payment.class));
+		then(stockRestoreOutboxCreateService).should(never())
+			.createOutboxEvent(any(StockRestoreOutboxCreateCommand.class));
+	}
+
 	@DisplayName("주문이 존재하지 않으면 만료 처리에 실패한다")
 	@Test
 	void expireOrder_whenOrderNotFound_throwException() {
 		// given
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 		given(orderRepository.findByIdWithItems(100L)).willReturn(Optional.empty());
 
 		// when & then
@@ -161,7 +217,7 @@ class ExpireOrderServiceTest {
 	void expireOrder_whenOrderAlreadyCanceled_throwException() {
 		// given
 		Order order = createOrderWithItem();
-		LocalDateTime requestedAt = LocalDateTime.of(2026, 5, 6, 10, 0);
+		LocalDateTime requestedAt = PAST_DEADLINE;
 		ReflectionTestUtils.setField(order, "status", OrderStatus.CANCELED);
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
@@ -183,6 +239,7 @@ class ExpireOrderServiceTest {
 	private Order createOrderWithItem() {
 		Order order = Order.create(10L);
 		ReflectionTestUtils.setField(order, "id", 100L);
+		ReflectionTestUtils.setField(order, "createdAt", CREATED_AT);
 		order.addOrderItem(1L, 2, 1000);
 		return order;
 	}

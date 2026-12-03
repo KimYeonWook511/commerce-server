@@ -90,7 +90,4 @@ public interface PaymentRepository {
 		LocalDateTime notifiedBefore,
 		Pageable pageable
 	);
-
-	/** 만료 대상. 승인을 아직 부르지 않은 채 방치된 결제다 */
-	List<Payment> findExpireTargets(LocalDateTime createdBefore, Pageable pageable);
 }

@@ -28,12 +28,10 @@ public class PaymentPolicyConfig {
 		@Value("${payment.postprocess.reconcile.intervals}") List<Duration> reconcileIntervals,
 		@Value("${payment.postprocess.notify.escalation}") Duration notifyEscalation,
 		@Value("${payment.postprocess.notify.interval}") Duration notifyInterval,
-		@Value("${payment.postprocess.expire.threshold}") Duration expireThreshold,
 		@Value("${payment.postprocess.reconcile.backlog-threshold}") int reconcileBacklogThreshold
 	) {
 		return new PaymentPostProcessPolicy(
-			reconcileGrace, reconcileIntervals, notifyEscalation, notifyInterval, expireThreshold,
-			reconcileBacklogThreshold);
+			reconcileGrace, reconcileIntervals, notifyEscalation, notifyInterval, reconcileBacklogThreshold);
 	}
 
 	/** 통지 시간은 결제와 같은 키를 읽어 한 표를 쓴다 */

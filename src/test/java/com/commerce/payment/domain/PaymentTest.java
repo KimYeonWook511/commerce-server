@@ -190,12 +190,12 @@ class PaymentTest {
 	void expire_whenApprovalAlreadyCalled_throws() {
 		Payment payment = inProgressPayment();
 
-		assertThatThrownBy(() -> payment.expire(PaymentCloseCode.SESSION_TIMEOUT))
+		assertThatThrownBy(() -> payment.expire(PaymentCloseCode.SUPERSEDED))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED.getMessage());
 	}
 
-	@DisplayName("승인을 부르지 않은 결제를 주문 만료로 닫으면 종결 코드만으로 대체·세션 경과 종결과 가려진다")
+	@DisplayName("승인을 부르지 않은 결제를 주문 만료로 닫으면 종결 코드만으로 대체 종결과 가려진다")
 	@Test
 	void tryExpire_fromReady_closesWithDistinctOrderExpiredCode() {
 		Payment payment = readyPayment();
@@ -206,7 +206,7 @@ class PaymentTest {
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(payment.getCloseCode())
 			.isEqualTo(PaymentCloseCode.ORDER_EXPIRED)
-			.isNotIn(PaymentCloseCode.SUPERSEDED, PaymentCloseCode.SESSION_TIMEOUT);
+			.isNotEqualTo(PaymentCloseCode.SUPERSEDED);
 		assertThat(payment.getActiveOrderKey()).isNull();
 	}
 
@@ -265,7 +265,7 @@ class PaymentTest {
 	void fail_withCloseCodeOfAnotherTerminalStatus_throws() {
 		Payment payment = inProgressPayment();
 
-		assertThatThrownBy(() -> payment.fail(PaymentCloseCode.SESSION_TIMEOUT, "만료"))
+		assertThatThrownBy(() -> payment.fail(PaymentCloseCode.ORDER_EXPIRED, "만료"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.PAYMENT_CLOSE_CODE_NOT_ALLOWED.getMessage());
 	}
@@ -633,7 +633,7 @@ class PaymentTest {
 		assertSlotMatchesStatus(rejected);
 
 		Payment expired = readyPayment();
-		expired.expire(PaymentCloseCode.SESSION_TIMEOUT);
+		expired.expire(PaymentCloseCode.SUPERSEDED);
 		assertSlotMatchesStatus(expired);
 	}
 

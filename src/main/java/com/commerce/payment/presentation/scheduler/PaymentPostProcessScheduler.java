@@ -4,7 +4,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.commerce.payment.application.usecase.ExpirePaymentUseCase;
 import com.commerce.payment.application.usecase.NotifyPaymentUseCase;
 import com.commerce.payment.application.usecase.NotifyRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcilePaymentUseCase;
@@ -29,7 +28,6 @@ public class PaymentPostProcessScheduler {
 
 	private final ReconcilePaymentUseCase reconcilePaymentUseCase;
 	private final NotifyPaymentUseCase notifyPaymentUseCase;
-	private final ExpirePaymentUseCase expirePaymentUseCase;
 	private final NotifyRefundUseCase notifyRefundUseCase;
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.RECONCILE_SCHEDULER_BEAN,
@@ -42,12 +40,6 @@ public class PaymentPostProcessScheduler {
 		cron = "${payment.postprocess.notify.cron}")
 	public void notifyStalled() {
 		notifyPaymentUseCase.notifyStalled();
-	}
-
-	@Scheduled(scheduler = PaymentSchedulerConfig.SCHEDULER_BEAN,
-		cron = "${payment.postprocess.expire.cron}")
-	public void expire() {
-		expirePaymentUseCase.expire();
 	}
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.SCHEDULER_BEAN,

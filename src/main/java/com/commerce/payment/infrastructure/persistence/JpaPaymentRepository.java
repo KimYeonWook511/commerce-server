@@ -113,12 +113,4 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		@Param("notifiedBefore") LocalDateTime notifiedBefore,
 		Pageable pageable
 	);
-
-	@Query("""
-		SELECT p FROM Payment p
-		WHERE p.status = 'READY'
-		  AND p.createdAt < :createdBefore
-		ORDER BY p.id ASC
-		""")
-	List<Payment> findExpireTargets(@Param("createdBefore") LocalDateTime createdBefore, Pageable pageable);
 }
