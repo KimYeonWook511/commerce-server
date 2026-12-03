@@ -2,7 +2,9 @@ package com.commerce.payment.application.usecase.concurrency;
 
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 
 import java.time.LocalDateTime;
@@ -28,23 +30,34 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.common.exception.CustomException;
 import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
+import com.commerce.order.application.dto.OrderPaymentStatus;
+import com.commerce.order.application.dto.OrderSummaryResult;
+import com.commerce.order.application.service.ExpireOrderService;
+import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.PaymentView;
+import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.service.PaymentApprovalService;
 import com.commerce.payment.application.service.PaymentService;
+import com.commerce.payment.application.usecase.ApprovePaymentUseCase;
+import com.commerce.payment.application.usecase.GetPaymentUseCase;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.VisibleState;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
@@ -61,6 +74,9 @@ import com.commerce.support.TestcontainersSupport;
  *
  * <p>경우마다 두 순서를 만든다. 진 쪽이 판정에 쓸 행을 다 읽고 첫 쓰기 직전에 멈춘 사이 이긴 쪽이 커밋하는
  * 순서와, 이긴 쪽이 커밋한 뒤에 진 쪽이 읽는 순서다. 멈추는 장치는 순서만 정하고 저장은 진짜 메서드가 한다.
+ *
+ * <p>주문 만료와는 막는 장치가 없어 겹치면 취소된 주문에 결제 대기가 남는다. 그 뒤의 응답과 조회가 그 시도를
+ * 어떻게 보이는지도 여기서 본다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -71,6 +87,7 @@ import com.commerce.support.TestcontainersSupport;
 	MemberPersistenceTestSupport.class,
 	ProductPersistenceTestSupport.class,
 	OrderPersistenceTestSupport.class,
+	OutboxPersistenceTestSupport.class,
 	PaymentPersistenceTestSupport.class
 })
 class StartPaymentUseCaseConcurrencyTest {
@@ -87,6 +104,25 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	@Autowired
 	private PaymentApprovalService paymentApprovalService;
+
+	@Autowired
+	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
+
+	@Autowired
+	private ApprovePaymentUseCase approvePaymentUseCase;
+
+	@Autowired
+	private GetPaymentUseCase getPaymentUseCase;
+
+	@Autowired
+	private OrderQueryService orderQueryService;
+
+	/** 결제할 수 없는 주문의 승인 요청이 결제사를 부르지 않는지 보려고 바꾼다 */
+	@MockitoBean
+	private PaymentGatewayPort paymentGatewayPort;
 
 	/** 진 쪽의 첫 쓰기 직전에 세우려고 감싼다 */
 	@MockitoSpyBean
@@ -105,6 +141,9 @@ class StartPaymentUseCaseConcurrencyTest {
 	private OrderPersistenceTestSupport orderPersistence;
 
 	@Autowired
+	private OutboxPersistenceTestSupport outboxPersistence;
+
+	@Autowired
 	private PaymentPersistenceTestSupport paymentPersistence;
 
 	private static int uniqueSuffix = 0;
@@ -118,7 +157,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	@AfterEach
 	void tearDown() {
 		persistenceCleanup.deleteAllInBatch(
-			paymentPersistence, memberPersistence, productPersistence, orderPersistence
+			paymentPersistence, memberPersistence, productPersistence, orderPersistence, outboxPersistence
 		);
 	}
 
@@ -321,6 +360,46 @@ class StartPaymentUseCaseConcurrencyTest {
 		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
 		assertThat(kept.getActiveOrderKey()).isEqualTo(order.getId());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	// ── 주문 만료 ────────────────────────────────────────────────
+
+	@DisplayName("결제 시작과 주문 만료가 겹쳐 취소된 주문에 결제 대기가 남으면 그 뒤로는 어디서나 중단으로 보이고 승인 요청은 결제할 수 없는 주문이라는 거부를 받는다")
+	@Test
+	void start_whenOrderExpiresBeforeAttemptIsSaved_leavesReadyShownAsExpired() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+
+		Race race = raceWithLoserReadingFirst(
+			() -> {
+				expireOrderService.expireOrder(order.getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
+				return null;
+			},
+			() -> start(member, order, "expiring-key"));
+
+		// 겹친 결제 시작은 취소 전에 주문을 읽어 판정했으므로 결제 대기를 받는다.
+		PaymentView overlapped = race.loserResult(PaymentView.class);
+		assertThat(overlapped.status()).isEqualTo(VisibleState.Status.READY);
+		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
+		assertThat(paymentPersistence.findByPaymentNumber(overlapped.paymentNumber()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.READY);
+
+		PaymentView replayed = start(member, order, "expiring-key");
+		assertThat(replayed.paymentNumber()).isEqualTo(overlapped.paymentNumber());
+		assertThat(replayed.status()).isEqualTo(VisibleState.Status.EXPIRED);
+		assertThatThrownBy(() -> approvePaymentUseCase.approve(
+			member.getId(), overlapped.paymentNumber(), "pg-payment-expiring", UNIT_PRICE))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_PAYABLE));
+		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(getPaymentUseCase.get(member.getId(), overlapped.paymentNumber()).status())
+			.isEqualTo(VisibleState.Status.EXPIRED);
+		assertThat(orderQueryService.getMyOrders(member.getId(), null, 20).orders())
+			.singleElement()
+			.extracting(OrderSummaryResult::paymentStatus)
+			.isEqualTo(OrderPaymentStatus.EXPIRED);
+		assertThat(orderQueryService.getMyOrder(member.getId(), order.getId()).payment().status())
+			.isEqualTo(OrderPaymentStatus.EXPIRED);
 	}
 
 	// ── 단언 ─────────────────────────────────────────────────────
