@@ -70,12 +70,12 @@ class PaymentRepositoryAdapterIntegrationTest {
 
 	@DisplayName("앞 결제의 슬롯을 먼저 비워 저장하면 같은 트랜잭션에서 새 결제가 그 자리를 잡는다")
 	@Test
-	void saveFlushed_whenReleasingSlotBeforeInsert_letsNextPaymentTakeIt() {
+	void saveChecked_whenReleasingSlotBeforeInsert_letsNextPaymentTakeIt() {
 		long orderId = ++nextOrderId;
 		Payment previous = paymentRepository.save(startedPayment(orderId, "slot-1"));
 
 		previous.expire(PaymentCloseCode.SUPERSEDED);
-		paymentRepository.saveFlushed(previous);
+		paymentRepository.saveChecked(previous);
 		Payment next = paymentRepository.save(startedPayment(orderId, "slot-2"));
 
 		assertThat(previous.getStatus()).isEqualTo(PaymentStatus.EXPIRED);

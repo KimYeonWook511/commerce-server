@@ -1,6 +1,8 @@
 package com.commerce.payment.application.usecase.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -9,30 +11,42 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import com.commerce.common.exception.CustomException;
 import com.commerce.member.domain.Member;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.StartPaymentResult;
+import com.commerce.payment.application.service.PaymentApprovalService;
+import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.usecase.StartPaymentUseCase;
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
@@ -41,11 +55,11 @@ import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 결제 시작에 요청이 겹칠 때의 불변식을 확인한다. 선점 층과 유일 제약이 이 방어의 전부라 실제 Redis와
- * 실제 DB 위에서만 거동이 재현된다.
+ * 결제 시작에 요청이 겹칠 때 진 요청이 처음부터 다시 판정해 계약의 답을 받는지 실제 DB 위에서 확인한다.
+ * 유일 제약과 낙관 락이 이 방어의 전부라 대역으로는 거동이 재현되지 않는다.
  *
- * <p>어느 쪽이 이기는지는 단언하지 않는다. 승자는 타이밍에 달려 있고, 지켜야 하는 것은 "활성 결제가
- * 하나", "시도가 하나"라는 불변식이다.
+ * <p>경우마다 두 순서를 만든다. 진 쪽이 판정에 쓸 행을 다 읽고 첫 쓰기 직전에 멈춘 사이 이긴 쪽이 커밋하는
+ * 순서와, 이긴 쪽이 커밋한 뒤에 진 쪽이 읽는 순서다. 멈추는 장치는 순서만 정하고 저장은 진짜 메서드가 한다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -62,9 +76,20 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	private static final int UNIT_PRICE = 5_000;
 	private static final int THREADS = 2;
+	private static final long WAIT_SECONDS = 10;
 
 	@Autowired
 	private StartPaymentUseCase startPaymentUseCase;
+
+	@Autowired
+	private PaymentService paymentService;
+
+	@Autowired
+	private PaymentApprovalService paymentApprovalService;
+
+	/** 진 쪽의 첫 쓰기 직전에 세우려고 감싼다 */
+	@MockitoSpyBean
+	private PaymentRepository paymentRepository;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -96,66 +121,324 @@ class StartPaymentUseCaseConcurrencyTest {
 		);
 	}
 
-	@DisplayName("같은 주문에 결제 시작이 서로 다른 멱등키로 동시에 들어와도 활성 결제는 하나뿐이다")
+	// ── 같은 키 ─────────────────────────────────────────────────
+
+	@DisplayName("같은 키의 결제 시작이 이긴 쪽 커밋 전에 판정을 마쳤어도 다시 판정해 같은 결제 번호를 받는다")
 	@Test
-	void start_whenTwoRequestsRaceOnSameOrder_leavesOneActivePayment() throws InterruptedException {
+	void start_whenSameKeyLoserReadBeforeWinnerCommit_returnsWinnersAttempt() throws InterruptedException {
 		Member member = saveMember();
-		Order order = saveOrder(member, 1);
+		Order order = saveOrder(member);
 
-		Outcome outcome = runConcurrently(index ->
-			startPaymentUseCase.start(command(member, order, "race-key-" + index)));
+		Race race = raceWithLoserReadingFirst(
+			() -> start(member, order, "same-key"),
+			() -> start(member, order, "same-key"));
 
-		// 슬롯 유일 제약이 진 쪽을 막고, 그 위반이 "같은 요청이 처리 중"으로 바뀌어 나간다.
-		assertThat(outcome.rejectedWith(PaymentErrorCode.PAYMENT_REQUEST_IN_PROGRESS) + outcome.successes.size())
-			.isEqualTo(THREADS);
-		assertThat(outcome.successes).isNotEmpty();
-		assertThat(outcome.unexpected).isEmpty();
-
-		assertThat(paymentPersistence.findAll().stream()
-			.filter(payment -> payment.getActiveOrderKey() != null)
-			.count()).isEqualTo(1);
+		assertSameKeyOutcome(race, order);
 	}
 
-	@DisplayName("같은 멱등키로 결제 시작이 동시에 두 번 와도 결제 시도가 하나만 생긴다")
+	@DisplayName("같은 키의 결제 시작이 이긴 쪽 커밋 뒤에 오면 같은 결제 번호를 받는다")
 	@Test
-	void start_whenSameIdempotencyKeyRaces_createsSingleAttempt() throws InterruptedException {
+	void start_whenSameKeyLoserReadAfterWinnerCommit_returnsWinnersAttempt() {
 		Member member = saveMember();
-		Order order = saveOrder(member, 1);
+		Order order = saveOrder(member);
 
-		Outcome outcome = runConcurrently(index ->
-			startPaymentUseCase.start(command(member, order, "same-key")));
+		Race race = raceWithWinnerCommittingFirst(
+			() -> start(member, order, "same-key"),
+			() -> start(member, order, "same-key"));
 
-		assertThat(outcome.rejectedWith(PaymentErrorCode.PAYMENT_REQUEST_IN_PROGRESS) + outcome.successes.size())
-			.isEqualTo(THREADS);
-		assertThat(outcome.successes).isNotEmpty();
+		assertSameKeyOutcome(race, order);
+	}
+
+	@DisplayName("결제 대기가 있는 주문에 같은 새 키가 이긴 쪽 커밋 전에 판정을 마쳤어도 같은 결제 번호를 받고 그 시도는 중단되지 않는다")
+	@Test
+	void start_whenSameNewKeyOverReadyLoserReadBeforeWinnerCommit_keepsNewAttempt() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+		StartPaymentResult previous = start(member, order, "first-key");
+
+		Race race = raceWithLoserReadingFirst(
+			() -> start(member, order, "second-key"),
+			() -> start(member, order, "second-key"));
+
+		assertSameNewKeyOverReadyOutcome(race, order, previous);
+	}
+
+	@DisplayName("결제 대기가 있는 주문에 같은 새 키가 이긴 쪽 커밋 뒤에 오면 같은 결제 번호를 받고 그 시도는 중단되지 않는다")
+	@Test
+	void start_whenSameNewKeyOverReadyLoserReadAfterWinnerCommit_keepsNewAttempt() {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+		StartPaymentResult previous = start(member, order, "first-key");
+
+		Race race = raceWithWinnerCommittingFirst(
+			() -> start(member, order, "second-key"),
+			() -> start(member, order, "second-key"));
+
+		assertSameNewKeyOverReadyOutcome(race, order, previous);
+	}
+
+	@DisplayName("같은 회원이 여러 번 같은 키로 동시에 결제 시작을 보내도 모두 같은 결제 번호를 받는다")
+	@Test
+	void start_whenSameKeyRacesFreely_returnsSingleAttemptToAll() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+
+		Outcome outcome = runConcurrently(index -> start(member, order, "same-key"));
+
 		assertThat(outcome.unexpected).isEmpty();
-		// 결제창을 여는 값이 두 번 발급되지 않는다.
+		assertThat(outcome.rejections).isEmpty();
+		assertThat(outcome.successes).hasSize(THREADS);
 		assertThat(outcome.successes.stream().map(StartPaymentResult::merchantPayKey).distinct()).hasSize(1);
 		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	// ── 다른 키, 같은 주문 ───────────────────────────────────────
+
+	@DisplayName("같은 주문에 다른 키가 이긴 쪽 커밋 전에 판정을 마쳤으면 다시 판정해 이긴 시도를 끝내고 새 시도를 만든다")
+	@Test
+	void start_whenDifferentKeyLoserReadBeforeWinnerCommit_supersedesWinner() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+
+		Race race = raceWithLoserReadingFirst(
+			() -> start(member, order, "winner-key"),
+			() -> start(member, order, "loser-key"));
+
+		assertDifferentKeyOutcome(race, order);
+	}
+
+	@DisplayName("같은 주문에 다른 키가 이긴 쪽 커밋 뒤에 오면 이긴 시도를 끝내고 새 시도를 만든다")
+	@Test
+	void start_whenDifferentKeyLoserReadAfterWinnerCommit_supersedesWinner() {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+
+		Race race = raceWithWinnerCommittingFirst(
+			() -> start(member, order, "winner-key"),
+			() -> start(member, order, "loser-key"));
+
+		assertDifferentKeyOutcome(race, order);
+	}
+
+	@DisplayName("같은 주문에 결제 시작이 서로 다른 키로 동시에 들어와도 활성 시도는 하나뿐이다")
+	@Test
+	void start_whenDifferentKeysRaceFreely_leavesOneActivePayment() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+
+		Outcome outcome = runConcurrently(index -> start(member, order, "race-key-" + index));
+
+		assertThat(outcome.unexpected).isEmpty();
+		assertThat(outcome.rejections).isEmpty();
+		assertThat(outcome.successes).hasSize(THREADS);
+		assertThat(activeCount()).isEqualTo(1);
+	}
+
+	// ── 같은 키, 다른 주문 ───────────────────────────────────────
+
+	@DisplayName("같은 키로 다른 주문이 이긴 쪽 커밋 전에 판정을 마쳤으면 키 충돌을 받고 자기 주문의 결제 대기는 그대로다")
+	@Test
+	void start_whenSameKeyOtherOrderLoserReadBeforeWinnerCommit_rejectsAndKeepsReady() throws InterruptedException {
+		Member member = saveMember();
+		Order winnerOrder = saveOrder(member);
+		Order loserOrder = saveOrder(member);
+		StartPaymentResult loserReady = start(member, loserOrder, "loser-order-first");
+
+		Race race = raceWithLoserReadingFirst(
+			() -> start(member, winnerOrder, "shared-key"),
+			() -> start(member, loserOrder, "shared-key"));
+
+		assertSameKeyOtherOrderOutcome(race, winnerOrder, loserOrder, loserReady);
+	}
+
+	@DisplayName("같은 키로 다른 주문이 이긴 쪽 커밋 뒤에 오면 키 충돌을 받고 자기 주문의 결제 대기는 그대로다")
+	@Test
+	void start_whenSameKeyOtherOrderLoserReadAfterWinnerCommit_rejectsAndKeepsReady() {
+		Member member = saveMember();
+		Order winnerOrder = saveOrder(member);
+		Order loserOrder = saveOrder(member);
+		StartPaymentResult loserReady = start(member, loserOrder, "loser-order-first");
+
+		Race race = raceWithWinnerCommittingFirst(
+			() -> start(member, winnerOrder, "shared-key"),
+			() -> start(member, loserOrder, "shared-key"));
+
+		assertSameKeyOtherOrderOutcome(race, winnerOrder, loserOrder, loserReady);
+	}
+
+	// ── 승인 확정 ────────────────────────────────────────────────
+
+	@DisplayName("결제 시작이 판정을 마친 뒤 승인 확정이 앞 시도를 먼저 완료로 바꾸면 이미 결제된 주문이라는 거부를 받는다")
+	@Test
+	void start_whenApprovalCompletesAfterStartRead_rejectsWithAlreadyPaid() throws InterruptedException {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+		Payment previous = paymentPersistence.findByPaymentKey(
+			start(member, order, "first-key").merchantPayKey()).orElseThrow();
+
+		Race race = raceWithLoserReadingFirst(
+			() -> completeApproval(previous, order),
+			() -> start(member, order, "second-key"));
+
+		assertAlreadyPaidOutcome(race, order, previous);
+	}
+
+	@DisplayName("승인 확정이 앞 시도를 완료로 바꾼 뒤에 온 결제 시작은 이미 결제된 주문이라는 거부를 받는다")
+	@Test
+	void start_whenApprovalCompletedBeforeStartRead_rejectsWithAlreadyPaid() {
+		Member member = saveMember();
+		Order order = saveOrder(member);
+		Payment previous = paymentPersistence.findByPaymentKey(
+			start(member, order, "first-key").merchantPayKey()).orElseThrow();
+
+		Race race = raceWithWinnerCommittingFirst(
+			() -> completeApproval(previous, order),
+			() -> start(member, order, "second-key"));
+
+		assertAlreadyPaidOutcome(race, order, previous);
 	}
 
 	@DisplayName("승인을 호출하고 응답을 기다리는 결제가 있으면 새 결제 요청이 겹쳐 와도 그 행이 자리를 지킨다")
 	@Test
 	void start_whenApprovalInFlight_keepsSlotAndRejectsNewAttempts() throws InterruptedException {
 		Member member = saveMember();
-		Order order = saveOrder(member, 1);
+		Order order = saveOrder(member);
 		Payment inFlight = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
 			"PK-in-flight", "idem-in-flight", order.getTotalPrice());
 		inFlight.markInProgress("pg-payment-1", LocalDateTime.now());
 		paymentPersistence.save(inFlight);
 
-		Outcome outcome = runConcurrently(index ->
-			startPaymentUseCase.start(command(member, order, "in-flight-key-" + index)));
+		Outcome outcome = runConcurrently(index -> start(member, order, "in-flight-key-" + index));
 
 		assertThat(outcome.successes).isEmpty();
-		assertThat(outcome.rejectedWith(PaymentErrorCode.PAYMENT_RESULT_PENDING)).isEqualTo(THREADS);
 		assertThat(outcome.unexpected).isEmpty();
+		assertThat(outcome.rejections).hasSize(THREADS)
+			.allSatisfy(ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_RESULT_PENDING));
 
 		// 진행 중인 승인이 슬롯을 반납하면 그 승인이 성공했을 때 한 주문에 승인이 둘 성립한다.
 		Payment kept = paymentPersistence.findById(inFlight.getId()).orElseThrow();
 		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
 		assertThat(kept.getActiveOrderKey()).isEqualTo(order.getId());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	// ── 단언 ─────────────────────────────────────────────────────
+
+	private void assertSameKeyOutcome(Race race, Order order) {
+		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
+		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+
+		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+		Payment payment = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
+	}
+
+	private void assertSameNewKeyOverReadyOutcome(Race race, Order order, StartPaymentResult previous) {
+		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
+		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+
+		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
+		assertThat(paymentPersistence.count()).isEqualTo(2);
+		Payment current = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		assertThat(current.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(current.getActiveOrderKey()).isEqualTo(order.getId());
+		Payment superseded = paymentPersistence.findByPaymentKey(previous.merchantPayKey()).orElseThrow();
+		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
+	}
+
+	private void assertDifferentKeyOutcome(Race race, Order order) {
+		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
+		StartPaymentResult loser = race.loserResult(StartPaymentResult.class);
+
+		assertThat(loser.merchantPayKey()).isNotEqualTo(winner.merchantPayKey());
+		assertThat(activeCount()).isEqualTo(1);
+		assertThat(paymentPersistence.findActiveByOrderId(order.getId()).orElseThrow().getPaymentKey())
+			.isEqualTo(loser.merchantPayKey());
+		Payment superseded = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
+	}
+
+	private void assertSameKeyOtherOrderOutcome(
+		Race race,
+		Order winnerOrder,
+		Order loserOrder,
+		StartPaymentResult loserReady
+	) {
+		StartPaymentResult winner = (StartPaymentResult) race.winnerResult();
+		assertThat(race.loserThrown())
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT));
+
+		assertThat(paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow().getOrderId())
+			.isEqualTo(winnerOrder.getId());
+		Payment kept = paymentPersistence.findByPaymentKey(loserReady.merchantPayKey()).orElseThrow();
+		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(kept.getActiveOrderKey()).isEqualTo(loserOrder.getId());
+		assertThat(paymentPersistence.count()).isEqualTo(2);
+	}
+
+	private void assertAlreadyPaidOutcome(Race race, Order order, Payment previous) {
+		assertThat(race.loserThrown())
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_ALREADY_PAID));
+
+		Payment completed = paymentPersistence.findById(previous.getId()).orElseThrow();
+		assertThat(completed.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+		assertThat(completed.getActiveOrderKey()).isEqualTo(order.getId());
+		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.PAID);
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	// ── 순서 만들기 ──────────────────────────────────────────────
+
+	/**
+	 * 진 쪽을 판정에 쓸 행을 다 읽고 첫 쓰기 직전에 세운 채 이긴 쪽을 끝까지 커밋시키고, 그다음 진 쪽을
+	 * 풀어 준다.
+	 */
+	private Race raceWithLoserReadingFirst(Supplier<?> winnerCall, Supplier<?> loserCall)
+		throws InterruptedException {
+		Gate gate = new Gate();
+		willAnswer(gate::pauseLoserBeforeFirstWrite).given(paymentRepository).save(any());
+		willAnswer(gate::pauseLoserBeforeFirstWrite).given(paymentRepository).saveChecked(any());
+
+		AtomicReference<Object> loserResult = new AtomicReference<>();
+		AtomicReference<Throwable> loserThrown = new AtomicReference<>();
+		Thread loser = new Thread(() -> {
+			try {
+				loserResult.set(loserCall.get());
+			} catch (Throwable ex) {
+				loserThrown.set(ex);
+			}
+		});
+		gate.loser = loser;
+		loser.start();
+
+		assertThat(gate.reached.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+		Object winnerResult = winnerCall.get();
+		gate.release.countDown();
+		loser.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+
+		assertThat(gate.releasedBySignal).isTrue();
+		return new Race(winnerResult, loserResult.get(), loserThrown.get());
+	}
+
+	private Race raceWithWinnerCommittingFirst(Supplier<?> winnerCall, Supplier<?> loserCall) {
+		Object winnerResult = winnerCall.get();
+		try {
+			return new Race(winnerResult, loserCall.get(), null);
+		} catch (RuntimeException ex) {
+			return new Race(winnerResult, null, ex);
+		}
+	}
+
+	private Payment completeApproval(Payment payment, Order order) {
+		paymentService.markInProgress(payment.getId(), "pg-payment-1", LocalDateTime.now());
+		paymentApprovalService.complete(payment.getId(), order.getId(), order.getTotalPrice(), "pg-tx-1");
+		return payment;
 	}
 
 	private Outcome runConcurrently(RequestSender sender) throws InterruptedException {
@@ -172,7 +455,7 @@ class StartPaymentUseCaseConcurrencyTest {
 				try {
 					start.await();
 					outcome.successes.add(sender.send(index));
-				} catch (PaymentException ex) {
+				} catch (CustomException ex) {
 					outcome.rejections.add(ex);
 				} catch (Exception ex) {
 					outcome.unexpected.add(ex);
@@ -189,8 +472,15 @@ class StartPaymentUseCaseConcurrencyTest {
 		return outcome;
 	}
 
-	private StartPaymentCommand command(Member member, Order order, String idempotencyKey) {
-		return new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.NAVERPAY, idempotencyKey);
+	private long activeCount() {
+		return paymentPersistence.findAll().stream()
+			.filter(payment -> payment.getActiveOrderKey() != null)
+			.count();
+	}
+
+	private StartPaymentResult start(Member member, Order order, String idempotencyKey) {
+		return startPaymentUseCase.start(
+			new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.NAVERPAY, idempotencyKey));
 	}
 
 	private Member saveMember() {
@@ -198,12 +488,37 @@ class StartPaymentUseCaseConcurrencyTest {
 			Member.createUser("start-payment-race-" + (++uniqueSuffix) + "@example.com", "password123", "race-user"));
 	}
 
-	private Order saveOrder(Member member, int quantity) {
+	private Order saveOrder(Member member) {
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), quantity, UNIT_PRICE);
+		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
 		return orderPersistence.saveAndFlush(order);
+	}
+
+	/** 진 쪽 스레드의 첫 결제 쓰기 직전에만 선다. 이긴 쪽과 그 뒤의 다시 판정은 지나간다 */
+	private static final class Gate {
+
+		private final CountDownLatch reached = new CountDownLatch(1);
+		private final CountDownLatch release = new CountDownLatch(1);
+		private final AtomicBoolean releasedBySignal = new AtomicBoolean(false);
+		private volatile Thread loser;
+
+		private Object pauseLoserBeforeFirstWrite(InvocationOnMock invocation) throws Throwable {
+			if (Thread.currentThread() == loser && reached.getCount() > 0) {
+				reached.countDown();
+				releasedBySignal.set(release.await(WAIT_SECONDS, TimeUnit.SECONDS));
+			}
+			return invocation.callRealMethod();
+		}
+	}
+
+	private record Race(Object winnerResult, Object loserResult, Throwable loserThrown) {
+
+		private <T> T loserResult(Class<T> type) {
+			assertThat(loserThrown).isNull();
+			return type.cast(loserResult);
+		}
 	}
 
 	@FunctionalInterface
@@ -213,11 +528,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	private static class Outcome {
 		private final List<StartPaymentResult> successes = new CopyOnWriteArrayList<>();
-		private final ConcurrentLinkedQueue<PaymentException> rejections = new ConcurrentLinkedQueue<>();
+		private final ConcurrentLinkedQueue<CustomException> rejections = new ConcurrentLinkedQueue<>();
 		private final ConcurrentLinkedQueue<Exception> unexpected = new ConcurrentLinkedQueue<>();
-
-		private long rejectedWith(PaymentErrorCode errorCode) {
-			return rejections.stream().filter(ex -> errorCode.equals(ex.getErrorCode())).count();
-		}
 	}
 }

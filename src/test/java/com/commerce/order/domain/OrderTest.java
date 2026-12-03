@@ -206,35 +206,6 @@ class OrderTest {
 			});
 	}
 
-	@DisplayName("주문이 초기 상태면 결제를 진행할 수 있다")
-	@Test
-	void checkPayable_whenInitStatus_doNothing() {
-		// given
-		Order order = Order.create(1L);
-
-		// when
-		order.checkPayable();
-
-		// then
-		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
-	}
-
-	@DisplayName("주문이 초기 상태가 아니면 결제를 진행할 수 없다")
-	@Test
-	void checkPayable_whenStatusNotInit_throwException() {
-		// given
-		Order order = Order.create(1L);
-		setStatus(order, OrderStatus.PAID);
-
-		// when & then
-		assertThatThrownBy(order::checkPayable)
-			.isInstanceOf(OrderException.class)
-			.satisfies(exception -> {
-				OrderException orderException = (OrderException) exception;
-				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_PAYMENT_NOT_ALLOWED);
-			});
-	}
-
 	@DisplayName("결제완료 주문은 취소 가능 판정을 통과한다")
 	@Test
 	void checkCancellable_whenPaidStatus_doNothing() {

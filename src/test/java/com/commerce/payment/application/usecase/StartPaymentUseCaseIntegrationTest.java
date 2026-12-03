@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,8 +23,6 @@ import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
-import com.commerce.order.domain.exception.OrderErrorCode;
-import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
@@ -42,8 +41,8 @@ import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 결제 시작 경로를 실제 DB와 실제 선점 저장소 위에서 확인한다. 활성 슬롯 유일 제약과 멱등키 유일 제약이
- * 이 흐름의 뼈대라 대역으로는 거동이 재현되지 않는다.
+ * 결제 시작 경로를 실제 DB 위에서 확인한다. 활성 슬롯 유일 제약과 멱등키 유일 제약이 이 흐름의 뼈대라
+ * 대역으로는 거동이 재현되지 않는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -167,8 +166,8 @@ class StartPaymentUseCaseIntegrationTest {
 		Order order = saveOrder(owner, 1);
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(stranger, order, "idem-1")))
-			.isInstanceOf(OrderException.class)
-			.hasMessage(OrderErrorCode.ORDER_NOT_FOUND.getMessage());
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
 
 		assertThat(paymentPersistence.count()).isZero();
 	}
@@ -221,8 +220,8 @@ class StartPaymentUseCaseIntegrationTest {
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.CANCELED);
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-after-expiry")))
-			.isInstanceOf(OrderException.class)
-			.hasMessage(OrderErrorCode.ORDER_PAYMENT_NOT_ALLOWED.getMessage());
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_PAYABLE));
 
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 		assertThat(paymentPersistence.findActiveByOrderId(order.getId())).isEmpty();
@@ -239,6 +238,10 @@ class StartPaymentUseCaseIntegrationTest {
 
 		assertThat(second.merchantPayKey()).isEqualTo(first.merchantPayKey());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
+		// 같은 키로 다시 보낸 요청이 그 시도를 새 결제 시작으로 보고 끝내지 않는다.
+		Payment payment = paymentPersistence.findByPaymentKey(first.merchantPayKey()).orElseThrow();
+		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
 	}
 
 	@DisplayName("다른 회원이 같은 멱등키를 보내도 앞 회원의 결제가 돌아오지 않는다")
@@ -268,14 +271,147 @@ class StartPaymentUseCaseIntegrationTest {
 		startPaymentUseCase.start(command(member, first, "idem-1"));
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, second, "idem-1")))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT.getMessage());
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT));
 
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+		assertThat(paymentPersistence.findActiveByOrderId(second.getId())).isEmpty();
+	}
+
+	@DisplayName("결과를 확인 중인 시도가 있는 주문에 새 결제 시작을 보내면 결과 확인 중이라는 거부를 받는다")
+	@Test
+	void start_whenApprovalInProgress_rejectsWithResultPending() {
+		Member member = saveMember();
+		Order order = saveOrder(member, 1);
+		Payment inProgress = saveInProgressPayment(member, order, "idem-in-progress");
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-1")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_RESULT_PENDING));
+
+		assertThat(paymentPersistence.findById(inProgress.getId()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.IN_PROGRESS);
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	@DisplayName("만료 시점이 지났어도 확인 중인 시도가 있으면 다시 주문하라는 거부가 아니라 결과 확인 중이라는 거부를 받는다")
+	@Test
+	void start_whenDeadlinePassedButApprovalInProgress_rejectsWithResultPending() {
+		Member member = saveMember();
+		Order order = saveOrder(member, 1);
+		saveInProgressPayment(member, order, "idem-in-progress");
+		orderPersistence.moveCreatedAt(order.getId(), LocalDateTime.now().minusDays(1));
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-1")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_RESULT_PENDING));
+	}
+
+	@DisplayName("만료 시점이 지난 결제 전 주문은 아직 취소되지 않았어도 결제할 수 없다는 거부를 받고 결제 대기가 그대로다")
+	@Test
+	void start_whenDeadlinePassedWithReadyAttempt_rejectsWithNotPayable() {
+		Member member = saveMember();
+		Order order = saveOrder(member, 1);
+		StartPaymentResult ready = startPaymentUseCase.start(command(member, order, "idem-before-deadline"));
+		orderPersistence.moveCreatedAt(order.getId(), LocalDateTime.now().minusDays(1));
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-after-deadline")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_PAYABLE));
+
+		assertThat(paymentPersistence.findByPaymentKey(ready.merchantPayKey()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.READY);
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	@DisplayName("결제가 완료된 주문에 새 결제 시작을 보내면 이미 결제된 주문이라는 거부를 받는다")
+	@Test
+	void start_whenOrderPaid_rejectsWithAlreadyPaid() {
+		Member member = saveMember();
+		Order order = savePaidOrder(member);
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-1")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_ALREADY_PAID));
+
+		assertThat(paymentPersistence.count()).isEqualTo(1);
+	}
+
+	@DisplayName("없는 주문에 결제 시작을 보내면 남의 주문과 같은 주문 없음을 받는다")
+	@Test
+	void start_whenOrderDoesNotExist_rejectsWithOrderNotFound() {
+		Member member = saveMember();
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(
+			new StartPaymentCommand(member.getId(), Long.MAX_VALUE, PaymentPg.NAVERPAY, "idem-1")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
+
+		assertThat(paymentPersistence.count()).isZero();
+	}
+
+	@DisplayName("남의 주문이 결제 완료·결제 대기·확인 중·만료여도 주문 없음을 받고 그 주문의 시도는 그대로다")
+	@Test
+	void start_whenOrderOfAnotherMemberInAnyState_rejectsWithOrderNotFoundAndKeepsAttempts() {
+		Member owner = saveMember();
+		Member stranger = saveMember();
+		Order paid = savePaidOrder(owner);
+		Order ready = saveOrder(owner, 1);
+		StartPaymentResult readyAttempt = startPaymentUseCase.start(command(owner, ready, "owner-ready"));
+		Order pending = saveOrder(owner, 1);
+		Payment pendingAttempt = saveInProgressPayment(owner, pending, "owner-pending");
+		Order expired = saveOrder(owner, 1);
+		startPaymentUseCase.start(command(owner, expired, "owner-expired"));
+		expireOrderService.expireOrder(expired.getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
+
+		for (Order target : List.of(paid, ready, pending, expired)) {
+			assertThatThrownBy(() -> startPaymentUseCase.start(command(stranger, target, "stranger-" + target.getId())))
+				.isInstanceOfSatisfying(PaymentException.class,
+					ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
+		}
+
+		assertThat(paymentPersistence.findByPaymentKey(readyAttempt.merchantPayKey()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.READY);
+		assertThat(paymentPersistence.findById(pendingAttempt.getId()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.IN_PROGRESS);
+		assertThat(paymentPersistence.findAll()).noneMatch(payment -> payment.getMemberId().equals(stranger.getId()));
+	}
+
+	@DisplayName("다른 회원이 쓴 멱등키에 그 회원의 주문을 실어 보내면 주문 없음을 받고 그 회원의 시도는 그대로다")
+	@Test
+	void start_whenSameKeyCarriesOrderOfMemberWhoUsedIt_rejectsWithOrderNotFound() {
+		Member owner = saveMember();
+		Member stranger = saveMember();
+		Order order = saveOrder(owner, 1);
+		StartPaymentResult ownerAttempt = startPaymentUseCase.start(command(owner, order, "shared-key"));
+
+		assertThatThrownBy(() -> startPaymentUseCase.start(command(stranger, order, "shared-key")))
+			.isInstanceOfSatisfying(PaymentException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
+
+		Payment kept = paymentPersistence.findByPaymentKey(ownerAttempt.merchantPayKey()).orElseThrow();
+		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 	}
 
 	private StartPaymentCommand command(Member member, Order order, String idempotencyKey) {
 		return new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.NAVERPAY, idempotencyKey);
+	}
+
+	private Payment saveInProgressPayment(Member member, Order order, String idempotencyKey) {
+		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+			"PK-" + idempotencyKey + "-" + (++uniqueSuffix), idempotencyKey, order.getTotalPrice());
+		payment.markInProgress("pg-" + idempotencyKey, LocalDateTime.now());
+		return paymentPersistence.save(payment);
+	}
+
+	private Order savePaidOrder(Member member) {
+		Order order = saveOrder(member, 1);
+		Payment payment = saveInProgressPayment(member, order, "idem-paid-" + (++uniqueSuffix));
+		payment.succeed(order.getTotalPrice(), "pg-tx-" + uniqueSuffix);
+		paymentPersistence.save(payment);
+		order.completePayment();
+		return orderPersistence.saveAndFlush(order);
 	}
 
 	private Member saveMember() {

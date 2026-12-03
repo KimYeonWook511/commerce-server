@@ -31,8 +31,6 @@ import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
-import com.commerce.order.domain.exception.OrderErrorCode;
-import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
 import com.commerce.payment.application.dto.ApprovalResult;
@@ -332,8 +330,8 @@ class RequestApprovalUseCaseIntegrationTest {
 		StartPaymentCommand restart = new StartPaymentCommand(
 			fixture.member().getId(), fixture.order().getId(), PaymentPg.NAVERPAY, "idem-restart-" + (++uniqueSuffix));
 		assertThatThrownBy(() -> startPaymentUseCase.start(restart))
-			.isInstanceOf(OrderException.class)
-			.hasMessage(OrderErrorCode.ORDER_PAYMENT_NOT_ALLOWED.getMessage());
+			.isInstanceOf(PaymentException.class)
+			.hasMessage(PaymentErrorCode.ORDER_NOT_PAYABLE.getMessage());
 
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 	}

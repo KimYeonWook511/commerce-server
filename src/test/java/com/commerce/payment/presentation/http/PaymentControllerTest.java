@@ -123,6 +123,23 @@ class PaymentControllerTest {
 		then(startPaymentUseCase).should(never()).start(any());
 	}
 
+	@DisplayName("한 글자 멱등키는 통과한다")
+	@Test
+	void startPayment_whenIdempotencyKeyIsOneCharacter_passes() throws Exception {
+		stubForValidToken();
+		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
+			new StartPaymentResult("clientId", "chainId", "PAY-1", "상품명", 1, 1000, 1000, 0, "https://return-url"));
+
+		mockMvc.perform(post("/payments")
+				.header("Authorization", "Bearer access-token")
+				.header(IDEMPOTENCY_KEY_HEADER, "a")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(REQUEST_BODY))
+			.andExpect(status().isOk());
+
+		then(startPaymentUseCase).should().start(any());
+	}
+
 	@DisplayName("길이 상한과 같은 멱등키는 통과한다")
 	@Test
 	void startPayment_whenIdempotencyKeyAtMaxLength_passes() throws Exception {
