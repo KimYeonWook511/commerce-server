@@ -1,6 +1,6 @@
 # 이중환불 차단을 결제사 잔액 대조가 아니라 이력 조회에 맡긴다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-independent-aggregate](20261203-pr437-refund-independent-aggregate.md)
 - Date: 2026-08-16
 
 ## Context

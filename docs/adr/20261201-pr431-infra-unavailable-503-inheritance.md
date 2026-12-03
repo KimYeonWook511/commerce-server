@@ -1,6 +1,6 @@
 # 인프라 일시 장애는 503으로 답하고 예외의 상속은 새어 나갔을 때 맞는 답인지로 정한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-infra-unavailable-503-inheritance](20261203-pr437-infra-unavailable-503-inheritance.md)
 - Date: 2026-12-01
 
 ## Context

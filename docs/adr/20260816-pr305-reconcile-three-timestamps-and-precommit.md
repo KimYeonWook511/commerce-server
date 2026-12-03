@@ -1,6 +1,6 @@
 # 대사 판정을 "마지막으로 무엇을 한 시각" 셋으로 재고, 집었다는 기록을 결제사 호출 전에 따로 커밋한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-reconcile-timestamps-from-approval-request](20261203-pr437-reconcile-timestamps-from-approval-request.md)
 - Date: 2026-08-16
 
 ## Context

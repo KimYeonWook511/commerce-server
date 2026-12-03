@@ -1,6 +1,6 @@
 # 환불을 다시 보낼 때 상태를 되돌리지 않고 그 자리에서 부른다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-no-automatic-failure-terminal](20261203-pr437-refund-no-automatic-failure-terminal.md)
 - Date: 2026-08-16
 
 ## Context

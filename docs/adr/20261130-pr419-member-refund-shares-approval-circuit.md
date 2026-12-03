@@ -1,6 +1,6 @@
 # 회원 요청 흐름의 환불 호출은 승인 서킷을 함께 쓰고 결과도 같은 기준으로 센다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-pg-call-source-from-caller](20261203-pr437-pg-call-source-from-caller.md)
 - Date: 2026-11-30
 
 ## Context

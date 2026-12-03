@@ -1,6 +1,6 @@
 # 밖에서 취소된 승인을 발견해도 결제를 종결하지 않고 그대로 확정한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-external-cancel-does-not-close-payment](20261203-pr437-external-cancel-does-not-close-payment.md)
 - Date: 2026-08-20
 
 ## Context

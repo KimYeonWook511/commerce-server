@@ -1,6 +1,6 @@
 # standalone CANCEL 결제 대사를 신설해 환불을 보장하고, FAILED는 escalation으로 surface한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-intake-only](20261203-pr437-refund-intake-only.md)
 - Date: 2026-06-18
 - 부분 대체: PR#305. 아래 Decision 중 **`type=CANCEL` 행을 스캔하는 것과 `FAILED` 종착**이 환불 행([20260816-pr305-refund-independent-aggregate](20260816-pr305-refund-independent-aggregate.md))과 검토 대기 상태([20260816-pr305-refund-no-automatic-failure-terminal](20260816-pr305-refund-no-automatic-failure-terminal.md))로 대체됐다. 나머지(환불 대사를 승인 대사와 따로 두고 결제사 조회와 재전송으로 회수하는 것, 자동으로 더 진행할 수 없는 환불을 사람에게 알리는 것)는 유지된다.
 

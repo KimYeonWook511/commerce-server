@@ -1,6 +1,6 @@
 # 결과 회수를 멈추지 않고 이력 조회를 회수의 첫 수단으로 둔다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-unbounded-result-recovery-by-key-lookup](20261203-pr437-unbounded-result-recovery-by-key-lookup.md)
 - Date: 2026-08-16
 
 ## Context

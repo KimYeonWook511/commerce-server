@@ -1,6 +1,6 @@
 # 후처리 판정 정책을 결제용과 환불용으로 나눈다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-postprocess-policy-split-by-domain](20261203-pr437-postprocess-policy-split-by-domain.md)
 - Date: 2026-08-16
 
 ## Context

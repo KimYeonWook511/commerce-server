@@ -1,6 +1,6 @@
 # 주문 만료가 그 주문의 결제를 함께 종결한다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-order-expiry-closes-payment](20261203-pr437-order-expiry-closes-payment.md)
 - Date: 2026-10-22
 
 ## Context

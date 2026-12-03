@@ -1,6 +1,6 @@
 # 대사는 나머지 결제 후처리와 다른 스레드 풀에서 돈다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-reconcile-dedicated-thread-pool](20261203-pr437-reconcile-dedicated-thread-pool.md)
 - Date: 2026-09-04
 
 ## Context

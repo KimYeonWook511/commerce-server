@@ -1,6 +1,6 @@
 # 결제사 호출 멱등키를 시도에서 파생하고, 결과를 모르는 동안은 같은 키로 다시 부른다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-pg-idempotency-key-derived-from-event](20261203-pr437-pg-idempotency-key-derived-from-event.md)
 - Date: 2026-08-16
 
 ## Context

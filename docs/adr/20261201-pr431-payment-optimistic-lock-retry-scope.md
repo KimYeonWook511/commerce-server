@@ -1,6 +1,6 @@
 # 결제 행은 낙관 락으로 지키고 자동 재시도는 주문 만료 배치에만 둔다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-payment-optimistic-lock-retry-scope](20261203-pr437-payment-optimistic-lock-retry-scope.md)
 - Date: 2026-12-01
 
 ## Context

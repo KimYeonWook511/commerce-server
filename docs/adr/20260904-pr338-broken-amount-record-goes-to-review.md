@@ -1,6 +1,6 @@
 # 금액 기록이 어긋나 확정할 수 없는 환불은 사람에게 넘긴다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-no-automatic-failure-terminal](20261203-pr437-refund-no-automatic-failure-terminal.md)
 - Date: 2026-09-04
 
 ## Context

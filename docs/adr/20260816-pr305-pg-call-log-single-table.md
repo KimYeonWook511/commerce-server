@@ -1,6 +1,6 @@
 # 결제사 호출 기록을 한 테이블에 쌓고 응답 원본을 그대로 남긴다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-pg-call-log-allowed-fields](20261203-pr437-pg-call-log-allowed-fields.md)
 - Date: 2026-08-16
 
 ## Context

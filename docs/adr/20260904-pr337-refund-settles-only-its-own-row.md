@@ -1,6 +1,6 @@
 # 환불 실행 흐름은 자기가 든 환불만 보고 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261203-pr437-refund-intake-only](20261203-pr437-refund-intake-only.md)
 - Date: 2026-09-04
 
 ## Context
