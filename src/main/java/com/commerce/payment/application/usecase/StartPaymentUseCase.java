@@ -21,8 +21,6 @@ import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.StartPaymentResult;
-import com.commerce.payment.application.port.PaymentProviderConfigReader;
-import com.commerce.payment.application.port.dto.PaymentProviderConfig;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.support.ContentionRetry;
 import com.commerce.payment.domain.Payment;
@@ -53,7 +51,6 @@ public class StartPaymentUseCase {
 	private final OrderRepository orderRepository;
 	private final ProductRepository productRepository;
 	private final PaymentRepository paymentRepository;
-	private final PaymentProviderConfigReader paymentProviderConfigReader;
 	private final PaymentService paymentService;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 	private final ContentionRetry contentionRetry;
@@ -105,7 +102,6 @@ public class StartPaymentUseCase {
 	}
 
 	private StartPaymentResult buildResult(Order order, Payment payment) {
-		PaymentProviderConfig config = paymentProviderConfigReader.read(payment.getPg());
 		List<OrderItem> items = order.getOrderItems();
 		int productCount = items.stream().mapToInt(OrderItem::getQuantity).sum();
 		int totalPayAmount = payment.getAmount();
@@ -115,15 +111,12 @@ public class StartPaymentUseCase {
 			.collect(Collectors.toMap(Product::getId, Function.identity()));
 
 		return new StartPaymentResult(
-			config.clientId(),
-			config.chainId(),
 			payment.getPaymentKey(),
 			buildProductName(items, productsById),
 			productCount,
 			totalPayAmount,
 			totalPayAmount,
-			0,
-			buildReturnUrl(config.returnUrl(), payment.getPaymentKey())
+			0
 		);
 	}
 
@@ -143,9 +136,5 @@ public class StartPaymentUseCase {
 			return firstProduct.getName();
 		}
 		return firstProduct.getName() + " 외 " + (items.size() - 1) + "건";
-	}
-
-	private String buildReturnUrl(String baseUrl, String paymentKey) {
-		return baseUrl + "?merchantPayKey=" + paymentKey;
 	}
 }

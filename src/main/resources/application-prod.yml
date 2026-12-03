@@ -47,13 +47,8 @@ jwt:
 
 payment:
   pg:
-    naverpay:
-      client-id: ${PROD_NAVERPAY_CLIENT_ID}
-      client-secret: ${PROD_NAVERPAY_CLIENT_SECRET}
-      chain-id: ${PROD_NAVERPAY_CHAIN_ID}
-      return-url: ${PROD_NAVERPAY_RETURN_URL}
-      approval-url: ${PROD_NAVERPAY_APPROVAL_URL}
-      history-url: ${PROD_NAVERPAY_PAYMENT_HISTORY_URL}
+    toss:
+      secret-key: ${PROD_TOSSPAYMENTS_SECRET_KEY}
 
 outbox:
   stock-restore:

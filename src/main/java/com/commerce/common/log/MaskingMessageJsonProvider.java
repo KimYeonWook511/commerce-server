@@ -21,6 +21,13 @@ public class MaskingMessageJsonProvider extends MessageJsonProvider {
 
 	private static final String MASK_REPLACEMENT = "$1$2***";
 
+	/** 결제사 시크릿 키. logback-spring.xml의 SECRET_MASK_PATTERN property와 함께 고친다 */
+	private static final Pattern SECRET_MASK_PATTERN = Pattern.compile(
+		"(Basic\\s+)[A-Za-z0-9+/=]+|(?:test|live)_g?sk_[A-Za-z0-9_]+"
+	);
+
+	private static final String SECRET_MASK_REPLACEMENT = "$1***";
+
 	@Override
 	public void writeTo(JsonGenerator generator, ILoggingEvent event) throws IOException {
 		generator.writeStringField(getFieldName(), mask(event.getFormattedMessage()));
@@ -30,6 +37,7 @@ public class MaskingMessageJsonProvider extends MessageJsonProvider {
 		if (message == null) {
 			return null;
 		}
-		return MASK_PATTERN.matcher(message).replaceAll(MASK_REPLACEMENT);
+		String masked = MASK_PATTERN.matcher(message).replaceAll(MASK_REPLACEMENT);
+		return SECRET_MASK_PATTERN.matcher(masked).replaceAll(SECRET_MASK_REPLACEMENT);
 	}
 }

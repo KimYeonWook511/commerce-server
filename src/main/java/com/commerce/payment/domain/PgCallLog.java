@@ -88,7 +88,7 @@ public class PgCallLog extends BaseTimeEntity {
 	@Column(name = "http_status")
 	private Integer httpStatus;
 
-	/** 응답 원본 그대로. 뽑아낸 값만 담으면 나중에 무슨 일이 있었는지 되짚을 수 없다 */
+	/** 응답에서 허용한 필드만 담는다. 원본에는 개인정보가 실려 오고 이 행은 지우지 않는다 */
 	@JdbcTypeCode(SqlTypes.LONGVARCHAR)
 	@Column(name = "raw_response")
 	private String rawResponse;

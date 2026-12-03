@@ -1,0 +1,135 @@
+package com.commerce.payment.infrastructure.pg.toss;
+
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
+import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.util.StreamUtils;
+import org.springframework.web.client.RestClient;
+
+import com.commerce.payment.application.port.dto.PgCallSource;
+import com.commerce.payment.domain.PgErrorType;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/**
+ * 토스를 실제로 부르는 자리. 요청을 만들어 보내고 돌아온 것을 그대로 나르며 예외를 밖으로 던지지 않는다.
+ *
+ * <p>저절로 다시 보내지 않는다. {@code java.net.http.HttpClient}를 쓰는 {@link JdkClientHttpRequestFactory}로
+ * 부른다. JDK {@code HttpURLConnection}은 끊긴 keep-alive 연결에서 POST를 한 번 다시 보낼 수 있어, 승인이 두 번
+ * 나가면 토스 쪽 결제와 우리 시도가 일대일이 아니게 된다.
+ */
+public class TossClient {
+
+	private static final String CONFIRM_PATH = "/v1/payments/confirm";
+	private static final String LOOKUP_PATH = "/v1/payments/{paymentKey}";
+	private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+
+	private final RestClient memberRequestClient;
+	private final RestClient batchClient;
+	private final String authorization;
+
+	public TossClient(TossProperties properties) {
+		HttpClient httpClient = HttpClient.newBuilder()
+			.connectTimeout(properties.timeout().connect())
+			.version(HttpClient.Version.HTTP_1_1)
+			.build();
+		this.memberRequestClient = restClient(httpClient, properties.baseUrl(), properties.timeout().read());
+		this.batchClient = restClient(httpClient, properties.baseUrl(), properties.timeout().batchRead());
+		this.authorization = basicAuthorization(properties.secretKey());
+	}
+
+	/**
+	 * 승인을 요청한다. 멱등키를 결제 번호로 두어, 전송 중 같은 요청이 두 번 닿아도 토스가 하나로 받는다.
+	 */
+	TossExchange approve(String pgPaymentId, String paymentKey, int amount) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("paymentKey", pgPaymentId);
+		body.put("orderId", paymentKey);
+		body.put("amount", amount);
+
+		return call(() -> memberRequestClient.post()
+			.uri(CONFIRM_PATH)
+			.header(HttpHeaders.AUTHORIZATION, authorization)
+			.header(IDEMPOTENCY_KEY_HEADER, paymentKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(toJson(body))
+			.exchange((request, response) -> TossExchange.responded(
+				response.getStatusCode().value(),
+				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	TossExchange lookup(String pgPaymentId, PgCallSource source) {
+		RestClient client = source == PgCallSource.BATCH ? batchClient : memberRequestClient;
+		return call(() -> client.get()
+			.uri(LOOKUP_PATH, pgPaymentId)
+			.header(HttpHeaders.AUTHORIZATION, authorization)
+			.exchange((request, response) -> TossExchange.responded(
+				response.getStatusCode().value(),
+				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	private TossExchange call(Exchange exchange) {
+		try {
+			return exchange.run();
+		} catch (RuntimeException ex) {
+			Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+			return TossExchange.notResponded(classify(ex), cause.getClass().getSimpleName());
+		}
+	}
+
+	/**
+	 * 연결이 안 된 것만 연결 실패로 둔다. 그 밖은 요청이 나갔는지 모르므로 응답을 못 읽은 쪽이다.
+	 */
+	private static PgErrorType classify(Throwable ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof HttpConnectTimeoutException
+				|| cause instanceof ConnectException
+				|| cause instanceof UnknownHostException
+				|| cause instanceof NoRouteToHostException) {
+				return PgErrorType.CONNECT;
+			}
+		}
+		return PgErrorType.TIMEOUT;
+	}
+
+	private static RestClient restClient(HttpClient httpClient, String baseUrl, Duration readTimeout) {
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(readTimeout);
+		return RestClient.builder()
+			.baseUrl(baseUrl)
+			.requestFactory(requestFactory)
+			.build();
+	}
+
+	private static String basicAuthorization(String secretKey) {
+		String credentials = (secretKey == null ? "" : secretKey) + ":";
+		return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** 길이를 알 수 있게 미리 직렬화한다. 그래야 본문이 chunked가 아니라 {@code Content-Length}로 나간다 */
+	private static String toJson(Map<String, Object> body) {
+		try {
+			return JSON.writeValueAsString(body);
+		} catch (JsonProcessingException ex) {
+			throw new IllegalStateException("승인 요청 본문을 만들지 못했다", ex);
+		}
+	}
+
+	@FunctionalInterface
+	private interface Exchange {
+		TossExchange run();
+	}
+}

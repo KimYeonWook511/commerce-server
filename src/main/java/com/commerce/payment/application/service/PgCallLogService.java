@@ -46,7 +46,7 @@ public class PgCallLogService {
 	public void recordResult(PgCallLog callLog, LocalDateTime completedAt, PgCallRecord result) {
 		LocalDateTime respondedAt = result.errorType().responded() ? completedAt : null;
 		callLog.recordResult(
-			respondedAt, result.errorType(), result.resultCode(), result.httpStatus(), result.rawResponse());
+			respondedAt, result.errorType(), result.resultCode(), result.httpStatus(), result.allowedResponse());
 		pgCallLogRepository.save(callLog);
 	}
 }

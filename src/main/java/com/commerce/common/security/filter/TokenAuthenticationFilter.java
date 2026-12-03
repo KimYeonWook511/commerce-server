@@ -30,8 +30,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
 		"/auth/login",
 		"/auth/signup",
 		"/auth/reissue",
-		"/products",
-		"/payments/naverpay/return"
+		"/products"
 	);
 
 	private final TokenValidator tokenValidator;

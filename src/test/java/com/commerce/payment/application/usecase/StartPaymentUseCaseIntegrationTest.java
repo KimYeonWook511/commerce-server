@@ -126,15 +126,12 @@ class StartPaymentUseCaseIntegrationTest {
 
 		StartPaymentResult result = startPaymentUseCase.start(command(member, order, "idem-1"));
 
-		assertThat(result.clientId()).isEqualTo("test");
-		assertThat(result.chainId()).isEqualTo("test");
 		assertThat(result.merchantPayKey()).isNotBlank();
 		assertThat(result.productName()).isNotBlank();
 		assertThat(result.productCount()).isEqualTo(2);
 		assertThat(result.totalPayAmount()).isEqualTo(order.getTotalPrice());
 		assertThat(result.taxScopeAmount()).isEqualTo(order.getTotalPrice());
 		assertThat(result.taxExScopeAmount()).isZero();
-		assertThat(result.returnUrl()).isEqualTo("https://test?merchantPayKey=" + result.merchantPayKey());
 	}
 
 	@DisplayName("결제를 다시 요청하면 앞 행이 자리를 내주고 새 행과 새 키가 생긴다")

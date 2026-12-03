@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,7 +70,7 @@ class PaymentControllerTest {
 	void startPayment_whenValidRequest_returnsCheckoutValues() throws Exception {
 		stubForValidToken();
 		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("clientId", "chainId", "PAY-1", "상품명", 1, 1000, 1000, 0, "https://return-url"));
+			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -79,17 +80,13 @@ class PaymentControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
 			.andExpect(jsonPath("$.message").value("OK"))
-			.andExpect(jsonPath("$.data.clientId").value("clientId"))
-			.andExpect(jsonPath("$.data.chainId").value("chainId"))
 			.andExpect(jsonPath("$.data.merchantPayKey").value("PAY-1"))
 			.andExpect(jsonPath("$.data.productName").value("상품명"))
 			.andExpect(jsonPath("$.data.productCount").value(1))
 			.andExpect(jsonPath("$.data.totalPayAmount").value(1000))
 			.andExpect(jsonPath("$.data.taxScopeAmount").value(1000))
 			.andExpect(jsonPath("$.data.taxExScopeAmount").value(0))
-			.andExpect(jsonPath("$.data.returnUrl").value("https://return-url"))
-			// 프론트가 그대로 결제사 SDK 에 넘기므로 항목이 하나라도 늘면 안 된다.
-			.andExpect(jsonPath("$.data.length()").value(9));
+			.andExpect(jsonPath("$.data.length()").value(6));
 	}
 
 	@DisplayName("멱등키 헤더가 없으면 요청 형식 검증으로 거절된다")
@@ -128,7 +125,7 @@ class PaymentControllerTest {
 	void startPayment_whenIdempotencyKeyIsOneCharacter_passes() throws Exception {
 		stubForValidToken();
 		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("clientId", "chainId", "PAY-1", "상품명", 1, 1000, 1000, 0, "https://return-url"));
+			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -145,7 +142,7 @@ class PaymentControllerTest {
 	void startPayment_whenIdempotencyKeyAtMaxLength_passes() throws Exception {
 		stubForValidToken();
 		given(startPaymentUseCase.start(any(StartPaymentCommand.class))).willReturn(
-			new StartPaymentResult("clientId", "chainId", "PAY-1", "상품명", 1, 1000, 1000, 0, "https://return-url"));
+			new StartPaymentResult("PAY-1", "상품명", 1, 1000, 1000, 0));
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer access-token")
@@ -211,6 +208,22 @@ class PaymentControllerTest {
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
 		then(startPaymentUseCase).should(never()).start(any());
+	}
+
+	@DisplayName("지운 네이버페이 경로를 로그인하지 않고 부르면 인증 예외 없이 UNAUTHORIZED로 답한다")
+	@Test
+	void removedNaverPayPaths_whenNotLoggedIn_returnUnauthorized() throws Exception {
+		mockMvc.perform(get("/payments/naverpay/return")
+				.param("resultCode", "Success")
+				.param("paymentId", "pg-payment-1"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		mockMvc.perform(post("/payments/naverpay/approve")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"merchantPayKey\":\"PAY-1\",\"paymentId\":\"pg-payment-1\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 	}
 
 	private void stubForValidToken() {
