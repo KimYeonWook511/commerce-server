@@ -508,6 +508,18 @@ class PaymentTest {
 			assertThat(payment.visibleState(false).refundAmount()).isEqualTo(12_000);
 		}
 
+		@DisplayName("실패로 끝났던 시도를 받아들이지 않음으로 바꾸면 앞선 실패의 종결 상세를 남기지 않는다")
+		@Test
+		void reject_whenFailedBefore_clearsPreviousCloseDetail() {
+			Payment payment = identified(paymentIn(PaymentStatus.FAILED), PAYMENT_ID);
+			ReflectionTestUtils.setField(payment, "closeDetail", "앞선 실패의 상세");
+
+			payment.reject(PaymentCloseCode.ATTEMPT_NOT_PENDING, approval(PAYMENT_NUMBER, AMOUNT));
+
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ATTEMPT_NOT_PENDING);
+			assertThat(payment.getCloseDetail()).isNull();
+		}
+
 		@DisplayName("종결 코드가 그대로 환불 사유가 된다")
 		@ParameterizedTest(name = "{0}")
 		@EnumSource(value = PaymentCloseCode.class,

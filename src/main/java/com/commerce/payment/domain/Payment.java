@@ -376,7 +376,8 @@ public class Payment extends BaseTimeEntity {
 		}
 		requireOwnApproval(approval);
 		recordApproval(approval);
-		close(closeCode, closeDetail);
+		// 앞선 실패의 상세를 남기면 새 종결 코드와 맞지 않는다. 드러난 승인 값은 recordApproval이 남겼다.
+		close(closeCode, null);
 		// 요청 멱등키에 사유 값을 담는다. 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못한다.
 		RefundReason reason = RefundReason.ofRejection(closeCode);
 		return Optional.of(addRefund(RefundRequester.SYSTEM, reason.name(), approval.approvedAmount(), reason));
