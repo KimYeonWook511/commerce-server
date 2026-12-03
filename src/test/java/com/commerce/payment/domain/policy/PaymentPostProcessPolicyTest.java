@@ -67,7 +67,7 @@ class PaymentPostProcessPolicyTest {
 	@Test
 	void thresholds_whenAsked_areDerivedFromTheGivenTime() {
 		assertThat(policy.requestedBefore(NOW)).isEqualTo(NOW.minusSeconds(30));
-		assertThat(policy.createdBeforeForNotify(NOW)).isEqualTo(NOW.minusHours(1));
+		assertThat(policy.requestedBeforeForNotify(NOW)).isEqualTo(NOW.minusHours(1));
 		assertThat(policy.notifiedBefore(NOW)).isEqualTo(NOW.minusHours(1));
 	}
 

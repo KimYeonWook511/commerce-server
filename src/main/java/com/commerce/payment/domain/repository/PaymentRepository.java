@@ -81,9 +81,9 @@ public interface PaymentRepository {
 		LocalDateTime reconciledBefore
 	);
 
-	/** 통지 대상. 승급 기준이 만들어진 시각 하나라 상태를 묶어 고른다 */
+	/** 통지 대상. 승급 기준이 승인 요청 시각 하나라 상태를 묶어 고른다 */
 	List<Payment> findNotifyTargets(
-		LocalDateTime createdBefore,
+		LocalDateTime requestedBefore,
 		LocalDateTime notifiedBefore,
 		Pageable pageable
 	);

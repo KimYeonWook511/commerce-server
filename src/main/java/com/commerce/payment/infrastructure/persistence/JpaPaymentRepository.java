@@ -104,12 +104,12 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 	@Query("""
 		SELECT p FROM Payment p
 		WHERE p.status IN ('IN_PROGRESS', 'UNKNOWN')
-		  AND p.createdAt < :createdBefore
+		  AND p.approvalRequestedAt < :requestedBefore
 		  AND (p.lastNotifyAt IS NULL OR p.lastNotifyAt < :notifiedBefore)
 		ORDER BY p.id ASC
 		""")
 	List<Payment> findNotifyTargets(
-		@Param("createdBefore") LocalDateTime createdBefore,
+		@Param("requestedBefore") LocalDateTime requestedBefore,
 		@Param("notifiedBefore") LocalDateTime notifiedBefore,
 		Pageable pageable
 	);

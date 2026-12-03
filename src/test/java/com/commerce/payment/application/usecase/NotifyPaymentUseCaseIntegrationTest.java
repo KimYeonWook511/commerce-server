@@ -2,13 +2,22 @@ package com.commerce.payment.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.times;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,7 +27,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
@@ -41,13 +49,11 @@ import com.commerce.support.TestcontainersSupport;
  * 결과가 정해지지 않은 결제를 운영자에게 알리는 주기를 실제 DB 위에서 확인한다. 통지 시각을 보낸 뒤에
  * 남긴다는 것이 이 배치의 핵심이고, 그 순서는 커밋 경계 위에서만 드러난다.
  *
- * <p>통지 승급 시간을 0으로 두어 만들어지자마자 대상이 되게 한다. 행이 만들어진 시각은 감사 컬럼이
- * 채우므로 과거로 옮길 수 없고, 임계값을 낮추는 것이 같은 조건을 만든다.
+ * <p>통지 승급 시간은 운영 값(1시간) 그대로 두고, 승인 요청 시각을 과거로 찍거나 시계를 돌려 경계를 만든다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 @Tag("docker")
-@TestPropertySource(properties = "payment.postprocess.notify.escalation=0s")
 @Import({
 	PersistenceCleanupTestSupport.class,
 	MemberPersistenceTestSupport.class,
@@ -66,6 +72,9 @@ class NotifyPaymentUseCaseIntegrationTest {
 	@MockitoBean
 	private NotificationPort notificationPort;
 
+	@MockitoBean
+	private Clock clock;
+
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
 
@@ -81,12 +90,25 @@ class NotifyPaymentUseCaseIntegrationTest {
 	@Autowired
 	private PaymentPersistenceTestSupport paymentPersistence;
 
+	/** 비어 있으면 시계가 실제 시각을 준다 */
+	private final AtomicReference<LocalDateTime> now = new AtomicReference<>();
+
 	private static int uniqueSuffix = 0;
 
 	@DynamicPropertySource
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
+	}
+
+	@BeforeEach
+	void setUp() {
+		now.set(null);
+		willAnswer(invocation -> {
+			LocalDateTime fixed = now.get();
+			return fixed == null ? Instant.now() : fixed.atZone(ZoneId.systemDefault()).toInstant();
+		}).given(clock).instant();
+		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 	}
 
 	@AfterEach
@@ -106,6 +128,37 @@ class NotifyPaymentUseCaseIntegrationTest {
 		then(notificationPort).should()
 			.notifyManualReviewRequired(any(Long.class), any(String.class), any(String.class));
 		assertThat(reload(payment).getLastNotifyAt()).isNotNull();
+	}
+
+	@DisplayName("결제창을 연 지 오래됐어도 승인을 요청한 지 1시간이 안 됐으면 알리지 않는다")
+	@Test
+	void notifyStalled_whenOpenedLongAgoButRequestedWithinAnHour_doesNotNotify() {
+		LocalDateTime requestedAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+		Payment payment = unknownPayment(requestedAt);
+		paymentPersistence.moveCreatedAt(payment.getId(), requestedAt.minusHours(3));
+
+		now.set(requestedAt.plusMinutes(59));
+		notifyPaymentUseCase.notifyStalled();
+		// 1시간이 '넘은' 시도만 대상이라 딱 1시간인 시각에도 아직 알리지 않는다.
+		now.set(requestedAt.plusHours(1));
+		notifyPaymentUseCase.notifyStalled();
+
+		then(notificationPort).shouldHaveNoInteractions();
+		assertThat(reload(payment).getLastNotifyAt()).isNull();
+	}
+
+	@DisplayName("승인을 요청한 지 1시간이 넘은 확인 중 시도를 알린다")
+	@Test
+	void notifyStalled_whenRequestedOverAnHourAgo_notifies() {
+		LocalDateTime requestedAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+		Payment payment = unknownPayment(requestedAt);
+
+		now.set(requestedAt.plusHours(1).plusSeconds(1));
+		notifyPaymentUseCase.notifyStalled();
+
+		then(notificationPort).should()
+			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentNumber()), any(String.class));
+		assertThat(reload(payment).getLastNotifyAt()).isEqualTo(requestedAt.plusHours(1).plusSeconds(1));
 	}
 
 	@DisplayName("통지 간격이 지나기 전에는 다시 알리지 않는다")
@@ -167,7 +220,12 @@ class NotifyPaymentUseCaseIntegrationTest {
 		return paymentPersistence.findById(payment.getId()).orElseThrow();
 	}
 
+	/** 승인을 요청한 지 통지 승급 시간이 넘은 확인 중 시도 */
 	private Payment unknownPayment() {
+		return unknownPayment(LocalDateTime.now().minusHours(2));
+	}
+
+	private Payment unknownPayment(LocalDateTime approvalRequestedAt) {
 		Member member = memberPersistence.save(
 			Member.createUser("notify-" + (++uniqueSuffix) + "@example.com", "password123", "notify-user"));
 		Product product = productPersistence.save(
@@ -178,7 +236,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 
 		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + uniqueSuffix, "idem-" + uniqueSuffix, saved.getTotalPrice());
-		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now());
+		payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
 		payment.markUnknown(false, null);
 		return paymentPersistence.save(payment);
 	}

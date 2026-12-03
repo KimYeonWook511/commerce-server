@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,8 +20,8 @@ import lombok.extern.slf4j.Slf4j;
  * 오래도록 결과가 정해지지 않은 결제를 운영자에게 알린다. 주기 실행으로만 돌고 밖에서 부를 수 있는
  * 경로가 없다.
  *
- * <p>대사와 조회 조건이 달라 유스케이스가 갈린다 — 대사는 읽은 지 얼마나 됐는지를 보고, 통지는 만들어진
- * 지와 알린 지를 본다. 하나로 묶으면 임계 시각을 하나만 줄 수 있다.
+ * <p>대사와 조회 조건이 달라 유스케이스가 갈린다 — 대사는 읽은 지 얼마나 됐는지를 보고, 통지는 승인을
+ * 요청한 지와 알린 지를 본다. 하나로 묶으면 임계 시각을 하나만 줄 수 있다.
  *
  * <p>알린 뒤에도 회수를 멈추지 않는다. 통지는 자동 처리와 다른 축이고, 멈추면 그 결제가 활성 슬롯을
  * 쥔 채 남아 그 주문을 영영 결제할 수 없다.
@@ -40,11 +41,12 @@ public class NotifyPaymentUseCase {
 	private final PaymentService paymentService;
 	private final NotificationPort notificationPort;
 	private final PaymentPostProcessPolicy policy;
+	private final Clock clock;
 
 	public void notifyStalled() {
-		LocalDateTime now = LocalDateTime.now();
+		LocalDateTime now = LocalDateTime.now(clock);
 		List<Payment> targets = paymentRepository.findNotifyTargets(
-			policy.createdBeforeForNotify(now), policy.notifiedBefore(now), PageRequest.of(0, BATCH_SIZE));
+			policy.requestedBeforeForNotify(now), policy.notifiedBefore(now), PageRequest.of(0, BATCH_SIZE));
 		if (targets.isEmpty()) {
 			return;
 		}
@@ -66,6 +68,6 @@ public class NotifyPaymentUseCase {
 	 */
 	private void notifyOne(Payment target) {
 		notificationPort.notifyManualReviewRequired(target.getOrderId(), target.getPaymentNumber(), REASON);
-		paymentService.recordNotified(target.getId(), LocalDateTime.now());
+		paymentService.recordNotified(target.getId(), LocalDateTime.now(clock));
 	}
 }

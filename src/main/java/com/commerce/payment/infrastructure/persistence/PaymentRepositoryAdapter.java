@@ -148,10 +148,10 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
 
 	@Override
 	public List<Payment> findNotifyTargets(
-		LocalDateTime createdBefore,
+		LocalDateTime requestedBefore,
 		LocalDateTime notifiedBefore,
 		Pageable pageable
 	) {
-		return jpaPaymentRepository.findNotifyTargets(createdBefore, notifiedBefore, pageable);
+		return jpaPaymentRepository.findNotifyTargets(requestedBefore, notifiedBefore, pageable);
 	}
 }
