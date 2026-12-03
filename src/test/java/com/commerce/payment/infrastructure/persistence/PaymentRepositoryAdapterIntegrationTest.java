@@ -1,5 +1,6 @@
 package com.commerce.payment.infrastructure.persistence;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,10 +24,15 @@ import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.PgApproval;
+import com.commerce.payment.domain.PgLookupAnswer;
+import com.commerce.payment.domain.PgMethod;
 import com.commerce.payment.domain.exception.DuplicatePaymentAttemptException;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.ReconcileTarget;
 import com.commerce.support.TestcontainersSupport;
+
+import jakarta.persistence.EntityManager;
 
 /**
  * 새 결제 테이블의 유일 제약과 배치 조회를 실제 DB로 확인한다. 활성 슬롯과 대사 대상 조회는 인덱스와
@@ -47,6 +53,9 @@ class PaymentRepositoryAdapterIntegrationTest {
 	@Autowired
 	private PaymentRepository paymentRepository;
 
+	@Autowired
+	private EntityManager entityManager;
+
 	private static final Long MEMBER_ID = 900L;
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
 
@@ -54,7 +63,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 	private static long nextOrderId = 9000L;
 
 	private Payment startedPayment(long orderId, String suffix) {
-		return Payment.start(orderId, MEMBER_ID, PaymentPg.NAVERPAY, "PK-" + suffix, "IDEM-" + suffix, 10_000);
+		return Payment.start(orderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-" + suffix, "IDEM-" + suffix, 10_000);
 	}
 
 	@DisplayName("한 주문에 활성 슬롯을 쥔 결제가 둘일 수 없다")
@@ -87,31 +96,94 @@ class PaymentRepositoryAdapterIntegrationTest {
 	@DisplayName("같은 회원이 같은 결제 시작 멱등키를 두 번 보내면 결제가 하나만 선다")
 	@Test
 	void save_whenSameMemberSendsSameIdempotencyKey_translatesToDomainException() {
-		Payment first = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.NAVERPAY, "PK-idem-1", "IDEM-same", 10_000);
-		Payment second = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.NAVERPAY, "PK-idem-2", "IDEM-same", 10_000);
+		Payment first = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-idem-1", "IDEM-same", 10_000);
+		Payment second = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-idem-2", "IDEM-same", 10_000);
 		paymentRepository.save(first);
 
 		assertThatThrownBy(() -> paymentRepository.save(second))
 			.isInstanceOf(DuplicatePaymentAttemptException.class);
 	}
 
-	@DisplayName("결제 키로 찾을 때 회원이 다르면 없는 것으로 답한다")
+	@DisplayName("결제 번호로 찾을 때 회원이 다르면 없는 것으로 답한다")
 	@Test
-	void findByPaymentKeyAndMemberId_whenMemberDiffers_returnsEmpty() {
+	void findByPaymentNumberAndMemberId_whenMemberDiffers_returnsEmpty() {
 		long orderId = ++nextOrderId;
 		paymentRepository.save(startedPayment(orderId, "owner"));
 
-		assertThat(paymentRepository.findByPaymentKeyAndMemberId("PK-owner", MEMBER_ID)).isPresent();
-		assertThat(paymentRepository.findByPaymentKeyAndMemberId("PK-owner", MEMBER_ID + 1)).isEmpty();
+		assertThat(paymentRepository.findByPaymentNumberAndMemberId("PK-owner", MEMBER_ID)).isPresent();
+		assertThat(paymentRepository.findByPaymentNumberAndMemberId("PK-owner", MEMBER_ID + 1)).isEmpty();
 	}
 
-	@DisplayName("회수 경로는 회원 없이 결제 키만으로 남의 결제를 찾는다")
+	@DisplayName("드러난 승인의 결제 번호로는 회원 없이 남의 결제도 찾는다")
 	@Test
-	void findByPaymentKey_whenReclaiming_findsPaymentOfAnotherMember() {
+	void findByPaymentNumber_whenRevealedByApproval_findsPaymentOfAnotherMember() {
 		long orderId = ++nextOrderId;
-		paymentRepository.save(startedPayment(orderId, "reclaim"));
+		paymentRepository.save(startedPayment(orderId, "revealed"));
 
-		assertThat(paymentRepository.findByPaymentKey("PK-reclaim")).isPresent();
+		assertThat(paymentRepository.findByPaymentNumber("PK-revealed")).isPresent();
+	}
+
+	@DisplayName("64자 결제 번호와 200자 결제 키로 다른 번호의 승인이 드러난 실패가 잘리지 않고 저장된다")
+	@Test
+	void saveChecked_whenRevealedOtherWithLongestValues_keepsThemWhole() {
+		String paymentNumber = "N".repeat(64);
+		String sentKey = "s".repeat(200);
+		String revealedNumber = "O".repeat(64);
+		String revealedKey = "r".repeat(200);
+		Payment payment = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, paymentNumber,
+			"IDEM-long-other", 10_000);
+		payment.markInProgress(sentKey, NOW);
+		Payment saved = paymentRepository.save(payment);
+		saved.failByRevealedOther(PgApproval.of(revealedNumber, revealedKey, 10_000, PgMethod.CARD, "tx-1"));
+		paymentRepository.saveChecked(saved);
+		String closeDetail = saved.getCloseDetail();
+		entityManager.clear();
+
+		Payment reloaded = paymentRepository.findById(saved.getId()).orElseThrow();
+		assertThat(reloaded.getPaymentNumber()).isEqualTo(paymentNumber);
+		assertThat(reloaded.getPgPaymentKey()).isEqualTo(sentKey);
+		assertThat(reloaded.getCloseCode()).isEqualTo(PaymentCloseCode.PAYMENT_KEY_MISMATCH);
+		assertThat(reloaded.getCloseDetail()).isEqualTo(closeDetail).contains(revealedNumber, revealedKey);
+	}
+
+	@DisplayName("510자 결제사 문구가 다시 확인한 답의 실패와 바로 실패에서 거절 사유로 잘리지 않고 저장된다")
+	@Test
+	void saveChecked_whenFailedWithLongestMessage_keepsReasonWhole() {
+		String message = "가".repeat(510);
+		String closeDetail = "c".repeat(1000);
+		Payment byLookup = startedPayment(++nextOrderId, "long-lookup");
+		byLookup.markInProgress("pg-long-lookup", NOW);
+		byLookup = paymentRepository.save(byLookup);
+		byLookup.failByLookup(PaymentCloseCode.PG_DECLINED,
+			PgLookupAnswer.notApprovable(byLookup.getPaymentNumber(), 10_000, message), closeDetail);
+		paymentRepository.saveChecked(byLookup);
+		Payment declined = startedPayment(++nextOrderId, "long-decline");
+		declined.markInProgress("pg-long-decline", NOW);
+		declined = paymentRepository.save(declined);
+		declined.decline(message);
+		paymentRepository.saveChecked(declined);
+		entityManager.clear();
+
+		Payment reloadedByLookup = paymentRepository.findById(byLookup.getId()).orElseThrow();
+		assertThat(reloadedByLookup.getFailureReason()).isEqualTo(message);
+		assertThat(reloadedByLookup.getCloseDetail()).isEqualTo(closeDetail);
+		assertThat(paymentRepository.findById(declined.getId()).orElseThrow().getFailureReason()).isEqualTo(message);
+	}
+
+	@DisplayName("판단할 수 없는 승인 답이 담은 이유 없는 거절 여부와 거절 사유가 저장된다")
+	@Test
+	void saveChecked_whenMarkedUnknown_keepsAnswerFlags() {
+		Payment payment = startedPayment(++nextOrderId, "unknown-flags");
+		payment.markInProgress("pg-unknown-flags", NOW);
+		payment = paymentRepository.save(payment);
+		payment.markUnknown(true, "일시적인 오류입니다");
+		paymentRepository.saveChecked(payment);
+		entityManager.clear();
+
+		Payment reloaded = paymentRepository.findById(payment.getId()).orElseThrow();
+		assertThat(reloaded.isRejectedWithoutReason()).isTrue();
+		assertThat(reloaded.getFailureReason()).isEqualTo("일시적인 오류입니다");
+		assertThat(reloaded.getApprovalRequestedAt()).isEqualTo(NOW);
 	}
 
 	@DisplayName("결과 불명 결제가 있는 주문을 알아본다")
@@ -120,7 +192,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 		long orderId = ++nextOrderId;
 		Payment payment = startedPayment(orderId, "unknown");
 		payment.markInProgress("pg-unknown", NOW);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		paymentRepository.save(payment);
 
 		assertThat(paymentRepository.existsUnknownByOrderId(orderId)).isTrue();
@@ -133,7 +205,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 		long orderId = ++nextOrderId;
 		Payment payment = startedPayment(orderId, "succeeded");
 		payment.markInProgress("pg-succeeded", NOW);
-		payment.succeed(10_000, "pg-tx-1");
+		payment.succeed(approvalOf(payment, 10_000, "pg-tx-1"));
 		paymentRepository.save(payment);
 
 		assertThat(paymentRepository.findSucceededByMemberIdAndOrderId(MEMBER_ID, orderId)).isPresent();
@@ -145,12 +217,12 @@ class PaymentRepositoryAdapterIntegrationTest {
 	void findUnknownReconcileTargets_narrowsByReconcileCountAndPickedAt() {
 		Payment firstRound = startedPayment(++nextOrderId, "rec-1");
 		firstRound.markInProgress("pg-rec-1", NOW);
-		firstRound.markUnknown();
+		firstRound.markUnknown(false, null);
 		paymentRepository.save(firstRound);
 
 		Payment secondRound = startedPayment(++nextOrderId, "rec-2");
 		secondRound.markInProgress("pg-rec-2", NOW);
-		secondRound.markUnknown();
+		secondRound.markUnknown(false, null);
 		secondRound.recordReconciled(0, NOW);
 		paymentRepository.save(secondRound);
 
@@ -168,7 +240,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 	void findUnknownReconcileTargets_whenLastStage_includesHigherCounts() {
 		Payment payment = startedPayment(++nextOrderId, "rec-last");
 		payment.markInProgress("pg-rec-last", NOW);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		payment.recordReconciled(0, NOW);
 		payment.recordReconciled(1, NOW);
 		payment.recordReconciled(2, NOW);
@@ -201,7 +273,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 	void findNotifyTargets_skipsRecentlyNotified() {
 		Payment payment = startedPayment(++nextOrderId, "notify");
 		payment.markInProgress("pg-notify", NOW);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		payment.recordNotified(NOW.plusHours(1));
 		paymentRepository.save(payment);
 

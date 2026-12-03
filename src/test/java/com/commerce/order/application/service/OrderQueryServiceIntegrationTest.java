@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -211,7 +212,7 @@ class OrderQueryServiceIntegrationTest {
 		Order order = saveOrder(memberId, product("상품"));
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-unknown-" + order.getId(), NOW);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		paymentRepository.save(payment);
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());
@@ -306,7 +307,7 @@ class OrderQueryServiceIntegrationTest {
 
 	private Payment startedPayment(Order order) {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Payment.start(order.getId(), order.getMemberId(), PaymentPg.NAVERPAY,
+		return Payment.start(order.getId(), order.getMemberId(), PaymentPg.TOSSPAYMENTS,
 			"PK-" + suffix, "IDEM-" + suffix, order.getTotalPrice());
 	}
 
@@ -314,7 +315,7 @@ class OrderQueryServiceIntegrationTest {
 	private Payment succeededPayment(Order order) {
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-" + order.getId(), NOW);
-		payment.succeed(order.getTotalPrice(), "pg-tx-" + order.getId());
+		payment.succeed(approvalOf(payment, order.getTotalPrice(), "pg-tx-" + order.getId()));
 		return payment;
 	}
 

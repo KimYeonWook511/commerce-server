@@ -32,8 +32,8 @@ public class PaymentPersistenceTestSupport implements PersistenceTestSupport {
 		return jpaPaymentRepository.saveAndFlush(payment);
 	}
 
-	public Optional<Payment> findByPaymentKey(String paymentKey) {
-		return jpaPaymentRepository.findByPaymentKey(paymentKey);
+	public Optional<Payment> findByPaymentNumber(String paymentNumber) {
+		return jpaPaymentRepository.findByPaymentNumber(paymentNumber);
 	}
 
 	public Optional<Payment> findById(Long id) {

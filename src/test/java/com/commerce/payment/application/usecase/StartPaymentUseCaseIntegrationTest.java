@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -109,13 +110,13 @@ class StartPaymentUseCaseIntegrationTest {
 
 		StartPaymentResult result = startPaymentUseCase.start(command(member, order, "idem-1"));
 
-		Payment payment = paymentPersistence.findByPaymentKey(result.merchantPayKey()).orElseThrow();
+		Payment payment = paymentPersistence.findByPaymentNumber(result.merchantPayKey()).orElseThrow();
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
 		assertThat(payment.getMemberId()).isEqualTo(member.getId());
 		assertThat(payment.getAmount()).isEqualTo(order.getTotalPrice());
 		assertThat(payment.getIdempotencyKey()).isEqualTo("idem-1");
-		assertThat(payment.getPgPaymentId()).isNull();
+		assertThat(payment.getPgPaymentKey()).isNull();
 	}
 
 	@DisplayName("결제 시작 응답에는 결제창을 여는 값이 그대로 담긴다")
@@ -145,12 +146,12 @@ class StartPaymentUseCaseIntegrationTest {
 
 		assertThat(second.merchantPayKey()).isNotEqualTo(first.merchantPayKey());
 
-		Payment previous = paymentPersistence.findByPaymentKey(first.merchantPayKey()).orElseThrow();
+		Payment previous = paymentPersistence.findByPaymentNumber(first.merchantPayKey()).orElseThrow();
 		assertThat(previous.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(previous.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
 		assertThat(previous.getActiveOrderKey()).isNull();
 
-		Payment current = paymentPersistence.findByPaymentKey(second.merchantPayKey()).orElseThrow();
+		Payment current = paymentPersistence.findByPaymentNumber(second.merchantPayKey()).orElseThrow();
 		assertThat(current.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(current.getActiveOrderKey()).isEqualTo(order.getId());
 	}
@@ -174,15 +175,15 @@ class StartPaymentUseCaseIntegrationTest {
 	void start_whenPreviousPaymentFailed_letsNextAttemptTakeSlot() {
 		Member member = saveMember();
 		Order order = saveOrder(member, 1);
-		Payment failed = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment failed = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-failed", "idem-failed", order.getTotalPrice());
 		failed.markInProgress("pg-payment-1", LocalDateTime.now());
-		failed.fail(PaymentCloseCode.PG_DECLINED, "거절");
+		failed.decline("거절");
 		paymentPersistence.save(failed);
 
 		StartPaymentResult result = startPaymentUseCase.start(command(member, order, "idem-1"));
 
-		Payment current = paymentPersistence.findByPaymentKey(result.merchantPayKey()).orElseThrow();
+		Payment current = paymentPersistence.findByPaymentNumber(result.merchantPayKey()).orElseThrow();
 		assertThat(current.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(current.getActiveOrderKey()).isEqualTo(order.getId());
 	}
@@ -192,10 +193,10 @@ class StartPaymentUseCaseIntegrationTest {
 	void start_whenApprovalResultUnknown_rejectsWithoutCreatingPayment() {
 		Member member = saveMember();
 		Order order = saveOrder(member, 1);
-		Payment unknown = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment unknown = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-unknown", "idem-unknown", order.getTotalPrice());
 		unknown.markInProgress("pg-payment-1", LocalDateTime.now());
-		unknown.markUnknown();
+		unknown.markUnknown(false, null);
 		paymentPersistence.save(unknown);
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, order, "idem-1")))
@@ -236,7 +237,7 @@ class StartPaymentUseCaseIntegrationTest {
 		assertThat(second.merchantPayKey()).isEqualTo(first.merchantPayKey());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 		// 같은 키로 다시 보낸 요청이 그 시도를 새 결제 시작으로 보고 끝내지 않는다.
-		Payment payment = paymentPersistence.findByPaymentKey(first.merchantPayKey()).orElseThrow();
+		Payment payment = paymentPersistence.findByPaymentNumber(first.merchantPayKey()).orElseThrow();
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
 	}
@@ -253,7 +254,7 @@ class StartPaymentUseCaseIntegrationTest {
 		StartPaymentResult secondResult = startPaymentUseCase.start(command(second, secondOrder, "shared-key"));
 
 		assertThat(secondResult.merchantPayKey()).isNotEqualTo(firstResult.merchantPayKey());
-		Payment secondPayment = paymentPersistence.findByPaymentKey(secondResult.merchantPayKey()).orElseThrow();
+		Payment secondPayment = paymentPersistence.findByPaymentNumber(secondResult.merchantPayKey()).orElseThrow();
 		assertThat(secondPayment.getMemberId()).isEqualTo(second.getId());
 		assertThat(secondPayment.getOrderId()).isEqualTo(secondOrder.getId());
 	}
@@ -316,7 +317,7 @@ class StartPaymentUseCaseIntegrationTest {
 			.isInstanceOfSatisfying(PaymentException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_PAYABLE));
 
-		assertThat(paymentPersistence.findByPaymentKey(ready.merchantPayKey()).orElseThrow().getStatus())
+		assertThat(paymentPersistence.findByPaymentNumber(ready.merchantPayKey()).orElseThrow().getStatus())
 			.isEqualTo(PaymentStatus.READY);
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 	}
@@ -340,7 +341,7 @@ class StartPaymentUseCaseIntegrationTest {
 		Member member = saveMember();
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(
-			new StartPaymentCommand(member.getId(), Long.MAX_VALUE, PaymentPg.NAVERPAY, "idem-1")))
+			new StartPaymentCommand(member.getId(), Long.MAX_VALUE, PaymentPg.TOSSPAYMENTS, "idem-1")))
 			.isInstanceOfSatisfying(PaymentException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
 
@@ -367,7 +368,7 @@ class StartPaymentUseCaseIntegrationTest {
 					ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
 		}
 
-		assertThat(paymentPersistence.findByPaymentKey(readyAttempt.merchantPayKey()).orElseThrow().getStatus())
+		assertThat(paymentPersistence.findByPaymentNumber(readyAttempt.merchantPayKey()).orElseThrow().getStatus())
 			.isEqualTo(PaymentStatus.READY);
 		assertThat(paymentPersistence.findById(pendingAttempt.getId()).orElseThrow().getStatus())
 			.isEqualTo(PaymentStatus.IN_PROGRESS);
@@ -386,17 +387,17 @@ class StartPaymentUseCaseIntegrationTest {
 			.isInstanceOfSatisfying(PaymentException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.ORDER_NOT_FOUND));
 
-		Payment kept = paymentPersistence.findByPaymentKey(ownerAttempt.merchantPayKey()).orElseThrow();
+		Payment kept = paymentPersistence.findByPaymentNumber(ownerAttempt.merchantPayKey()).orElseThrow();
 		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(paymentPersistence.count()).isEqualTo(1);
 	}
 
 	private StartPaymentCommand command(Member member, Order order, String idempotencyKey) {
-		return new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.NAVERPAY, idempotencyKey);
+		return new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.TOSSPAYMENTS, idempotencyKey);
 	}
 
 	private Payment saveInProgressPayment(Member member, Order order, String idempotencyKey) {
-		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-" + idempotencyKey + "-" + (++uniqueSuffix), idempotencyKey, order.getTotalPrice());
 		payment.markInProgress("pg-" + idempotencyKey, LocalDateTime.now());
 		return paymentPersistence.save(payment);
@@ -405,7 +406,7 @@ class StartPaymentUseCaseIntegrationTest {
 	private Order savePaidOrder(Member member) {
 		Order order = saveOrder(member, 1);
 		Payment payment = saveInProgressPayment(member, order, "idem-paid-" + (++uniqueSuffix));
-		payment.succeed(order.getTotalPrice(), "pg-tx-" + uniqueSuffix);
+		payment.succeed(approvalOf(payment, order.getTotalPrice(), "pg-tx-" + uniqueSuffix));
 		paymentPersistence.save(payment);
 		order.completePayment();
 		return orderPersistence.saveAndFlush(order);

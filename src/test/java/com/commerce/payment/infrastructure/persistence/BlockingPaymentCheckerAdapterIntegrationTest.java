@@ -1,5 +1,6 @@
 package com.commerce.payment.infrastructure.persistence;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -54,7 +55,7 @@ class BlockingPaymentCheckerAdapterIntegrationTest {
 	private static long nextOrderId = 7000L;
 
 	private Payment startedPayment(long orderId, String suffix) {
-		return Payment.start(orderId, MEMBER_ID, PaymentPg.NAVERPAY, "PK-" + suffix, "IDEM-" + suffix, 10_000);
+		return Payment.start(orderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-" + suffix, "IDEM-" + suffix, 10_000);
 	}
 
 	@DisplayName("승인을 아직 부르지 않은 결제만 걸린 주문은 슬롯을 쥐고 있어도 만료 차단 대상이 아니다")
@@ -79,7 +80,7 @@ class BlockingPaymentCheckerAdapterIntegrationTest {
 		long unknownOrderId = ++nextOrderId;
 		Payment unknown = startedPayment(unknownOrderId, "unknown");
 		unknown.markInProgress("pg-unknown", NOW);
-		unknown.markUnknown();
+		unknown.markUnknown(false, null);
 		paymentRepository.save(unknown);
 
 		Set<Long> blocked = blockingPaymentChecker.findOrderIdsWithBlockingPayment(
@@ -94,7 +95,7 @@ class BlockingPaymentCheckerAdapterIntegrationTest {
 		long orderId = ++nextOrderId;
 		Payment succeeded = startedPayment(orderId, "succeeded");
 		succeeded.markInProgress("pg-succeeded", NOW);
-		succeeded.succeed(10_000, "pg-tx-1");
+		succeeded.succeed(approvalOf(succeeded, 10_000, "pg-tx-1"));
 		paymentRepository.save(succeeded);
 
 		Set<Long> blocked = blockingPaymentChecker.findOrderIdsWithBlockingPayment(List.of(orderId));
@@ -113,7 +114,7 @@ class BlockingPaymentCheckerAdapterIntegrationTest {
 		long failedOrderId = ++nextOrderId;
 		Payment failed = startedPayment(failedOrderId, "failed");
 		failed.markInProgress("pg-failed", NOW);
-		failed.fail(PaymentCloseCode.PG_DECLINED, "거절");
+		failed.decline("거절");
 		paymentRepository.save(failed);
 
 		Set<Long> blocked = blockingPaymentChecker.findOrderIdsWithBlockingPayment(

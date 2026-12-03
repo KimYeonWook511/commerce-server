@@ -1,5 +1,6 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
@@ -147,10 +148,10 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 
 		int totalPrice = savedOrder.getTotalPrice();
-		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-deadlock-" + suffix, "idem-deadlock-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-deadlock-" + suffix, LocalDateTime.now());
-		payment.succeed(totalPrice, "pg-tx-deadlock-" + suffix);
+		payment.succeed(approvalOf(payment, totalPrice, "pg-tx-deadlock-" + suffix));
 		paymentPersistence.save(payment);
 
 		// 주문 생성 요청은 같은 두 상품을 반대 순서로 담는다.

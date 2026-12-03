@@ -29,6 +29,7 @@ import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
@@ -57,7 +58,7 @@ import com.commerce.support.TestcontainersSupport;
 class NotifyPaymentUseCaseIntegrationTest {
 
 	private static final int UNIT_PRICE = 5_000;
-	private static final String PG_PAYMENT_ID = "pg-payment-1";
+	private static final String PG_PAYMENT_KEY = "pg-payment-1";
 
 	@Autowired
 	private NotifyPaymentUseCase notifyPaymentUseCase;
@@ -153,7 +154,8 @@ class NotifyPaymentUseCaseIntegrationTest {
 	@Test
 	void notifyStalled_whenPaymentIsSettled_stopsNotifying() {
 		Payment payment = unknownPayment();
-		payment.fail(PaymentCloseCode.UNCONFIRMED_CLOSED, "승인 가능 시간 초과");
+		payment.failByLookup(PaymentCloseCode.PG_DECLINED,
+			PgLookupAnswer.notApprovable(payment.getPaymentNumber(), payment.getAmount(), "승인 가능 시간 초과"), null);
 		paymentPersistence.save(payment);
 
 		notifyPaymentUseCase.notifyStalled();
@@ -174,10 +176,10 @@ class NotifyPaymentUseCaseIntegrationTest {
 		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
 		Order saved = orderPersistence.saveAndFlush(order);
 
-		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + uniqueSuffix, "idem-" + uniqueSuffix, saved.getTotalPrice());
-		payment.markInProgress(PG_PAYMENT_ID, LocalDateTime.now());
-		payment.markUnknown();
+		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now());
+		payment.markUnknown(false, null);
 		return paymentPersistence.save(payment);
 	}
 }

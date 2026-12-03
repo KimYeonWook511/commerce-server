@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -33,6 +34,7 @@ import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
@@ -61,7 +63,7 @@ import com.commerce.support.TestcontainersSupport;
 class ReconcilePaymentUseCaseIntegrationTest {
 
 	private static final int UNIT_PRICE = 5_000;
-	private static final String PG_PAYMENT_ID = "pg-payment-1";
+	private static final String PG_PAYMENT_KEY = "pg-payment-1";
 	private static final String PG_TRANSACTION_ID = "hist-1";
 
 	@Autowired
@@ -129,7 +131,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	void reconcile_whenApprovalCallIsStillInFlight_leavesPaymentUntouched() {
 		Fixture fixture = readyPayment();
 		Payment calling = fixture.payment();
-		calling.markInProgress(PG_PAYMENT_ID, LocalDateTime.now());
+		calling.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now());
 		paymentPersistence.save(calling);
 
 		reconcilePaymentUseCase.reconcile();
@@ -143,12 +145,13 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	void reconcile_whenPaymentAlreadySettled_leavesItUntouched() {
 		Fixture succeeded = unknownPayment();
 		Payment done = succeeded.payment();
-		done.succeed(succeeded.amount(), PG_TRANSACTION_ID);
+		done.succeed(approvalOf(done, succeeded.amount(), PG_TRANSACTION_ID));
 		paymentPersistence.save(done);
 
 		Fixture failed = unknownPayment();
 		Payment closed = failed.payment();
-		closed.fail(PaymentCloseCode.PG_DECLINED, "거절");
+		closed.failByLookup(PaymentCloseCode.PG_DECLINED,
+			PgLookupAnswer.notApprovable(closed.getPaymentNumber(), closed.getAmount(), "거절"), null);
 		paymentPersistence.save(closed);
 
 		reconcilePaymentUseCase.reconcile();
@@ -228,15 +231,15 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	private Fixture unknownPayment() {
 		Fixture fixture = readyPayment();
 		Payment payment = fixture.payment();
-		payment.markInProgress(PG_PAYMENT_ID, LocalDateTime.now().minusMinutes(5));
-		payment.markUnknown();
+		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now().minusMinutes(5));
+		payment.markUnknown(false, null);
 		return new Fixture(fixture.member(), fixture.order(), paymentPersistence.save(payment));
 	}
 
 	private Fixture readyPayment() {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + (++uniqueSuffix), "idem-" + uniqueSuffix, order.getTotalPrice());
 		return new Fixture(member, order, paymentPersistence.save(payment));
 	}

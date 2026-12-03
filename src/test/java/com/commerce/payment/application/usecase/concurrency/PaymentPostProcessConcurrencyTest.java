@@ -69,7 +69,7 @@ class PaymentPostProcessConcurrencyTest {
 
 	private static final int UNIT_PRICE = 5_000;
 	private static final int THREADS = 2;
-	private static final String PG_PAYMENT_ID = "pg-payment-1";
+	private static final String PG_PAYMENT_KEY = "pg-payment-1";
 
 	@Autowired
 	private ReconcilePaymentUseCase reconcilePaymentUseCase;
@@ -185,10 +185,10 @@ class PaymentPostProcessConcurrencyTest {
 		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
 		Order saved = orderPersistence.saveAndFlush(order);
 
-		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + uniqueSuffix, "idem-" + uniqueSuffix, saved.getTotalPrice());
-		payment.markInProgress(PG_PAYMENT_ID, LocalDateTime.now().minusMinutes(5));
-		payment.markUnknown();
+		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now().minusMinutes(5));
+		payment.markUnknown(false, null);
 		return paymentPersistence.save(payment);
 	}
 }

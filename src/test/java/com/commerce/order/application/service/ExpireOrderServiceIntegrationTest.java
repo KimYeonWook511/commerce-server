@@ -79,10 +79,10 @@ class ExpireOrderServiceIntegrationTest {
 	void expireOrder_whenOnlyUnknownPaymentAfterDeadline_leavesOrderAndPayment() {
 		// given
 		Order order = saveOrder();
-		Payment payment = Payment.start(order.getId(), MEMBER_ID, PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(order.getId(), MEMBER_ID, PaymentPg.TOSSPAYMENTS,
 			"PK-expire-unknown", "IDEM-expire-unknown", order.getTotalPrice());
 		payment.markInProgress("pg-expire-unknown", LocalDateTime.now());
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		Payment unknown = paymentPersistence.save(payment);
 		LocalDateTime createdAt = orderPersistence.findById(order.getId()).orElseThrow().getCreatedAt();
 

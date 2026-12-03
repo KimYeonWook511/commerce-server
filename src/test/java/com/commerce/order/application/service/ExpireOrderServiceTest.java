@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
@@ -137,7 +138,7 @@ class ExpireOrderServiceTest {
 		ReflectionTestUtils.setField(order, "status", OrderStatus.PAID);
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-payment-1", LocalDateTime.of(2026, 5, 6, 9, 0));
-		payment.succeed(payment.getAmount(), "pg-tx-1");
+		payment.succeed(approvalOf(payment, payment.getAmount(), "pg-tx-1"));
 		LocalDateTime requestedAt = PAST_DEADLINE;
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
@@ -182,7 +183,7 @@ class ExpireOrderServiceTest {
 		Order order = createOrderWithItem();
 		Payment payment = startedPayment(order);
 		payment.markInProgress("pg-payment-1", CREATED_AT.plusMinutes(1));
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 
 		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
@@ -232,7 +233,7 @@ class ExpireOrderServiceTest {
 	}
 
 	private Payment startedPayment(Order order) {
-		return Payment.start(order.getId(), order.getMemberId(), PaymentPg.NAVERPAY,
+		return Payment.start(order.getId(), order.getMemberId(), PaymentPg.TOSSPAYMENTS,
 			"PK-expire", "IDEM-expire", order.getTotalPrice());
 	}
 

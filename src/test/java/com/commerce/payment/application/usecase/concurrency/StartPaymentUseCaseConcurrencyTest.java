@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willAnswer;
@@ -273,7 +274,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	void start_whenApprovalCompletesAfterStartRead_rejectsWithAlreadyPaid() throws InterruptedException {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		Payment previous = paymentPersistence.findByPaymentKey(
+		Payment previous = paymentPersistence.findByPaymentNumber(
 			start(member, order, "first-key").merchantPayKey()).orElseThrow();
 
 		Race race = raceWithLoserReadingFirst(
@@ -288,7 +289,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	void start_whenApprovalCompletedBeforeStartRead_rejectsWithAlreadyPaid() {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		Payment previous = paymentPersistence.findByPaymentKey(
+		Payment previous = paymentPersistence.findByPaymentNumber(
 			start(member, order, "first-key").merchantPayKey()).orElseThrow();
 
 		Race race = raceWithWinnerCommittingFirst(
@@ -303,7 +304,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	void start_whenApprovalInFlight_keepsSlotAndRejectsNewAttempts() throws InterruptedException {
 		Member member = saveMember();
 		Order order = saveOrder(member);
-		Payment inFlight = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment inFlight = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-in-flight", "idem-in-flight", order.getTotalPrice());
 		inFlight.markInProgress("pg-payment-1", LocalDateTime.now());
 		paymentPersistence.save(inFlight);
@@ -330,7 +331,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
 		assertThat(paymentPersistence.count()).isEqualTo(1);
-		Payment payment = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		Payment payment = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(payment.getActiveOrderKey()).isEqualTo(order.getId());
 	}
@@ -341,10 +342,10 @@ class StartPaymentUseCaseConcurrencyTest {
 
 		assertThat(loser.merchantPayKey()).isEqualTo(winner.merchantPayKey());
 		assertThat(paymentPersistence.count()).isEqualTo(2);
-		Payment current = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		Payment current = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
 		assertThat(current.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(current.getActiveOrderKey()).isEqualTo(order.getId());
-		Payment superseded = paymentPersistence.findByPaymentKey(previous.merchantPayKey()).orElseThrow();
+		Payment superseded = paymentPersistence.findByPaymentNumber(previous.merchantPayKey()).orElseThrow();
 		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
 	}
@@ -355,9 +356,9 @@ class StartPaymentUseCaseConcurrencyTest {
 
 		assertThat(loser.merchantPayKey()).isNotEqualTo(winner.merchantPayKey());
 		assertThat(activeCount()).isEqualTo(1);
-		assertThat(paymentPersistence.findActiveByOrderId(order.getId()).orElseThrow().getPaymentKey())
+		assertThat(paymentPersistence.findActiveByOrderId(order.getId()).orElseThrow().getPaymentNumber())
 			.isEqualTo(loser.merchantPayKey());
-		Payment superseded = paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow();
+		Payment superseded = paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow();
 		assertThat(superseded.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(superseded.getCloseCode()).isEqualTo(PaymentCloseCode.SUPERSEDED);
 	}
@@ -373,9 +374,9 @@ class StartPaymentUseCaseConcurrencyTest {
 			.isInstanceOfSatisfying(PaymentException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT));
 
-		assertThat(paymentPersistence.findByPaymentKey(winner.merchantPayKey()).orElseThrow().getOrderId())
+		assertThat(paymentPersistence.findByPaymentNumber(winner.merchantPayKey()).orElseThrow().getOrderId())
 			.isEqualTo(winnerOrder.getId());
-		Payment kept = paymentPersistence.findByPaymentKey(loserReady.merchantPayKey()).orElseThrow();
+		Payment kept = paymentPersistence.findByPaymentNumber(loserReady.merchantPayKey()).orElseThrow();
 		assertThat(kept.getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(kept.getActiveOrderKey()).isEqualTo(loserOrder.getId());
 		assertThat(paymentPersistence.count()).isEqualTo(2);
@@ -437,7 +438,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	private Payment completeApproval(Payment payment, Order order) {
 		paymentService.markInProgress(payment.getId(), "pg-payment-1", LocalDateTime.now());
-		paymentApprovalService.complete(payment.getId(), order.getId(), order.getTotalPrice(), "pg-tx-1");
+		paymentApprovalService.complete(payment.getId(), order.getId(), approvalOf(payment, order.getTotalPrice(), "pg-tx-1"));
 		return payment;
 	}
 
@@ -480,7 +481,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	private StartPaymentResult start(Member member, Order order, String idempotencyKey) {
 		return startPaymentUseCase.start(
-			new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.NAVERPAY, idempotencyKey));
+			new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.TOSSPAYMENTS, idempotencyKey));
 	}
 
 	private Member saveMember() {

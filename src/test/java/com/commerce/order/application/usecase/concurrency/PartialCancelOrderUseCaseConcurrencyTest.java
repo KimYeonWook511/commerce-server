@@ -1,5 +1,6 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -283,10 +284,10 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
 		int totalPrice = savedOrder.getTotalPrice();
-		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-partial-" + suffix, "idem-partial-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-partial-" + suffix, LocalDateTime.now());
-		payment.succeed(totalPrice, "pg-tx-partial-" + suffix);
+		payment.succeed(approvalOf(payment, totalPrice, "pg-tx-partial-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
 
 		return new BaseOrder(member.getId(), savedOrder.getId(), savedPayment.getId(),

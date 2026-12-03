@@ -1,5 +1,6 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -195,10 +196,10 @@ class CancelOrderUseCaseConcurrencyTest {
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-race-" + suffix, "idem-race-" + suffix, UNIT_PRICE);
 		payment.markInProgress("pg-payment-race-" + suffix, LocalDateTime.now());
-		payment.succeed(UNIT_PRICE, "pg-tx-race-" + suffix);
+		payment.succeed(approvalOf(payment, UNIT_PRICE, "pg-tx-race-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
 
 		return new Fixture(member.getId(), savedOrder.getId(), savedPayment.getId());

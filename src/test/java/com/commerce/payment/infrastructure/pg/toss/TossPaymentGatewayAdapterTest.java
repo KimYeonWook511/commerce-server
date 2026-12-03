@@ -60,8 +60,8 @@ class TossPaymentGatewayAdapterTest {
 	private static final String FAKE_SECRET_BASE64 =
 		Base64.getEncoder().encodeToString((FAKE_SECRET_KEY + ":").getBytes(StandardCharsets.UTF_8));
 
-	private static final String PAYMENT_KEY = "PAY-01ADAPTERTEST";
-	private static final String PG_PAYMENT_ID = "tgen_20261203adaptertest";
+	private static final String PAYMENT_NUMBER = "PAY-01ADAPTERTEST";
+	private static final String PG_PAYMENT_KEY = "tgen_20261203adaptertest";
 	private static final String TRANSACTION_KEY = "txkey-1";
 	private static final int AMOUNT = 1_000;
 
@@ -87,8 +87,8 @@ class TossPaymentGatewayAdapterTest {
 	void setUp() throws IOException {
 		server = new FakeTossServer();
 		adapter = adapterFor(server.baseUrl());
-		payment = Payment.start(1L, 2L, PaymentPg.NAVERPAY, PAYMENT_KEY, "idem-1", AMOUNT);
-		payment.markInProgress(PG_PAYMENT_ID, LocalDateTime.now());
+		payment = Payment.start(1L, 2L, PaymentPg.TOSSPAYMENTS, PAYMENT_NUMBER, "idem-1", AMOUNT);
+		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now());
 
 		rootLogger = (Logger)LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
 		logs = new ListAppender<>();
@@ -109,14 +109,14 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("DONE이고 금액이 1 이상이며 결제 번호·결제 키가 있으면 승인이고 그 값을 옮긴다")
 		@Test
 		void approve_whenDoneWithValidValues_isApproved() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
 			PgApproveResult result = adapter.approve(payment, AMOUNT);
 
 			assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.APPROVED);
 			assertThat(result.gatewayFault()).isFalse();
-			assertThat(result.payment().paymentKey()).isEqualTo(PAYMENT_KEY);
-			assertThat(result.payment().pgPaymentId()).isEqualTo(PG_PAYMENT_ID);
+			assertThat(result.payment().paymentNumber()).isEqualTo(PAYMENT_NUMBER);
+			assertThat(result.payment().pgPaymentKey()).isEqualTo(PG_PAYMENT_KEY);
 			assertThat(result.payment().amount()).isEqualTo(AMOUNT);
 			assertThat(result.payment().method()).isEqualTo(PgMethod.CARD);
 			assertThat(result.payment().pgTransactionId()).isEqualTo(TRANSACTION_KEY);
@@ -125,19 +125,19 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("결제 키·결제 번호·금액을 본문에, 결제 번호를 멱등키로, 시크릿 키를 Basic 인증으로 싣는다")
 		@Test
 		void approve_sendsBodyIdempotencyKeyAndBasicAuthorization() throws Exception {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
 			adapter.approve(payment, 900);
 
 			ReceivedRequest request = server.received().get(0);
 			assertThat(request.method()).isEqualTo("POST");
 			assertThat(request.path()).isEqualTo(CONFIRM_PATH);
-			assertThat(request.headers()).containsEntry("idempotency-key", PAYMENT_KEY);
+			assertThat(request.headers()).containsEntry("idempotency-key", PAYMENT_NUMBER);
 			assertThat(request.headers()).containsEntry("authorization", "Basic " + FAKE_SECRET_BASE64);
 			assertThat(request.headers()).containsKey("content-length");
 			JsonNode body = objectMapper.readTree(request.body());
-			assertThat(body.get("paymentKey").asText()).isEqualTo(PG_PAYMENT_ID);
-			assertThat(body.get("orderId").asText()).isEqualTo(PAYMENT_KEY);
+			assertThat(body.get("paymentKey").asText()).isEqualTo(PG_PAYMENT_KEY);
+			assertThat(body.get("orderId").asText()).isEqualTo(PAYMENT_NUMBER);
 			assertThat(body.get("amount").asInt()).isEqualTo(900);
 		}
 
@@ -145,7 +145,7 @@ class TossPaymentGatewayAdapterTest {
 		@ParameterizedTest(name = "{0} → {1}")
 		@MethodSource("com.commerce.payment.infrastructure.pg.toss.TossPaymentGatewayAdapterTest#methods")
 		void approve_mapsMethod(String method, PgMethod expected) {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, method)));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, method)));
 
 			PgApproveResult result = adapter.approve(payment, AMOUNT);
 
@@ -166,7 +166,7 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("200인데 DONE이 아니면 판단할 수 없음이다")
 		@Test
 		void approve_whenOkButNotDone_isUndetermined() {
-			server.reply(Reply.of(200, paymentBody("IN_PROGRESS", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, null)));
+			server.reply(Reply.of(200, paymentBody("IN_PROGRESS", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, null)));
 
 			assertUndetermined(adapter.approve(payment, AMOUNT), true, false, null, false);
 		}
@@ -260,7 +260,7 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("읽기 시간이 초과되면 답을 못 받은 판단할 수 없음이고 승인 요청은 한 번만 나간다")
 		@Test
 		void approve_whenReadTimesOut_isUnansweredAndSentOnce() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드"))
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드"))
 				.delayed(READ_TIMEOUT.toMillis() * 4));
 
 			PgApproveResult result = adapter.approve(payment, AMOUNT);
@@ -274,7 +274,7 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("keep-alive 연결이 요청을 받은 채 끊겨도 승인 요청을 다시 보내지 않는다")
 		@Test
 		void approve_whenKeepAliveConnectionDropsAfterRequest_doesNotResend() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 			server.reply(Reply.drop());
 
 			adapter.approve(payment, AMOUNT);
@@ -287,9 +287,9 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("앞 응답 뒤 연결이 닫혀도 다음 승인 요청은 많아야 한 번 닿는다")
 		@Test
 		void approve_whenConnectionClosedAfterPreviousReply_sendsNextAtMostOnce() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드"))
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드"))
 				.thenClose());
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
 			adapter.approve(payment, AMOUNT);
 			PgApproveResult second = adapter.approve(payment, AMOUNT);
@@ -302,7 +302,7 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("호출 기록에는 허용한 필드만 남고 개인정보는 남지 않는다")
 		@Test
 		void approve_callRecordKeepsOnlyAllowedFields() throws Exception {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
 			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
 
@@ -313,7 +313,7 @@ class TossPaymentGatewayAdapterTest {
 			assertThat(fieldNames(allowed)).isSubsetOf(Set.of("status", "orderId", "paymentKey", "totalAmount",
 				"balanceAmount", "method", "lastTransactionKey", "approvedAt", "code", "message", "failure"));
 			assertThat(fieldNames(allowed.get("failure"))).isSubsetOf(Set.of("code", "message"));
-			assertThat(allowed.get("orderId").asText()).isEqualTo(PAYMENT_KEY);
+			assertThat(allowed.get("orderId").asText()).isEqualTo(PAYMENT_NUMBER);
 			assertNoPersonalData(record.allowedResponse());
 		}
 
@@ -339,22 +339,22 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("결제 키를 경로에 싣고 시크릿 키를 Basic 인증으로 싣는다")
 		@Test
 		void lookup_sendsPaymentKeyAndBasicAuthorization() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
-			adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			ReceivedRequest request = server.received().get(0);
 			assertThat(request.method()).isEqualTo("GET");
-			assertThat(request.path()).isEqualTo("/v1/payments/" + PG_PAYMENT_ID);
+			assertThat(request.path()).isEqualTo("/v1/payments/" + PG_PAYMENT_KEY);
 			assertThat(request.headers()).containsEntry("authorization", "Basic " + FAKE_SECRET_BASE64);
 		}
 
 		@DisplayName("DONE은 승인이고 승인 뒤 취소됨이 아니다")
 		@Test
 		void lookup_whenDone_isApproved() {
-			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "간편결제")));
+			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "간편결제")));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.outcome()).isEqualTo(PgLookupResult.Outcome.FOUND);
 			assertThat(result.status()).isEqualTo(PgLookupResult.Status.APPROVED);
@@ -366,9 +366,9 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("부분 취소된 결제의 승인 금액은 남은 금액이 아니라 처음 승인한 금액이고 승인 뒤 취소됨이다")
 		@Test
 		void lookup_whenPartialCanceled_usesTotalAmountAndMarksCanceled() {
-			server.reply(Reply.of(200, paymentBody("PARTIAL_CANCELED", PAYMENT_KEY, PG_PAYMENT_ID, 1_000, 700, "카드")));
+			server.reply(Reply.of(200, paymentBody("PARTIAL_CANCELED", PAYMENT_NUMBER, PG_PAYMENT_KEY, 1_000, 700, "카드")));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.BATCH);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.BATCH);
 
 			assertThat(result.status()).isEqualTo(PgLookupResult.Status.APPROVED);
 			assertThat(result.payment().amount()).isEqualTo(1_000);
@@ -378,9 +378,9 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("전액 취소된 결제도 승인 뒤 취소됨이다")
 		@Test
 		void lookup_whenCanceled_isApprovedAndCanceled() {
-			server.reply(Reply.of(200, paymentBody("CANCELED", PAYMENT_KEY, PG_PAYMENT_ID, 1_000, 0, "카드")));
+			server.reply(Reply.of(200, paymentBody("CANCELED", PAYMENT_NUMBER, PG_PAYMENT_KEY, 1_000, 0, "카드")));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.BATCH);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.BATCH);
 
 			assertThat(result.status()).isEqualTo(PgLookupResult.Status.APPROVED);
 			assertThat(result.payment().amount()).isEqualTo(1_000);
@@ -391,13 +391,13 @@ class TossPaymentGatewayAdapterTest {
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(strings = {"ABORTED", "EXPIRED"})
 		void lookup_whenAbortedOrExpired_isNotApprovable(String status) {
-			server.reply(Reply.of(200, paymentBody(status, PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, null)));
+			server.reply(Reply.of(200, paymentBody(status, PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, null)));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.outcome()).isEqualTo(PgLookupResult.Outcome.FOUND);
 			assertThat(result.status()).isEqualTo(PgLookupResult.Status.NOT_APPROVABLE);
-			assertThat(result.payment().paymentKey()).isEqualTo(PAYMENT_KEY);
+			assertThat(result.payment().paymentNumber()).isEqualTo(PAYMENT_NUMBER);
 			assertThat(result.failureMessage()).isEqualTo("일시적인 오류가 발생했습니다.");
 		}
 
@@ -405,12 +405,12 @@ class TossPaymentGatewayAdapterTest {
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(strings = {"READY", "IN_PROGRESS", "WAITING_FOR_DEPOSIT"})
 		void lookup_whenNotFinished_isNotFinished(String status) {
-			server.reply(Reply.of(200, paymentBody(status, PAYMENT_KEY, PG_PAYMENT_ID, 900, 900, null)));
+			server.reply(Reply.of(200, paymentBody(status, PAYMENT_NUMBER, PG_PAYMENT_KEY, 900, 900, null)));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.status()).isEqualTo(PgLookupResult.Status.NOT_FINISHED);
-			assertThat(result.payment().paymentKey()).isEqualTo(PAYMENT_KEY);
+			assertThat(result.payment().paymentNumber()).isEqualTo(PAYMENT_NUMBER);
 			assertThat(result.payment().amount()).isEqualTo(900);
 		}
 
@@ -418,9 +418,9 @@ class TossPaymentGatewayAdapterTest {
 		@ParameterizedTest(name = "{0}")
 		@ValueSource(strings = {"DONE", "ABORTED", "EXPIRED", "READY", "IN_PROGRESS"})
 		void lookup_whenOrderIdMissing_isUnanswered(String status) {
-			server.reply(Reply.of(200, paymentBody(status, null, PG_PAYMENT_ID, AMOUNT, AMOUNT, null)));
+			server.reply(Reply.of(200, paymentBody(status, null, PG_PAYMENT_KEY, AMOUNT, AMOUNT, null)));
 
-			assertUnanswered(adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST), false);
+			assertUnanswered(adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST), false);
 		}
 
 		@DisplayName("승인 금액이 0 이하이거나 결제 키가 빈 승인은 답하지 않은 것으로 둔다")
@@ -429,7 +429,7 @@ class TossPaymentGatewayAdapterTest {
 		void lookup_whenApprovalValuesImpossible_isUnanswered(String description, String body) {
 			server.reply(Reply.of(200, body));
 
-			assertUnanswered(adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST), false);
+			assertUnanswered(adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST), false);
 		}
 
 		@DisplayName("404 NOT_FOUND_PAYMENT는 그런 결제 없음이다")
@@ -437,7 +437,7 @@ class TossPaymentGatewayAdapterTest {
 		void lookup_whenNotFoundPayment_isNotFound() {
 			server.reply(Reply.of(404, errorBody("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다.")));
 
-			PgLookupResult result = adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.outcome()).isEqualTo(PgLookupResult.Outcome.NOT_FOUND);
 			assertThat(result.gatewayFault()).isFalse();
@@ -449,7 +449,7 @@ class TossPaymentGatewayAdapterTest {
 		void lookup_whenOtherReply_isUnansweredWithoutFault(String description, int status, String body) {
 			server.reply(Reply.of(status, body));
 
-			assertUnanswered(adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST), false);
+			assertUnanswered(adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST), false);
 		}
 
 		@DisplayName("429와 5xx는 답하지 않은 것이고 서킷이 실패로 센다")
@@ -458,7 +458,7 @@ class TossPaymentGatewayAdapterTest {
 		void lookup_whenTooManyRequestsOrServerError_isGatewayFault(int status) {
 			server.reply(Reply.of(status, errorBody("FAILED_INTERNAL_SYSTEM_PROCESSING", "내부 오류")));
 
-			assertUnanswered(adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST), true);
+			assertUnanswered(adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST), true);
 		}
 
 		@DisplayName("연결하지 못하면 답하지 않은 것이고 서킷이 실패로 센다")
@@ -466,19 +466,19 @@ class TossPaymentGatewayAdapterTest {
 		void lookup_whenConnectionFails_isGatewayFault() throws IOException {
 			TossPaymentGatewayAdapter unreachable = adapterFor("http://127.0.0.1:" + closedPort());
 
-			assertUnanswered(unreachable.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST), true);
+			assertUnanswered(unreachable.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST), true);
 		}
 
 		@DisplayName("배치는 회원 요청보다 짧은 읽기 제한 시간으로 끊는다")
 		@Test
 		void lookup_whenBatch_usesShorterReadTimeout() {
-			String done = paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드");
+			String done = paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드");
 			long between = (BATCH_READ_TIMEOUT.toMillis() + READ_TIMEOUT.toMillis()) / 2;
 			server.reply(Reply.of(200, done).delayed(between));
 			server.reply(Reply.of(200, done).delayed(between));
 
-			PgLookupResult member = adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
-			PgLookupResult batch = adapter.lookup(PG_PAYMENT_ID, PgCallSource.BATCH);
+			PgLookupResult member = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
+			PgLookupResult batch = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.BATCH);
 
 			assertThat(member.outcome()).isEqualTo(PgLookupResult.Outcome.FOUND);
 			assertUnanswered(batch, true);
@@ -497,7 +497,7 @@ class TossPaymentGatewayAdapterTest {
 			server.reply(reply);
 
 			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
-			adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertNoSecretInLogs();
 			assertNoPersonalData(record.allowedResponse());
@@ -510,7 +510,7 @@ class TossPaymentGatewayAdapterTest {
 			TossPaymentGatewayAdapter unreachable = adapterFor("http://127.0.0.1:" + closedPort());
 
 			unreachable.approve(payment, AMOUNT);
-			unreachable.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			unreachable.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(logs.list).isNotEmpty();
 			assertNoSecretInLogs();
@@ -519,13 +519,13 @@ class TossPaymentGatewayAdapterTest {
 		@DisplayName("읽기 시간이 초과돼도 로그에 시크릿 키와 그 base64 값이 남지 않는다")
 		@Test
 		void readTimeout_leavesNoSecretInLogs() {
-			Reply slow = Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드"))
+			Reply slow = Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드"))
 				.delayed(READ_TIMEOUT.toMillis() * 3);
 			server.reply(slow);
 			server.reply(slow);
 
 			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
-			adapter.lookup(PG_PAYMENT_ID, PgCallSource.MEMBER_REQUEST);
+			adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(logs.list).isNotEmpty();
 			assertNoSecretInLogs();
@@ -546,12 +546,12 @@ class TossPaymentGatewayAdapterTest {
 
 	static Stream<Arguments> impossibleApprovals() {
 		return Stream.of(
-			Arguments.of("금액 0", paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, 0, 0, "카드")),
-			Arguments.of("금액 음수", paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, -1, -1, "카드")),
-			Arguments.of("금액 없음", paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, null, null, "카드")),
-			Arguments.of("결제 번호 없음", paymentBody("DONE", null, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")),
-			Arguments.of("결제 번호 빈 값", paymentBody("DONE", " ", PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드")),
-			Arguments.of("결제 키 없음", paymentBody("DONE", PAYMENT_KEY, null, AMOUNT, AMOUNT, "카드"))
+			Arguments.of("금액 0", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, 0, 0, "카드")),
+			Arguments.of("금액 음수", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, -1, -1, "카드")),
+			Arguments.of("금액 없음", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, null, null, "카드")),
+			Arguments.of("결제 번호 없음", paymentBody("DONE", null, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")),
+			Arguments.of("결제 번호 빈 값", paymentBody("DONE", " ", PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")),
+			Arguments.of("결제 키 없음", paymentBody("DONE", PAYMENT_NUMBER, null, AMOUNT, AMOUNT, "카드"))
 		);
 	}
 
@@ -566,13 +566,13 @@ class TossPaymentGatewayAdapterTest {
 			Arguments.of("400 본문 없음", 400, ""),
 			Arguments.of("200 읽지 못한 본문", 200, "not-json"),
 			Arguments.of("200 모르는 상태", 200,
-				paymentBody("SOMETHING_NEW", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, null))
+				paymentBody("SOMETHING_NEW", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, null))
 		);
 	}
 
 	static Stream<Arguments> loggedReplies() {
 		return Stream.of(
-			Arguments.of("정상 응답", Reply.of(200, paymentBody("DONE", PAYMENT_KEY, PG_PAYMENT_ID, AMOUNT, AMOUNT, "카드"))),
+			Arguments.of("정상 응답", Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드"))),
 			Arguments.of("해석할 수 없는 응답", Reply.of(200, "{\"mobilePhone\":\"" + PHONE_NUMBER + "\"")),
 			Arguments.of("4xx", Reply.of(400, errorBodyWithPersonalData())),
 			Arguments.of("5xx", Reply.of(500, errorBodyWithPersonalData()))

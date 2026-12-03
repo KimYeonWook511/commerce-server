@@ -22,7 +22,7 @@ class RefundTest {
 			RefundReason.ORDER_CANCELED);
 	}
 
-	@DisplayName("환불 사건을 열면 아직 안 보낸 상태가 되고 시도 번호가 0이다")
+	@DisplayName("환불 사건을 열면 아직 안 보낸 상태가 된다")
 	@Test
 	void open_whenCalled_createsReadyRefundWithoutAttempt() {
 		Refund refund = readyRefund();
@@ -31,7 +31,6 @@ class RefundTest {
 		assertThat(refund.getPaymentId()).isEqualTo(PAYMENT_ID);
 		assertThat(refund.getAmount()).isEqualTo(10_000);
 		assertThat(refund.getReason()).isEqualTo(RefundReason.ORDER_CANCELED);
-		assertThat(refund.getAttemptSeq()).isZero();
 		assertThat(refund.getReconcileCount()).isZero();
 		assertThat(refund.getPgIdempotencyKey()).isNotBlank();
 	}
@@ -46,7 +45,7 @@ class RefundTest {
 		assertThatThrownBy(() -> refund.requireSameRequest(5_000, RefundReason.ORDER_CANCELED))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT.getMessage());
-		assertThatThrownBy(() -> refund.requireSameRequest(10_000, RefundReason.ORDER_NOT_PAYABLE))
+		assertThatThrownBy(() -> refund.requireSameRequest(10_000, RefundReason.ORDER_NOT_INIT))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT.getMessage());
 	}
@@ -69,7 +68,7 @@ class RefundTest {
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_REQUIRED.getMessage());
 
 		assertThatThrownBy(() -> Refund.open(PAYMENT_ID, REFUND_KEY, RefundRequester.SYSTEM, null, 10_000,
-			RefundReason.ORDER_NOT_PAYABLE))
+			RefundReason.ORDER_NOT_INIT))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_REQUIRED.getMessage());
 	}
@@ -79,12 +78,12 @@ class RefundTest {
 	void open_whenCreatedByEitherPath_recordsPredefinedReason() {
 		Refund memberRefund = readyRefund();
 		Refund rejectionRefund = Refund.open(PAYMENT_ID, "RF-ffffffffffffffffffffffffffffffff",
-			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_PAYABLE.name(), 10_000,
-			RefundReason.ORDER_NOT_PAYABLE);
+			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_INIT.name(), 10_000,
+			RefundReason.ORDER_NOT_INIT);
 
 		assertThat(memberRefund.getReason()).isEqualTo(RefundReason.ORDER_CANCELED);
 		assertThat(memberRefund.getRequester()).isEqualTo(RefundRequester.MEMBER);
-		assertThat(rejectionRefund.getReason()).isEqualTo(RefundReason.ORDER_NOT_PAYABLE);
+		assertThat(rejectionRefund.getReason()).isEqualTo(RefundReason.ORDER_NOT_INIT);
 		assertThat(rejectionRefund.getRequester()).isEqualTo(RefundRequester.SYSTEM);
 	}
 

@@ -33,7 +33,7 @@ class PaymentStartPolicyTest {
 	@Test
 	void decide_whenAttemptUnknown_returnsResultPending() {
 		Payment unknown = inProgress();
-		unknown.markUnknown();
+		unknown.markUnknown(false, null);
 
 		assertThat(PaymentStartPolicy.decide(false, Optional.of(unknown), false))
 			.isEqualTo(PaymentStartDecision.RESULT_PENDING);
@@ -56,7 +56,7 @@ class PaymentStartPolicyTest {
 	}
 
 	private Payment ready() {
-		return Payment.start(1L, 1L, PaymentPg.NAVERPAY, "PK-1", "IDEM-1", 10_000);
+		return Payment.start(1L, 1L, PaymentPg.TOSSPAYMENTS, "PK-1", "IDEM-1", 10_000);
 	}
 
 	private Payment inProgress() {

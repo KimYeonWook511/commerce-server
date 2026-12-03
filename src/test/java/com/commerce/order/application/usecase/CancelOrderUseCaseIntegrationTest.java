@@ -1,5 +1,6 @@
 package com.commerce.order.application.usecase;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -267,10 +268,10 @@ class CancelOrderUseCaseIntegrationTest {
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
 		// 결과를 모르는 결제가 활성 슬롯을 쥐고 있어 그 주문에는 다른 결제가 설 수 없다.
-		Payment unknown = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment unknown = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-unknown-" + suffix, "idem-unknown-" + suffix, UNIT_PRICE);
 		unknown.markInProgress("pg-unknown-" + suffix, LocalDateTime.now());
-		unknown.markUnknown();
+		unknown.markUnknown(false, null);
 		paymentPersistence.save(unknown);
 
 		assertThatThrownBy(() ->
@@ -290,11 +291,11 @@ class CancelOrderUseCaseIntegrationTest {
 
 		// 시스템 환불이 요청 키 자리에 담는 값과 같은 문자열을 회원이 보내도 공간이 갈려 있다.
 		cancelOrderUseCase.cancel(fixture.memberId(), fixture.orderId(),
-			RefundReason.ORDER_NOT_PAYABLE.name(), List.of());
+			RefundReason.ORDER_NOT_INIT.name(), List.of());
 
 		Payment payment = paymentPersistence.findById(fixture.paymentId()).orElseThrow();
 		Refund systemRefund = Refund.open(payment.getId(), "RF-system-" + uniqueSuffix,
-			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_PAYABLE.name(), 1, RefundReason.ORDER_NOT_PAYABLE);
+			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_INIT.name(), 1, RefundReason.ORDER_NOT_INIT);
 		refundPersistence.save(systemRefund);
 
 		assertThat(refundPersistence.findAll()).hasSize(2);
@@ -332,7 +333,7 @@ class CancelOrderUseCaseIntegrationTest {
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment inProgress = Payment.start(saved.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment inProgress = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-inprogress-" + suffix, "idem-inprogress-" + suffix, UNIT_PRICE);
 		inProgress.markInProgress("pg-inprogress-" + suffix, LocalDateTime.now());
 		Payment savedPayment = paymentPersistence.save(inProgress);
@@ -360,10 +361,10 @@ class CancelOrderUseCaseIntegrationTest {
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment closed = Payment.start(saved.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment closed = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-closed-" + suffix, "idem-closed-" + suffix, UNIT_PRICE);
 		closed.markInProgress("pg-closed-" + suffix, LocalDateTime.now());
-		closed.fail(PaymentCloseCode.PG_DECLINED, "거절");
+		closed.decline("거절");
 		paymentPersistence.save(closed);
 
 		assertThatThrownBy(() ->
@@ -387,10 +388,10 @@ class CancelOrderUseCaseIntegrationTest {
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment unknown = Payment.start(saved.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment unknown = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-unknown-init-" + suffix, "idem-unknown-init-" + suffix, UNIT_PRICE);
 		unknown.markInProgress("pg-unknown-init-" + suffix, LocalDateTime.now());
-		unknown.markUnknown();
+		unknown.markUnknown(false, null);
 		paymentPersistence.save(unknown);
 
 		// 승인 결과를 모르는 결제를 보는 검사보다 취소 가능 판정이 앞이라, "결제 확인 중"이 아니라 다른
@@ -638,10 +639,10 @@ class CancelOrderUseCaseIntegrationTest {
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Payment payment = Payment.start(savedOrder.getId(), memberId, PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(savedOrder.getId(), memberId, PaymentPg.TOSSPAYMENTS,
 			"PK-" + suffix, "idem-" + suffix, UNIT_PRICE);
 		payment.markInProgress("pg-payment-" + suffix, LocalDateTime.now());
-		payment.succeed(UNIT_PRICE, "pg-tx-" + suffix);
+		payment.succeed(approvalOf(payment, UNIT_PRICE, "pg-tx-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
 
 		return new Fixture(memberId, savedOrder.getId(), savedPayment.getId(), product.getId());
@@ -685,10 +686,10 @@ class CancelOrderUseCaseIntegrationTest {
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
 		int totalPrice = savedOrder.getTotalPrice();
-		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-base-" + suffix, "idem-base-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-base-" + suffix, LocalDateTime.now());
-		payment.succeed(totalPrice, "pg-tx-base-" + suffix);
+		payment.succeed(approvalOf(payment, totalPrice, "pg-tx-base-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
 
 		return new BaseOrder(member.getId(), savedOrder.getId(), savedPayment.getId(),

@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -221,11 +222,11 @@ class CancelPaidOrderServiceIntegrationTest {
 	}
 
 	/** 취소 대상이 되려면 결제가 성공으로 확정돼 승인 금액을 들고 있어야 한다 */
-	private Payment saveSucceededPayment(Order order, Member member, String paymentKey, String pgPaymentId) {
-		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
-			paymentKey, "idem-" + paymentKey, PRODUCT_PRICE * ORDER_QUANTITY);
-		payment.markInProgress(pgPaymentId, LocalDateTime.now());
-		payment.succeed(PRODUCT_PRICE * ORDER_QUANTITY, "pg-tx-" + paymentKey);
+	private Payment saveSucceededPayment(Order order, Member member, String paymentNumber, String pgPaymentKey) {
+		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
+			paymentNumber, "idem-" + paymentNumber, PRODUCT_PRICE * ORDER_QUANTITY);
+		payment.markInProgress(pgPaymentKey, LocalDateTime.now());
+		payment.succeed(approvalOf(payment, PRODUCT_PRICE * ORDER_QUANTITY, "pg-tx-" + paymentNumber));
 		return paymentPersistence.save(payment);
 	}
 }

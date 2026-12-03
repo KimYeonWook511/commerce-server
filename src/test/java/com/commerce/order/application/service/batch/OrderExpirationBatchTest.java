@@ -31,11 +31,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 
 import com.commerce.order.domain.exception.OrderErrorCode;
@@ -81,9 +81,6 @@ class OrderExpirationBatchTest {
 
 	@Autowired
 	private PaymentPersistenceTestSupport paymentPersistence;
-
-	@Autowired
-	private PaymentService paymentService;
 
 	@Autowired
 	private OrderPaymentDeadline orderPaymentDeadline;
@@ -468,7 +465,10 @@ class OrderExpirationBatchTest {
 		Payment unknown = paymentPersistence.save(unknownPayment(order.getId(), member.getId(), "resolved", now));
 		jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
 		assertThat(orderPersistence.getOrderStatusById(order.getId())).isEqualTo(OrderStatus.INIT);
-		paymentService.fail(unknown.getId(), PaymentCloseCode.PG_DECLINED, "거절");
+		Payment resolved = paymentPersistence.findById(unknown.getId()).orElseThrow();
+		resolved.failByLookup(PaymentCloseCode.PG_DECLINED,
+			PgLookupAnswer.notApprovable(resolved.getPaymentNumber(), resolved.getAmount(), "거절"), null);
+		paymentPersistence.save(resolved);
 
 		// when
 		JobExecution nextExecution = jobLauncherTestUtils.launchJob(jobParameters(pastDeadline()));
@@ -563,7 +563,7 @@ class OrderExpirationBatchTest {
 	}
 
 	private Payment readyPayment(Order order, Member member, String suffix) {
-		return Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
+		return Payment.start(order.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-batch-" + suffix, "IDEM-batch-" + suffix, order.getTotalPrice());
 	}
 
@@ -579,10 +579,10 @@ class OrderExpirationBatchTest {
 
 	// 만료 배치가 건너뛰는 기준은 승인을 부른 뒤의 결제가 걸렸는지다. 결과를 모르는 결제가 그 대표 경우다.
 	private Payment unknownPayment(Long orderId, Long memberId, String suffix, LocalDateTime now) {
-		Payment payment = Payment.start(orderId, memberId, PaymentPg.NAVERPAY,
+		Payment payment = Payment.start(orderId, memberId, PaymentPg.TOSSPAYMENTS,
 			"PK-batch-" + suffix, "IDEM-batch-" + suffix, 1000);
 		payment.markInProgress("pg-unknown-" + suffix, now);
-		payment.markUnknown();
+		payment.markUnknown(false, null);
 		return payment;
 	}
 

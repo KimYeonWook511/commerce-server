@@ -37,16 +37,21 @@ class PaymentCloseCodeTest {
 		}
 	}
 
-	@DisplayName("반려의 종결 코드 둘이 승인 반려 두 경우와 그대로 대응한다")
+	@DisplayName("받아들이지 않음의 종결 코드마다 같은 이름의 환불 사유가 있다")
 	@Test
-	void rejectedCloseCodes_matchTheTwoRejectionCases() {
+	void rejectedCloseCodes_eachMapToRefundReasonOfSameName() {
 		List<PaymentCloseCode> rejected = Arrays.stream(PaymentCloseCode.values())
 			.filter(closeCode -> closeCode.closedStatus() == PaymentStatus.REJECTED)
 			.toList();
 
 		assertThat(rejected).containsExactlyInAnyOrder(
 			PaymentCloseCode.AMOUNT_MISMATCH,
-			PaymentCloseCode.ORDER_NOT_PAYABLE
+			PaymentCloseCode.METHOD_NOT_ALLOWED,
+			PaymentCloseCode.ATTEMPT_NOT_PENDING,
+			PaymentCloseCode.ORDER_NOT_INIT
 		);
+		for (PaymentCloseCode closeCode : rejected) {
+			assertThat(RefundReason.ofRejection(closeCode).name()).isEqualTo(closeCode.name());
+		}
 	}
 }

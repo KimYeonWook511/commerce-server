@@ -59,7 +59,7 @@ class RefundRepositoryAdapterIntegrationTest {
 
 	private Refund openedRefund(long paymentId, RefundRequester requester, String idempotencyKey) {
 		return Refund.open(paymentId, newRefundKey(), requester, idempotencyKey, 10_000,
-			requester == RefundRequester.MEMBER ? RefundReason.ORDER_CANCELED : RefundReason.ORDER_NOT_PAYABLE);
+			requester == RefundRequester.MEMBER ? RefundReason.ORDER_CANCELED : RefundReason.ORDER_NOT_INIT);
 	}
 
 	@DisplayName("다른 결제에 같은 환불 요청 멱등키가 오면 각각 만들어진다")
@@ -94,7 +94,7 @@ class RefundRepositoryAdapterIntegrationTest {
 	@Test
 	void save_whenMemberAndSystemUseTheSameKeyString_createsBoth() {
 		long paymentId = ++nextPaymentId;
-		String sharedKey = RefundReason.ORDER_NOT_PAYABLE.name();
+		String sharedKey = RefundReason.ORDER_NOT_INIT.name();
 
 		Refund memberRefund = refundRepository.save(openedRefund(paymentId, RefundRequester.MEMBER, sharedKey));
 		Refund systemRefund = refundRepository.save(openedRefund(paymentId, RefundRequester.SYSTEM, sharedKey));

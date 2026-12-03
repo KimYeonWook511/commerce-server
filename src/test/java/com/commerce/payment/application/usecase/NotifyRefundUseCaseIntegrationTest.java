@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -93,7 +94,7 @@ class NotifyRefundUseCaseIntegrationTest {
 		notifyRefundUseCase.notifyStalled();
 
 		then(notificationPort).should()
-			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentKey()), any(String.class));
+			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentNumber()), any(String.class));
 		assertThat(reload(refund).getLastNotifyAt()).isNotNull();
 	}
 
@@ -189,9 +190,9 @@ class NotifyRefundUseCaseIntegrationTest {
 	private Payment savePayment() {
 		int suffix = ++uniqueSuffix;
 		Payment payment = Payment.start(
-			100L + suffix, 200L + suffix, PaymentPg.NAVERPAY, "PK-" + suffix, "idem-" + suffix, AMOUNT);
+			100L + suffix, 200L + suffix, PaymentPg.TOSSPAYMENTS, "PK-" + suffix, "idem-" + suffix, AMOUNT);
 		payment.markInProgress("pg-payment-" + suffix, LocalDateTime.now());
-		payment.succeed(AMOUNT, "pg-tx-" + suffix);
+		payment.succeed(approvalOf(payment, AMOUNT, "pg-tx-" + suffix));
 		return paymentPersistence.save(payment);
 	}
 

@@ -84,10 +84,10 @@ class TossPaymentGatewayAdapterSandboxTest {
 		return new TossPaymentGatewayAdapter(new TossClient(properties), new ObjectMapper());
 	}
 
-	private static Payment payment(String pgPaymentId) {
-		String paymentKey = "SANDBOX-" + UUID.randomUUID();
-		Payment payment = Payment.start(1L, 1L, PaymentPg.NAVERPAY, paymentKey, paymentKey, AMOUNT);
-		payment.markInProgress(pgPaymentId, LocalDateTime.now());
+	private static Payment payment(String pgPaymentKey) {
+		String paymentNumber = "SANDBOX-" + UUID.randomUUID();
+		Payment payment = Payment.start(1L, 1L, PaymentPg.TOSSPAYMENTS, paymentNumber, paymentNumber, AMOUNT);
+		payment.markInProgress(pgPaymentKey, LocalDateTime.now());
 		return payment;
 	}
 

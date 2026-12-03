@@ -52,7 +52,7 @@ class PaymentControllerTest {
 	private static final String REQUEST_BODY = """
 		{
 		  "orderId": 1,
-		  "provider": "NAVERPAY"
+		  "provider": "TOSSPAYMENTS"
 		}
 		""";
 
@@ -178,7 +178,7 @@ class PaymentControllerTest {
 		stubForValidToken();
 		String requestBody = """
 			{
-			  "provider": "NAVERPAY"
+			  "provider": "TOSSPAYMENTS"
 			}
 			""";
 
