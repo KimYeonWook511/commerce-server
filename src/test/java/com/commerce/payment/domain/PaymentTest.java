@@ -453,54 +453,6 @@ class PaymentTest {
 		assertThat(payment.getRefundSucceededAmount()).isZero();
 	}
 
-	@DisplayName("성공으로 끝난 환불도 한도를 계속 잡아 남은 금액을 넘는 요청이 거절된다")
-	@Test
-	void openRefund_whenSucceededRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund succeeded = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		succeeded.markInProgress(NOW);
-		succeeded.complete("pg-refund-tx-1");
-		payment.recordRefundSuccess(succeeded.getAmount());
-
-		// 한도는 돌려주기로 한 금액만 읽는다. 성공한 몫을 풀어 주면 이미 나간 돈만큼 새 환불이 끼어든다.
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
-
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-	}
-
-	@DisplayName("결과를 모르는 환불도 한도를 잡고 있어 남은 금액을 넘는 요청이 거절된다")
-	@Test
-	void openRefund_whenPendingRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund pending = payment.openRefund(Optional.empty(), 6_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		pending.markInProgress(NOW);
-		pending.markUnknown();
-
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 5_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
-	}
-
-	@DisplayName("자동 처리가 멈춘 환불도 한도를 잡고 있다")
-	@Test
-	void openRefund_whenManualReviewRefundOccupiesLimit_throws() {
-		Payment payment = approvedPayment(10_000);
-		Refund stuck = payment.openRefund(Optional.empty(), 6_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		stuck.markInProgress(NOW);
-		stuck.flagForReview(RefundReviewCode.CANCEL_NOT_ALLOWED, "취소 불가");
-
-		// 상태로 예외를 두면 아직 돌려주지도 않은 금액만큼 새 환불이 끼어든다.
-		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
-	}
-
 	@DisplayName("전액이 이미 환불된 결제에는 금액이 얼마든 더 환불할 수 없다")
 	@Test
 	void openRefund_whenFullyRefunded_throws() {
@@ -638,73 +590,17 @@ class PaymentTest {
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(10_000);
 	}
 
-	// ── 환불 성공을 결제가 받아들인다 ───────────────────────────
-
-	@DisplayName("환불 성공을 받아들이면 실제로 돌아간 금액만 오르고 돌려주기로 한 금액은 그대로다")
-	@Test
-	void recordRefundSuccess_whenRefundIsOpen_raisesSucceededAmountOnly() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		payment.recordRefundSuccess(3_000);
-
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-	}
-
-	@DisplayName("종결된 결제도 환불 성공을 받아들인다 — 반려는 환불을 먼저 열고 그 뒤에 결제를 닫는다")
-	@Test
-	void recordRefundSuccess_whenPaymentAlreadyClosed_stillRecords() {
-		Payment payment = pendingPaymentWithApproval(10_000);
-		payment.openRejectionRefund(Optional.empty(), RefundReason.ORDER_NOT_PAYABLE);
-		payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
-
-		payment.recordRefundSuccess(10_000);
-
-		// 상태로 막으면 반려 환불의 성공이 반영되지 않고 그 예외는 흐름이 흡수해 조용히 사라진다.
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(10_000);
-	}
-
-	@DisplayName("받아들일 금액이 0 이하이면 실제로 돌아간 금액을 올리지 않는다")
-	@Test
-	void recordRefundSuccess_whenAmountIsNotPositive_throws() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-
-		// 이 자리는 환불을 만드는 관문을 지나지 않아 그 관문의 금액 검사가 뒤에 서 주지 않는다.
-		assertThatThrownBy(() -> payment.recordRefundSuccess(0))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN.getMessage());
-		assertThat(payment.getRefundSucceededAmount()).isZero();
-	}
-
-	@DisplayName("실제로 돌아간 금액이 돌려주기로 한 금액을 넘게 되는 성공은 거부한다")
-	@Test
-	void recordRefundSuccess_whenItWouldExceedOpenedAmount_throws() {
-		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		payment.recordRefundSuccess(3_000);
-
-		// 넘는다는 것은 저장된 두 금액이 이미 어긋났다는 뜻이라 조용히 더하지 않는다.
-		assertThatThrownBy(() -> payment.recordRefundSuccess(1))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN.getMessage());
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
-	}
-
 	@DisplayName("결제 자신의 종결 전이는 두 금액을 바꾸지 않는다")
 	@Test
 	void reject_whenRefundIsOpen_leavesBothRefundAmounts() {
 		Payment payment = pendingPaymentWithApproval(10_000);
 		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		payment.recordRefundSuccess(3_000);
 
 		payment.reject(PaymentCloseCode.ORDER_NOT_PAYABLE, "이미 취소된 주문");
 
 		// 두 금액은 상태와 직교한다. 종결됐는지는 얼마가 열렸고 얼마가 돌아갔는지와 무관하다.
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(3_000);
-		assertThat(payment.getRefundSucceededAmount()).isEqualTo(3_000);
+		assertThat(payment.getRefundSucceededAmount()).isZero();
 	}
 
 	@DisplayName("어느 전이를 거치든 상태와 활성 슬롯이 어긋나지 않는다")

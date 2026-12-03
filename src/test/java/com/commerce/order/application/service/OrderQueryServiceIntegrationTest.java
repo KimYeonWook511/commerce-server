@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -226,7 +227,8 @@ class OrderQueryServiceIntegrationTest {
 		Order order = saveOrder(memberId, product("상품"));
 		Payment payment = succeededPayment(order);
 		payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "refund-" + order.getId());
-		payment.recordRefundSuccess(4_000);
+		// 환불을 결제사로 보내는 코드가 없어 돌아간 금액은 직접 담는다.
+		ReflectionTestUtils.setField(payment, "refundSucceededAmount", 4_000);
 		paymentRepository.save(payment);
 
 		OrderDetailResult result = orderQueryService.getMyOrder(memberId, order.getId());

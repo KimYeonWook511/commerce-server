@@ -44,7 +44,6 @@ import com.commerce.payment.application.port.dto.PgHistoryEntryType;
 import com.commerce.payment.application.port.dto.PgHistoryResult;
 import com.commerce.payment.application.port.dto.PgHistoryScope;
 import com.commerce.payment.application.port.dto.PgOutcome;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
@@ -494,15 +493,14 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		assertThat(reload(remaining).getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 	}
 
-	// ── 반려 환불의 출처 ─────────────────────────────────────────
+	// ── 반려 환불 ────────────────────────────────────────────────
 
-	@DisplayName("서킷이 열려 있어도 이력으로 확정하다 주문을 받을 수 없어 반려한 결제의 환불은 배치 출처로 결제사에 나가고 서킷 상태와 센 결과 수는 그대로다")
+	@DisplayName("서킷이 열려 있어도 이력으로 확정하다 주문을 받을 수 없어 반려한 결제의 환불은 접수만 되고 서킷 상태와 센 결과 수는 그대로다")
 	@Test
-	void reconcile_whenCircuitOpenAndHistoryApprovalRejected_sendsRefundAsBatch() {
+	void reconcile_whenCircuitOpenAndHistoryApprovalRejected_onlyReceivesRefund() {
 		// Given
 		Fixture fixture = unknownPaymentOnCanceledOrder();
 		givenHistory(PgHistoryResult.succeeded(List.of(approvalEntry(fixture, fixture.amount())), "성공"));
-		givenRefundSucceeds();
 		circuitBreaker.transitionToOpenState();
 		CircuitSnapshot before = CircuitSnapshot.of(circuitBreaker);
 
@@ -510,17 +508,16 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		reconcilePaymentUseCase.reconcile();
 
 		// Then
-		assertRejectedAndRefundedAsBatch(fixture, before);
+		assertRejectedAndRefundReceived(fixture, before);
 	}
 
-	@DisplayName("서킷이 열려 있어도 승인 재요청으로 확정하다 주문을 받을 수 없어 반려한 결제의 환불은 배치 출처로 결제사에 나가고 서킷 상태와 센 결과 수는 그대로다")
+	@DisplayName("서킷이 열려 있어도 승인 재요청으로 확정하다 주문을 받을 수 없어 반려한 결제의 환불은 접수만 되고 서킷 상태와 센 결과 수는 그대로다")
 	@Test
-	void reconcile_whenCircuitOpenAndReapprovalRejected_sendsRefundAsBatch() {
+	void reconcile_whenCircuitOpenAndReapprovalRejected_onlyReceivesRefund() {
 		// Given
 		Fixture fixture = unknownPaymentOnCanceledOrder();
 		givenHistory(PgHistoryResult.succeeded(List.of(), "성공"));
 		givenApproveSucceeded(fixture);
-		givenRefundSucceeds();
 		circuitBreaker.transitionToOpenState();
 		CircuitSnapshot before = CircuitSnapshot.of(circuitBreaker);
 
@@ -528,7 +525,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		reconcilePaymentUseCase.reconcile();
 
 		// Then
-		assertRejectedAndRefundedAsBatch(fixture, before);
+		assertRejectedAndRefundReceived(fixture, before);
 	}
 
 	// ── 픽스처 ───────────────────────────────────────────────────
@@ -556,19 +553,13 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		});
 	}
 
-	private void givenRefundSucceeds() {
-		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.succeeded("pg-cancel-tx-1", "성공", respondedRecord("Success")));
-	}
-
-	private void assertRejectedAndRefundedAsBatch(Fixture fixture, CircuitSnapshot before) {
+	private void assertRejectedAndRefundReceived(Fixture fixture, CircuitSnapshot before) {
 		Payment rejected = reload(fixture);
 		assertThat(rejected.getStatus()).isEqualTo(PaymentStatus.REJECTED);
 		assertThat(rejected.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_NOT_PAYABLE);
-		then(paymentGatewayPort).should(times(1)).refund(any(), any(), eq(PgCallSource.BATCH));
 		List<Refund> refunds = refundPersistence.findAll();
 		assertThat(refunds).hasSize(1);
-		assertThat(refunds.get(0).getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+		assertThat(refunds.get(0).getStatus()).isEqualTo(RefundStatus.READY);
 		assertThat(CircuitSnapshot.of(circuitBreaker)).isEqualTo(before);
 	}
 

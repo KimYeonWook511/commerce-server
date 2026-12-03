@@ -58,6 +58,7 @@ import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
@@ -286,6 +287,8 @@ class RequestApprovalUseCaseIntegrationTest {
 		assertThat(refunds.get(0).getRequester()).isEqualTo(RefundRequester.SYSTEM);
 		assertThat(refunds.get(0).getReason()).isEqualTo(RefundReason.ORDER_NOT_PAYABLE);
 		assertThat(refunds.get(0).getAmount()).isEqualTo(fixture.amount());
+		// 환불은 접수까지만 하고 결제사로 보내지 않는다.
+		assertThat(refunds.get(0).getStatus()).isEqualTo(RefundStatus.READY);
 
 		// 잘못된 승인을 되돌리는 것은 돈을 되돌리는 일이라 주문 품목을 건드리지 않는다. 회원이 그 품목을
 		// 취소한 적이 없으므로 취소수량이 오르면 남은 잔여가 사라져 실제 취소가 막힌다.

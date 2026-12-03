@@ -80,8 +80,7 @@ public class CancelPaidOrderService {
 			}
 			log.info("같은 요청 키의 환불이 이미 있어 앞선 취소 결과를 돌려준다 orderId={} refundId={}",
 				orderId, previous.getId());
-			return CancelPaidOrderResult.replayed(
-				order, refunded, previous, refunded.remainingRefundableAmount());
+			return CancelPaidOrderResult.replayed(order, previous, refunded.remainingRefundableAmount());
 		}
 
 		order.checkCancellable();
@@ -121,7 +120,7 @@ public class CancelPaidOrderService {
 		log.info("결제된 주문 취소 접수 orderId={} memberId={} paymentId={} refundId={} refundAmount={} lineCount={}",
 			orderId, memberId, payment.getId(), savedRefund.getId(), savedRefund.getAmount(), plan.lines().size());
 
-		return CancelPaidOrderResult.accepted(order, payment, savedRefund, payment.remainingRefundableAmount());
+		return CancelPaidOrderResult.accepted(order, savedRefund, payment.remainingRefundableAmount());
 	}
 
 	/**
@@ -158,20 +157,16 @@ public class CancelPaidOrderService {
 	 *
 	 * @param remainingAmount 앞으로 더 취소할 수 있는 금액. 승인 금액에서 돌려주기로 한 금액을 뺀 값이며,
 	 *                        한도를 재는 것과 같은 계산이라 응답이 그것을 그대로 쓴다
-	 * @param replayed        같은 요청 키의 환불이 이미 있어 앞선 결과를 그대로 돌려준 것인지. 참이면
-	 *                        결제사를 부르지 않는다 — 그 환불은 이미 자기 경로로 나가 있다
+	 * @param replayed        같은 요청 키의 환불이 이미 있어 앞선 결과를 그대로 돌려준 것인지
 	 */
-	public record CancelPaidOrderResult(
-		Order order, Payment payment, Refund refund, int remainingAmount, boolean replayed) {
+	public record CancelPaidOrderResult(Order order, Refund refund, int remainingAmount, boolean replayed) {
 
-		public static CancelPaidOrderResult accepted(
-			Order order, Payment payment, Refund refund, int remainingAmount) {
-			return new CancelPaidOrderResult(order, payment, refund, remainingAmount, false);
+		public static CancelPaidOrderResult accepted(Order order, Refund refund, int remainingAmount) {
+			return new CancelPaidOrderResult(order, refund, remainingAmount, false);
 		}
 
-		public static CancelPaidOrderResult replayed(
-			Order order, Payment payment, Refund refund, int remainingAmount) {
-			return new CancelPaidOrderResult(order, payment, refund, remainingAmount, true);
+		public static CancelPaidOrderResult replayed(Order order, Refund refund, int remainingAmount) {
+			return new CancelPaidOrderResult(order, refund, remainingAmount, true);
 		}
 	}
 }

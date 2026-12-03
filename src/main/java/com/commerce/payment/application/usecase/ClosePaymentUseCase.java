@@ -6,9 +6,7 @@ import com.commerce.common.exception.ErrorCode;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.payment.application.dto.ApprovalOutcome;
 import com.commerce.payment.application.dto.RejectionAnomaly;
-import com.commerce.payment.application.dto.RejectionResult;
 import com.commerce.payment.application.port.NotificationPort;
-import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
@@ -16,34 +14,30 @@ import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 승인이 났는데 우리가 그 결제를 이어갈 수 없을 때 결제를 종결한다. 승인 요청 흐름과 대사가 이 자리를
  * 공유하므로 종결 코드가 한 벌만 존재한다.
  *
- * <p>반려는 되돌릴 환불까지 따르고, 무엇 때문에 반려하는지가 환불 사유로 갈린다. 결제 키가 어긋난
+ * <p>반려는 되돌릴 환불을 접수까지 하고, 무엇 때문에 반려하는지가 환불 사유로 갈린다. 결제 키가 어긋난
  * 경우만 환불을 만들지 않는다 — 나간 돈은 그 키의 주인 것이라 우리가 되돌릴 대상이 아니다.
  *
  * <p>트랜잭션을 열지 않는다. 종결마다 단위작업 하나가 커밋되고, 통지는 그 커밋 뒤에 나간다.
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ClosePaymentUseCase {
 
 	private final PaymentService paymentService;
-	private final ExecuteRefundUseCase executeRefundUseCase;
 	private final NotificationPort notificationPort;
 
 	/** 결제사가 승인한 금액이 우리가 기록한 결제 금액과 다르다. 되돌릴 금액은 결제사가 승인한 쪽이다 */
 	public ApprovalOutcome rejectAmountMismatch(
 		Payment payment,
 		int approvedAmount,
-		String pgTransactionId,
-		PgCallSource source
+		String pgTransactionId
 	) {
-		RejectionResult result = paymentService.reject(
+		RejectionAnomaly anomaly = paymentService.reject(
 			payment.getId(),
 			PaymentCloseCode.AMOUNT_MISMATCH,
 			"승인 금액 " + approvedAmount + ", 주문 금액 " + payment.getAmount(),
@@ -51,8 +45,7 @@ public class ClosePaymentUseCase {
 			pgTransactionId,
 			RefundReason.AMOUNT_MISMATCH
 		);
-		notifyIfAnomalous(payment, result.anomaly());
-		sendRefund(payment, result, source);
+		notifyIfAnomalous(payment, anomaly);
 		return ApprovalOutcome.rejected(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH);
 	}
 
@@ -64,10 +57,9 @@ public class ClosePaymentUseCase {
 		Payment payment,
 		ErrorCode orderErrorCode,
 		int approvedAmount,
-		String pgTransactionId,
-		PgCallSource source
+		String pgTransactionId
 	) {
-		RejectionResult result = paymentService.reject(
+		RejectionAnomaly anomaly = paymentService.reject(
 			payment.getId(),
 			PaymentCloseCode.ORDER_NOT_PAYABLE,
 			"주문 상태로 확정할 수 없다: " + orderErrorCode.getCode(),
@@ -75,8 +67,7 @@ public class ClosePaymentUseCase {
 			pgTransactionId,
 			RefundReason.ORDER_NOT_PAYABLE
 		);
-		notifyIfAnomalous(payment, result.anomaly());
-		sendRefund(payment, result, source);
+		notifyIfAnomalous(payment, anomaly);
 		return ApprovalOutcome.rejected(toMemberFacingCode(orderErrorCode));
 	}
 
@@ -96,25 +87,6 @@ public class ClosePaymentUseCase {
 			"승인 응답의 결제 키가 다르다 responsePaymentKey=" + responsePaymentKey + " pgPaymentId=" + pgPaymentId
 		);
 		return ApprovalOutcome.rejected(PaymentErrorCode.PAYMENT_KEY_MISMATCH);
-	}
-
-	/**
-	 * 반려가 만든 환불을 커밋 뒤에 결제사로 보낸다. 이 호출이 실패해도 환불은 접수 상태로 남아 발송
-	 * 배치가 다시 보내므로, 반려 자체의 결과를 흔들지 않는다.
-	 *
-	 * <p>회원의 승인 요청과 결제 대사가 이 반려를 함께 쓰고, 어느 흐름인지는 부른 쪽만 알아 출처를 받아
-	 * 넘긴다. 회원 요청이면 회원이 화면에서 기다리는 자리라 서킷을 거치고, 결제 대사면 배치용 제한
-	 * 시간으로 서킷 없이 보낸다.
-	 */
-	private void sendRefund(Payment payment, RejectionResult result, PgCallSource source) {
-		result.refundToSend().ifPresent(refund -> {
-			try {
-				executeRefundUseCase.send(payment, refund, source);
-			} catch (RuntimeException ex) {
-				log.error("반려 환불을 보내지 못해 발송 배치에 맡긴다 paymentId={} refundId={}",
-					payment.getId(), refund.getId(), ex);
-			}
-		});
 	}
 
 	/**

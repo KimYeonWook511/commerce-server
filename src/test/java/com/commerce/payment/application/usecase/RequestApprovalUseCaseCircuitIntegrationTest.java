@@ -55,8 +55,6 @@ import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.PgErrorType;
-import com.commerce.payment.domain.Refund;
-import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
@@ -600,46 +598,6 @@ class RequestApprovalUseCaseCircuitIntegrationTest {
 			.hasMessage(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE.getMessage());
 	}
 
-	// ── 승인 반려의 환불 ─────────────────────────────────────────
-
-	@DisplayName("승인 응답을 받은 뒤 서킷이 열리면 주문을 받을 수 없어 반려한 결제의 환불을 결제사에 보내지 않고 반려 응답은 그대로이며 환불은 접수 상태·시도 번호 0으로 남는다")
-	@Test
-	void approve_whenCircuitOpensBeforeRefundOfOrderNotPayableRejection_leavesRefundReady() {
-		// Given
-		Fixture fixture = readyPaymentOnCanceledOrder();
-		givenApproveSucceededThenCircuitOpens(fixture.payment().getAmount());
-
-		// When
-		assertThatThrownBy(() -> approve(fixture))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_APPROVAL_FAILED.getMessage());
-
-		// Then
-		Payment payment = reload(fixture);
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
-		assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_NOT_PAYABLE);
-		assertRefundLeftReadyWithoutCall();
-	}
-
-	@DisplayName("승인 응답을 받은 뒤 서킷이 열리면 금액이 어긋나 반려한 결제의 환불을 결제사에 보내지 않고 반려 응답은 그대로이며 환불은 접수 상태·시도 번호 0으로 남는다")
-	@Test
-	void approve_whenCircuitOpensBeforeRefundOfAmountMismatchRejection_leavesRefundReady() {
-		// Given
-		Fixture fixture = readyPayment();
-		givenApproveSucceededThenCircuitOpens(fixture.payment().getAmount() + 2_000);
-
-		// When
-		assertThatThrownBy(() -> approve(fixture))
-			.isInstanceOf(PaymentException.class)
-			.hasMessage(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH.getMessage());
-
-		// Then
-		Payment payment = reload(fixture);
-		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
-		assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.AMOUNT_MISMATCH);
-		assertRefundLeftReadyWithoutCall();
-	}
-
 	// ── 픽스처 ───────────────────────────────────────────────────
 
 	private ApprovalResult approve(Fixture fixture) {
@@ -677,30 +635,6 @@ class RequestApprovalUseCaseCircuitIntegrationTest {
 		};
 	}
 
-	/**
-	 * 승인 호출이 나가 있는 사이 다른 호출들의 실패로 서킷이 열리고, 결제사는 승인을 돌려준다. 승인 허락은
-	 * 이 응답으로 결과를 알리므로, 뒤이은 반려 환불은 열린 서킷에 새 허락을 받아야 한다.
-	 */
-	private void givenApproveSucceededThenCircuitOpens(int approvedAmount) {
-		given(paymentGatewayPort.approve(any(Payment.class))).willAnswer(invocation -> {
-			circuitBreaker.transitionToOpenState();
-			Payment payment = invocation.getArgument(0);
-			return PgApproveResult.succeeded(
-				payment.getPaymentKey(), String.valueOf(payment.getMemberId()), approvedAmount, "hist-1", "성공",
-				respondedRecord("Success"));
-		});
-	}
-
-	private void assertRefundLeftReadyWithoutCall() {
-		then(paymentGatewayPort).should(never()).refund(any(), any(), any());
-		List<Refund> refunds = refundPersistence.findAll();
-		assertThat(refunds).hasSize(1);
-		assertThat(refunds.get(0).getStatus()).isEqualTo(RefundStatus.READY);
-		assertThat(refunds.get(0).getAttemptSeq()).isZero();
-		// 승인 호출의 기록 한 건만 남는다.
-		assertThat(pgCallLogPersistence.findAll()).hasSize(1);
-	}
-
 	private void givenHistory(PgHistoryResult history) {
 		given(paymentGatewayPort.readHistory(any(Payment.class), any(PgHistoryScope.class), any())).willReturn(history);
 	}
@@ -719,15 +653,6 @@ class RequestApprovalUseCaseCircuitIntegrationTest {
 		Payment payment = Payment.start(order.getId(), member.getId(), PaymentPg.NAVERPAY,
 			"PAY-CB-" + (++uniqueSuffix), "idem-cb-" + uniqueSuffix, order.getTotalPrice());
 		return new Fixture(member, order, paymentPersistence.save(payment));
-	}
-
-	/** 주문 만료가 남기는 것과 같은 취소 상태의 주문에 승인 전 결제가 서 있다 */
-	private Fixture readyPaymentOnCanceledOrder() {
-		Fixture fixture = readyPayment();
-		Order order = orderPersistence.findById(fixture.order().getId()).orElseThrow();
-		order.cancelBeforePayment();
-		orderPersistence.saveAndFlush(order);
-		return fixture;
 	}
 
 	private Member saveMember() {

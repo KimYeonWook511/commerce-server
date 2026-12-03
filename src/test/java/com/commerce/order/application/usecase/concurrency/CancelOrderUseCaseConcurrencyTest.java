@@ -1,8 +1,6 @@
 package com.commerce.order.application.usecase.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -12,11 +10,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,11 +32,8 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.PaymentGatewayPort;
-import com.commerce.payment.application.port.dto.PgCallRecord;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
-import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -57,7 +50,7 @@ import com.commerce.support.TestcontainersSupport;
  * 방어의 전부라 실제 Redis와 실제 DB 위에서만 거동이 재현된다.
  *
  * <p>어느 쪽이 이기는지는 단언하지 않는다. 승자는 타이밍에 달려 있고, 지켜야 하는 것은 "환불 사건이
- * 하나", "결제사에 취소가 한 번만 나간다"라는 불변식이다.
+ * 하나"라는 불변식이다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -108,24 +101,12 @@ class CancelOrderUseCaseConcurrencyTest {
 	@Autowired
 	private StockPersistenceTestSupport stockPersistence;
 
-	private final AtomicInteger refundCalls = new AtomicInteger();
-
 	private static int uniqueSuffix = 0;
 
 	@DynamicPropertySource
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
-	}
-
-	@BeforeEach
-	void stubGateway() {
-		refundCalls.set(0);
-		given(paymentGatewayPort.refund(any(), any(), any())).willAnswer(invocation -> {
-			refundCalls.incrementAndGet();
-			return PgRefundResult.succeeded("pg-cancel-tx", "성공",
-				new PgCallRecord(PgErrorType.NONE, "Success", 200, "{}"));
-		});
 	}
 
 	@AfterEach
@@ -147,11 +128,10 @@ class CancelOrderUseCaseConcurrencyTest {
 		assertThat(outcome.successes).isNotEmpty();
 		assertThat(outcome.unexpected).isEmpty();
 		assertThat(refundPersistence.findAll()).hasSize(1);
-		assertThat(refundCalls.get()).isEqualTo(1);
 		assertThat(orderPersistence.getOrderStatusById(fixture.orderId())).isEqualTo(OrderStatus.CANCELED);
 	}
 
-	@DisplayName("주문 취소가 서로 다른 멱등키로 동시에 두 번 와도 환불이 하나이고 결제사에 한 번만 나간다")
+	@DisplayName("주문 취소가 서로 다른 멱등키로 동시에 두 번 와도 환불이 하나다")
 	@Test
 	void cancel_whenTwoRequestsRaceOnSameOrder_createsSingleRefund() throws InterruptedException {
 		Fixture fixture = paidOrder();
@@ -162,7 +142,6 @@ class CancelOrderUseCaseConcurrencyTest {
 		assertThat(outcome.successes).isNotEmpty();
 		assertThat(outcome.unexpected).isEmpty();
 		assertThat(refundPersistence.findAll()).hasSize(1);
-		assertThat(refundCalls.get()).isEqualTo(1);
 
 		// 돌려주기로 한 금액이 승인 금액을 넘지 않는다.
 		Payment payment = paymentPersistence.findById(fixture.paymentId()).orElseThrow();

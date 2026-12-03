@@ -36,19 +36,12 @@ public class PaymentPolicyConfig {
 			reconcileBacklogThreshold);
 	}
 
-	/**
-	 * 대사 유예만 결제와 다른 키에서 읽는다. 겹쳐 전송됐을 때 치르는 대가가 달라 환불에 여유를 더 두기
-	 * 때문이며, 다시 집는 간격과 통지 시간은 같은 키를 읽어 결제와 한 표를 쓴다.
-	 */
+	/** 통지 시간은 결제와 같은 키를 읽어 한 표를 쓴다 */
 	@Bean
 	public RefundPostProcessPolicy refundPostProcessPolicy(
-		@Value("${payment.postprocess.refund.reconcile.grace}") Duration reconcileGrace,
-		@Value("${payment.postprocess.reconcile.intervals}") List<Duration> reconcileIntervals,
 		@Value("${payment.postprocess.notify.escalation}") Duration notifyEscalation,
-		@Value("${payment.postprocess.notify.interval}") Duration notifyInterval,
-		@Value("${payment.postprocess.reconcile.backlog-threshold}") int reconcileBacklogThreshold
+		@Value("${payment.postprocess.notify.interval}") Duration notifyInterval
 	) {
-		return new RefundPostProcessPolicy(
-			reconcileGrace, reconcileIntervals, notifyEscalation, notifyInterval, reconcileBacklogThreshold);
+		return new RefundPostProcessPolicy(notifyEscalation, notifyInterval);
 	}
 }

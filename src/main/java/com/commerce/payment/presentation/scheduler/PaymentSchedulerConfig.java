@@ -20,9 +20,8 @@ import org.springframework.scheduling.TaskScheduler;
  * 도메인 정책을 등록하는 자리에 섞으면 그 자리의 뜻이 흐려진다.
  *
  * <p>그 안에서 대사를 다시 나눈다. 대사는 한 주기에 대상을 다 처리하므로 밀린 만큼 스레드를 오래 잡는데,
- * 같은 풀에 두면 그동안 환불 발송이 스레드를 얻지 못한다. 발송이 멈추면 접수된 환불이 안 나가 회원 돈이
- * 그대로 묶인다. 주기 실행은 자기 자신이 겹치지는 않지만 그것이 다른 진입점의 굶주림까지 막아 주지는
- * 않는다.
+ * 같은 풀에 두면 그동안 통지가 스레드를 얻지 못해 운영자가 쌓인 환불과 결제를 모른다. 주기 실행은 자기
+ * 자신이 겹치지는 않지만 그것이 다른 진입점의 굶주림까지 막아 주지는 않는다.
  */
 @Configuration
 public class PaymentSchedulerConfig {
@@ -46,10 +45,6 @@ public class PaymentSchedulerConfig {
 		return builder.poolSize(poolSize).threadNamePrefix("payment-postprocess-").build();
 	}
 
-	/**
-	 * 결제 대사와 환불 대사가 서로도 밀리지 않을 만큼 둔다. 하나로 줄이면 결제 대사가 오래 도는 동안
-	 * 환불 회수가 통째로 멈추는데, 그쪽은 이미 나간 돈을 되돌리는 자리라 결제 대사에 밀려서는 안 된다.
-	 */
 	@Bean(RECONCILE_SCHEDULER_BEAN)
 	public TaskScheduler paymentReconcileTaskScheduler(
 		ThreadPoolTaskSchedulerBuilder builder,

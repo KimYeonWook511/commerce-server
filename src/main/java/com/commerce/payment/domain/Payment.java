@@ -112,13 +112,8 @@ public class Payment extends BaseTimeEntity {
 	private int refundOpenedAmount;
 
 	/**
-	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이며 줄지 않는다.
-	 * 구조상 {@code refundOpenedAmount} 이하다 — 환불 하나가 열릴 때 그쪽이 오르고, 그 환불이 성공할
-	 * 때 같은 금액만큼 이쪽이 오른다.
-	 *
-	 * <p>세는 것은 결제사가 확정했다고 답한 돈이지 실제로 나간 돈이 아니다. 운영자가 결제사 콘솔에서
-	 * 직접 처리한 건은 안 들어오고, 결제사가 곧 자동으로 다시 처리한다고 답한 건은 돈이 나가기 전에
-	 * 들어온다. 어긋나는 방향이 하나가 아니므로 읽는 쪽이 한쪽을 가정하면 안 된다.
+	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이다. 환불을 결제사로 보내지
+	 * 않으므로 이 값을 올리는 곳이 없다.
 	 */
 	@Column(name = "refund_succeeded_amount", nullable = false)
 	private int refundSucceededAmount;
@@ -425,25 +420,6 @@ public class Payment extends BaseTimeEntity {
 		}
 		this.approvedAmount = approvedAmount;
 		this.pgTransactionId = pgTransactionId;
-	}
-
-	/**
-	 * 환불 하나가 성공했다는 사실을 결제 행에 남긴다. 실제로 돌아간 금액이 그 금액만큼 오르며, 이 값을
-	 * 바꾸는 길은 여기뿐이다.
-	 *
-	 * <p>결제 상태를 조건으로 삼지 않는다. 승인 반려는 환불을 먼저 열고 그 뒤에 결제를 종결하므로
-	 * 종결된 결제에 열린 환불이 딸린 상태가 정상이고, 상태로 막으면 그 환불의 성공이 반영되지 않은 채
-	 * 부르는 흐름에 흡수되어 조용히 사라진다.
-	 *
-	 * <p>금액이 0보다 큰지도 함께 본다. 이 자리는 환불을 만드는 관문을 지나지 않아 그 관문의 금액
-	 * 검사가 뒤에 서 주지 않는다. 어느 쪽을 어겼든 구조상 나올 수 없는 값이며, 그때는 저장된 두 금액이
-	 * 이미 어긋났다는 뜻이라 조용히 더하지 않고 거부한다.
-	 */
-	public void recordRefundSuccess(int amount) {
-		if (amount <= 0 || this.refundSucceededAmount + amount > this.refundOpenedAmount) {
-			throw new PaymentException(PaymentErrorCode.REFUND_SUCCEEDED_AMOUNT_INVARIANT_BROKEN);
-		}
-		this.refundSucceededAmount += amount;
 	}
 
 	/**

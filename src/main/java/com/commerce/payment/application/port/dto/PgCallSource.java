@@ -11,8 +11,8 @@ package com.commerce.payment.application.port.dto;
  */
 public enum PgCallSource {
 
-	/** 주문 취소·승인 반려처럼 회원 요청 흐름 안에서 부른다 */
+	/** 회원 요청 흐름 안에서 부른다 */
 	MEMBER_REQUEST,
-	/** 발송 배치와 대사가 부른다. 회원이 기다리지 않으므로 더 짧게 끊는다 */
+	/** 대사가 부른다. 회원이 기다리지 않으므로 더 짧게 끊는다 */
 	BATCH
 }

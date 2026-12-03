@@ -18,20 +18,14 @@ import com.commerce.order.domain.OrderCancelLine;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.OrderIdempotencyStoreUnavailableException;
-import com.commerce.payment.application.port.dto.PgCallSource;
-import com.commerce.payment.application.usecase.ExecuteRefundUseCase;
-import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 회원이 자기 주문을 취소하는 흐름을 조립한다. 트랜잭션을 열지 않는다 — 결제사 호출이 트랜잭션 안에
- * 있으면 행 락을 쥔 채 외부 응답을 기다리게 된다.
- *
- * <p>순서가 정해져 있다 — 멱등키 선점, 취소 트랜잭션 커밋, 그 뒤 결제사 환불 호출이다. 커밋 뒤에
- * 부르므로 그 호출이 실패해도 주문 취소와 환불 의도는 남고, 발송 배치가 그 환불을 다시 보낸다.
+ * 회원이 자기 주문을 취소하는 흐름을 조립한다. 멱등키를 선점한 뒤 취소 트랜잭션을 커밋한다. 환불은
+ * 접수까지만 하고 결제사로 보내지 않는다.
  */
 @Slf4j
 @Component
@@ -40,7 +34,6 @@ public class CancelOrderUseCase {
 
 	private final OrderIdempotencyStore orderIdempotencyStore;
 	private final CancelPaidOrderService cancelPaidOrderService;
-	private final ExecuteRefundUseCase executeRefundUseCase;
 
 	@Value("${order.idempotency.ttl-seconds:60}")
 	private long idempotencyTtlSeconds;
@@ -87,16 +80,10 @@ public class CancelOrderUseCase {
 	private OrderCancelResult cancelPaidOrder(
 		Long memberId, Long orderId, String idempotencyKey, List<OrderCancelLine> requestedLines) {
 		CancelPaidOrderResult canceled = commitCancel(memberId, orderId, idempotencyKey, requestedLines);
-
-		if (canceled.replayed()) {
-			// 결제사를 부르지 않는다 — 그 환불은 이미 자기 경로로 나가 있고, 중복으로 부르면 한 사건에
-			// 두 주체가 겹쳐 상태 전이가 충돌한다.
-			return answer(canceled, OrderCancelRefundStatus.from(canceled.refund().getStatus()));
+		OrderCancelRefundStatus refundStatus = OrderCancelRefundStatus.from(canceled.refund().getStatus());
+		if (!canceled.replayed()) {
+			log.info("주문 취소 완료 orderId={} memberId={} refundStatus={}", orderId, memberId, refundStatus);
 		}
-
-		OrderCancelRefundStatus refundStatus = OrderCancelRefundStatus.from(sendRefund(canceled));
-		log.info("주문 취소 완료 orderId={} memberId={} refundStatus={}", orderId, memberId, refundStatus);
-
 		return answer(canceled, refundStatus);
 	}
 
@@ -121,22 +108,6 @@ public class CancelOrderUseCase {
 		} catch (DuplicateRefundRequestException ex) {
 			log.info("주문 취소가 유일 제약에 막힘 orderId={} memberId={}", orderId, memberId);
 			throw new OrderException(OrderErrorCode.ORDER_CANCEL_IN_PROGRESS);
-		}
-	}
-
-	/**
-	 * 커밋 뒤에 결제사를 부른다. 부르지 못한 채 끝나도 취소는 성공이고 환불 진행 상태만 "처리 중"으로
-	 * 나간다 — 실패로 답하면 회원은 취소가 안 된 줄 알고 다시 요청하는데 주문은 이미 취소돼 있다.
-	 */
-	private RefundStatus sendRefund(CancelPaidOrderResult canceled) {
-		try {
-			return executeRefundUseCase.send(canceled.payment(), canceled.refund(), PgCallSource.MEMBER_REQUEST);
-		} catch (RuntimeException ex) {
-			log.error("주문 취소의 환불을 보내지 못해 발송 배치에 맡긴다 orderId={} refundId={}",
-				canceled.order().getId(), canceled.refund().getId(), ex);
-			// 환불 인스턴스에 묻지 않는다. 확정이 커밋된 뒤에 던지는 자리가 없어 여기 닿았다는 것은 곧
-			// 미확정이라는 뜻이고, 그 인스턴스는 롤백된 트랜잭션이 메모리에서 바꿔 둔 값을 들고 있다.
-			return RefundStatus.IN_PROGRESS;
 		}
 	}
 }

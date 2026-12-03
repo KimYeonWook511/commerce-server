@@ -40,7 +40,6 @@ import com.commerce.payment.application.dto.ApprovalStatus;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgCallRecord;
 import com.commerce.payment.application.port.dto.PgApproveResult;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.application.usecase.RequestApprovalUseCase;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
@@ -185,7 +184,6 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 		throws InterruptedException {
 		Fixture fixture = readyPayment();
 		givenApproveSucceeds();
-		givenRefundSucceeds();
 
 		AtomicBoolean paused = new AtomicBoolean(true);
 		CountDownLatch resume = new CountDownLatch(1);
@@ -279,12 +277,6 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 				payment.getPaymentKey(), String.valueOf(payment.getMemberId()), payment.getAmount(),
 				"hist-1", "성공", new PgCallRecord(PgErrorType.NONE, "Success", 200, "{\"code\":\"Success\"}"));
 		});
-	}
-
-	private void givenRefundSucceeds() {
-		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.succeeded("pg-cancel-tx-1", "성공",
-				new PgCallRecord(PgErrorType.NONE, "Success", 200, "{}")));
 	}
 
 	private Fixture readyPayment() {

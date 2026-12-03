@@ -2,10 +2,8 @@ package com.commerce.payment.infrastructure.pg.naverpay;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -21,17 +19,12 @@ import org.springframework.web.client.RestTemplate;
 
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallSource;
-import com.commerce.payment.application.port.dto.PgHistoryEntryType;
 import com.commerce.payment.application.port.dto.PgHistoryResult;
 import com.commerce.payment.application.port.dto.PgHistoryScope;
 import com.commerce.payment.application.port.dto.PgOutcome;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PgErrorType;
-import com.commerce.payment.domain.Refund;
-import com.commerce.payment.domain.RefundReason;
-import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.infrastructure.pg.naverpay.client.GatewayClient;
 import com.commerce.payment.infrastructure.pg.naverpay.client.GatewayExchange;
 import com.commerce.payment.infrastructure.pg.naverpay.client.request.ApprovalType;
@@ -39,7 +32,6 @@ import com.commerce.payment.infrastructure.pg.naverpay.client.response.GatewayRe
 import com.commerce.payment.infrastructure.pg.naverpay.client.response.body.HistoryBody;
 import com.commerce.payment.infrastructure.pg.naverpay.code.AdmissionTypeCode;
 import com.commerce.payment.infrastructure.pg.naverpay.code.ApproveCode;
-import com.commerce.payment.infrastructure.pg.naverpay.code.CancelCode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -50,24 +42,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <p>돌리는 때는 결제사 어댑터나 응답 코드 표를 고쳤을 때다. 실제 sandbox를 부르므로 CI에 넣지 않고
  * {@code ./gradlew sandboxTest}로 손으로 돌린다.
  *
- * <p>결제사가 결과를 확정해 주는 것(승인 성공·취소 성공)은 여기 없다. 결제창 인증을 갓 마친 결제번호가
- * 매번 있어야 하고 한 번 쓰면 그 번호를 다시 못 쓴다.
+ * <p>결제사가 결과를 확정해 주는 승인 성공은 여기 없다. 결제창 인증을 갓 마친 결제번호가 매번 있어야
+ * 하고 한 번 쓰면 그 번호를 다시 못 쓴다.
  *
- * <p>넷 중 둘은 결제번호가 필요 없어 언제든 돈다. 이력을 읽는 나머지 둘은 샌드박스 결제 데이터가 7일 뒤
- * 사라지므로, 그때마다 결제를 새로 만들어 번호를 채워야 한다.
+ * <p>넷 중 하나는 결제번호가 필요 없어 언제든 돈다. 나머지 셋은 샌드박스 결제 데이터가 7일 뒤 사라지므로,
+ * 그때마다 결제를 새로 만들어 번호를 채워야 한다.
  */
 @Tag("sandbox")
 @DisplayName("결제사 sandbox 응답")
 class GatewayAdapterSandboxTest {
 
-	/** 결제사 결제번호 형식과 달라 실재할 수 없는 값. 취소를 걸어도 되돌릴 돈이 없다 */
+	/** 결제사 결제번호 형식과 달라 실재할 수 없는 값 */
 	private static final String UNKNOWN_PG_PAYMENT_ID = "sandbox-no-such-payment-id";
 
-
-	/** 결제창에서 만든 결제의 금액. 부분취소 뒤 잔액이 남게 나눈다 */
 	private static final int TOTAL_AMOUNT = 10_000;
-	private static final int PARTIAL_REFUND_AMOUNT = 3_000;
-	private static final int REST_REFUND_AMOUNT = TOTAL_AMOUNT - PARTIAL_REFUND_AMOUNT;
 
 	private static final DateTimeFormatter ADMISSION_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 	private static final Set<String> KNOWN_ADMISSION_STATES = Set.of("SUCCESS", "FAIL");
@@ -168,96 +156,6 @@ class GatewayAdapterSandboxTest {
 			.isTrue();
 	}
 
-	@DisplayName("없는 결제번호로 취소를 걸면 사람이 조사할 근거를 붙여 종착 실패로 접는다")
-	@Test
-	void refund_whenPaymentIdUnknown_foldsToTerminalFailureWithReviewCode() {
-		requiredEnv("LOCAL_NAVERPAY_CANCEL_URL");
-
-		PgRefundResult result = adapter.refund(payment(UNKNOWN_PG_PAYMENT_ID), inProgressRefund(TOTAL_AMOUNT), PgCallSource.BATCH);
-
-		assertThat(CancelCode.from(result.callRecord().resultCode()))
-			.as("취소 응답 코드 %s 를 우리 표가 모른다", result.callRecord().resultCode())
-			.isPresent();
-		assertThat(result.outcome()).isEqualTo(PgOutcome.TERMINAL_FAILURE);
-		assertThat(result.reviewCode()).isNotNull();
-	}
-
-	/**
-	 * 결제창 인증을 갓 마친 결제 하나를 승인부터 잔액 환불까지 태우고 그 이력을 읽는다. 여기가 아니면
-	 * 확인할 수 없는 것이 둘 있다 — 우리가 실어 보낸 환불 시도 키가 이력에 돌아오는가, 그리고 잔액을
-	 * 남김없이 환불한 건이 이력에 어떤 종류로 남는가.
-	 *
-	 * <p>단계를 나눠 테스트를 여러 개로 쪼개지 않는다. 뒤 단계가 앞 단계의 결과 위에서만 성립하고 그
-	 * 상태가 결제사 쪽에 있어, 순서가 보장되지 않으면 아무 의미가 없다.
-	 *
-	 * <p>한 번 돌리면 그 결제번호는 다 쓴 것이 된다. 대신 이력이 원결제·부분취소·잔액취소를 모두 갖게
-	 * 되므로, 그 번호를 이력 조회용으로 옮겨 적으면 남은 기간 동안 종류 코드 확인에 쓸 수 있다.
-	 */
-	@DisplayName("승인부터 잔액 환불까지 태우면 우리 환불 시도 키가 이력에 그대로 돌아온다")
-	@Test
-	void paymentLifecycle_whenRefundedInParts_carriesOurAttemptKeysBackInHistory() {
-		requiredEnv("LOCAL_NAVERPAY_APPROVAL_URL");
-		requiredEnv("LOCAL_NAVERPAY_CANCEL_URL");
-		requiredEnv("LOCAL_NAVERPAY_PAYMENT_HISTORY_URL");
-		assumeTrue("true".equalsIgnoreCase(env("LOCAL_NAVERPAY_ENABLE_LIFECYCLE")),
-			"LOCAL_NAVERPAY_ENABLE_LIFECYCLE 가 true 가 아니라 이 확인은 건너뛴다");
-		String pgPaymentId = shortLivedEnv("LOCAL_NAVERPAY_LIFECYCLE_PAYMENT_ID");
-		Payment payment = payment(pgPaymentId);
-
-		PgApproveResult approved = adapter.approve(payment);
-
-		assertThat(approved.outcome())
-			.as("승인이 성립하지 않았다. 이미 승인했거나 승인 가능 시간이 지난 결제번호일 수 있다 message=%s",
-				approved.message())
-			.isEqualTo(PgOutcome.SUCCEEDED);
-		assertThat(approved.approvedAmount()).isEqualTo(TOTAL_AMOUNT);
-		assertThat(approved.pgTransactionId()).isNotBlank();
-
-		Refund partial = inProgressRefund(PARTIAL_REFUND_AMOUNT);
-		PgRefundResult partialResult = adapter.refund(payment, partial, PgCallSource.BATCH);
-
-		assertThat(partialResult.outcome())
-			.as("부분 환불이 성립하지 않았다 message=%s", partialResult.message())
-			.isEqualTo(PgOutcome.SUCCEEDED);
-
-		// 이력에서 그 시도를 못 찾은 대사가 하는 일과 같다 — 시도 번호를 올리지 않아 같은 키가 나간다.
-		PgRefundResult resentResult = adapter.refund(payment, partial, PgCallSource.BATCH);
-
-		assertThat(resentResult.outcome())
-			.as("같은 키로 다시 보낸 환불이 성공으로 접히지 않았다. 이미 나간 환불을 못 알아본 것이다 message=%s",
-				resentResult.message())
-			.isEqualTo(PgOutcome.SUCCEEDED);
-
-		// 앞선 취소가 이력에 반영되기 전에 다음 취소를 보내면 결제사가 앞 건이 처리 중이라며 거절한다.
-		// 그 답도 옳은 것이라 여기서 실패로 다루면 매핑이 아니라 결제사 처리 속도를 재는 테스트가 된다.
-		await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(2))
-			.until(() -> adapter.readHistory(payment, PgHistoryScope.REFUND_ONLY, PgCallSource.BATCH)
-				.settledRefundOf(partial).isPresent());
-
-		Refund rest = inProgressRefund(REST_REFUND_AMOUNT);
-		PgRefundResult restResult = adapter.refund(payment, rest, PgCallSource.BATCH);
-
-		assertThat(restResult.outcome())
-			.as("잔액 환불이 성립하지 않았다. 앞선 취소를 결제사가 아직 처리 중일 수 있다 message=%s",
-				restResult.message())
-			.isEqualTo(PgOutcome.SUCCEEDED);
-
-		// 취소가 접수만 되고 결제사 후속 처리가 남은 경우에도 성공으로 접히므로, 이력에 나타나는 것이
-		// 응답보다 늦을 수 있다. 그 늦음을 실패로 다루면 여기도 매핑이 아니라 반영 속도를 재게 된다.
-		PgHistoryResult history = await("잔액 환불의 시도 키가 이력에 나타나기")
-			.atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(2))
-			.until(() -> adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.BATCH),
-				result -> result.settledRefundOf(rest).isPresent());
-
-		assertThat(history.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
-		assertThat(history.settledRefundOf(partial))
-			.as("부분 환불의 시도 키를 이력에서 찾지 못했다. 못 찾으면 환불이 확정되지 않고 이중환불도 못 막는다")
-			.isPresent();
-		assertThat(history.entries().stream().filter(entry -> entry.type() == PgHistoryEntryType.REFUND).toList())
-			.as("같은 키로 다시 보낸 환불이 이력에 한 건 더 남았다. 그러면 돈이 두 번 나간 것이다")
-			.hasSize(2);
-	}
-
 	private GatewayResponse<HistoryBody> parseHistory(GatewayExchange exchange) throws Exception {
 		return objectMapper.readValue(exchange.rawBody(), new TypeReference<>() {});
 	}
@@ -269,7 +167,6 @@ class GatewayAdapterSandboxTest {
 		ReflectionTestUtils.setField(properties, "chainId", requiredEnv("LOCAL_NAVERPAY_CHAIN_ID"));
 		ReflectionTestUtils.setField(properties, "returnUrl", env("LOCAL_NAVERPAY_RETURN_URL"));
 		ReflectionTestUtils.setField(properties, "approvalUrl", env("LOCAL_NAVERPAY_APPROVAL_URL"));
-		ReflectionTestUtils.setField(properties, "cancelUrl", env("LOCAL_NAVERPAY_CANCEL_URL"));
 		ReflectionTestUtils.setField(properties, "historyUrl", env("LOCAL_NAVERPAY_PAYMENT_HISTORY_URL"));
 
 		// 실제 통신이라 운영 기본값보다 길게 둔다. 끊겨서 나는 실패는 매핑에 대해 아무것도 알려주지 않는다.
@@ -289,17 +186,6 @@ class GatewayAdapterSandboxTest {
 			"sandbox-" + UUID.randomUUID(), "sandbox-idem-" + UUID.randomUUID(), TOTAL_AMOUNT);
 		payment.markInProgress(pgPaymentId, LocalDateTime.now());
 		return payment;
-	}
-
-	/**
-	 * 사건 키를 매번 새로 뽑는다. 결제사가 이 값을 거래 고유 번호로 받으므로 지난 실행의 값을 다시 쓰면
-	 * 그 자체로 거절될 수 있고, 이력에서 이번 시도를 집어낼 수도 없다.
-	 */
-	private Refund inProgressRefund(int amount) {
-		Refund refund = Refund.open(7L, "RF-" + UUID.randomUUID().toString().replace("-", ""),
-			RefundRequester.MEMBER, "sandbox-refund-idem-" + amount, amount, RefundReason.ORDER_CANCELED);
-		refund.markInProgress(LocalDateTime.now());
-		return refund;
 	}
 
 	/**

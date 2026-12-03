@@ -37,29 +37,9 @@ public interface RefundRepository {
 	Optional<Refund> findSystemRefundByPaymentId(Long paymentId);
 
 	/**
-	 * 아직 한 번도 안 나갔거나 사람이 되살려 보낼 차례인 환불.
-	 * 시간 조건이 없다 — 회원 돈이라 늦출 이유가 없고, 재전송은 이 상태를 지나가지 않아 폭주하지 않는다.
-	 */
-	List<Refund> findDispatchTargets(Pageable pageable);
-
-	/** 결제사를 부르고 응답을 기다리는 환불 중 대사 대상. 회차별로 나눠 고른다 */
-	List<ReconcileTarget> findInProgressReconcileTargets(
-		LocalDateTime requestedBefore,
-		int minReconcileCount,
-		int maxReconcileCount,
-		LocalDateTime reconciledBefore
-	);
-
-	/** 결과를 모르는 환불 중 대사 대상 */
-	List<ReconcileTarget> findUnknownReconcileTargets(
-		int minReconcileCount,
-		int maxReconcileCount,
-		LocalDateTime reconciledBefore
-	);
-
-	/**
-	 * 통지 대상. 사람이 처리해야 하는 건은 승급을 기다리지 않고 바로 대상이 된다 — 조치할 것이 남은
-	 * 건이고, 알림이 계속 온다는 것이 곧 아직 아무도 처리하지 않았다는 사실이다.
+	 * 통지 대상. 접수된 뒤 결제사로 보내지 않은 채 승급 시간을 넘긴 건도 대상이다. 사람이 처리해야 하는
+	 * 건은 승급을 기다리지 않고 바로 대상이 된다 — 조치할 것이 남은 건이고, 알림이 계속 온다는 것이 곧
+	 * 아직 아무도 처리하지 않았다는 사실이다.
 	 */
 	List<Refund> findNotifyTargets(
 		LocalDateTime createdBefore,

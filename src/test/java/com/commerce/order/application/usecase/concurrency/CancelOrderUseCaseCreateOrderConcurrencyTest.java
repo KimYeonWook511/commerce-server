@@ -1,7 +1,6 @@
 package com.commerce.order.application.usecase.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 
 import java.time.LocalDateTime;
@@ -33,11 +32,8 @@ import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.PaymentGatewayPort;
-import com.commerce.payment.application.port.dto.PgCallRecord;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
-import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -134,10 +130,6 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 	@Test
 	void cancelAndCreate_whenStockRowsTargetedInOppositeOrder_finishesWithoutDeadlock() throws InterruptedException {
 		// given
-		given(paymentGatewayPort.refund(any(), any(), any()))
-			.willReturn(PgRefundResult.succeeded("pg-cancel-tx", "성공",
-				new PgCallRecord(PgErrorType.NONE, "Success", 200, "{}")));
-
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(Member.createUser(
 			"deadlock-race-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com",

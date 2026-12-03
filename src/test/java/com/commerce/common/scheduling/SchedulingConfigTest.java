@@ -40,7 +40,7 @@ class SchedulingConfigTest {
 	void reconcilePool_whenResolved_isSeparateInstanceFromPostProcessPool() {
 		Map<String, TaskScheduler> pools = context.getBeansOfType(TaskScheduler.class);
 
-		// 두 이름이 같은 빈을 가리키면 대사가 밀릴 때 환불 발송이 스레드를 얻지 못한다. 이름만 비교하는
+		// 두 이름이 같은 빈을 가리키면 대사가 밀릴 때 통지가 스레드를 얻지 못한다. 이름만 비교하는
 		// 검사는 상수 값을 같게 바꿔도 통과하므로 실제 인스턴스가 다른지를 여기서 본다.
 		assertThat(pools.get(PaymentSchedulerConfig.RECONCILE_SCHEDULER_BEAN))
 			.isNotSameAs(pools.get(PaymentSchedulerConfig.SCHEDULER_BEAN));

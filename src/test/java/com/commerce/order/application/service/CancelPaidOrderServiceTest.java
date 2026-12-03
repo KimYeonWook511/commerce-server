@@ -97,7 +97,7 @@ class CancelPaidOrderServiceTest {
 
 		assertThat(result.refund().getAmount()).isEqualTo(APPROVED_AMOUNT);
 		assertThat(result.remainingAmount()).isZero();
-		assertThat(result.payment().getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(payment.getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
 	}
 
 	@DisplayName("같은 요청 키의 환불이 이미 있으면 앞 결과를 돌려주고 주문·재고·결제 어느 것도 건드리지 않는다")
@@ -112,7 +112,7 @@ class CancelPaidOrderServiceTest {
 
 		assertThat(result.replayed()).isTrue();
 		assertThat(result.refund().getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
-		assertThat(result.payment().getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(payment.getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
 		then(increaseStockService).shouldHaveNoInteractions();
 		then(orderRepository).should(never()).save(any());

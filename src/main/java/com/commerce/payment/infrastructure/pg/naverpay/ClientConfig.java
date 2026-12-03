@@ -35,7 +35,7 @@ public class ClientConfig {
 		return createRestTemplate(readTimeoutMillis);
 	}
 
-	/** 발송 배치와 대사가 쓰는 클라이언트. 회원이 안 기다리므로 더 짧게 끊는다 */
+	/** 대사가 쓰는 클라이언트. 회원이 안 기다리므로 더 짧게 끊는다 */
 	@Bean(name = "naverPayBatchRestTemplate")
 	public RestTemplate naverPayBatchRestTemplate() {
 		return createRestTemplate(batchReadTimeoutMillis);

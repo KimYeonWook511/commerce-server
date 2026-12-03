@@ -1,7 +1,6 @@
 package com.commerce.payment.infrastructure.pg.naverpay;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -15,7 +14,6 @@ import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,14 +36,9 @@ import com.commerce.payment.application.port.dto.PgHistoryEntryType;
 import com.commerce.payment.application.port.dto.PgHistoryResult;
 import com.commerce.payment.application.port.dto.PgHistoryScope;
 import com.commerce.payment.application.port.dto.PgOutcome;
-import com.commerce.payment.application.port.dto.PgRefundResult;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PgErrorType;
-import com.commerce.payment.domain.Refund;
-import com.commerce.payment.domain.RefundReason;
-import com.commerce.payment.domain.RefundRequester;
-import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.infrastructure.pg.naverpay.client.GatewayClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -53,12 +46,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class GatewayAdapterTest {
 
 	private static final String APPROVAL_URL = "https://test.pg/approve";
-	private static final String CANCEL_URL = "https://test.pg/cancel";
 	private static final String HISTORY_URL = "https://test.pg/history/{paymentId}";
 	private static final String PG_PAYMENT_ID = "pg-payment-1";
 	private static final String RESOLVED_HISTORY_URL = "https://test.pg/history/" + PG_PAYMENT_ID;
 	private static final String PAYMENT_KEY = "payment-key-1";
-	private static final String REFUND_KEY = "RF-0123456789abcdef0123456789abcd";
 
 	private GatewayAdapter adapter;
 	private MockRestServiceServer server;
@@ -73,7 +64,6 @@ class GatewayAdapterTest {
 		ReflectionTestUtils.setField(properties, "chainId", "chain-id");
 		ReflectionTestUtils.setField(properties, "returnUrl", "https://test.pg/return");
 		ReflectionTestUtils.setField(properties, "approvalUrl", APPROVAL_URL);
-		ReflectionTestUtils.setField(properties, "cancelUrl", CANCEL_URL);
 		ReflectionTestUtils.setField(properties, "historyUrl", HISTORY_URL);
 
 		ClientConfig clientConfig = new ClientConfig();
@@ -536,372 +526,6 @@ class GatewayAdapterTest {
 		assertThat(result.gatewayFault()).isFalse();
 	}
 
-	// ── 취소 호출 ────────────────────────────────────────────────
-
-	@DisplayName("취소 요청에 우리 환불 시도 키와 그 값에서 파생한 멱등키가 실린다")
-	@Test
-	void refund_whenCalled_sendsAttemptKeyAndDerivedIdempotencyKey() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andExpect(method(HttpMethod.POST))
-			.andExpect(header("X-NaverPay-Idempotency-Key", refund.attemptKey()))
-			.andExpect(content().formDataContains(Map.of("merchantPayTransactionKey", refund.attemptKey())))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		server.verify();
-	}
-
-	@DisplayName("취소 요청에 요청자와 사유가 결제사 값으로 실린다")
-	@Test
-	void refund_whenCalled_sendsRequesterAndReasonAsGatewayValues() {
-		Refund memberRefund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andExpect(content().formDataContains(Map.of("cancelRequester", "1", "cancelReason", "구매자 주문 취소")))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		adapter.refund(payment, memberRefund, PgCallSource.MEMBER_REQUEST);
-		server.verify();
-
-		server.reset();
-		Refund systemRefund = inProgressRefund(RefundRequester.SYSTEM, RefundReason.ORDER_NOT_PAYABLE);
-		server.expect(requestTo(CANCEL_URL))
-			.andExpect(content().formDataContains(Map.of("cancelRequester", "2", "cancelReason", "주문 상태로 결제를 받을 수 없어 취소")))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		adapter.refund(payment, systemRefund, PgCallSource.MEMBER_REQUEST);
-		server.verify();
-	}
-
-	@DisplayName("취소 요청에 과세·면세 금액이 나뉘어 실리고 그 합이 취소 금액과 같다")
-	@Test
-	void refund_whenCalled_splitsTaxAmountsSummingToCancelAmount() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andExpect(content().formDataContains(
-				Map.of("cancelAmount", "10000", "taxScopeAmount", "10000", "taxExScopeAmount", "0")))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		server.verify();
-	}
-
-	@DisplayName("취소 요청에 잔액 대조 값을 싣지 않는다")
-	@Test
-	void refund_whenCalled_doesNotSendBalanceCheckFields() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andExpect(request -> assertThat(request.getBody().toString())
-				.doesNotContain("expectedRestAmount")
-				.doesNotContain("checkRestAmount"))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		server.verify();
-	}
-
-	@DisplayName("취소가 성공하면 결제사 취소 거래 번호를 함께 넘긴다")
-	@Test
-	void refund_whenSucceeded_carriesTransactionId() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
-		assertThat(result.pgTransactionId()).isEqualTo("cancel-hist-1");
-		assertThat(result.callRecord().resultCode()).isEqualTo("Success");
-	}
-
-	@DisplayName("중복 요청 응답에 실려 온 본문이 성공이면 성공으로 확정한다")
-	@Test
-	void refund_whenDuplicateRequestBodySucceeded_foldsToSuccess() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withStatus(HttpStatus.CONFLICT)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(cancelSuccessResponse()));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
-		assertThat(result.callRecord().httpStatus()).isEqualTo(409);
-	}
-
-	@DisplayName("중복 요청 응답의 본문이 실패면 성공으로 확정하지 않는다")
-	@Test
-	void refund_whenDuplicateRequestBodyFailed_doesNotFoldToSuccess() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withStatus(HttpStatus.CONFLICT)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(cancelResponse("Fail")));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.TERMINAL_FAILURE);
-		assertThat(result.reviewCode()).isEqualTo(RefundReviewCode.REQUEST_REJECTED);
-	}
-
-	@DisplayName("완료되지 않았지만 자동으로 재처리한다는 응답은 성공으로 접는다")
-	@Test
-	void refund_whenGatewayWillRetryAutomatically_foldsToSuccess() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("CancelNotComplete"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		// 결제사 명세가 재시도하지 말고 성공으로 처리하라고 지시한다.
-		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
-		// 그렇게 판단한 근거는 호출 기록의 응답 코드로 남는다. 환불 행에 별도 구분 값을 두지 않는다.
-		assertThat(result.callRecord().resultCode()).isEqualTo("CancelNotComplete");
-	}
-
-	@DisplayName("이미 진행 중이라는 취소 응답은 결과 불명으로 접는다")
-	@Test
-	void refund_whenAlreadyOnGoing_foldsToUnknown() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("AlreadyOnGoing"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		// 우리 요청이 처리되는 중일 수 있어 실패로 볼 수 없다.
-		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
-		assertThat(result.reviewCode()).isNull();
-	}
-
-	@DisplayName("이미 취소된 결제라는 응답을 성공으로 접지 않고 초과 거절과 같은 검토 코드로 넘긴다")
-	@Test
-	void refund_whenAlreadyCanceled_foldsToTerminalFailureWithExceededReviewCode() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("AlreadyCanceled"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		// 성공으로 접으면 우리가 모르는 환불이 있는 경우를 덮는다. 잔여가 0이라는 뜻이라 초과와 성질이 같다.
-		assertThat(result.outcome()).isEqualTo(PgOutcome.TERMINAL_FAILURE);
-		assertThat(result.reviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
-	}
-
-	@DisplayName("환불 가능 금액을 넘는다는 거절도 같은 검토 코드로 넘겨 이력을 읽는 갈래로 보낸다")
-	@Test
-	void refund_whenOverRemainAmount_foldsToTerminalFailureWithExceededReviewCode() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("OverRemainAmount"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		// 결제사가 어느 코드로 답할지는 검증 순서에 달렸고 명세에 없어, 둘을 같은 부류로 다룬다.
-		assertThat(result.outcome()).isEqualTo(PgOutcome.TERMINAL_FAILURE);
-		assertThat(result.reviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
-	}
-
-	@DisplayName("앞선 취소가 처리 중이라는 거절은 다시 시도할 수 있는 실패로 접는다")
-	@Test
-	void refund_whenPreviousCancelInProgress_foldsToRetryableFailure() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("PreCancelNotComplete"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.RETRYABLE_FAILURE);
-		assertThat(result.reviewCode()).isNull();
-	}
-
-	@DisplayName("다시 시도할 수 없는 실패에는 검토 코드가 함께 실린다")
-	@Test
-	void refund_whenTerminalFailure_carriesReviewCode() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("CancelDeadlineExpired"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.TERMINAL_FAILURE);
-		assertThat(result.reviewCode()).isEqualTo(RefundReviewCode.CANCEL_DEADLINE_EXPIRED);
-	}
-
-	@DisplayName("모르는 취소 응답 코드는 실패가 아니라 결과 불명으로 접는다")
-	@Test
-	void refund_whenUnknownResultCode_foldsToUnknown() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelResponse("SomethingNobodyKnows"), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
-		assertThat(result.answered()).isTrue();
-	}
-
-	@DisplayName("취소 응답을 받지 못하면 답이 없었다는 사실을 함께 넘긴다")
-	@Test
-	void refund_whenNotAnswered_marksUnanswered() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withException(new SocketTimeoutException("read timed out")));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
-		assertThat(result.answered()).isFalse();
-		assertThat(result.callRecord().errorType()).isEqualTo(PgErrorType.TIMEOUT);
-	}
-
-	@DisplayName("배치에서 부르면 회원 요청 흐름보다 짧게 끊는 클라이언트를 쓴다")
-	@Test
-	void refund_whenCalledFromBatch_usesShorterReadTimeoutClient() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		batchServer.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(cancelSuccessResponse(), MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.BATCH);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
-		batchServer.verify();
-	}
-
-	// ── 취소 호출: 결제사가 제대로 답하지 못했나 ─────────────────────
-
-	@DisplayName("취소 호출이 연결에 실패하면 결제사가 제대로 답하지 못한 것으로 보고 다시 시도할 수 있는 실패 갈래는 그대로다")
-	@Test
-	void refund_whenConnectionRefused_marksGatewayFault() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withException(new ConnectException("connection refused")));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.RETRYABLE_FAILURE);
-		assertThat(result.answered()).isFalse();
-		assertThat(result.reviewCode()).isNull();
-		assertThat(result.gatewayFault()).isTrue();
-	}
-
-	@DisplayName("취소 응답을 받지 못하거나 읽다 실패하면 결제사가 제대로 답하지 못한 것으로 보고 결과 불명 갈래는 그대로다")
-	@Test
-	void refund_whenNotResponded_marksGatewayFault() {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withException(new SocketTimeoutException("read timed out")));
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withException(new IOException("boom")));
-
-		PgRefundResult timedOut = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-		PgRefundResult readFailed = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		for (PgRefundResult result : List.of(timedOut, readFailed)) {
-			assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
-			assertThat(result.answered()).isFalse();
-			assertThat(result.reviewCode()).isNull();
-			assertThat(result.gatewayFault()).isTrue();
-		}
-	}
-
-	@DisplayName("취소 호출이 서버 오류나 요청 제한으로 끝나면 결제사가 제대로 답하지 못한 것으로 보고 갈래는 그대로다")
-	@ParameterizedTest(name = "HTTP {0} → {1}")
-	@CsvSource({
-		"500, UNKNOWN",
-		"503, UNKNOWN",
-		"429, RETRYABLE_FAILURE"
-	})
-	void refund_whenServerErrorOrTooManyRequests_marksGatewayFault(int status, PgOutcome outcome) {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withStatus(HttpStatus.valueOf(status)));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(outcome);
-		assertThat(result.answered()).isFalse();
-		assertThat(result.reviewCode()).isNull();
-		assertThat(result.gatewayFault()).isTrue();
-	}
-
-	@DisplayName("성공 상태로 온 취소 본문이 없거나 결과 코드를 읽지 못하면 결제사가 제대로 답하지 못한 것으로 보고 결과 불명 갈래는 그대로다")
-	@ParameterizedTest(name = "본문 [{0}]")
-	@ValueSource(strings = {"", "not-a-json", "{\"message\":\"응답\"}"})
-	void refund_whenResultCodeUnreadableWithSuccessStatus_marksGatewayFault(String body) {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(PgOutcome.UNKNOWN);
-		assertThat(result.answered()).isFalse();
-		assertThat(result.reviewCode()).isNull();
-		assertThat(result.gatewayFault()).isTrue();
-	}
-
-	@DisplayName("결제사가 취소에 결과 코드로 답하면 성공·거절·중복 요청이라도 결제사 실패로 보지 않고 갈래는 그대로다")
-	@ParameterizedTest(name = "HTTP {0} {1} → {2}")
-	@CsvSource({
-		"200, Success, SUCCEEDED, ",
-		"200, Fail, TERMINAL_FAILURE, REQUEST_REJECTED",
-		"200, OverRemainAmount, TERMINAL_FAILURE, REFUNDABLE_AMOUNT_EXCEEDED",
-		"200, PreCancelNotComplete, RETRYABLE_FAILURE, ",
-		"200, SomethingNobodyKnows, UNKNOWN, ",
-		"409, Success, SUCCEEDED, ",
-		"409, Fail, TERMINAL_FAILURE, REQUEST_REJECTED"
-	})
-	void refund_whenResultCodeRead_doesNotMarkGatewayFault(
-		int status,
-		String code,
-		PgOutcome outcome,
-		RefundReviewCode reviewCode
-	) {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		String body = "Success".equals(code) ? cancelSuccessResponse() : cancelResponse(code);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withStatus(HttpStatus.valueOf(status))
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(body));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(outcome);
-		assertThat(result.answered()).isTrue();
-		assertThat(result.reviewCode()).isEqualTo(reviewCode);
-		assertThat(result.gatewayFault()).isFalse();
-	}
-
-	@DisplayName("요청 제한을 뺀 취소 요청 거절과 3xx는 본문이 없어도 결제사 실패로 보지 않고 갈래는 그대로다")
-	@ParameterizedTest(name = "HTTP {0} → {1}")
-	@CsvSource({
-		"409, UNKNOWN, false, ",
-		"401, RETRYABLE_FAILURE, false, ",
-		"403, RETRYABLE_FAILURE, false, ",
-		"400, TERMINAL_FAILURE, true, REQUEST_REJECTED",
-		"302, UNKNOWN, false, "
-	})
-	void refund_whenClientErrorOrRedirectWithoutBody_doesNotMarkGatewayFault(
-		int status,
-		PgOutcome outcome,
-		boolean answered,
-		RefundReviewCode reviewCode
-	) {
-		Refund refund = inProgressRefund(RefundRequester.MEMBER, RefundReason.ORDER_CANCELED);
-		server.expect(requestTo(CANCEL_URL))
-			.andRespond(withStatus(HttpStatus.valueOf(status)));
-
-		PgRefundResult result = adapter.refund(payment, refund, PgCallSource.MEMBER_REQUEST);
-
-		assertThat(result.outcome()).isEqualTo(outcome);
-		assertThat(result.answered()).isEqualTo(answered);
-		assertThat(result.reviewCode()).isEqualTo(reviewCode);
-		assertThat(result.gatewayFault()).isFalse();
-	}
-
 	// ── 이력 조회 ────────────────────────────────────────────────
 
 	@DisplayName("부분취소로 기록된 항목을 환불로 읽는다")
@@ -931,6 +555,18 @@ class GatewayAdapterTest {
 
 		assertThat(result.entries()).singleElement()
 			.extracting(PgHistoryEntry::type).isEqualTo(PgHistoryEntryType.REFUND);
+	}
+
+	@DisplayName("배치에서 부르면 회원 요청 흐름보다 짧게 끊는 클라이언트를 쓴다")
+	@Test
+	void readHistory_whenCalledFromBatch_usesShorterReadTimeoutClient() {
+		batchServer.expect(requestTo(RESOLVED_HISTORY_URL))
+			.andRespond(withSuccess(historyResponse(1, approvalEntry()), MediaType.APPLICATION_JSON));
+
+		PgHistoryResult result = adapter.readHistory(payment, PgHistoryScope.ALL, PgCallSource.BATCH);
+
+		batchServer.verify();
+		assertThat(result.outcome()).isEqualTo(PgOutcome.SUCCEEDED);
 	}
 
 	@DisplayName("목록 순서를 뒤집어도 같은 항목을 읽어 낸다")
@@ -1246,23 +882,6 @@ class GatewayAdapterTest {
 	}
 
 	// ── 응답 조각 ────────────────────────────────────────────────
-
-	private Refund inProgressRefund(RefundRequester requester, RefundReason reason) {
-		Refund refund = Refund.open(7L, REFUND_KEY, requester, "IDEM-1", 10_000, reason);
-		refund.markInProgress(LocalDateTime.now());
-		ReflectionTestUtils.setField(refund, "id", 9L);
-		return refund;
-	}
-
-	private String cancelSuccessResponse() {
-		return """
-			{"code":"Success","message":"성공","body":{"paymentId":"pg-payment-1",\
-			"payHistId":"cancel-hist-1","cancelYmdt":"20260815010203","totalRestAmount":0}}""";
-	}
-
-	private String cancelResponse(String code) {
-		return "{\"code\":\"" + code + "\",\"message\":\"응답\"}";
-	}
 
 	private String approveSuccessResponse() {
 		return """

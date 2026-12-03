@@ -23,7 +23,7 @@ import com.commerce.payment.domain.repository.PgCallLogRepository;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 호출 기록이 결제·환불 어느 aggregate도 거치지 않고 자기 리포지토리로 쌓이는지, 응답 원본이 잘리지
+ * 호출 기록이 결제 aggregate를 거치지 않고 자기 리포지토리로 쌓이는지, 응답 원본이 잘리지
  * 않고 그대로 남는지 실제 DB로 확인한다.
  */
 @Tag("docker")
@@ -43,19 +43,15 @@ class PgCallLogRepositoryAdapterIntegrationTest {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
 
-	@DisplayName("승인 호출 기록에는 환불 참조가 비고 환불 호출 기록에는 결제와 환불이 함께 담긴다")
+	@DisplayName("승인 호출 기록에는 결제가 담기고 환불 참조가 빈다")
 	@Test
-	void save_whenCallTypeDiffers_storesRefundReferenceOnlyForRefundCalls() {
+	void save_whenApproveCall_storesPaymentWithoutRefundReference() {
 		PgCallLog approveCall = pgCallLogRepository.save(
 			PgCallLog.startApproveCall(11L, "PK-1-1", NOW));
-		PgCallLog refundCall = pgCallLogRepository.save(
-			PgCallLog.startRefundCall(11L, 22L, "RF-1-1", NOW));
 
 		assertThat(approveCall.getCallType()).isEqualTo(PgCallType.APPROVE);
+		assertThat(approveCall.getPaymentId()).isEqualTo(11L);
 		assertThat(approveCall.getRefundId()).isNull();
-		assertThat(refundCall.getCallType()).isEqualTo(PgCallType.REFUND);
-		assertThat(refundCall.getPaymentId()).isEqualTo(11L);
-		assertThat(refundCall.getRefundId()).isEqualTo(22L);
 	}
 
 	@DisplayName("응답을 못 받은 호출은 응답 시각이 비고 무슨 일이 있었는지는 실패 유형만이 말한다")
