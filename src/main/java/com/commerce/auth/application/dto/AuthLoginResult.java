@@ -9,7 +9,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 
-/** 가입·로그인으로 만든 로그인. refresh token은 그 유효 시간 동안 남는 쿠키로만 내보낸다 */
+/** 가입·로그인·재발급의 결과. refresh token은 그 유효 시간 동안 남는 쿠키로만 내보낸다 */
 @Getter
 public class AuthLoginResult {
 

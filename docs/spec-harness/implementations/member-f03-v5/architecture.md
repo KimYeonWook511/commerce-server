@@ -38,7 +38,7 @@
 | `MEMBER-409` | `EMAIL_ALREADY_REGISTERED` | `MemberErrorCode.DUPLICATE_EMAIL`. 상수는 그대로 두고 코드만 바꾼다 | 2 |
 
 - 분류 `INTERNAL`이어도 응답 코드는 상수마다 정한다. `MEMBER_CREATED_WITHOUT_LOGIN`처럼 계약에 이름이 있는 서버 오류가 있기 때문이다.
-- 이미 쓰이지 않는 `AuthErrorCode`의 `UNAUTHORIZED`·`FORBIDDEN`·`INTERNAL_ERROR`는 phase 1에서 지운다. `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY`·`REFRESH_TOKEN_NOT_FOUND`는 phase 2에서 `REFRESH_TOKEN_REJECTED` 하나로 바꾼다.
+- 이미 쓰이지 않는 `AuthErrorCode`의 `UNAUTHORIZED`·`FORBIDDEN`·`INTERNAL_ERROR`는 phase 1에서 지운다. `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY`·`REFRESH_TOKEN_NOT_FOUND`는 phase 2에서 `REFRESH_TOKEN_REJECTED` 하나로 바꾼다. access token의 검증 실패는 JWT 검증기가 `SecurityErrorCode.UNAUTHORIZED`로 던진다.
 - `MEMBER-404`, `COMMON-409-1`과 다른 도메인의 코드는 바꾸지 않는다.
 
 ### 쿠키

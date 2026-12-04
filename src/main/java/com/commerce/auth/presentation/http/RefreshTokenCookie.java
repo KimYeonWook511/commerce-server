@@ -12,16 +12,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class RefreshTokenCookie {
 
-	private static final String NAME = "refreshToken";
+	static final String NAME = "refreshToken";
 	private static final String PATH = "/auth";
 
 	public ResponseCookie issue(String refreshToken, Duration validity) {
-		return ResponseCookie.from(NAME, refreshToken)
+		return build(refreshToken, validity);
+	}
+
+	/** 같은 속성의 빈 값으로 브라우저의 쿠키를 지운다 */
+	public ResponseCookie expire() {
+		return build("", Duration.ZERO);
+	}
+
+	private ResponseCookie build(String value, Duration maxAge) {
+		return ResponseCookie.from(NAME, value)
 			.httpOnly(true)
 			.secure(true)
 			.sameSite("Strict")
 			.path(PATH)
-			.maxAge(validity)
+			.maxAge(maxAge)
 			.build();
 	}
 }
