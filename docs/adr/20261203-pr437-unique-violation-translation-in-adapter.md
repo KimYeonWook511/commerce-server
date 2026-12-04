@@ -1,6 +1,6 @@
 # 정해진 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다
 
-- Status: accepted
+- Status: superseded by [20261205-pr439-unique-violation-find-first-member-email](20261205-pr439-unique-violation-find-first-member-email.md)
 - Date: 2026-12-03
 
 ## Context

@@ -1,0 +1,778 @@
+{
+  "generated_at": "2026-12-04T16:23:49+09:00",
+  "closed_at": "2026-12-04T16:27:12.989773+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "T5",
+      "category": "",
+      "severity": "HIGH",
+      "location": "phases/1-error-codes/step1.md#구현 지시",
+      "summary": "이미 테스트로 확인되는지를 developer 판단에 맡겨 AC가 그 확인을 붙잡지 못한다",
+      "recommendation": "시나리오별 테스트 이름을 보고에 남기고 refresh token 거부는 검증기 테스트를 가리킨다",
+      "scenario": "F03-SCN-018을 이미 확인된다고 보면 테스트 없이 phase가 닫히는데 refresh token 거부와 컨트롤러 미도달 단언이 없다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "HIGH"
+        },
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM",
+          "id": "CL3-3"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "step 1 지시 1을 시나리오 입력마다 단언하는 테스트가 있어야 하고 summary에 테스트 이름을 적게 바꿨다. F03-SCN-018의 refresh token 거부는 JwtTokenValidatorTest로 가리켰다"
+      }
+    },
+    {
+      "id": "CL3-1",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "plan.md#Summary, architecture.md#개요, api-spec.md#개요·비고",
+      "summary": "공통 오류 코드를 이번에 바꾼다는 옛 서술이 남았다",
+      "recommendation": "공통 코드는 이미 계약 이름이라고 맞춘다",
+      "scenario": "developer가 공통 코드를 다시 바꾸려 하거나 웹에 바뀐다고 알린다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "plan.md Summary, architecture.md 개요, api-spec.md 개요를 고치고 비고의 공통 코드 줄을 지웠다"
+      }
+    },
+    {
+      "id": "RU3",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "plan.md#Root Sync 목록",
+      "summary": "#437이 만든 Clock bean과 공통 오류 코드를 Root Sync 목록이 이번 작업분처럼 다룬다",
+      "recommendation": "목록에서 뺀다",
+      "scenario": "이번 PR의 루트 문서 변경에 다른 작업분이 섞인다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "Root Sync 목록의 Clock bean과 api-spec 공통 오류 코드 항목을 뺐다"
+      }
+    },
+    {
+      "id": "CL3-2",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "phases/2-member-auth/step3.md, step4.md, architecture.md#테스트 포인트",
+      "summary": "step 3·4가 step 2가 만든 Clock bean을 가리킨다",
+      "recommendation": "ClockConfig의 Clock을 가리키고 테스트에서 바꾸는 방식을 적는다",
+      "scenario": "developer가 Clock bean을 새로 만들어 bean이 둘이 된다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "step 3·4가 ClockConfig의 Clock을 가리키게 하고 테스트 포인트에 @MockitoBean으로 바꾸는 방식을 적었다"
+      }
+    },
+    {
+      "id": "RU2",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "plan.md#규칙과 다른 점, Root Sync 목록",
+      "summary": "5xx 로그 필드가 logging.md와 코드 사이에서 어긋나 있는데 plan이 이번 작업의 일탈로 적었다",
+      "recommendation": "이번 작업분에서 빼고 사용자에게 올린다",
+      "scenario": "logging.md를 code 대신 상수 이름으로 고치면 코드와 또 어긋난다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "사용자 결정으로 logging.md 5xx 줄을 지금 코드대로 고쳐 구현 전에 따로 커밋했다(96e8598). plan.md 규칙과 다른 점·Root Sync에서 그 항목을 뺐다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "엔드포인트마다 호출 주체·신원 확인·남의 데이터 경로·관리자 경로 분리를 확인했고 문제 없음"
+    ],
+    "domain": [
+      "로그인 전이 표의 모든 줄이 step에서 만들어지고 검증된다. 식별·유일성·유동 표시 문제 없음"
+    ],
+    "concurrency": [
+      "동시 생성·갱신, 멱등, 외부 호출과 트랜잭션, 재시도 정책 모두 결과가 정해져 있다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F03-FR-001",
+      "scenarios": [
+        "F03-SCN-001",
+        "F03-SCN-002"
+      ],
+      "steps": [
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-002",
+      "scenarios": [
+        "F03-SCN-003",
+        "F03-SCN-004",
+        "F03-SCN-006"
+      ],
+      "steps": [
+        "2-member-auth/step1",
+        "2-member-auth/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-003",
+      "scenarios": [
+        "F03-SCN-005",
+        "F03-SCN-048"
+      ],
+      "steps": [
+        "2-member-auth/step1",
+        "2-member-auth/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-004",
+      "scenarios": [
+        "F03-SCN-006",
+        "F03-SCN-007",
+        "F03-SCN-048",
+        "F03-SCN-056",
+        "P-SCN-007"
+      ],
+      "steps": [
+        "2-member-auth/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-005",
+      "scenarios": [
+        "F03-SCN-010",
+        "F03-SCN-011",
+        "F03-SCN-025",
+        "F03-SCN-058",
+        "F03-SCN-059"
+      ],
+      "steps": [
+        "2-member-auth/step2",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-006",
+      "scenarios": [
+        "F03-SCN-001",
+        "F03-SCN-006",
+        "F03-SCN-008",
+        "F03-SCN-009",
+        "F03-SCN-042",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "2-member-auth/step3",
+        "2-member-auth/step4",
+        "2-member-auth/step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-007",
+      "scenarios": [
+        "F03-SCN-012",
+        "F03-SCN-013",
+        "F03-SCN-015",
+        "F03-SCN-041",
+        "F03-SCN-044",
+        "F03-SCN-058",
+        "F03-SCN-059",
+        "P-SCN-011",
+        "P-SCN-012"
+      ],
+      "steps": [
+        "2-member-auth/step2",
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-008",
+      "scenarios": [
+        "F03-SCN-011",
+        "F03-SCN-016",
+        "F03-SCN-017"
+      ],
+      "steps": [
+        "2-member-auth/step2",
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-009",
+      "scenarios": [
+        "F03-SCN-017",
+        "F03-SCN-018",
+        "F03-SCN-040"
+      ],
+      "steps": [
+        "1-error-codes/step1",
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-010",
+      "scenarios": [
+        "F03-SCN-011",
+        "F03-SCN-022",
+        "F03-SCN-023",
+        "F03-SCN-024",
+        "F03-SCN-025",
+        "F03-SCN-041",
+        "F03-SCN-042",
+        "F03-SCN-052",
+        "P-SCN-010"
+      ],
+      "steps": [
+        "2-member-auth/step2",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-012",
+      "scenarios": [
+        "F03-SCN-032",
+        "F03-SCN-033"
+      ],
+      "steps": [
+        "1-error-codes/step1",
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-014",
+      "scenarios": [
+        "F03-SCN-037",
+        "F03-SCN-043",
+        "F03-SCN-049",
+        "P-SCN-004"
+      ],
+      "steps": [
+        "2-member-auth/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-015",
+      "scenarios": [
+        "F03-SCN-044",
+        "P-SCN-009"
+      ],
+      "steps": [
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-016",
+      "scenarios": [
+        "F03-SCN-009",
+        "F03-SCN-040",
+        "F03-SCN-041"
+      ],
+      "steps": [
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-017",
+      "scenarios": [
+        "F03-SCN-045"
+      ],
+      "steps": [
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-018",
+      "scenarios": [
+        "F03-SCN-044",
+        "F03-SCN-049",
+        "F03-SCN-052",
+        "P-SCN-003"
+      ],
+      "steps": [
+        "2-member-auth/step2",
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [
+        "1-error-codes/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [
+        "2-member-auth/step3",
+        "2-member-auth/step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-011",
+        "P-SCN-012",
+        "F03-SCN-016"
+      ],
+      "steps": [
+        "2-member-auth/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-011·013",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 화면 시나리오만 있어 서버 step이 없다"
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "18d8caeccce0",
+    "verification.md": "a070c94e3d8a",
+    "plan.md": "3c21585dd940",
+    "architecture.md": "d524d8d9c898",
+    "data-model.md": "10ae522c65e1",
+    "db-schema.md": "7bfba6a34841",
+    "api-spec.md": "c5305846f845",
+    "adr.md": "1a142b694e1c",
+    "phases/1-error-codes/step1.md": "dd7c593c354d",
+    "phases/2-member-auth/step1.md": "223feb4c2d6c",
+    "phases/2-member-auth/step2.md": "bc03a71a037f",
+    "phases/2-member-auth/step3.md": "a45b93d3c8ec",
+    "phases/2-member-auth/step4.md": "1f7b5ad45c8f",
+    "phases/2-member-auth/step5.md": "e33cde468c59",
+    "upstream/contract.md": "2414231faef2",
+    "upstream/domain/README.md": "5c98a7767b39",
+    "upstream/domain/cart.md": "5651c3e8f4cd",
+    "upstream/domain/member.md": "6a6aa1397d5f",
+    "upstream/domain/order.md": "d970b3d09a83",
+    "upstream/domain/payment.md": "b120a553b02e",
+    "upstream/domain/product.md": "abb4f510b64a",
+    "upstream/domain/refund.md": "088ef877ec64",
+    "upstream/domain/stock.md": "d781c7a257f7",
+    "upstream/glossary.md": "e43231bae34b",
+    "upstream/openapi.yaml": "f1409d22aff3",
+    "upstream/scenarios.md": "b46120c4eb8d",
+    "upstream/spec.md": "e8369d710b65"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "T1",
+          "category": "step 검증 대상 누락",
+          "severity": "HIGH",
+          "location": "phases/2-member-auth/step3.md, step4.md#검증 대상",
+          "summary": "F03-SCN-033의 로그인 쪽(역할을 거둔 뒤 로그인하면 ROLE_USER, 관리자 기능 FORBIDDEN)과 재발급 뒤 관리자 기능 처리가 어느 step에도 없다",
+          "recommendation": "step 3에 로그인 쪽을, step 4에 관리자 기능 처리를 더한다",
+          "scenario": "역할을 거둔 회원의 로그인이 옛 역할로 토큰을 만들어도 AC가 통과한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 3에 로그인 쪽, step 4에 재발급 뒤 관리자 기능 처리를 더했다"
+          }
+        },
+        {
+          "id": "CC1",
+          "category": "부분 실패 옮김",
+          "severity": "HIGH",
+          "location": "phases/2-member-auth/step4.md#검증 대상 P-SCN-003",
+          "summary": "step 4가 P-SCN-003의 '명령을 실행하지 못한 실패' 조건을 빠뜨려 실행된 뒤 실패에도 같은 쿠키로 재발급된다고 요구한다",
+          "recommendation": "조건을 그대로 옮기고 실행된 뒤의 실패는 F03-SCN-044·052가 확인한다고 가리킨다. step 3도 같이",
+          "scenario": "'실행된 뒤 던지기'로 주입하면 설계대로인 코드에서 테스트가 실패하고, 맞추려 rotate를 다시 부르면 F03-SCN-044·052와 부딪힌다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 3·4의 P-SCN-003에 '명령을 실행하지 못하고' 조건을 옮기고 실행된 뒤 실패는 F03-SCN-044·052로 가리켰다"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "예외 규약",
+          "severity": "HIGH",
+          "location": "phases/*/step*.md#주의사항",
+          "summary": "'공통 처리로 두지 마라' 조건이 위험영역을 '(인증·데이터)'로 줄여 exception.md의 멈춤 조건을 빠뜨렸다",
+          "recommendation": "exception.md '공통 처리를 먼저 고른다'의 조건을 그대로 가리킨다",
+          "scenario": "인가·상태 전이에 닿는 예상 밖 예외를 developer가 공통 처리로 두고 진행한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "여섯 step의 멈춤 조건을 exception.md 절의 조건 그대로로 바꿨다"
+          }
+        },
+        {
+          "id": "DD1",
+          "category": "ddd/invariants-at-factory",
+          "severity": "MEDIUM",
+          "location": "phases/2-member-auth/step1.md, step3.md#구현 지시",
+          "summary": "값 객체의 실패 모양을 developer에게 맡기고, 이메일 규칙이 생성에만 묶여 조회·요청 검증·로그인 판정이 다듬기를 다시 만들 수 있다",
+          "recommendation": "MemberEmail의 공개 면(다듬기, 예외 없는 판정, 통과한 값만 만드는 팩토리)과 이메일 조회가 MemberEmail을 받는 것을 step 1에 정하고, exception.md '도메인 예외의 타입과 상속'을 가리킨다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "data-model.md '회원'에 MemberEmail의 공개 면과 조회 시그니처, 팩토리 예외를 정하고 step 1·3에 반영, exception.md '도메인 예외의 타입과 상속'을 가리켰다"
+          }
+        },
+        {
+          "id": "DD2",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "architecture.md#요청 검증, phases/2-member-auth/step3.md",
+          "summary": "비밀번호 8~20자 규칙이 가입 검증과 로그인 판정에 따로 박힌다",
+          "recommendation": "member 도메인 한 곳의 판정을 둘 다 부르게 한다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "비밀번호 길이 판정을 member 도메인 한 곳에 두고 가입 검증·로그인이 함께 부르게 했다"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "설계 지시에 검증 없음",
+          "severity": "MEDIUM",
+          "location": "architecture.md#예외 및 실패 처리, phases/2-member-auth/step4.md",
+          "summary": "원인마다 WARN을 남기는 토큰 검증 실패 로그를 확인하는 검증 대상이 없다",
+          "recommendation": "step 4 검증 대상에 설계 확인으로 더한다(verification.md는 고치지 않는다)",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 4 검증 대상에 토큰 검증 실패 WARN 설계 확인(단위)을 더했다"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "풀어쓰지 않은 축약",
+          "severity": "MEDIUM",
+          "location": "architecture.md#예외 및 실패 처리, phases/2-member-auth/step4.md",
+          "summary": "'지금 코드는 앞의 셋에만 남겨'가 어느 원인을 더할지 이름으로 말하지 않는다",
+          "recommendation": "원인을 이름으로 적는다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "architecture.md와 step 4에 더할 원인을 이름으로 적었다"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "요구 ID 표기",
+          "severity": "MEDIUM",
+          "location": "phases/2-member-auth/step2·3·4.md#검증 대상",
+          "summary": "step 줄의 괄호 요구 ID가 upstream/scenarios.md와 다르다(F03-SCN-010·011·015·016)",
+          "recommendation": "upstream과 같게 고친다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 2·3·4의 괄호 요구 ID를 upstream과 같게 고쳤다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "충돌하는 지시",
+          "severity": "MEDIUM",
+          "location": "phases/2-member-auth/step2.md",
+          "summary": "옛 RefreshTokenStore를 바꾸지 말라면서 상수 이름은 쓰는 곳까지 바꾸라고 한다",
+          "recommendation": "상수 이름 변경에 따른 참조 수정은 예외라고 적는다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 2 주의사항에 상수 이름 변경에 따른 옛 adapter 참조 수정은 예외라고 적었다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "규칙과 다른 지시의 근거",
+          "severity": "MEDIUM",
+          "location": "phases/1-error-codes/step1.md, phases/2-member-auth/step2.md#관련 문서",
+          "summary": "규칙과 다른 지시(5xx 로그 필드, cache adapter 예외 변환)의 승인 근거를 가리키지 않는다",
+          "recommendation": "plan.md '원칙 점검'·'Root Sync 목록'을 관련 문서에 든다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "phase 1 step 1과 phase 2 step 2의 관련 문서에 plan.md 근거를 더했다"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "문서 참조 방식",
+          "severity": "LOW",
+          "location": "phases/2-member-auth/step1.md, step4.md",
+          "summary": "설계 문서를 목록 항목 번호로 가리킨다",
+          "recommendation": "절 이름과 항목 내용으로 가리킨다",
+          "scenario": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "목록 번호 참조를 절 이름과 항목 내용으로 바꿨다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "DD3",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#회원, phases/2-member-auth/step1.md",
+          "summary": "MemberUsername 팩토리가 판정만 보고 판정이 1~12자뿐이라 다듬지 않은 이름도 값 객체가 될 수 있다",
+          "recommendation": "팩토리가 받은 값을 안에서 다듬은 뒤 판정한다",
+          "scenario": "다듬기 호출이 빠진 흐름이 '  bob'을 넘기면 앞 공백이 붙은 이름이 저장된다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "data-model.md '회원'과 step 1에서 팩토리가 받은 값을 다듬은 뒤 판정하게 했다(MemberUsername도 같다)"
+          }
+        },
+        {
+          "id": "RU1",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#회원, phases/2-member-auth/step1.md#관련 문서",
+          "summary": "팩토리 예외 메시지에 받은 값을 싣지 말라는 지시가 없고 step 1이 logging.md를 가리키지 않는다",
+          "recommendation": "메시지에 받은 값을 싣지 않는다고 적고 logging.md '민감 정보 마스킹'을 든다",
+          "scenario": "메시지에 이메일을 실으면 ERROR 로그에 이메일 원문이 남는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "data-model.md '회원'에 예외 메시지에 받은 값을 싣지 않는다를 적고 step 1 관련 문서에 logging.md '민감 정보 마스킹'을 더했다"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드·예외 및 실패 처리, phases/2-member-auth/step1.md",
+          "summary": "이미 가입된 이메일 오류를 architecture.md는 EMAIL_ALREADY_REGISTERED 예외로, step 1은 DUPLICATE_EMAIL 상수로 적는다",
+          "recommendation": "상수는 DUPLICATE_EMAIL 그대로, 응답 코드만 바뀐다고 통일한다",
+          "scenario": "구현자마다 상수 이름을 바꾸거나 두어 테스트·로그가 어긋난다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "architecture.md 오류 코드 표와 '동시 가입', step 1을 상수 DUPLICATE_EMAIL·응답 코드 EMAIL_ALREADY_REGISTERED로 통일했다"
+          }
+        },
+        {
+          "id": "T4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/2-member-auth/step3.md, step4.md#검증 대상",
+          "summary": "step 줄의 괄호 요구 ID가 upstream/scenarios.md와 다른 곳이 남았다(F03-SCN-040은 F03-FR-016)",
+          "recommendation": "괄호를 upstream 요구 칸 그대로 옮긴다",
+          "scenario": "F03-FR-016에서 step을 거슬러 찾지 못한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "step 3·4 검증 대상의 괄호를 upstream/scenarios.md 요구 칸 그대로 옮겼다(15줄)"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "api-spec.md",
+      "architecture.md",
+      "phases/1-error-codes/step1.md",
+      "phases/2-member-auth/step3.md",
+      "phases/2-member-auth/step4.md",
+      "plan.md"
+    ],
+    "reason": "3회차 지적 반영: phase 1 step이 시나리오 입력마다 단언하는 테스트와 그 이름 보고를 요구(T5·CL3-3), 공통 오류 코드를 바꾼다는 옛 서술 정리(CL3-1), Root Sync 목록에서 #437 몫 제거(RU3), step 3·4의 Clock 참조와 테스트 포인트의 Clock 교체 방식(CL3-2), 5xx 로그 필드는 logging.md를 코드대로 먼저 커밋하고 plan에서 제거(RU2). 사용자 확인으로 닫는다",
+    "at": "2026-12-04T16:27:12.981329+09:00"
+  }
+}

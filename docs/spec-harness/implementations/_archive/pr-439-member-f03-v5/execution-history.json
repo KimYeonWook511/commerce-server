@@ -1,0 +1,205 @@
+{
+  "spec": "member-f03-v5",
+  "exported_at": "2026-12-05T00:00:13.087004+09:00",
+  "phases": [
+    {
+      "phase": "1-error-codes",
+      "completed_at": "2026-12-04T16:33:38.434660+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "common-error-code-names",
+          "status": "completed",
+          "summary": "Removes the unused AuthErrorCode constants UNAUTHORIZED, FORBIDDEN and INTERNAL_ERROR (AUTH-500-1). Adds tests so each assigned scenario is checked. Server-error scenario: GlobalExceptionHandlerWebMvcTest.serverError_respondsInternalErrorAndLogsEnumName is a new slice test that captures handler logs and shows the same INTERNAL_ERROR response logging DATA_INTEGRITY_VIOLATION, DATA_ACCESS_ERROR, LOCK_ACQUISITION_FAILED or INTERNAL_ERROR; the existing unit test GlobalExceptionHandlerTest.serverErrors_respondInternalErrorAndLogCause covers the same. Rejected-token scenario: TokenAuthenticationFilterTest.rejectedToken_unauthorizedAndChainNotCalled is new and checks that a wrong-signature, tampered or refresh token gets 401 UNAUTHORIZED and the chain is never called. In the validator: existing JwtTokenValidatorTest.validate_whenSignatureTampered_throwException, plus new validate_whenPayloadTampered_throwException and validate_whenIssuedRefreshToken_throwException. Admin-access scenario: in SecurityWebMvcTest, new adminEndpoint_whenTokenMissing_returnUnauthorized; existing adminEndpoint_whenRoleMismatch_returnForbidden, now also checking the controller is not called; new adminEndpoint_whenAdmin_reachesController. Response codes, status codes and flow are unchanged.",
+          "runs": [
+            {
+              "status": "blocked",
+              "recorded_at": "2026-12-04T15:52:45.929773+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "developer_blocked",
+                  "detail": "The user’s message that started this run was: ’운영 값도 30분·7일이야. 실행 승인 다시 물어봐’. It answers an earlier question (the production values are also 30 minutes and 7 days) and asks for execution approval to be requested again. It does not approve execution, so this step was not implemented. Next: show the u…",
+                  "struggles": "Only build-context was run, which reads files. The step text is about renaming error codes (INVALID_REQUEST, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR) and does not cover the 30-minute and 7-day values. verify-ac was not run because nothing was implemented."
+                }
+              ],
+              "reason": "The user's message that started this run was: '운영 값도 30분·7일이야. 실행 승인 다시 물어봐'. It answers an earlier question (the production values are also 30 minutes and 7 days) and asks for execution approval to be requested again. It does not approve execution, so this step was not implemented. Next: show the user the updated plan with the 30-minute and 7-day production values, ask for execution approval again, and run step 1 only after the user explicitly approves."
+            },
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T16:33:32.872537+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "The server-error scenario was already checked by the unit test GlobalExceptionHandlerTest, but verification.md asks for a slice (@WebMvcTest) check. I added the slice test as a new file in common/exception using a test-only controller, without touching payment, order or cart tests. For the rejected-…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-member-auth",
+      "completed_at": "2026-12-04T17:39:10.966930+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "member-normalization",
+          "status": "completed",
+          "summary": "member 도메인에 MemberEmail·MemberUsername 값 객체(normalize·isValid·from)와 비밀번호 길이 판정 MemberPasswordPolicy.hasValidLength를 두고, Member.createUser·MemberRepository·FindMemberService·MemberRegistrationCommand가 값 객체를 받게 하며, DUPLICATE_EMAIL 응답 코드를 EMAIL_ALREADY_REGISTERED로 바꾸고 MemberRepositoryAdapter.save가 uk_member_email 위반만 MemberException(DUPLICATE_EMAIL)로 바꾼다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T16:41:10.024185+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "(1) 가입과 로그인이 지금처럼 동작하도록 두 usecase에 최소한만 손댔다. AuthSignUpUseCase는 MemberEmail.from/MemberUsername.from으로 등록 명령을 만든다. AuthLoginUseCase는 MemberEmail.isValid로 형식이 아닌 이메일을 회원 조회 없이 INVALID_CREDENTIALS로 거부한 뒤 다듬은 이메일로 찾는다. 계약의 로그인 규칙과 같은 방향이고, 나머지 로그인 판정은 step 3 몫이다. (2) 잠시 비는 구간이 하나 있다. 가입 요청 검증은 아직 기존 @E…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "login-store",
+          "status": "completed",
+          "summary": "auth/application/port에 LoginStore(create·rotate·end)와 결과 타입 LoginRotation(ROTATED·HELD·ENDED, 끝냄의 지난 밀리초 또는 null)을 두고, auth/infrastructure/cache/RedisLoginStore가 auth:login:{sid} Hash를 Lua 한 번(create·rotate)과 DEL 한 번(end)으로 다루며 받아들인 때를 Clock 시각+spring.data.redis.timeout으로 정하고 DataAccessException을 WARN(메시지만)과 AuthException(LOGIN_UNAVAILABLE)로 바꾼다. AuthErrorCode.REFRESH_STORE_UNAVAILABLE을 LOGIN_UNAVAILABLE(응답 코드 LOGIN_UNAVAILABLE, 분류 UNAVAILABLE)로 바꾸고 옛 adapter와 테스트의 참조를 따라 바꾼다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T16:47:47.520300+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 받아들인 때에 더하는 명령 제한 시간은 @Value(\"${spring.data.redis.timeout}\") Duration으로 읽는다. 설정이 없으면 시작할 때 실패하므로 숫자를 코드에 적지 않는다. 2) 10초 판정의 유예(10,000ms)는 Java 상수로 두고 Lua에 인자로 넘긴다. 이렇게 해서 규칙이 Java 쪽에서 보인다. 3) Lua가 돌려주는 판정 문자열이 ROTATED·HELD·ENDED가 아니면 IllegalStateException을 던진다. 스크립트 버그가 아니면 일어나지 않는 방어 코드라 common-…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "signup-login",
+          "status": "completed",
+          "summary": "가입·로그인이 AuthLoginCreateUseCase(토큰을 모두 발급한 뒤 LoginStore.create)로 로그인을 만들고 LoginEnvelope(accessToken·expiresIn·member)와 refreshToken 쿠키(HttpOnly·Secure·SameSite=Strict·Path=/auth·Max-Age=refresh 유효 시간)로 답하며, refresh token에 sid·jti를 싣고 Clock으로 발급하고 exp는 초 아래를 버린다. 가입은 커밋 뒤 실패를 MEMBER_CREATED_WITHOUT_LOGIN으로 바꾸고, 로그인은 형식·길이를 어긴 값을 회원 조회·bcrypt 없이 INVALID_CREDENTIALS로 거부한다. 요청 검증은 SignUpEmail·SignUpPassword·SignUpUsername·LoginEmail 제약이 맡고, 유효 시간은 application.yml의 jwt.*.expiration 한 곳에만 둔다. 옛 RefreshTokenStore·재발급 usecase·DTO·테스트는 지웠다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T17:16:29.803552+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 작업 공간에 이전 시도에서 만든 구현과 테스트가 커밋되지 않은 채 남아 있었다. 이를 검토해 이어서 마쳤다. 2) RefreshTokenCookie(presentation)가 infrastructure의 JwtProperties를 직접 읽고 있었다. 의존 방향(presentation → application → domain)에 어긋나서 AuthLoginResult에 refreshTokenValidity(발급한 IssuedToken.validity)를 담고, 쿠키 Max-Age를 그 값으로 만들게 바꿨다. 유효 시간을 읽는 곳은…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "reissue-logout",
+          "status": "completed",
+          "summary": "재발급(/auth/reissue)이 쿠키의 refresh token만 읽어 회원 조회·토큰 발급 뒤 LoginStore.rotate의 교체·보류·끝냄으로 답하고(끝냄은 usecase가 memberId·sid·지난 시간 WARN), 로그아웃(/auth/logout)이 만료를 무시하고 서명된 refresh token의 sid로 LoginStore.end 후 Max-Age=0 쿠키로 답한다. HIGHEST_PRECEDENCE의 ReissueArrivalFilter가 닿은 때를 Clock으로 요청 속성에 두고, RefreshTokenValidator는 RefreshTokenClaims(memberId·sid·jti)와 readLoginIdIgnoringExpiry를 제공하며, JwtTokenValidator는 Clock으로 만료(exp와 같은 때부터 만료)를 보고 원인(SIGNATURE_OR_FORMAT·EXPIRED·EMPTY·TYPE·MEMBER_ID·ROLE·SID·JTI)마다 WARN 하나를 남긴다. TOKEN_*·REFRESH_TOKEN_NOT_FOUND를 REFRESH_TOKEN_REJECTED로 합치고 /auth/logout을 인증 필터의 로그인 불필요 경로에 더했다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T17:33:20.300394+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 오류 코드 통합 뒤 access token 검증 실패에 쓸 코드가 남지 않았다. REFRESH_TOKEN_REJECTED를 access token에도 쓰면 뜻이 맞지 않아, JwtTokenValidator가 access token 실패를 SecurityException(SecurityErrorCode.UNAUTHORIZED)로 던지게 했다(필터 응답은 원래대로 UNAUTHORIZED). spec의 architecture.md \"오류 코드\" 절에 한 줄로 적었다. 이 때문에 TokenAuthenticationFilterTest와…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "cors",
+          "status": "completed",
+          "summary": "common/web의 CorsFilterConfig가 Spring CorsFilter를 HIGHEST_PRECEDENCE + 25에 등록한다. 이 필터는 cors.allowed-origins(CorsProperties, 비면 서버가 뜨지 않음)에만 credentials를 허용하고, 메서드는 GET·POST·PUT·PATCH·DELETE, 요청 헤더는 모두 허용하며, 서버가 뜰 때 validateAllowCredentials로 *를 거부한다. 허용 origin은 prod https://kyw511.ddns.net, local·test http://localhost:5173이다. CorsApiIntegrationTest는 실제 필터 체인으로 다섯 가지를 확인한다: 웹 origin의 preflight와 Authorization·쿠키를 실은 요청이 허용된다, 401에도 CORS 헤더가 붙는다, 목록 밖 Origin은 403이고 회원이 만들어지지 않는다, 목록 밖 Origin의 로그아웃 뒤에도 같은 쿠키로 재발급된다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T17:39:01.160069+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "architecture.md의 CORS 절은 목록 밖 Origin의 403을 ’본문 없는 응답’이라고 적었다. 실제로는 Spring DefaultCorsProcessor가 JSON이 아닌 ’Invalid CORS request’ 텍스트를 본문에 쓴다. 지시대로 Spring 기본 응답을 그대로 두고, spec 문서 architecture.md의 그 문장만 실제 동작에 맞게 고쳤다. 테스트는 이 403에 계약 JSON(code 필드)과 Access-Control-Allow-Origin이 없는지만 확인하고, Spring 문구 자체는 고정…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

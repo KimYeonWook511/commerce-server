@@ -30,6 +30,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
 		"/auth/login",
 		"/auth/signup",
 		"/auth/reissue",
+		"/auth/logout",
 		"/products"
 	);
 

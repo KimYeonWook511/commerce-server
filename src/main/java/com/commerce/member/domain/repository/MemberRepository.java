@@ -3,6 +3,7 @@ package com.commerce.member.domain.repository;
 import java.util.Optional;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
 
 public interface MemberRepository {
 
@@ -10,7 +11,7 @@ public interface MemberRepository {
 
 	Optional<Member> findById(Long memberId);
 
-	Optional<Member> findByEmail(String email);
+	Optional<Member> findByEmail(MemberEmail email);
 
-	boolean existsByEmail(String email);
+	boolean existsByEmail(MemberEmail email);
 }

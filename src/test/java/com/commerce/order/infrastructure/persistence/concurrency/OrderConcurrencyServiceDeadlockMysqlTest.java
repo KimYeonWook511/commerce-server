@@ -25,6 +25,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.OrderCreateConcurrencyService;
 import com.commerce.order.application.service.CreateOrderService;
@@ -255,7 +257,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Member.createUser("mysql-deadlock-" + suffix + "@example.com", "password123", "u" + suffix);
+		return Member.createUser(MemberEmail.from("mysql-deadlock-" + suffix + "@example.com"), "password123", MemberUsername.from("u" + suffix));
 	}
 
 	private Product createProduct(String name, int price) {

@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.domain.repository.MemberRepository;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -335,7 +337,7 @@ class OrderApplicationServiceTest {
 	}
 
 	private Member createMember(Long memberId) {
-		Member member = Member.createUser("test@example.com", "password123", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "password123", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", memberId);
 		return member;
 	}

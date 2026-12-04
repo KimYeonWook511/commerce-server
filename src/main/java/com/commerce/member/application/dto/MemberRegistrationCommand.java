@@ -1,17 +1,20 @@
 package com.commerce.member.application.dto;
 
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
+
 import lombok.Builder;
 import lombok.Getter;
 
 @Getter
 public class MemberRegistrationCommand {
 
-	private final String email;
+	private final MemberEmail email;
 	private final String passwordHash;
-	private final String username;
+	private final MemberUsername username;
 
 	@Builder
-	private MemberRegistrationCommand(String email, String passwordHash, String username) {
+	private MemberRegistrationCommand(MemberEmail email, String passwordHash, MemberUsername username) {
 		this.email = email;
 		this.passwordHash = passwordHash;
 		this.username = username;

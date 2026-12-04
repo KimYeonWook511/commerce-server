@@ -17,6 +17,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import com.commerce.common.jpa.JpaConfig;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.JpaMemberRepository;
 import com.commerce.support.TestcontainersSupport;
 
@@ -39,12 +41,12 @@ class UniqueViolationExceptionShapeTest {
 	@Test
 	void save_whenEmailDuplicated_throwDataIntegrityViolationException() {
 		// Given — 동일 이메일로 첫 번째 엔티티 저장
-		Member firstMember = Member.createUser("dup@example.com", "hashed-password-60chars-xxxxxxxxxxxxxxxxx", "user1");
+		Member firstMember = Member.createUser(MemberEmail.from("dup@example.com"), "hashed-password-60chars-xxxxxxxxxxxxxxxxx", MemberUsername.from("user1"));
 		jpaMemberRepository.saveAndFlush(firstMember);
 
 		// When & Then — SQLErrorCodeSQLExceptionTranslator 빈 제거 후 MySQL에서 unique 위반은
 		// DataIntegrityViolationException(cause=Hibernate ConstraintViolationException)으로 변환됨
-		Member secondMember = Member.createUser("dup@example.com", "hashed-password-60chars-xxxxxxxxxxxxxxxxy", "user2");
+		Member secondMember = Member.createUser(MemberEmail.from("dup@example.com"), "hashed-password-60chars-xxxxxxxxxxxxxxxxy", MemberUsername.from("user2"));
 		assertThatThrownBy(() -> jpaMemberRepository.saveAndFlush(secondMember))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasCauseInstanceOf(ConstraintViolationException.class);

@@ -28,6 +28,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
@@ -187,7 +189,7 @@ class PaymentPostProcessConcurrencyTest {
 
 	private Payment unknownPayment() {
 		Member member = memberPersistence.save(
-			Member.createUser("postprocess-" + (++uniqueSuffix) + "@example.com", "password123", "batch-user"));
+			Member.createUser(MemberEmail.from("postprocess-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("batch-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());

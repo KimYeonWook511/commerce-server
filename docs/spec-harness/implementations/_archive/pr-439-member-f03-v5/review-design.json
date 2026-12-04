@@ -1,0 +1,2350 @@
+{
+  "generated_at": "2026-12-04T14:04:23+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "CL1",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "spec.md, data-model.md, adr.md, architecture.md, verification.md",
+      "summary": "upstream의 최신·바로 직전·바로 직전보다 앞의 refresh token을 설계 문서가 다른 이름으로 부른다",
+      "recommendation": "upstream 이름으로 통일한다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "모든 설계 문서를 upstream 이름으로 바꿨다. '옛'은 '바뀌기 전의'로 바꿨다"
+      }
+    },
+    {
+      "id": "CL2",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "spec.md#가져온 요구 중 이번에 맡는 것, adr.md#ADR-L1 배경",
+      "summary": "F03-FR-007 범위가 바로 직전보다 앞의 refresh token으로 끝내는 것을 빠뜨렸다(RU5와 같은 지적)",
+      "recommendation": "두 끝냄 조건을 모두 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "범위 표와 ADR-L1 배경에 domain 전이와 두 조건을 적었다"
+      }
+    },
+    {
+      "id": "T6",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "verification.md#F03-SCN-059",
+      "summary": "만료 확인에서 a와 b의 exp를 벌리라는 말이 없다",
+      "recommendation": "b 발급 전에 시계를 옮긴다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "시계를 1분 옮긴 뒤 a→b로 바꿔 두 exp를 벌리고 그 사이로 옮겨 확인한다고 적었다"
+      }
+    },
+    {
+      "id": "RU6",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "plan.md#Root Sync",
+      "summary": "package-structure.md의 '기술 예외 변환은 persistence adapter에서만'과 캐시 adapter 변환 규칙이 어긋난다",
+      "recommendation": "Root Sync에 그 줄을 더한다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "plan.md Root Sync 목록에 그 줄을 캐시 adapter 변환과 함께 서게 고치는 항목을 더했다"
+      }
+    },
+    {
+      "id": "DM5",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "data-model.md#그 밖의 규칙, data-model.md#로그인",
+      "summary": "exp 초 단위 잘림으로 7일 경계가 일찍 오고 TTL에 넘기는 exp 단위가 없다",
+      "recommendation": "exp 단위를 정하고 앞당겨지는 원인을 적는다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        }
+      ],
+      "origin": "unchanged",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "사용자가 일찍 끝나는 쪽(지금 코드)을 골랐다. exp는 토큰의 초 값×1000으로 정하고, 폭과 원인(검증 시각, Redis 시계)을 적었다(spec.md Clarifications)"
+      }
+    },
+    {
+      "id": "CL3",
+      "category": "",
+      "severity": "LOW",
+      "location": "spec.md#aggregate 경계, spec.md#Clarifications",
+      "summary": "'그것을 바꾼 시각'이 모호하다",
+      "recommendation": "rotatedAt 정의로 맞춘다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "최신 refresh token을 만든 재발급을 받아들인 때로 바꿨다"
+      }
+    },
+    {
+      "id": "CL4",
+      "category": "",
+      "severity": "LOW",
+      "location": "data-model.md#그 밖의 규칙",
+      "summary": "'1초 안팎'에 근거가 없다",
+      "recommendation": "숫자를 뺀다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "origin": "changed",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "note": "숫자를 뺐다"
+      }
+    }
+  ],
+  "not_applicable": [],
+  "coverage": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "M1",
+          "category": "식별·유일성 / 마이그레이션",
+          "severity": "CRITICAL",
+          "location": "spec.md#P-FR-002, db-schema.md, architecture.md#로그인",
+          "summary": "배포 전 @Email 검증으로 저장된 이메일 중 새 형식·길이(ASCII, @ 뒤 점, 50자)를 어기는 회원은 로그인이 회원 조회 전에 INVALID_CREDENTIALS로 막혀 영구히 들어가지 못한다. ASCII 밖 이메일은 utf8mb4_0900_ai_ci가 악센트를 무시해 같은 이메일 판정도 어긋난다",
+          "scenario": "kim@localhost로 가입한 회원이 배포 뒤 로그인하면 INVALID_CREDENTIALS, 같은 이메일 재가입은 INVALID_REQUEST",
+          "recommendation": "마이그레이션이 다듬은 뒤 새 형식을 어기는 이메일이 있으면 겹친 이메일과 같이 실패해 배포를 멈추게 하고 P-SCN-002를 넓혀 확인한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "운영 데이터가 없어 새 형식에 맞지 않는 기존 회원이 없다(사용자 확인). 기존 회원을 다듬는 마이그레이션도 뺐다"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "exception-policy",
+          "severity": "CRITICAL",
+          "location": "plan.md#원칙 점검, architecture.md#예외 및 실패 처리, adr.md#ADR-L2",
+          "summary": "Redis 로그인 저장소 장애를 500 INTERNAL_ERROR로 답하는 설계가 exception.md의 '대신할 경로 없는 Redis 장애는 503' 규칙과 어긋나는데 plan은 위반 없음으로 적었다",
+          "scenario": "developer가 exception.md를 따르면 503을 만들어 계약을 어긴다",
+          "recommendation": "계약(500만 허용)을 따르고 plan.md에 규칙과 다른 점을 밝히며 Root Sync에서 exception.md·logging.md·docs/architecture.md에 그 갈래를 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "exception-logging",
+          "severity": "CRITICAL",
+          "location": "architecture.md#가입, architecture.md#예외 및 실패 처리",
+          "summary": "가입 usecase ERROR + 처리기 ERROR, adapter WARN + 처리기 ERROR로 같은 장애를 여러 번 남겨 logging.md '처리 위치'를 어긴다",
+          "scenario": "Redis 장애 동안 가입 한 건마다 WARN·ERROR·ERROR(stack)가 쌓여 알림이 두 배로 센다",
+          "recommendation": "INTERNAL 예외는 cause를 실어 GlobalExceptionHandler 한 곳에서만 남긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M4",
+          "category": "upstream-weakening",
+          "severity": "CRITICAL",
+          "location": "spec.md#P-FR-003",
+          "summary": "배포 전 refresh token을 거부해 배포 시점에 로그인해 있던 회원 모두가 다시 로그인한다. F03-FR-009·F03-SCN-015를 docs 저장소 변경 요청 없이 약하게 만든다. 옛 Path=/ 쿠키를 새 로그아웃(Path=/auth)이 지우지 못한다",
+          "scenario": "어제 로그인한 회원이 배포 뒤 첫 재발급에서 REFRESH_TOKEN_REJECTED",
+          "recommendation": "docs 저장소에 기능 변경 요청을 내거나, 옛 형식 토큰이 refresh:{memberId} 값과 같을 때 한 번 새 로그인으로 바꿔 준다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "운영 데이터가 없어 배포 시점에 로그인해 있는 회원이 없다. 배포 전 refresh token을 다루는 플랫폼 요구를 뺐다"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "upstream-weakening",
+          "severity": "CRITICAL",
+          "location": "spec.md#P-FR-005",
+          "summary": "Redis 스냅샷 복원으로 끝난 로그인이 되살아나는 위험을 받아들여 upstream/domain/member.md 불변식 '끝난 로그인은 다시 유효가 되지 않는다'를 docs 저장소 변경 요청 없이 약하게 만든다",
+          "scenario": "도난을 의심해 로그아웃한 뒤 Redis가 앞 스냅샷으로 다시 뜨면 훔친 토큰이 다시 재발급된다",
+          "recommendation": "docs 저장소에 기능 변경 요청을 내거나, 커밋된 로그아웃이 되돌아가지 않는 저장소로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M6",
+          "category": "부분 실패",
+          "severity": "HIGH",
+          "location": "verification.md#P-SCN-003, architecture.md#재발급",
+          "summary": "Redis가 비교-교체를 실행한 뒤 200ms를 넘겨 실패로 끝나면 키는 바뀌었는데 500이라, P-SCN-003의 '돌아온 뒤 같은 쿠키로 재발급된다'를 지킬 수 없다",
+          "scenario": "Lua 실행 뒤 응답 지연 → 500, 쿠키 그대로 → 같은 쿠키 재발급이 REFRESH_TOKEN_REJECTED",
+          "recommendation": "P-SCN-003을 명령이 실행되지 않은 실패로 좁히고, 실행됐을 수 있는 실패는 upstream Edge Cases 첫 항목대로 다시 로그인한다고 적으며 앱은 비교-교체를 다시 보내지 않는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M7",
+          "category": "용어·이름",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어, data-model.md, architecture.md#변경 대상",
+          "summary": "로그인 aggregate 유무(AuthLogin), port 이름, 회원 값 규칙 이름이 '나중에 정한다'로 남아 어긋난다. 로그인 전이 규칙이 Lua에만 있는 근거가 없다",
+          "scenario": "",
+          "recommendation": "data-model.md 한 곳에서 이름과 도메인 타입 없음을 정하고, plan.md 복잡도·예외 기록에 원자성 때문에 비교 규칙을 저장소 쪽에 둔다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M8",
+          "category": "입력 오류",
+          "severity": "LOW",
+          "location": "architecture.md#요청 검증",
+          "summary": "필드별 사유의 data 키, 깨진 JSON·타입 불일치 본문의 코드, FORBIDDEN을 내는 자리가 정해지지 않았다",
+          "scenario": "",
+          "recommendation": "지금 GlobalExceptionHandler 동작대로 적고 FORBIDDEN 자리를 변경 대상에 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M9",
+          "category": "검증 가능성",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-037·042·043, architecture.md#테스트 포인트",
+          "summary": "Redis만 실패시켰다가 돌아오게 하는 통합 테스트 방법이 없다",
+          "scenario": "",
+          "recommendation": "테스트 포인트에 로그인 저장소 adapter를 spy로 한 번 실패시키는 방법을 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M10",
+          "category": "검증 가능성",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-015·017",
+          "summary": "access token 30분, expiresIn, 쿠키 Max-Age를 실제 값으로 확인하지 않는다",
+          "scenario": "",
+          "recommendation": "통합 테스트에서 토큰 exp-iat, expiresIn, Max-Age를 확인하고 expiresIn·Max-Age를 설정값에서 파생한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M11",
+          "category": "다른 origin의 쿠키 요청",
+          "severity": "MEDIUM",
+          "location": "architecture.md#CORS, verification.md#P-SCN-006",
+          "summary": "허용 목록 밖 Origin에서 쿠키를 실어 보낸 재발급·로그아웃을 처리하지 않는다는 것이 적혀 있지 않고 검증도 없다",
+          "scenario": "",
+          "recommendation": "CORS 필터가 목록 밖 Origin 요청을 처리하지 않고 403으로 끊는다고 적고, 그 로그아웃이 로그인을 끝내지 않는지 통합 테스트로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M12",
+          "category": "상태 전이",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이, spec.md#P-FR-005",
+          "summary": "Redis 메모리 축출로 로그인이 끝나는 길이 전이 표에 없다",
+          "scenario": "",
+          "recommendation": "운영 Redis가 maxmemory를 정하지 않아 축출이 일어나지 않는다는 전제를 data-model.md에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M13",
+          "category": "판정 시점",
+          "severity": "MEDIUM",
+          "location": "data-model.md, architecture.md#로그인·재발급",
+          "summary": "역할이 바뀌는 순간과 겹칠 때 어느 역할을 줄지 기준 시점이 없다",
+          "scenario": "",
+          "recommendation": "역할의 기준 시점은 그 요청이 회원을 읽은 때라고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M14",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "plan.md#Root Sync 목록",
+          "summary": "Root Sync 목록에 exception.md의 find-first 적용처, 변환 표 머리말, 공통 처리 목록이 빠졌다",
+          "scenario": "",
+          "recommendation": "바뀌는 규칙 문서 절을 모두 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "M15",
+          "category": "adr-supersede",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2",
+          "summary": "ADR-L2가 루트 ADR을 일부만 대체한다고 적어 docs/adr/README.md '대체를 적는 법'을 어긴다",
+          "scenario": "",
+          "recommendation": "그 ADR에서 그대로 남는 결정을 함께 옮겨 통째로 대체한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "N1",
+          "category": "exception-policy / logging",
+          "severity": "CRITICAL",
+          "location": "architecture.md#가입, plan.md#원칙 점검",
+          "summary": "가입이 LOGIN_UNAVAILABLE을 잡아 MEMBER_CREATED_WITHOUT_LOGIN으로 바꾸는 갈래와 그 로그가 exception.md·logging.md 밖인데 plan은 위반 없음이라 적었다",
+          "scenario": "Redis 장애 중 가입이 503으로 나가 F03-FR-018·F03-SCN-049를 깬다",
+          "recommendation": "plan.md 원칙 점검에 규칙과 다른 점으로 적고 Root Sync에 두 규칙 문서의 갈래를 적는다. architecture.md의 '한 번'을 실제대로 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N2",
+          "category": "adr-supersede",
+          "severity": "CRITICAL",
+          "location": "adr.md",
+          "summary": "바뀌는 루트 ADR unique-violation-find-first와 pr287-security-common-leaf를 대체하는 staging ADR이 없다",
+          "scenario": "find-first ADR대로 uk_member_email 변환을 걷어 내면 동시 가입이 500을 받는다",
+          "recommendation": "ADR-L6·L7로 바뀐 결정과 남는 결정을 합쳐 대체한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N3",
+          "category": "upstream-weakening / 문서 충돌",
+          "severity": "CRITICAL",
+          "location": "spec.md#P-FR-001",
+          "summary": "P-FR-001 '분류 INTERNAL은 INTERNAL_ERROR 하나'대로 하면 MEMBER_CREATED_WITHOUT_LOGIN이 사라진다",
+          "scenario": "1-error-codes step이 INTERNAL을 모두 INTERNAL_ERROR로 모으면 F03-SCN-037이 깨진다",
+          "recommendation": "계약에 따로 이름이 없는 서버 오류만 INTERNAL_ERROR로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N4",
+          "category": "멱등성 / 부분 실패",
+          "severity": "HIGH",
+          "location": "architecture.md#재발급, data-model.md#상태 전이, adr.md#ADR-L1",
+          "summary": "Lettuce가 답을 못 받은 Lua 비교-교체를 다시 보내면 받아들여진 재발급이 REFRESH_TOKEN_REJECTED로 답해진다",
+          "scenario": "교체 직후 연결이 끊기고 재연결 뒤 같은 명령이 다시 실행돼 0을 돌려준다",
+          "recommendation": "값이 이미 이 요청의 새 번호면 성공으로 보는 Lua로 바꾸고 P-SCN-011로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N5",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-009",
+          "summary": "로그인 저장소 밖 실패가 LOGIN_UNAVAILABLE로 새지 않는지 확인하지 않는다",
+          "scenario": "DB 오류도 503으로 바꾸는 구현이 통과한다",
+          "recommendation": "P-SCN-009를 넓힌다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N6",
+          "category": "기준 불일치",
+          "severity": "MEDIUM",
+          "location": "architecture.md#예외 및 실패 처리, spec.md, verification.md#P-SCN-003",
+          "summary": "LOGIN_UNAVAILABLE과 INTERNAL_ERROR를 가르는 기준이 문서마다 다르다",
+          "scenario": "교체 뒤 서명 실패를 구현자마다 503·500으로 다르게 만든다",
+          "recommendation": "LoginStore 호출의 DataAccessException(시간 초과 포함)뿐이라는 규칙 하나를 architecture.md에 두고 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N7",
+          "category": "낡은 문구",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "뒤집힌 결정이 첫 Clarifications 세션에 그대로 남았다",
+          "scenario": "마이그레이션을 현재 결정으로 읽고 만든다",
+          "recommendation": "바뀐 줄에 바뀜 표시를 단다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N8",
+          "category": "adr-supersede",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3",
+          "summary": "대체하는 ADR의 'AFTER_COMMIT 이벤트로 저장하지 않는다' 약속을 옮기지 않았다",
+          "scenario": "로그인 만들기를 AFTER_COMMIT 리스너로 옮겨 MEMBER_CREATED_WITHOUT_LOGIN을 못 보낸다",
+          "recommendation": "ADR-L3 결정 내용에 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N9",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "plan.md#Root Sync 목록",
+          "summary": "COMMON-500-* 표기와 logging.md Stack trace 표의 code 필드가 Root Sync 목록에 없다",
+          "scenario": "운영자가 COMMON-500-1로 로그를 찾지 못한다",
+          "recommendation": "바뀌는 절을 모두 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N10",
+          "category": "낡은 문구",
+          "severity": "LOW",
+          "location": "data-model.md#상태 전이, adr.md#ADR-L1",
+          "summary": "반영된 Edge Cases를 '요청했다'로 적었고 ADR-L1 결과가 셋 중 둘만 적었다",
+          "scenario": "루트로 옮기면 미결 건으로 읽힌다",
+          "recommendation": "받아들인다로 바꾸고 결과 셋을 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "N11",
+          "category": "근거 문구",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L5",
+          "summary": "Path=/auth가 재발급·로그아웃에만 실린다고 읽힌다",
+          "scenario": "가입·로그인에 쿠키가 안 실린다는 테스트를 쓴다",
+          "recommendation": "/auth 아래 요청에 실리고 가입·로그인은 읽지 않는다로 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "findings": [
+        {
+          "id": "K1",
+          "category": "adr-supersede",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L6",
+          "summary": "회원 이메일 변환이 pr433-unique-violation-translation-in-adapter의 '정해진 것은 환불·결제뿐'을 바꾸는데 대체하지 않았다. find-first의 새 유일 제약 선택 기준도 빠졌다",
+          "recommendation": "ADR-L6이 두 ADR을 함께 대체하고 남는 결정을 모두 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K2",
+          "category": "exception-logging",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L7, architecture.md#오류 코드, plan.md#원칙 점검",
+          "summary": "토큰 검증 실패를 JWT 검증기가 WARN으로 남기는 것이 logging.md 처리 위치 밖인데 원칙 점검·Root Sync에 없다",
+          "recommendation": "지금 코드 그대로 두고 규칙과 다른 점과 Root Sync logging.md 항목에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K3",
+          "category": "검증 가능성",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-004, P-SCN-009, P-SCN-008",
+          "summary": "계층을 건너는 로그·저장소 상태 확인을 단위로만 적었다",
+          "recommendation": "API 통합으로 바꾸고 architecture.md 테스트 포인트에 회원 DB 실패 주입과 로그 확인을 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K4",
+          "category": "낡은 문구",
+          "severity": "MEDIUM",
+          "location": "architecture.md#변경 대상, verification.md#P-SCN-001, adr.md#ADR-L4",
+          "summary": "'서버 오류는 INTERNAL_ERROR 하나' 문구가 세 곳에 남았다",
+          "recommendation": "'계약에 따로 이름이 없는 서버 오류'로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K5",
+          "category": "정의 없는 용어",
+          "severity": "MEDIUM",
+          "location": "verification.md#머리말",
+          "summary": "'통합(Redis)'가 정의되지 않았다",
+          "recommendation": "머리말에 정의한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K6",
+          "category": "낡은 문구",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "반영된 요청을 아직 요청 중처럼 적었다",
+          "recommendation": "반영됐다로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        },
+        {
+          "id": "K7",
+          "category": "상태 전이 표기",
+          "severity": "LOW",
+          "location": "data-model.md#로그인",
+          "summary": "LoginStore rotate 설명이 새 Lua 성공 조건을 다 담지 못했다",
+          "recommendation": "메서드 설명은 상태 전이 표를 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "문서 여덟 개를 지금 유효한 결정만으로 새로 쓰며 반영"
+          }
+        }
+      ],
+      "note": "회차 3 뒤 사용자 결정으로 문서 여덟 개를 새로 썼다. 백업은 작업 세션 임시 폴더"
+    },
+    {
+      "round": 4,
+      "findings": [
+        {
+          "id": "Q1",
+          "category": "adr-supersede",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L2",
+          "summary": "가입이 로그인 저장소 장애를 잡아 500으로 바꾸는데 infra-unavailable-503-inheritance를 대체하지 않았다",
+          "recommendation": "ADR-L2가 그 ADR도 대체하고 남는 결정과 새 갈래를 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q2",
+          "category": "exception-logging",
+          "severity": "HIGH",
+          "location": "architecture.md#예외 및 실패 처리, plan.md#원칙 점검",
+          "summary": "재발급·로그아웃의 refresh token 검증 실패 로그 자리·레벨이 정해지지 않았다",
+          "recommendation": "JWT 검증기 WARN 하나로 정하고 원칙 점검·Root Sync에 같은 범위로 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q3",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "5xx 로그의 enum 상수 이름이 규칙과 다른 점에 없고 Redis 절의 로그 목록 갱신이 Root Sync에 없다",
+          "recommendation": "둘 다 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q4",
+          "category": "adr-supersede",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L7",
+          "summary": "pr287의 '자기 웹 구성을 스스로 등록'이 빠졌고 port 이름이 코드와 다르다",
+          "recommendation": "옮기고 TokenValidator로 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q5",
+          "category": "용어",
+          "severity": "MEDIUM",
+          "location": "architecture.md, verification.md#P-SCN-009",
+          "summary": "'서명'이 발급과 확인 두 뜻이고 로그아웃의 서명 실패가 INTERNAL_ERROR로 읽힌다",
+          "recommendation": "발급과 서명 확인으로 나누고 로그아웃은 200으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q6",
+          "category": "측정 기준",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-007",
+          "summary": "bcrypt를 건너뛰는 비밀번호 길이 기준이 흐리다",
+          "recommendation": "8~20자 기준 한 곳, 73바이트는 경계 사례",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q7",
+          "category": "범위",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드, plan.md#Phase 구성",
+          "summary": "오류 코드 표의 어느 행이 phase 1인지 정해지지 않았다",
+          "recommendation": "phase 칸을 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q8",
+          "category": "중복",
+          "severity": "MEDIUM",
+          "location": "architecture.md#쿠키, api-spec.md, adr.md, plan.md",
+          "summary": "쿠키 속성·Lua 조건·로그 갈래가 여러 곳에 풀어 쓰였다",
+          "recommendation": "api-spec 쿠키는 architecture를 가리키고 로그 갈래 동작은 architecture, 규칙 차이는 plan에 둔다. ADR은 루트로 옮겨 홀로 읽히는 기록이라 결정 문장을 그대로 둔다. P-SCN-011은 테스트의 기대 결과라 그대로 둔다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q9",
+          "category": "검증 가능성",
+          "severity": "MEDIUM",
+          "location": "architecture.md#테스트 포인트",
+          "summary": "adapter 전체를 spy로 감싸 adapter 변환·WARN이 검증되지 않는다",
+          "recommendation": "StringRedisTemplate·JpaMemberRepository를 spy로 감싼다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q10",
+          "category": "검증 가능성",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-005",
+          "summary": "거부 뒤 아무것도 남지 않음과 재가입 201을 단위·슬라이스로만 적었다",
+          "recommendation": "API 통합을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q11",
+          "category": "불변식 관문",
+          "severity": "MEDIUM",
+          "location": "data-model.md#회원",
+          "summary": "Member.createUser가 다듬은 값만 받는 것을 무엇이 막는지 정하지 않았다",
+          "recommendation": "값 객체를 받게 한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q12",
+          "category": "전이 순서",
+          "severity": "LOW",
+          "location": "architecture.md#재발급, 로그인 만들기",
+          "summary": "되돌릴 수 없는 저장소 전이를 토큰 발급보다 먼저 한다",
+          "recommendation": "발급을 먼저, 저장소 전이를 마지막에",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q13",
+          "category": "응답 모양",
+          "severity": "LOW",
+          "location": "architecture.md#CORS",
+          "summary": "목록 밖 Origin 403이 계약의 FORBIDDEN과 다르다는 말이 없다",
+          "recommendation": "한 줄 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q14",
+          "category": "확인 방법",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-006, F03-SCN-054",
+          "summary": "P-SCN-006 앞부분 확인 방법과 SCN-054 서버 몫이 없다",
+          "recommendation": "적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "Q15",
+          "category": "끊긴 참조",
+          "severity": "LOW",
+          "location": "verification.md",
+          "summary": "P-SCN-005 번호가 비어 있다",
+          "recommendation": "",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "no_change_needed",
+            "note": "P-SCN-005를 가리키는 문서가 없다. 번호는 이력 대조를 위해 다시 매기지 않는다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "findings": [
+        {
+          "id": "V1",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-037",
+          "summary": "가입의 토큰 발급 실패가 MEMBER_CREATED_WITHOUT_LOGIN인지 확인하는 곳이 없다",
+          "recommendation": "SCN-037 단위에 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V2",
+          "category": "범위",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드",
+          "summary": "재발급의 토큰 만료·무효가 phase 1 끝에 내는 코드와 상수를 지우는 phase가 없다",
+          "recommendation": "행을 나누고 지우는 phase를 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V3",
+          "category": "측정 기준",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-007",
+          "summary": "73바이트 이상 경계 사례의 기대 결과가 없다",
+          "recommendation": "",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "글자 수가 UTF-16 코드 단위라 8~20자는 UTF-8로 많아야 60바이트다. 일어날 수 없는 사례를 빼고, 가장 긴 비밀번호의 끝 글자까지 비교되는지 확인하는 사례로 바꿨다. data-model.md에 근거를 한 줄 적었다"
+          }
+        },
+        {
+          "id": "V4",
+          "category": "상태 전이 / 시간 경계",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이",
+          "summary": "발급을 먼저 하면서 7일의 끝을 exp가 정하는데 문서는 TTL이 센다고 적었다",
+          "recommendation": "TTL을 PXAT exp로 맞추고 P-FR-005·plan·ADR-L1을 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V5",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검, plan.md#Root Sync 목록",
+          "summary": "토큰 검증 실패 WARN이 logging.md '4xx'와 '로그 레벨 기준' WARN 줄도 어기는데 적지 않았다",
+          "recommendation": "두 곳에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V6",
+          "category": "adr-supersede",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2",
+          "summary": "pr410-unavailable-not-error-logged의 Consequences가 가입 경로에서 거짓이 되는데 대체하지 않았다",
+          "recommendation": "ADR-L2가 pr410도 대체하고 남는 결정과 결과를 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V7",
+          "category": "용어",
+          "severity": "LOW",
+          "location": "architecture.md#테스트 포인트, verification.md#P-SCN-010",
+          "summary": "'서명'이 발급·서명 확인으로 섞여 쓰였다",
+          "recommendation": "발급과 서명 확인으로 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "V8",
+          "category": "이름",
+          "severity": "LOW",
+          "location": "architecture.md#변경 대상, adr.md#ADR-L2",
+          "summary": "refresh token 검증·발급 port 이름이 없고 ADR-L2의 '공통 예외'가 흐리다",
+          "recommendation": "RefreshTokenValidator·TokenIssuer와 CustomException으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ],
+      "note": "F03-v2 기준. 이 뒤 F03-v3(재발급 재사용으로 로그인 끝내기)을 가져와 설계를 고쳤다"
+    },
+    {
+      "round": 6,
+      "note": "F03-v3 기준",
+      "findings": [
+        {
+          "id": "D1",
+          "category": "상태 전이 / 금지된 전이",
+          "severity": "CRITICAL",
+          "location": "data-model.md#상태 전이",
+          "summary": "r: 필드를 지우는 기준(다른 교체의 받아들인 때)과 10초를 재는 기준(이 요청의 닿은 때)이 달라, 10초 안에 닿았지만 처리가 늦어진 재발급이 로그인을 끝낸다",
+          "recommendation": "지운 번호로 끝낼 때는 10초가 지났음이 확실할 때만 끝낸다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "r: 필드를 60초 남기고, 지운 필드가 모두 그보다 앞서 바뀌었다는 pruned 시각을 둔다. 기록이 없으면 닿은 때 − pruned ≥ 10초일 때만 끝내고 아니면 보류(Lua 4·5). P-SCN-012에 처리 중 지워진 경우를 더했다. ADR-L1 고려한 대안에 '지워졌으면 10초가 지난 것으로 본다'를 적었다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "exception-logging",
+          "severity": "HIGH",
+          "location": "architecture.md#예외 및 실패 처리",
+          "summary": "지금 JWT 검증기는 type·회원 번호·역할 오류에 WARN 없이 던져, 로그아웃이 이 실패를 200으로 끝내면 기록이 없다",
+          "recommendation": "검증기의 모든 검증 실패에 WARN을 남긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "검증기가 서명·형식, 만료, 빈 값, type, 회원 번호, 역할, sid, jti 실패마다 WARN 하나를 남긴다고 적고 '지금 코드 그대로'를 지웠다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "부분 실패 / 원자성",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이",
+          "summary": "create가 HSET과 PEXPIREAT 두 명령이라 뒤만 실패하면 TTL 없는 키가 남는다",
+          "recommendation": "create도 한 번에 쓰고 TTL을 통합(Redis)으로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "create를 Lua 한 번으로 정하고 P-SCN-011에 만든 직후 만료 시각이 exp인지 확인을 더했다. 도메인 D3과 같은 지적이다"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "상태 전이 / 시각을 재는 자리",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이, architecture.md#재발급, adr.md#ADR-L1",
+          "summary": "닿은 때는 늦게, 받아들인 때는 일찍 재어 10초 창이 짧아지는 쪽으로 치우치는데 범위와 결과가 없다",
+          "recommendation": "닿은 때를 가장 앞 필터에서 재고 오차의 방향과 상한을 한 곳에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "닿은 때는 /auth/reissue에만 걸린 가장 앞 필터에서, 받아들인 때는 rotate 직전 시각 + 200ms로 정했다. 접속 대기열에서 기다린 시간은 잴 수 없어 받아들인다고 data-model.md와 ADR-L1 결과에 적었다. 저장소 규칙 R4의 10초 부분과 같은 지적이다. R4의 7일 부분은 차이가 200ms 안이고 쿠키 Max-Age가 초 단위라 웹에 드러나지 않는다고 적었다"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "부분 실패 / 로그 정확성",
+          "severity": "MEDIUM",
+          "location": "architecture.md#예외 및 실패 처리, adr.md#ADR-L1",
+          "summary": "끝냄 WARN을 유일한 기록으로 두었는데 응답 시간 초과 뒤에는 도난이 아니어도 남고 실제 끝냄이어도 빠진다",
+          "recommendation": "WARN의 뜻을 약하게 적고 남지 않는 경우를 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "WARN에 memberId·로그인 번호·지난 시간을 싣고, 빼앗김이나 늦은 다시 보내기일 수 있으며 Redis 응답을 받지 못한 끝냄은 남지 않는다고 고쳤다. 접근 제어 AC1과 묶었다. SCN-058이 세 값을 확인한다"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-058, architecture.md#테스트 포인트",
+          "summary": "동시성 확인에서 시각을 옮기지 않으면 끝냄이 일어나지 않는다",
+          "recommendation": "시계를 10초 넘게 옮긴 뒤 두 순서를 되풀이해 확인한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-058",
+          "summary": "끝냄 응답이 10초 안 거부와 같은지 본문까지 비교하지 않는다",
+          "recommendation": "상태 코드와 본문 전체를 비교한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W1",
+          "category": "용어 불일치",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이, architecture.md#재발급, verification.md#P-SCN-011·012",
+          "summary": "rotate 결과 '거부'와 응답 REFRESH_TOKEN_REJECTED를 같은 말로 부른다",
+          "recommendation": "rotate 결과 이름을 따로 정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "rotate 결과를 교체·보류·끝냄으로 하고 '거부'는 응답만 가리킨다고 data-model.md 한 곳에 정의했다"
+          }
+        },
+        {
+          "id": "W2",
+          "category": "상태 표현 불일치",
+          "severity": "MEDIUM",
+          "location": "data-model.md#로그인, spec.md#aggregate 경계, adr.md#ADR-L1",
+          "summary": "r: 필드가 10초 동안만 남는다고 적었으나 다음 교체 때만 지워지고, spec.md aggregate 경계에 r:가 없다",
+          "recommendation": "실제 동작대로 한 곳에 적고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W3",
+          "category": "중복 요구",
+          "severity": "MEDIUM",
+          "location": "architecture.md#오류 코드",
+          "summary": "재발급 토큰 실패 행 둘이 겹친다",
+          "recommendation": "지금 상수와 경우로 나누고 지울 상수를 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "AUTH-401-5는 REFRESH_TOKEN_NOT_FOUND(저장된 것과 다르거나 없음)로 적고 phase 2에서 네 상수를 REFRESH_TOKEN_REJECTED 하나로 바꾼다고 적었다"
+          }
+        },
+        {
+          "id": "W4",
+          "category": "대상 모호",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-011·012",
+          "summary": "rotate 인자의 번호가 어느 것인지 모호하다",
+          "recommendation": "쿠키 a, 새 b로 다시 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W5",
+          "category": "낡은 문구",
+          "severity": "MEDIUM",
+          "location": "plan.md#Summary",
+          "summary": "'Lua 비교-교체'가 F03-v2 때 설명이다",
+          "recommendation": "교체·보류·끝냄으로 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검, plan.md#Root Sync 목록",
+          "summary": "규칙 밖 WARN이 logging.md의 여러 절과 다른데 일부만 적혔다",
+          "recommendation": "어긋나는 절을 모두 적고 Root Sync를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "토큰 검증 실패 WARN과 재사용 WARN마다 처리 위치·레이어별 로그 정책·4xx·로그 레벨 기준·Stack trace 포함 정책을 적고 Root Sync를 같은 목록으로 맞췄다. 별도 상수로 처리기가 남기는 대안은 MDC에 로그인 번호·지난 시간을 넣는 일이 더해져 쓰지 않았다"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "rule-doc-conflict",
+          "severity": "MEDIUM",
+          "location": "plan.md#Root Sync 목록",
+          "summary": "package-structure.md 캐시 절이 '정본은 DB, 캐시 미스로 본다'를 허용해 Redis가 정본인 로그인 저장소와 어긋난다",
+          "recommendation": "Root Sync에 그 절을 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "upstream-weakening",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications, data-model.md#상태 전이",
+          "summary": "10초·7일을 재는 오차가 로그인을 먼저 끝내는 쪽으로 기운다",
+          "recommendation": "오차를 드러내고 끝내지 않는 쪽으로 기울인다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "D2와 같이 처리했다. 10초는 받아들인 때를 늦게 잡아 보류 쪽으로 기울였고, 7일은 200ms 안의 차이가 초 단위 Max-Age로 웹에 드러나지 않는다고 적었다"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "adr-supersede",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L2·L3·L7",
+          "summary": "대체되는 ADR의 감수 사항 두 줄이 옮겨지지 않았고 ADR-L7이 FORBIDDEN을 필터가 낸다고 적었다",
+          "recommendation": "옮기고 진입점 이름을 코드대로 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W6",
+          "category": "측정 기준 없음",
+          "severity": "LOW",
+          "location": "data-model.md#상태 전이",
+          "summary": "'NTP 범위'에 수치가 없다",
+          "recommendation": "서버가 한 대면 지운다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "지금 앱 서버가 한 대라 두 시각을 같은 시계로 잰다고 고쳤다"
+          }
+        },
+        {
+          "id": "W7",
+          "category": "축약 표기",
+          "severity": "LOW",
+          "location": "architecture.md#예외 및 실패 처리",
+          "summary": "'가입 4대로'가 모호하다",
+          "recommendation": "풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "note": "F03-v3 기준. 회차 8부터 F03-v4",
+      "findings": [
+        {
+          "id": "G1",
+          "category": "upstream-weakening",
+          "severity": "CRITICAL",
+          "location": "data-model.md#상태 전이, adr.md#ADR-L1, spec.md#Clarifications",
+          "summary": "10초 판정의 측정 오차로 기능 spec 전이와 다른 결과가 나는 것을 기능 spec 저장소 변경 요청 없이 받아들인다",
+          "recommendation": "기능 spec 저장소에 측정 오차를 받아들이는 Edge Case를 요청한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "기능 spec F03-v4가 Edge Cases로 받아들였고 오차 폭을 서버에 맡겼다. 사용자가 끝내지 않는 쪽 200ms로 정했다(data-model.md \"시각\", P-SCN-012)"
+          }
+        },
+        {
+          "id": "G2",
+          "category": "layer-boundary",
+          "severity": "HIGH",
+          "location": "architecture.md#재발급, data-model.md#상태 전이, adr.md#ADR-L1",
+          "summary": "받아들인 때에 Redis 명령 제한 시간을 더하는 일을 usecase가 맡아 Redis 설정이 application으로 샌다",
+          "recommendation": "adapter가 Clock과 자기 제한 시간 설정으로 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "rotate 인자에서 받아들인 때를 빼고 adapter가 spring.data.redis.timeout으로 정한다. P-SCN-012는 Clock을 옮겨 시각을 준다"
+          }
+        },
+        {
+          "id": "CC1",
+          "category": "시각 경계 / 부분 실패",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이",
+          "summary": "'받아들인 때는 실제보다 늦거나 같다'가 EVALSHA 실패 뒤 EVAL, 보내기 전 멈춤, 시간 초과 뒤 늦은 실행에서 깨진다",
+          "recommendation": "주장을 좁히고 원인을 오차 목록에 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "data-model.md \"시각\"의 끝냄 쪽 목록에 적었다"
+          }
+        },
+        {
+          "id": "DM1",
+          "category": "상태 전이 / 금지된 전이",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이, spec.md#Clarifications",
+          "summary": "벽시계가 앞으로 뛰면 10초 안에 닿은 재발급이 끝난다",
+          "recommendation": "오차 목록에 적고 Clarifications를 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "DM2",
+          "category": "상태 전이 / upstream 전이 누락",
+          "severity": "LOW",
+          "location": "data-model.md#상태 전이",
+          "summary": "닿은 뒤 Lua까지 50초 넘게 걸리면 10초 지난 재발급도 보류된다는 것이 없다",
+          "recommendation": "오차 목록에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "검증 가능성 / 측정 기준",
+          "severity": "MEDIUM",
+          "location": "verification.md#F03-SCN-058, architecture.md#테스트 포인트",
+          "summary": "시계를 10초 옮기면 받아들인 때의 +200ms 때문에 보류가 된다",
+          "recommendation": "10초 + 제한 시간보다 많이 옮긴다고 한 곳에 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "명료성 W9와 같은 지적이다. 테스트 포인트 한 곳에 적고 SCN-058이 가리킨다"
+          }
+        },
+        {
+          "id": "T4",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-012",
+          "summary": "Lua 4로 끝낸 경우의 지난 시간(빈 값)이 확인되지 않는다",
+          "recommendation": "P-SCN-012와 usecase 단위에 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W8",
+          "category": "용어 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications, adr.md#ADR-L1",
+          "summary": "'교체를 부르기 직전'이 결과 이름을 호출 이름으로 쓴다",
+          "recommendation": "rotate로 통일",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W10",
+          "category": "측정 기준 / 축약 표현",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이",
+          "summary": "'확실'의 기준 시계가 없고 '접속 대기열'이 풀리지 않았다",
+          "recommendation": "잰 시각 기준으로 한정하고 풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W11",
+          "category": "모호한 문장",
+          "severity": "MEDIUM",
+          "location": "plan.md, architecture.md, adr.md",
+          "summary": "'로그인 하나가 바뀌기 전 refresh token으로 끝났다'가 두 가지로 읽힌다",
+          "recommendation": "한 문장으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G3",
+          "category": "rule-doc-sync",
+          "severity": "MEDIUM",
+          "location": "architecture.md#변경 대상, plan.md#Root Sync 목록",
+          "summary": "Clock bean 규칙이 새 저장소 규칙이고 Root Sync에 없다",
+          "recommendation": "좁히고 Root Sync에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W12",
+          "category": "참조 누락",
+          "severity": "LOW",
+          "location": "architecture.md#재발급, data-model.md#로그인",
+          "summary": "받아들인 때를 정하는 법을 가리키지 않는다",
+          "recommendation": "참조를 단다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "W13",
+          "category": "상태 전이 표기",
+          "severity": "LOW",
+          "location": "data-model.md#상태 전이",
+          "summary": "표에 키 없는 경우가 없고 Lua 1·번호 표기가 모호하다",
+          "recommendation": "표와 표기를 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G4",
+          "category": "logging-mdc",
+          "severity": "LOW",
+          "location": "architecture.md#재발급",
+          "summary": "가장 앞 필터가 MDC·로그를 건드리지 않는다는 제약이 없다",
+          "recommendation": "한 줄 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "G5",
+          "category": "doc-writing",
+          "severity": "LOW",
+          "location": "data-model.md, architecture.md, verification.md",
+          "summary": "다른 문서의 항목을 번호로 가리킨다",
+          "recommendation": "내용으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ]
+    },
+    {
+      "round": 8,
+      "note": "F03-v4 기준. 사용자가 Redis 저장 구조를 jti·preJti·rotatedAt으로 바꿨고, 그 결과 생긴 두 드문 경우를 기능 spec 변경 요청으로 받아 F03-v5로 반영됐다",
+      "findings": [
+        {
+          "id": "RU1",
+          "category": "upstream-weakening",
+          "severity": "CRITICAL",
+          "location": "data-model.md#상태 전이",
+          "summary": "처리 중 r: 기록이 지워져 10초가 지난 재발급이 보류되는 경우를 측정 오차로 분류했다",
+          "recommendation": "r: 기록을 지우지 않거나 기능 spec에 요청한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "사용자가 저장 구조를 jti·preJti·rotatedAt으로 바꾸기로 했다. 기록을 지우는 일과 pruned가 없어졌고, 직전보다 더 앞의 refresh token은 바로 끝낸다. 그로 생기는 드문 탭 겹침 끝냄은 기능 spec 저장소에 변경을 요청했다(spec.md \"docs 저장소에 낸 변경 요청\")"
+          }
+        },
+        {
+          "id": "RU2",
+          "category": "layer-boundary",
+          "severity": "HIGH",
+          "location": "data-model.md#상태 전이",
+          "summary": "LoginStore.rotate의 첫 인자가 Redis 키라 키 형식이 application으로 샌다",
+          "recommendation": "인자를 sid·jti로 적고 키는 adapter가 만든다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "rotate(sid, 쿠키의 jti, 새 jti, 닿은 때, exp)로 바꾸고 data-model.md \"로그인\"에 키는 adapter가 만든다고 적었다"
+          }
+        },
+        {
+          "id": "RU3",
+          "category": "upstream-delegation",
+          "severity": "MEDIUM",
+          "location": "data-model.md#시각, spec.md#Clarifications, adr.md#ADR-L1",
+          "summary": "오차 폭을 보류 쪽만 정했고 7일 200ms 단정이 원인 목록과 어긋난다",
+          "recommendation": "방향마다 폭을 적고 7일 문장과 ADR 결과를 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "\"시각\"에 방향마다 폭을 적었다(끝냄 쪽은 숫자로 정하지 않음, 사용자 결정은 Clarifications). 7일 문장을 \"대개 200ms 안\"으로 고치고 ADR-L1 결과에 제한 시간과 폭의 연결을 적었다"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "대상 모호",
+          "severity": "MEDIUM",
+          "location": "data-model.md#시각, verification.md#P-SCN-012",
+          "summary": "오차 폭의 기준 Lua가 어느 교체의 것인지 없다",
+          "recommendation": "쿠키의 토큰을 바꾼 교체의 Lua로 적고 보낸 때+200ms=받아들인 때를 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "두 문서에 기준과 관계를 적었다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "측정 기준",
+          "severity": "MEDIUM",
+          "location": "data-model.md#시각",
+          "summary": "200ms와 끝냄 쪽 원인의 관계가 없고 Lua 5 항목이 오차 목록에 섞였다",
+          "recommendation": "원인 합이 200ms를 넘을 때만 끝난다고 적고 50초 항목을 뺀다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "관계 문장을 더했다. Lua 5는 새 구조에서 없어졌다"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "중복",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "원인 목록이 두 곳에 다르게 있다",
+          "recommendation": "spec.md 쪽을 지우고 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "spec.md는 data-model.md \"시각\"을 가리킨다"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "단정 / 용어",
+          "severity": "MEDIUM",
+          "location": "data-model.md#그 밖의 규칙",
+          "summary": "7일 차이 200ms 단정과 받아들인/받아들여진 혼용",
+          "recommendation": "약하게 쓰고 용어를 정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "7일 문장을 고치고 \"시각\"에 두 용어를 정했다"
+          }
+        },
+        {
+          "id": "CC2",
+          "category": "시각 경계",
+          "severity": "MEDIUM",
+          "location": "data-model.md#시각",
+          "summary": "서버 벽시계가 뒤로 간 경우가 보류 쪽 원인에서 빠졌다",
+          "recommendation": "보류 쪽에 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "보류 쪽 원인에 더하고 \"전부다\"를 \"알려진 것\"으로 고쳤다(도메인 검사관 DM3과 같은 지적)"
+          }
+        },
+        {
+          "id": "DM4",
+          "category": "상태 전이 누락",
+          "severity": "LOW",
+          "location": "architecture.md#재발급",
+          "summary": "exp가 지난 옛 refresh token은 판정에 닿지 못해 로그인을 끝내지 못한다",
+          "recommendation": "끝냄 판정만 하거나 받아들인다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "사용자가 받아들이기로 했다. data-model.md \"그 밖의 규칙\"에 적고 기능 spec 변경 요청에 더했다"
+          }
+        },
+        {
+          "id": "C5",
+          "category": "주체 모호",
+          "severity": "LOW",
+          "location": "architecture.md#재발급",
+          "summary": "1단계에 쿠키 없음 거부가 필터와 섞였다",
+          "recommendation": "usecase가 판정한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "2단계로 옮기고 필터는 거부하지 않는다고 적었다"
+          }
+        },
+        {
+          "id": "C6",
+          "category": "측정 기준",
+          "severity": "LOW",
+          "location": "data-model.md#상태 전이, adr.md#ADR-L1, architecture.md#재발급",
+          "summary": "\"확실\" 문구에 잰 시각 기준이 없다",
+          "recommendation": "\"잰 시각으로\"를 붙인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "세 곳 모두 고쳤다"
+          }
+        },
+        {
+          "id": "C7",
+          "category": "경계 포함 여부",
+          "severity": "LOW",
+          "location": "architecture.md#테스트 포인트",
+          "summary": "10.2초 경계 포함 여부가 다르다",
+          "recommendation": "\"이상\"으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "\"10.2초 이상\"으로 고쳤다"
+          }
+        },
+        {
+          "id": "RU4",
+          "category": "doc-writing",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-012",
+          "summary": "다른 문서의 Lua 번호를 가리킨다",
+          "recommendation": "내용으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "\"직전 refresh token으로 끝내면\"처럼 내용으로 적었다"
+          }
+        },
+        {
+          "id": "T5",
+          "category": "검증 누락",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-012",
+          "summary": "폭이 제한 시간 설정을 따라가는지 확인하지 않는다",
+          "recommendation": "다른 설정값으로 경계를 확인한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "note": "500ms로 띄운 경계 확인을 더했다"
+          }
+        }
+      ]
+    }
+  ],
+  "round2_resolved": {
+    "traceability": [
+      "M1",
+      "M4",
+      "M6",
+      "M9",
+      "M10",
+      "M11"
+    ],
+    "domain": [
+      "M5",
+      "M6",
+      "M7",
+      "M12",
+      "M13"
+    ],
+    "access": [
+      "M11"
+    ],
+    "concurrency": [
+      "M6",
+      "M9",
+      "M13"
+    ],
+    "rules": [
+      "M1",
+      "M2",
+      "M4",
+      "M5",
+      "M15"
+    ],
+    "clarity": [
+      "M1",
+      "M2",
+      "M6",
+      "M7",
+      "M8",
+      "M12",
+      "M13"
+    ]
+  },
+  "closed_at": "2026-12-04T14:06:26.609316+09:00",
+  "fingerprint": {
+    "spec.md": "18d8caeccce0",
+    "verification.md": "a070c94e3d8a",
+    "plan.md": "77d4806d47aa",
+    "architecture.md": "909c9d13f007",
+    "data-model.md": "4c902f963589",
+    "db-schema.md": "7bfba6a34841",
+    "api-spec.md": "18ffb35af272",
+    "adr.md": "bc452f271870",
+    "upstream/contract.md": "2414231faef2",
+    "upstream/domain/README.md": "5c98a7767b39",
+    "upstream/domain/cart.md": "5651c3e8f4cd",
+    "upstream/domain/member.md": "6a6aa1397d5f",
+    "upstream/domain/order.md": "d970b3d09a83",
+    "upstream/domain/payment.md": "b120a553b02e",
+    "upstream/domain/product.md": "abb4f510b64a",
+    "upstream/domain/refund.md": "088ef877ec64",
+    "upstream/domain/stock.md": "d781c7a257f7",
+    "upstream/glossary.md": "e43231bae34b",
+    "upstream/openapi.yaml": "f1409d22aff3",
+    "upstream/scenarios.md": "b46120c4eb8d",
+    "upstream/spec.md": "e8369d710b65"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "회차 9 지적 7건 반영: 토큰 이름을 upstream에 맞춤, F03-FR-007 범위와 ADR-L1 배경에 바로 직전보다 앞의 refresh token 끝냄을 더함, F03-SCN-059 만료 확인 순서, Root Sync 항목 추가, 7일 경계를 사용자 결정(일찍 끝나는 쪽, 지금 동작 유지)대로 기록. 설계 동작은 바뀌지 않아 사용자 확인으로 닫는다",
+    "at": "2026-12-04T14:06:26.608415+09:00"
+  }
+}

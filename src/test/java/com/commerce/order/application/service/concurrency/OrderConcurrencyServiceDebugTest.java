@@ -27,6 +27,8 @@ import org.springframework.test.context.TestPropertySource;
 import com.commerce.order.application.service.OrderCreateConcurrencyService;
 import com.commerce.order.application.service.CreateOrderService;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.product.domain.Product;
@@ -181,7 +183,7 @@ class OrderConcurrencyServiceDebugTest {
 
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Member.createUser("order-debug-" + suffix + "@example.com", "password123", "u" + suffix);
+		return Member.createUser(MemberEmail.from("order-debug-" + suffix + "@example.com"), "password123", MemberUsername.from("u" + suffix));
 	}
 
 	private Product createProduct(String name, int price) {

@@ -91,7 +91,7 @@ class GlobalExceptionHandlerTest {
 	}
 
 	static Stream<ErrorCode> unavailableErrorCodes() {
-		return Stream.of(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE, AuthErrorCode.REFRESH_STORE_UNAVAILABLE);
+		return Stream.of(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE, AuthErrorCode.LOGIN_UNAVAILABLE);
 	}
 
 	@Test

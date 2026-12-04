@@ -26,6 +26,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.OrderCreateConcurrencyService;
 import com.commerce.order.application.service.CreateOrderService;
@@ -231,7 +233,7 @@ class OrderConcurrencyServiceDeadlockTest {
 
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Member.createUser("order-deadlock-" + suffix + "@example.com", "password123", "u" + suffix);
+		return Member.createUser(MemberEmail.from("order-deadlock-" + suffix + "@example.com"), "password123", MemberUsername.from("u" + suffix));
 	}
 
 	private Product createProduct(String name, int price) {

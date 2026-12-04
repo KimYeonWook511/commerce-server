@@ -25,6 +25,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
@@ -650,8 +652,8 @@ class CancelOrderUseCaseIntegrationTest {
 
 	private Member member(String tag) {
 		return Member.createUser(
-			"cancel-uc-" + tag + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com",
-			"password123", "u-" + UUID.randomUUID().toString().substring(0, 5));
+			MemberEmail.from("cancel-uc-" + tag + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com"),
+			"password123", MemberUsername.from("u-" + UUID.randomUUID().toString().substring(0, 5)));
 	}
 
 	private Product product() {

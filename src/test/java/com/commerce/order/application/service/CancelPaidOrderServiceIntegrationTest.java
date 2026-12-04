@@ -20,6 +20,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.CancelPaidOrderService.CancelPaidOrderResult;
 import com.commerce.order.domain.Order;
@@ -204,9 +206,9 @@ class CancelPaidOrderServiceIntegrationTest {
 
 	private Member createMember(String suffix) {
 		return Member.createUser(
-			"cancel-tx-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com",
+			MemberEmail.from("cancel-tx-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com"),
 			"password123",
-			"u-cxtx-" + suffix.substring(0, Math.min(suffix.length(), 5))
+			MemberUsername.from("u-cxtx-" + suffix.substring(0, Math.min(suffix.length(), 5)))
 		);
 	}
 

@@ -2,7 +2,7 @@
 
 ## 공통 처리를 먼저 고른다
 
-이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API는 다시 판정), Redis 캐시 장애의 다른 경로와 503, 보상 catch 안의 2차 작업, 결제사 호출 결과의 세 갈래, 결제 결과 UNKNOWN이다.
+이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API는 다시 판정), Redis 캐시 장애의 다른 경로와 503(계약이 다른 응답을 정한 경로는 그 응답), 보상 catch 안의 2차 작업, 결제사 호출 결과의 세 갈래, 결제 결과 UNKNOWN이다.
 
 예외 상황을 사용자에게 물을 때(spec-harness 플러그인의 `implement`·`run` skill에서 묻거나 설계·문서 검사 결과를 처리할 때 포함) 공통 처리로 둘 수 있으면 선택지에 넣는다. 서버나 호출한 쪽이 다르게 움직여야 하거나 돈·데이터·권한에 피해가 남을 때만 예외를 따로 나눈다.
 
@@ -40,20 +40,21 @@ DB find → 없으면 insert → 부딪히면 안전망 500
 1. **트랜잭션이 짧다.** 틈이 좁아 안전망 500이 나는 일이 드물다.
 2. **정상 흐름에서 동시 충돌이 드물다.** 사용자가 입력한 식별자(email 등)나 우리가 발급한 키·멱등키를 유일 제약으로 쓰는 경우가 그 예다.
 
-회원 가입·주문 생성·장바구니 담기·재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 500 대신 예외를 그대로 전파한다. 결제 시작과 환불 생성도 먼저 찾지만, 남은 충돌 중 정해 둔 유일 제약 위반은 아래 표대로 도메인 예외로 바꾼다. 정확한 적용처는 코드가 기준이다.
+주문 생성·장바구니 담기·재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 500 대신 예외를 그대로 전파한다. 회원 가입·결제 시작·환불 생성도 먼저 찾지만, 남은 충돌 중 정해 둔 유일 제약 위반은 아래 표대로 도메인 예외로 바꾼다. 정확한 적용처는 코드가 기준이다.
 
 캐시 미스 뒤 동시에 몰리는 삽입이나 대규모 일괄 처리처럼 충돌이 잦은 경우에는 저장한 뒤 예외를 잡는 방식(try-save-catch)이 낫다. 이때도 persistence adapter에서 `DataIntegrityViolationException`을 잡고 구현에 묶인 타입(`org.hibernate.*`·`org.springframework.orm.*`)은 잡지 않는다. 잡은 뒤의 처리는 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"를 따른다.
 
 ### 유일 제약 위반을 도메인 예외로 바꾸는 경우
 
-application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "같은 자리를 다른 요청이 먼저 잡았다"), 둘 중 하나면 `infrastructure/persistence/` adapter가 제약 이름을 보고 도메인 예외로 바꾼다. 정해 둔 것은 아래 표가 정본이다. adapter는 DAO 추상 상위(`DataIntegrityViolationException`)를 잡고 제약 이름은 그 원인(Hibernate `ConstraintViolationException`)에서 adapter 안에서만 읽는다.
+application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "이미 가입된 이메일이다", "같은 자리를 다른 요청이 먼저 잡았다"), 둘 중 하나면 `infrastructure/persistence/` adapter가 제약 이름을 보고 도메인 예외로 바꾼다. 정해 둔 것은 아래 표가 정본이다. adapter는 DAO 추상 상위(`DataIntegrityViolationException`)를 잡고 제약 이름은 그 원인(Hibernate `ConstraintViolationException`)에서 adapter 안에서만 읽는다.
 
 제약 이름으로 가르는 이유는 무결성 위반이 하나의 기술 예외로 뭉쳐 오기 때문이다. 유일 제약 위반만 회원에게 "잠시 후 다시"라고 답할 수 있고 필수값 누락·외래 키 위반은 회원이 할 수 있는 일이 없는 결함이라 안전망으로 보내야 한다. 그 둘을 가를 수 있는 자리는 제약 이름을 볼 수 있는 adapter뿐이다.
 
-지금 바꾸는 곳은 두 곳이다.
+지금 바꾸는 곳은 세 곳이다.
 
 | adapter | 보는 제약 | 바꾸는 예외 | 그다음 |
 | --- | --- | --- | --- |
+| 회원 저장 | 같은 이메일(`uk_member_email`) | `MemberException(DUPLICATE_EMAIL)` | 가입 usecase는 잡지 않아 `EMAIL_ALREADY_REGISTERED`(409)로 답한다. 같은 이메일의 동시 가입도 먼저 찾은 가입과 같은 답을 받는다 |
 | 환불 저장 | 같은 요청 키의 환불 | `DuplicateRefundRequestException` | 주문 취소 usecase가 잡아 `ORDER_CANCEL_IN_PROGRESS`(409)로 바꾼다 |
 | 결제 저장 | 결제 테이블의 유일 제약 전부(활성 자리·회원 멱등키·결제 번호) | `DuplicatePaymentAttemptException` | 결제 시작 usecase가 잡아 처음부터 다시 판정하고, 이긴 쪽이 커밋한 상태로 계약의 답을 낸다 |
 
@@ -119,7 +120,8 @@ infrastructure adapter: DataAccessException을 잡아 도메인 예외로 바꾼
 처리는 application이 그 예외를 잡느냐로 갈린다. 정확한 적용처는 코드가 기준이다.
 
 - **잡아서 다른 경로로 간다**: 캐시가 응답 속도를 위한 보조이고 원본(DB)으로 대신할 수 있는 경로다. application이 전용 예외를 잡아 안전한 경로로 간다. 반드시 삼켜야 하므로 `RuntimeException`을 직접 상속한 전용 예외를 쓴다(위 표). 다른 경로로 갔다는 것은 정책 결정이라 WARN 로그로 남긴다.
-- **잡지 않는다**: 캐시가 저장소 그 자체라 대신할 것이 없는 경로다. 도메인 공통 예외(`UNAVAILABLE` 코드)로 던져 끝단 핸들러가 503으로 응답하게 한다. 전용 예외 클래스도 도메인 전용 advice도 필요 없다.
+- **잡지 않는다**: 캐시가 저장소 그 자체라 대신할 것이 없는 경로다. 도메인 공통 예외(`UNAVAILABLE` 코드)로 던져 끝단 핸들러가 503으로 응답하게 한다. 전용 예외 클래스도 도메인 전용 advice도 필요 없다. 예: 로그인 저장소 장애는 로그인·재발급·로그아웃에서 `LOGIN_UNAVAILABLE`(503)이다.
+- **잡아서 계약의 응답으로 바꾼다**: 대신할 것은 없지만 계약이 그 경로에 다른 응답을 정했으면 application이 도메인 공통 예외를 잡아 그 응답의 예외로 바꾸고 원인을 cause에 싣는다. 예: 가입에서 회원을 커밋한 뒤 로그인 저장소가 실패하면 `MEMBER_CREATED_WITHOUT_LOGIN`(500)이다.
 
 인프라 장애 공통 베이스 예외는 만들지 않는다. 잡는 자리마다 자기 도메인의 전용 타입 하나만 잡아서 여러 타입을 묶을 일이 없다.
 
@@ -128,6 +130,7 @@ infrastructure adapter: DataAccessException을 잡아 도메인 예외로 바꾼
 - infrastructure adapter: 장애 사실을 남기고 원인을 도메인 예외의 cause에 실어 전파한다.
 - 잡아서 다른 경로로 갈 때: 그 분기를 WARN과 메타데이터로 남긴다.
 - 잡지 않을 때: 503을 알아챈 adapter가 WARN으로 남기고 끝단 핸들러는 남기지 않는다. 기준은 [logging.md](logging.md)의 "레이어별 로그 정책" 표다.
+- 잡아서 계약의 응답으로 바꿀 때: adapter의 WARN에 더해, 바꾼 응답이 5xx면 끝단 핸들러가 ERROR와 stack trace로 남긴다. application은 남기지 않는다.
 
 ---
 

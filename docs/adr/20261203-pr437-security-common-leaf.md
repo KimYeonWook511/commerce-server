@@ -1,6 +1,6 @@
 # 인증/인가 진입점은 common.security leaf가 소유하고, 토큰 인증만 port로 역전한다
 
-- Status: accepted
+- Status: superseded by [20261205-pr439-access-token-failure-security-exception](20261205-pr439-access-token-failure-security-exception.md)
 - Date: 2026-12-03
 
 ## Context

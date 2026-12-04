@@ -35,6 +35,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.common.exception.CustomException;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderPaymentStatus;
 import com.commerce.order.application.dto.OrderSummaryResult;
@@ -565,7 +567,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	private Member saveMember() {
 		return memberPersistence.save(
-			Member.createUser("start-payment-race-" + (++uniqueSuffix) + "@example.com", "password123", "race-user"));
+			Member.createUser(MemberEmail.from("start-payment-race-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("race-user")));
 	}
 
 	private Order saveOrder(Member member) {

@@ -36,6 +36,10 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
+cors:
+  allowed-origins:
+    - http://localhost:5173
+
 jwt:
   access:
     secret.key: ${LOCAL_JWT_ACCESS_SECRET} # HMAC-SHA algorithms MUST have a size >= 256 bits

@@ -51,6 +51,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
@@ -1149,7 +1151,7 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 	private Member saveMember() {
 		return memberPersistence.save(
-			Member.createUser("approve-" + (++uniqueSuffix) + "@example.com", "password123", "approve-user"));
+			Member.createUser(MemberEmail.from("approve-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("approve-user")));
 	}
 
 	private Order saveOrder(Member member) {

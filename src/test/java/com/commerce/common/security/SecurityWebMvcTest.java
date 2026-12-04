@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,9 +59,13 @@ class SecurityWebMvcTest {
 	@MockitoBean
 	private TokenValidator tokenValidator;
 
+	@Autowired
+	private TestController testController;
+
 	@AfterEach
 	void tearDown() {
 		MDC.clear();
+		testController.adminCalls.set(0);
 	}
 
 	@DisplayName("토큰이 없으면 인증 오류를 반환한다")
@@ -100,6 +106,34 @@ class SecurityWebMvcTest {
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"))
 			.andExpect(jsonPath("$.message").value("권한이 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+
+		assertThat(testController.adminCalls.get()).isZero();
+	}
+
+	@DisplayName("관리자 기능을 토큰 없이 부르면 UNAUTHORIZED이고 컨트롤러가 불리지 않는다")
+	@Test
+	void adminEndpoint_whenTokenMissing_returnUnauthorized() throws Exception {
+		// when & then
+		mockMvc.perform(get("/test/admin"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		assertThat(testController.adminCalls.get()).isZero();
+	}
+
+	@DisplayName("운영자가 관리자 기능을 부르면 컨트롤러에 닿는다")
+	@Test
+	void adminEndpoint_whenAdmin_reachesController() throws Exception {
+		// given
+		given(tokenValidator.validate("access-token"))
+			.willReturn(new AuthenticationContext(1L, Role.ROLE_ADMIN));
+
+		// when & then
+		mockMvc.perform(get("/test/admin")
+				.header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk());
+
+		assertThat(testController.adminCalls.get()).isEqualTo(1);
 	}
 
 	@DisplayName("인증된 사용자면 인증 식별자를 주입한다")
@@ -146,6 +180,8 @@ class SecurityWebMvcTest {
 	@RestController
 	public static class TestController {
 
+		private final AtomicInteger adminCalls = new AtomicInteger();
+
 		@GetMapping("/test/secure")
 		public ResponseEntity<Void> secure() {
 			return ResponseEntity.ok().build();
@@ -154,6 +190,7 @@ class SecurityWebMvcTest {
 		@RequireRole(Role.ROLE_ADMIN)
 		@GetMapping("/test/admin")
 		public ResponseEntity<Void> admin() {
+			adminCalls.incrementAndGet();
 			return ResponseEntity.ok().build();
 		}
 

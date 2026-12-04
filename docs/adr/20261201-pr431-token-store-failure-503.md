@@ -1,6 +1,6 @@
 # 인증 토큰의 Redis 저장·조회가 실패하면 즉시 503으로 실패시킨다
 
-- Status: accepted
+- Status: superseded by [20261205-pr439-login-store-unavailable-503](20261205-pr439-login-store-unavailable-503.md)
 - Date: 2026-12-01
 
 ## Context
