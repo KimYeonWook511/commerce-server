@@ -10,14 +10,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
@@ -26,9 +30,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
+import com.commerce.common.exception.CustomException;
 import com.commerce.common.log.LogContext;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.context.AuthenticationContext;
+import com.commerce.common.security.exception.SecurityErrorCode;
+import com.commerce.common.security.exception.SecurityException;
 import com.commerce.common.security.port.TokenValidator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -110,7 +117,7 @@ class TokenAuthenticationFilterTest {
 		MockFilterChain chain = new MockFilterChain();
 
 		when(tokenValidator.validate("invalid-token"))
-			.thenThrow(new AuthException(AuthErrorCode.TOKEN_INVALID));
+			.thenThrow(new SecurityException(SecurityErrorCode.UNAUTHORIZED));
 
 		filter.doFilter(request, response, chain);
 
@@ -118,22 +125,55 @@ class TokenAuthenticationFilterTest {
 		assertThat(LogContext.getMemberId()).isNull();
 	}
 
-	@DisplayName("토큰이 만료·무효·비어 있어도 세부 사유를 싣지 않고 UNAUTHORIZED 하나로 답한다")
+	@DisplayName("검증기가 어떤 코드로 거부해도 세부 사유를 싣지 않고 UNAUTHORIZED 하나로 답한다")
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = AuthErrorCode.class, names = {"TOKEN_EXPIRED", "TOKEN_INVALID", "TOKEN_EMPTY"})
-	void authFailure_respondsWithCommonUnauthorizedCode(AuthErrorCode cause) throws Exception {
+	@MethodSource("rejections")
+	void authFailure_respondsWithCommonUnauthorizedCode(CustomException rejection) throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders");
 		request.addHeader("Authorization", "Bearer some-token");
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		when(tokenValidator.validate("some-token")).thenThrow(new AuthException(cause));
+		when(tokenValidator.validate("some-token")).thenThrow(rejection);
 
 		filter.doFilter(request, response, new MockFilterChain());
 
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(objectMapper.readTree(response.getContentAsString()).path("code").asText())
 			.isEqualTo("UNAUTHORIZED");
-		assertThat(response.getContentAsString()).doesNotContain(cause.name(), cause.getCode());
+		assertThat(response.getContentAsString()).doesNotContain(AuthErrorCode.REFRESH_TOKEN_REJECTED.getCode());
+	}
+
+	static Stream<CustomException> rejections() {
+		return Stream.of(
+			new SecurityException(SecurityErrorCode.UNAUTHORIZED),
+			new AuthException(AuthErrorCode.REFRESH_TOKEN_REJECTED)
+		);
+	}
+
+	@DisplayName("로그인이 필요 없는 경로는 access token이 없거나 만료됐거나 잘못돼도 토큰을 보지 않고 컨트롤러에 닿는다")
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("publicRequests")
+	void publicPath_whateverAccessToken_reachesController(String path, String authorization) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+		if (authorization != null) {
+			request.addHeader("Authorization", authorization);
+		}
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		FilterChain chain = mock(FilterChain.class);
+
+		filter.doFilter(request, response, chain);
+
+		verify(chain).doFilter(request, response);
+		verify(tokenValidator, never()).validate(any());
+		assertThat(response.getStatus()).isEqualTo(200);
+	}
+
+	static Stream<Arguments> publicRequests() {
+		List<String> paths = List.of("/products", "/products/1", "/auth/signup", "/auth/login", "/auth/reissue",
+			"/auth/logout");
+		List<String> authorizations = Arrays.asList(null, "Bearer expired-token", "Bearer not-a-jwt");
+		return paths.stream()
+			.flatMap(path -> authorizations.stream().map(authorization -> Arguments.of(path, authorization)));
 	}
 
 	@DisplayName("검증기가 거부한 토큰(서명이 틀림, 고침, refresh token)은 UNAUTHORIZED이고 컨트롤러에 닿지 않는다")
@@ -145,7 +185,7 @@ class TokenAuthenticationFilterTest {
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		FilterChain chain = mock(FilterChain.class);
 
-		when(tokenValidator.validate(token)).thenThrow(new AuthException(AuthErrorCode.TOKEN_INVALID));
+		when(tokenValidator.validate(token)).thenThrow(new SecurityException(SecurityErrorCode.UNAUTHORIZED));
 
 		filter.doFilter(request, response, chain);
 

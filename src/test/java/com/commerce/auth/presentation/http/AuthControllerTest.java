@@ -5,12 +5,14 @@ import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -19,8 +21,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -42,15 +46,22 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.commerce.auth.application.port.LoginStore;
 import com.commerce.auth.application.port.PasswordHasher;
+import com.commerce.auth.application.port.RefreshTokenValidator;
 import com.commerce.auth.application.port.TokenIssuer;
 import com.commerce.auth.application.port.vo.IssuedToken;
+import com.commerce.auth.application.port.vo.LoginRotation;
+import com.commerce.auth.application.port.vo.RefreshTokenClaims;
 import com.commerce.auth.application.usecase.AuthLoginCreateUseCase;
 import com.commerce.auth.application.usecase.AuthLoginUseCase;
+import com.commerce.auth.application.usecase.AuthLogoutUseCase;
+import com.commerce.auth.application.usecase.AuthReissueUseCase;
 import com.commerce.auth.application.usecase.AuthSignUpUseCase;
+import com.commerce.auth.presentation.http.filter.ReissueArrivalFilter;
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
 import com.commerce.common.security.port.TokenValidator;
@@ -64,14 +75,17 @@ import com.commerce.member.domain.exception.MemberErrorCode;
 import com.commerce.member.domain.exception.MemberException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.servlet.http.Cookie;
+
 /**
- * 가입·로그인 usecase는 실제 것을 쓰고 그 바깥(회원 서비스·해시·토큰 발급·로그인 저장소)만 mock한다.
+ * 인증 usecase는 실제 것을 쓰고 그 바깥(회원 서비스·해시·토큰 발급·검증·로그인 저장소)만 mock한다.
  * 그래야 거부·실패의 응답이 실제 흐름에서 어떻게 나오는지 본다.
  */
 @WebMvcTest(AuthController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("test")
-@Import({AuthSignUpUseCase.class, AuthLoginUseCase.class, AuthLoginCreateUseCase.class, RefreshTokenCookie.class})
+@Import({AuthSignUpUseCase.class, AuthLoginUseCase.class, AuthLoginCreateUseCase.class, AuthReissueUseCase.class,
+	AuthLogoutUseCase.class, RefreshTokenCookie.class})
 class AuthControllerTest {
 
 	private static final String EMAIL = "test@example.com";
@@ -79,6 +93,7 @@ class AuthControllerTest {
 	private static final String EMAIL_REASON = "이메일은 영문·숫자·기호로 된 50자 이하의 이메일 형식이어야 합니다";
 	private static final String PASSWORD_REASON = "비밀번호는 8~20자여야 합니다";
 	private static final String USERNAME_REASON = "이름은 앞뒤 공백을 빼고 1~12자여야 합니다";
+	private static final Instant ARRIVED_AT = Instant.parse("2026-12-04T00:00:00Z");
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -103,6 +118,9 @@ class AuthControllerTest {
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
+
+	@MockitoBean
+	private RefreshTokenValidator refreshTokenValidator;
 
 	@DisplayName("가입이 받아들여지면 201과 access token·유효 시간·회원 정보를 주고 refresh token은 쿠키로만 준다")
 	@Test
@@ -345,6 +363,191 @@ class AuthControllerTest {
 			.andExpect(status().isInternalServerError())
 			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
 			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@DisplayName("쿠키로 보낸 재발급이 받아들여지면 200과 access token·유효 시간·회원 정보를 주고 새 refresh token은 쿠키로만 준다")
+	@Test
+	void reissue_whenRotated_returnsLoginEnvelopeAndCookie() throws Exception {
+		// given
+		givenReissuable();
+		given(loginStore.rotate(eq("sid-1"), eq("jti-1"), anyString(), eq(ARRIVED_AT), any()))
+			.willReturn(LoginRotation.rotated());
+
+		// when
+		ResultActions result = mockMvc.perform(reissue().cookie(refreshCookie("old-refresh-token")));
+
+		// then
+		result.andExpect(status().isOk());
+		expectLoginEnvelopeAndCookie(result);
+		then(refreshTokenValidator).should().validateRefreshToken("old-refresh-token");
+	}
+
+	@DisplayName("쿠키 없이 본문이나 헤더에만 refresh token을 실은 재발급은 REFRESH_TOKEN_REJECTED이고 그 값을 읽지 않는다")
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("refreshTokenOutsideCookie")
+	void reissue_whenRefreshTokenOutsideCookie_rejects(String where, RequestBuilder request) throws Exception {
+		// when & then
+		mockMvc.perform(request)
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("REFRESH_TOKEN_REJECTED"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+			.andExpect(content().string(allOf(not(containsString("refreshToken")), not(containsString("password")))));
+		then(refreshTokenValidator).shouldHaveNoInteractions();
+		then(loginStore).shouldHaveNoInteractions();
+	}
+
+	static Stream<Arguments> refreshTokenOutsideCookie() {
+		return Stream.of(
+			Arguments.of("본문", reissue().contentType(MediaType.APPLICATION_JSON)
+				.content("{\"refreshToken\": \"valid-refresh-token\"}")),
+			Arguments.of("Authorization 헤더", reissue().header(HttpHeaders.AUTHORIZATION, "Bearer valid-refresh-token")),
+			Arguments.of("refreshToken 헤더", reissue().header("refreshToken", "valid-refresh-token"))
+		);
+	}
+
+	@DisplayName("검증에 실패하거나 회원이 없거나 보류·끝냄인 재발급은 모두 같은 상태·본문의 REFRESH_TOKEN_REJECTED이고 쿠키가 없다")
+	@Test
+	void reissue_whenRejectedAnyWay_respondsSameRejection() throws Exception {
+		// given
+		givenReissuable();
+		given(loginStore.rotate(any(), any(), any(), any(), any()))
+			.willReturn(LoginRotation.held(), LoginRotation.ended(10_500L), LoginRotation.ended(null));
+		List<MvcResult> rejections = new ArrayList<>();
+
+		// when
+		for (int i = 0; i < 3; i++) {
+			rejections.add(mockMvc.perform(reissue().cookie(refreshCookie("old-refresh-token"))).andReturn());
+		}
+		given(findMemberService.findById(1L)).willReturn(Optional.empty());
+		rejections.add(mockMvc.perform(reissue().cookie(refreshCookie("old-refresh-token"))).andReturn());
+		given(refreshTokenValidator.validateRefreshToken("forged"))
+			.willThrow(new AuthException(AuthErrorCode.REFRESH_TOKEN_REJECTED));
+		rejections.add(mockMvc.perform(reissue().cookie(refreshCookie("forged"))).andReturn());
+
+		// then
+		String expectedBody = rejections.get(0).getResponse().getContentAsString();
+		assertThat(rejections).allSatisfy(rejection -> {
+			assertThat(rejection.getResponse().getStatus()).isEqualTo(401);
+			assertThat(rejection.getResponse().getContentAsString()).isEqualTo(expectedBody);
+			assertThat(rejection.getResponse().getHeader(HttpHeaders.SET_COOKIE)).isNull();
+		});
+		assertThat(expectedBody).contains("REFRESH_TOKEN_REJECTED").doesNotContain("refreshToken", "password");
+	}
+
+	@DisplayName("로그인 저장소가 실패한 재발급은 503 LOGIN_UNAVAILABLE이고 쿠키가 없다")
+	@Test
+	void reissue_whenLoginStoreFails_respondsLoginUnavailable() throws Exception {
+		// given
+		givenReissuable();
+		given(loginStore.rotate(any(), any(), any(), any(), any()))
+			.willThrow(new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE));
+
+		// when & then
+		mockMvc.perform(reissue().cookie(refreshCookie("old-refresh-token")))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("LOGIN_UNAVAILABLE"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@DisplayName("토큰 발급이 실패한 재발급은 500 INTERNAL_ERROR이고 쿠키가 없으며 로그인을 바꾸지 않는다")
+	@Test
+	void reissue_whenTokenIssueFails_respondsInternalErrorWithoutRotating() throws Exception {
+		// given
+		givenReissuable();
+		given(tokenIssuer.createRefreshToken(any(), any(), any())).willThrow(new IllegalStateException("서명 실패"));
+
+		// when & then
+		mockMvc.perform(reissue().cookie(refreshCookie("old-refresh-token")))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		then(loginStore).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("로그아웃은 쿠키의 로그인을 끝내고 200·data null과 쿠키를 지우는 Set-Cookie를 준다")
+	@Test
+	void logout_whenCookieCarriesLogin_endsItAndClearsCookie() throws Exception {
+		// given
+		given(refreshTokenValidator.readLoginIdIgnoringExpiry("refresh-token")).willReturn(Optional.of("sid-1"));
+
+		// when
+		ResultActions result = mockMvc.perform(post("/auth/logout").cookie(refreshCookie("refresh-token")));
+
+		// then
+		expectLogoutAccepted(result);
+		then(loginStore).should().end("sid-1");
+	}
+
+	@DisplayName("쿠키 없이 본문이나 헤더에만 refresh token을 실은 로그아웃도 200이고 어느 로그인도 끝내지 않는다")
+	@Test
+	void logout_whenRefreshTokenOutsideCookie_endsNothing() throws Exception {
+		// when
+		ResultActions result = mockMvc.perform(post("/auth/logout")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer refresh-token")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"refreshToken\": \"refresh-token\"}"));
+
+		// then
+		expectLogoutAccepted(result);
+		then(refreshTokenValidator).shouldHaveNoInteractions();
+		then(loginStore).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("읽을 수 없는 쿠키의 로그아웃은 끝낼 것이 없어 200이다")
+	@Test
+	void logout_whenCookieUnreadable_endsNothing() throws Exception {
+		// given
+		given(refreshTokenValidator.readLoginIdIgnoringExpiry("forged")).willReturn(Optional.empty());
+
+		// when
+		ResultActions result = mockMvc.perform(post("/auth/logout").cookie(refreshCookie("forged")));
+
+		// then
+		expectLogoutAccepted(result);
+		then(loginStore).should(never()).end(any());
+	}
+
+	@DisplayName("로그인 저장소가 실패한 로그아웃은 503 LOGIN_UNAVAILABLE이고 쿠키를 지우지 않는다")
+	@Test
+	void logout_whenLoginStoreFails_respondsLoginUnavailable() throws Exception {
+		// given
+		given(refreshTokenValidator.readLoginIdIgnoringExpiry("refresh-token")).willReturn(Optional.of("sid-1"));
+		willThrow(new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE)).given(loginStore).end("sid-1");
+
+		// when & then
+		mockMvc.perform(post("/auth/logout").cookie(refreshCookie("refresh-token")))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("LOGIN_UNAVAILABLE"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	private void expectLogoutAccepted(ResultActions result) throws Exception {
+		result.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data").value(nullValue()))
+			.andExpect(content().string(allOf(not(containsString("refreshToken")), not(containsString("password")))))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+				containsString("refreshToken=;"),
+				containsString("Max-Age=0"),
+				containsString("Path=/auth"),
+				containsString("Secure"),
+				containsString("HttpOnly"),
+				containsString("SameSite=Strict"))));
+	}
+
+	private void givenReissuable() {
+		given(refreshTokenValidator.validateRefreshToken("old-refresh-token"))
+			.willReturn(new RefreshTokenClaims(1L, "sid-1", "jti-1"));
+		given(findMemberService.findById(1L)).willReturn(Optional.of(member()));
+		givenTokensIssued();
+	}
+
+	private static MockHttpServletRequestBuilder reissue() {
+		return post("/auth/reissue").requestAttr(ReissueArrivalFilter.ARRIVED_AT, ARRIVED_AT);
+	}
+
+	private Cookie refreshCookie(String value) {
+		return new Cookie("refreshToken", value);
 	}
 
 	private void expectLoginEnvelopeAndCookie(ResultActions result) throws Exception {

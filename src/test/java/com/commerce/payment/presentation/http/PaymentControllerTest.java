@@ -17,7 +17,6 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -29,11 +28,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 
-import com.commerce.auth.domain.exception.AuthErrorCode;
-import com.commerce.auth.domain.exception.AuthException;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.config.SecurityWebMvcConfig;
 import com.commerce.common.security.context.AuthenticationContext;
+import com.commerce.common.security.exception.SecurityErrorCode;
+import com.commerce.common.security.exception.SecurityException;
 import com.commerce.common.security.filter.TokenAuthenticationFilter;
 import com.commerce.common.security.interceptor.AuthorizationInterceptor;
 import com.commerce.common.security.port.TokenValidator;
@@ -248,10 +247,9 @@ class PaymentControllerTest {
 	}
 
 	@DisplayName("토큰이 만료·무효·비어 있어 막힌 결제 API 호출은 세부 사유 없이 UNAUTHORIZED로 답한다")
-	@ParameterizedTest
-	@EnumSource(value = AuthErrorCode.class, names = {"TOKEN_EXPIRED", "TOKEN_INVALID", "TOKEN_EMPTY"})
-	void startPayment_whenTokenRejected_returnsUnauthorized(AuthErrorCode reason) throws Exception {
-		given(tokenValidator.validate("rejected-token")).willThrow(new AuthException(reason));
+	@Test
+	void startPayment_whenTokenRejected_returnsUnauthorized() throws Exception {
+		given(tokenValidator.validate("rejected-token")).willThrow(new SecurityException(SecurityErrorCode.UNAUTHORIZED));
 
 		mockMvc.perform(post("/payments")
 				.header("Authorization", "Bearer rejected-token")
