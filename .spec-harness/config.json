@@ -22,5 +22,6 @@
     "branch_pattern": "<type>/<name>",
     "worktree_pattern": "worktrees/<type>-<name>",
     "types": ["feature", "fix", "docs", "chore", "refactor", "test"]
-  }
+  },
+  "plugin_version": "10.1.0"
 }
