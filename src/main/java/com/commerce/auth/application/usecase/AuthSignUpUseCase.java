@@ -9,6 +9,8 @@ import com.commerce.auth.application.port.PasswordHasher;
 import com.commerce.member.application.service.RegisterMemberService;
 import com.commerce.member.application.dto.MemberRegistrationCommand;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +26,9 @@ public class AuthSignUpUseCase {
 
 	public AuthSignUpResult signUp(AuthSignUpCommand command) {
 		Member member = registerMemberService.register(MemberRegistrationCommand.builder()
-			.email(command.getEmail())
+			.email(MemberEmail.from(command.getEmail()))
 			.passwordHash(passwordHasher.hash(command.getPassword()))
-			.username(command.getUsername())
+			.username(MemberUsername.from(command.getUsername()))
 			.build());
 
 		AuthTokenIssueResult tokenIssueResult = authTokenIssueUseCase.issue(member);

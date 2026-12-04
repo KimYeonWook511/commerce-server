@@ -26,6 +26,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
@@ -293,7 +295,7 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 	private Fixture readyAttempt() {
 		int suffix = uniqueSuffix.incrementAndGet();
 		Member member = memberPersistence.save(
-			Member.createUser("settlement-race-" + suffix + "@example.com", "password123", "race-" + suffix));
+			Member.createUser(MemberEmail.from("settlement-race-" + suffix + "@example.com"), "password123", MemberUsername.from("race-" + suffix)));
 		Product product = productPersistence.save(
 			Product.create("상품-" + suffix, UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());

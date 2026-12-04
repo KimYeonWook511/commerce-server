@@ -14,6 +14,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.domain.repository.MemberRepository;
 import com.commerce.member.domain.exception.MemberErrorCode;
 import com.commerce.member.domain.exception.MemberException;
@@ -46,10 +48,10 @@ class FindMemberServiceTest {
 	void findByEmail_whenMemberExists_returnMember() {
 		// given
 		Member member = createMember("test@example.com", "user1");
-		given(memberRepository.findByEmail("test@example.com")).willReturn(Optional.of(member));
+		given(memberRepository.findByEmail(MemberEmail.from("test@example.com"))).willReturn(Optional.of(member));
 
 		// when
-		Optional<Member> result = findMemberService.findByEmail("test@example.com");
+		Optional<Member> result = findMemberService.findByEmail(MemberEmail.from("test@example.com"));
 
 		// then
 		assertThat(result).contains(member);
@@ -71,6 +73,6 @@ class FindMemberServiceTest {
 	}
 
 	private Member createMember(String email, String username) {
-		return Member.createUser(email, "hashed-password", username);
+		return Member.createUser(MemberEmail.from(email), "hashed-password", MemberUsername.from(username));
 	}
 }

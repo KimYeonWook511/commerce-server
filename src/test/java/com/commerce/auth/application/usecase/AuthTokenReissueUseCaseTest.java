@@ -25,6 +25,8 @@ import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
 import com.commerce.member.application.service.FindMemberService;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 
 @ExtendWith(MockitoExtension.class)
 class AuthTokenReissueUseCaseTest {
@@ -48,7 +50,7 @@ class AuthTokenReissueUseCaseTest {
 	@Test
 	void reissue_whenRefreshTokenValid_returnTokens() {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 
 		given(refreshTokenValidator.validateRefreshToken("refresh-token")).willReturn(1L);

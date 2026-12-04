@@ -31,6 +31,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.commerce.order.application.service.OrderCreateConcurrencyService;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateCommand;
@@ -288,7 +290,7 @@ class OrderConcurrencyServiceTest {
 
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Member.createUser("order-concurrency-" + suffix + "@example.com", "password123", "u" + suffix);
+		return Member.createUser(MemberEmail.from("order-concurrency-" + suffix + "@example.com"), "password123", MemberUsername.from("u" + suffix));
 	}
 
 	private Product createProduct(String name, int price) {

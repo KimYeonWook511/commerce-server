@@ -16,6 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.commerce.member.application.dto.MemberRegistrationCommand;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.domain.repository.MemberRepository;
 import com.commerce.member.domain.exception.MemberErrorCode;
 import com.commerce.member.domain.exception.MemberException;
@@ -34,12 +36,12 @@ class RegisterMemberServiceTest {
 	void register_whenEmailNotDuplicated_saveMember() {
 		// given
 		MemberRegistrationCommand command = MemberRegistrationCommand.builder()
-			.email("test@example.com")
+			.email(MemberEmail.from("test@example.com"))
 			.passwordHash("hashed-password")
-			.username("user1")
+			.username(MemberUsername.from("user1"))
 			.build();
 
-		given(memberRepository.existsByEmail("test@example.com")).willReturn(false);
+		given(memberRepository.existsByEmail(MemberEmail.from("test@example.com"))).willReturn(false);
 		given(memberRepository.save(any(Member.class))).willAnswer(invocation -> invocation.getArgument(0));
 
 		// when
@@ -59,12 +61,12 @@ class RegisterMemberServiceTest {
 	void register_whenEmailDuplicated_throwException() {
 		// given
 		MemberRegistrationCommand command = MemberRegistrationCommand.builder()
-			.email("test@example.com")
+			.email(MemberEmail.from("test@example.com"))
 			.passwordHash("hashed-password")
-			.username("user1")
+			.username(MemberUsername.from("user1"))
 			.build();
 
-		given(memberRepository.existsByEmail("test@example.com")).willReturn(true);
+		given(memberRepository.existsByEmail(MemberEmail.from("test@example.com"))).willReturn(true);
 
 		// when & then
 		assertThatThrownBy(() -> registerMemberService.register(command))

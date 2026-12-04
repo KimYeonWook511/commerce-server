@@ -29,6 +29,8 @@ import com.commerce.auth.application.dto.AuthLoginResult;
 import com.commerce.auth.application.dto.AuthSignUpResult;
 import com.commerce.auth.infrastructure.jwt.JwtProperties;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 
 @WebMvcTest(AuthController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -57,7 +59,7 @@ class AuthControllerTest {
 	@Test
 	void signUp_whenValidRequest_returnMemberAndTokens() throws Exception {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "tester");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("tester"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 		given(authSignUpUseCase.signUp(org.mockito.ArgumentMatchers.any(AuthSignUpCommand.class)))
 			.willReturn(AuthSignUpResult.from(member, "access-token", "refresh-token"));
@@ -88,7 +90,7 @@ class AuthControllerTest {
 	@Test
 	void login_whenValidRequest_returnMemberAndTokens() throws Exception {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "tester");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("tester"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 		given(authLoginUseCase.login(org.mockito.ArgumentMatchers.any(AuthLoginCommand.class)))
 			.willReturn(AuthLoginResult.from(member, "access-token", "refresh-token"));

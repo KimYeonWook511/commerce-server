@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.repository.MemberRepository;
 import com.commerce.member.domain.exception.MemberErrorCode;
 import com.commerce.member.domain.exception.MemberException;
@@ -24,7 +25,7 @@ public class FindMemberService {
 	}
 
 	@Transactional(readOnly = true)
-	public Optional<Member> findByEmail(String email) {
+	public Optional<Member> findByEmail(MemberEmail email) {
 		return memberRepository.findByEmail(email);
 	}
 

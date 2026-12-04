@@ -25,6 +25,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
@@ -133,8 +135,8 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 		// given
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(Member.createUser(
-			"deadlock-race-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com",
-			"password123", "u-" + UUID.randomUUID().toString().substring(0, 5)));
+			MemberEmail.from("deadlock-race-" + suffix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@example.com"),
+			"password123", MemberUsername.from("u-" + UUID.randomUUID().toString().substring(0, 5))));
 		Product product1 = productPersistence.save(product(UNIT_PRICE_1));
 		Product product2 = productPersistence.save(product(UNIT_PRICE_2));
 		stockPersistence.save(Stock.create(product1.getId(), INITIAL_STOCK));

@@ -30,6 +30,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
@@ -227,7 +229,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 
 	private Payment unknownPayment(LocalDateTime approvalRequestedAt) {
 		Member member = memberPersistence.save(
-			Member.createUser("notify-" + (++uniqueSuffix) + "@example.com", "password123", "notify-user"));
+			Member.createUser(MemberEmail.from("notify-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("notify-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());

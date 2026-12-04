@@ -21,6 +21,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
@@ -135,7 +137,7 @@ class OrderCreateUseCaseConcurrencyTest {
 	}
 
 	private Member createMember(String emailPrefix) {
-		return Member.createUser(emailPrefix + "@example.com", "password123", "conc-user");
+		return Member.createUser(MemberEmail.from(emailPrefix + "@example.com"), "password123", MemberUsername.from("conc-user"));
 	}
 
 	private Product createProduct(String name, int price) {

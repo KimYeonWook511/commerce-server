@@ -21,6 +21,8 @@ import com.commerce.auth.application.port.PasswordHasher;
 import com.commerce.member.application.service.RegisterMemberService;
 import com.commerce.member.application.dto.MemberRegistrationCommand;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 
 @ExtendWith(MockitoExtension.class)
 class AuthSignUpUseCaseTest {
@@ -47,7 +49,7 @@ class AuthSignUpUseCaseTest {
 			.username("user1")
 			.build();
 
-		Member member = Member.createUser("test@example.com", "hashed-password", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 
 		given(passwordHasher.hash("password123")).willReturn("hashed-password");
@@ -61,10 +63,37 @@ class AuthSignUpUseCaseTest {
 		ArgumentCaptor<MemberRegistrationCommand> commandCaptor = ArgumentCaptor.forClass(MemberRegistrationCommand.class);
 		then(registerMemberService).should().register(commandCaptor.capture());
 		then(authTokenIssueUseCase).should().issue(member);
-		assertThat(commandCaptor.getValue().getEmail()).isEqualTo("test@example.com");
+		assertThat(commandCaptor.getValue().getEmail()).isEqualTo(MemberEmail.from("test@example.com"));
 		assertThat(commandCaptor.getValue().getPasswordHash()).isEqualTo("hashed-password");
-		assertThat(commandCaptor.getValue().getUsername()).isEqualTo("user1");
+		assertThat(commandCaptor.getValue().getUsername()).isEqualTo(MemberUsername.from("user1"));
 		assertThat(result.getAccessToken()).isEqualTo("access-token");
 		assertThat(result.getRefreshToken()).isEqualTo("refresh-token");
+	}
+
+	@DisplayName("회원가입 시 이메일과 이름을 다듬은 값으로 등록한다")
+	@Test
+	void signUp_whenValuesHaveSpacesAndUpperCase_registerNormalizedValues() {
+		// given
+		AuthSignUpCommand command = AuthSignUpCommand.builder()
+			.email("  Test@Example.COM ")
+			.password(" password123 ")
+			.username(" user1 ")
+			.build();
+
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
+		ReflectionTestUtils.setField(member, "id", 1L);
+
+		given(passwordHasher.hash(" password123 ")).willReturn("hashed-password");
+		given(registerMemberService.register(any(MemberRegistrationCommand.class))).willReturn(member);
+		given(authTokenIssueUseCase.issue(member)).willReturn(AuthTokenIssueResult.of("access-token", "refresh-token"));
+
+		// when
+		authSignUpUseCase.signUp(command);
+
+		// then
+		ArgumentCaptor<MemberRegistrationCommand> commandCaptor = ArgumentCaptor.forClass(MemberRegistrationCommand.class);
+		then(registerMemberService).should().register(commandCaptor.capture());
+		assertThat(commandCaptor.getValue().getEmail().getValue()).isEqualTo("test@example.com");
+		assertThat(commandCaptor.getValue().getUsername().getValue()).isEqualTo("user1");
 	}
 }

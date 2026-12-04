@@ -27,6 +27,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
@@ -255,7 +257,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 
 	private Member saveMember() {
 		return memberPersistence.save(
-			Member.createUser("reconcile-" + (++uniqueSuffix) + "@example.com", "password123", "recon-user"));
+			Member.createUser(MemberEmail.from("reconcile-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("recon-user")));
 	}
 
 	private Order saveOrder(Member member) {

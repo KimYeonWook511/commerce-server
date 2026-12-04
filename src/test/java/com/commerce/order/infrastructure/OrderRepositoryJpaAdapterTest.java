@@ -15,6 +15,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.commerce.common.jpa.JpaConfig;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.JpaMemberRepository;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
@@ -154,7 +156,7 @@ class OrderRepositoryJpaAdapterTest {
 
 	private Member createMember() {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
-		return Member.createUser("order-repo-" + suffix + "@example.com", "password123", "u" + suffix);
+		return Member.createUser(MemberEmail.from("order-repo-" + suffix + "@example.com"), "password123", MemberUsername.from("u" + suffix));
 	}
 
 	private Product createProduct() {

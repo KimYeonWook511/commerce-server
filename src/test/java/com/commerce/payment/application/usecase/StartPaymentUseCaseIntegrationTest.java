@@ -19,6 +19,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
@@ -518,7 +520,7 @@ class StartPaymentUseCaseIntegrationTest {
 
 	private Member saveMember() {
 		return memberPersistence.save(
-			Member.createUser("start-payment-" + (++uniqueSuffix) + "@example.com", "password123", "start-user"));
+			Member.createUser(MemberEmail.from("start-payment-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("start-user")));
 	}
 
 	private Order saveOrder(Member member, int quantity) {

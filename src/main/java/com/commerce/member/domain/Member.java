@@ -1,5 +1,7 @@
 package com.commerce.member.domain;
 
+import java.util.Objects;
+
 import com.commerce.common.jpa.BaseTimeEntity;
 
 import jakarta.persistence.Column;
@@ -50,12 +52,12 @@ public class Member extends BaseTimeEntity {
 		this.role = MemberRole.ROLE_USER; // default로 ROLE_USER
 	}
 
-	public static Member createUser(String email, String passwordHash, String username) {
-		validateRequired(email, "Member email is required.");
+	public static Member createUser(MemberEmail email, String passwordHash, MemberUsername username) {
+		Objects.requireNonNull(email, "Member email is required.");
 		validateRequired(passwordHash, "Member password hash is required.");
-		validateRequired(username, "Member username is required.");
+		Objects.requireNonNull(username, "Member username is required.");
 
-		return new Member(email, passwordHash, username);
+		return new Member(email.getValue(), passwordHash, username.getValue());
 	}
 
 	private static void validateRequired(String value, String message) {

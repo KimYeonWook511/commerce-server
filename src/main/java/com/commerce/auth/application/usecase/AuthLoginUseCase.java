@@ -10,6 +10,7 @@ import com.commerce.auth.application.dto.AuthTokenIssueResult;
 import com.commerce.auth.application.port.PasswordHasher;
 import com.commerce.member.application.service.FindMemberService;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +25,11 @@ public class AuthLoginUseCase {
 	private final PasswordHasher passwordHasher;
 
 	public AuthLoginResult login(AuthLoginCommand command) {
-		Member member = findMemberService.findByEmail(command.getEmail())
+		// 가입 형식에 맞지 않는 이메일의 회원은 없으므로 없는 이메일과 같은 거부를 준다.
+		if (!MemberEmail.isValid(command.getEmail())) {
+			throw new AuthException(AuthErrorCode.INVALID_CREDENTIALS);
+		}
+		Member member = findMemberService.findByEmail(MemberEmail.from(command.getEmail()))
 			.orElseThrow(() -> new AuthException(AuthErrorCode.INVALID_CREDENTIALS));
 
 		if (!passwordHasher.matches(command.getPassword(), member.getPassword())) {

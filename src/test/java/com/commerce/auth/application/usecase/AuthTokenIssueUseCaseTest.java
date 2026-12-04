@@ -25,6 +25,8 @@ import com.commerce.auth.application.dto.AuthTokenIssueResult;
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 
 @ExtendWith(MockitoExtension.class)
 class AuthTokenIssueUseCaseTest {
@@ -42,7 +44,7 @@ class AuthTokenIssueUseCaseTest {
 	@Test
 	void issue_whenMemberProvided_issueTokensAndStoreRefreshToken() {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 
 		given(tokenIssuer.createAccessToken(any(TokenClaims.class))).willReturn("access-token");
@@ -61,7 +63,7 @@ class AuthTokenIssueUseCaseTest {
 	@Test
 	void issue_whenMemberProvided_createClaimsWithMemberIdAndRole() {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 
 		ArgumentCaptor<TokenClaims> accessClaimsCaptor = ArgumentCaptor.forClass(TokenClaims.class);
@@ -83,7 +85,7 @@ class AuthTokenIssueUseCaseTest {
 	@Test
 	void issue_whenRefreshTokenStoreSaveFails_propagatesStoreUnavailable() {
 		// given
-		Member member = Member.createUser("test@example.com", "hashed-password", "user1");
+		Member member = Member.createUser(MemberEmail.from("test@example.com"), "hashed-password", MemberUsername.from("user1"));
 		ReflectionTestUtils.setField(member, "id", 1L);
 
 		given(tokenIssuer.createAccessToken(any(TokenClaims.class))).willReturn("access-token");

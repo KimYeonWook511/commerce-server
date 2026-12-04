@@ -35,6 +35,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.member.domain.Member;
+import com.commerce.member.domain.MemberEmail;
+import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
@@ -498,7 +500,7 @@ class ResolveLookupUseCaseIntegrationTest {
 	/** 결제사를 부르기 직전까지 간 시도 */
 	private Fixture inProgressAttempt(LocalDateTime requestedAt) {
 		Member member = memberPersistence.save(
-			Member.createUser("resolve-" + (++uniqueSuffix) + "@example.com", "password123", "resolve-user"));
+			Member.createUser(MemberEmail.from("resolve-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("resolve-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		Order order = Order.create(member.getId());
