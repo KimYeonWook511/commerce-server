@@ -17,13 +17,6 @@ spring:
         # 동기로 실행해 스레드를 통째로 잡으므로, 하나면 그 시간 동안 아웃박스가 멈춘다.
         size: 2
 
-# 모든 프로필에 같다. access token은 30분, refresh token과 로그인은 7일(밀리초)
-jwt:
-  access:
-    expiration: 1800000
-  refresh:
-    expiration: 604800000
-
 payment:
   postprocess:
     scheduler:

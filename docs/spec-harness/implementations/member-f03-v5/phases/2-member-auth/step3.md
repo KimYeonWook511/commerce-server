@@ -42,7 +42,7 @@
 ## 구현 지시
 
 1. 위 시나리오를 테스트로 옮기는 것부터 한다. 시나리오에 적힌 값과 경계를 그대로 쓴다. 실패 주입과 로그 확인은 `architecture.md` "테스트 포인트"를 따른다. 동시 가입은 실제 MySQL에서 `concurrency` 태그로 확인한다.
-2. refresh token에 `sid`·`jti`를 싣고 `data-model.md` "refresh token" 표를 따른다. 발급 시각은 `Clock`으로 잰다. 유효 시간은 `jwt.*.expiration` 한 곳에서 읽고 `expiresIn`과 쿠키 `Max-Age`도 이 값에서 만든다.
+2. refresh token에 `sid`·`jti`를 싣고 `data-model.md` "refresh token" 표를 따른다. 발급 시각은 `Clock`으로 잰다. 유효 시간은 프로필별 `jwt.*.expiration`에서 읽고 `expiresIn`과 쿠키 `Max-Age`도 이 값에서 만든다.
 3. 가입·로그인은 `architecture.md` "가입"·"로그인"·"로그인 만들기"의 순서를 따른다. 발급을 모두 끝낸 뒤 `LoginStore.create`를 부른다. 가입 usecase에는 트랜잭션을 두지 않는다.
 4. 요청 검증은 `architecture.md` "요청 검증" 표를 따른다. presentation의 사용자 정의 제약이 step 1의 예외 없는 판정(이메일·이름 형식, 비밀번호 길이)을 부르고, 사유 문구는 필드마다 하나다. 로그인의 형식·길이 판정과 회원 조회도 step 1의 `MemberEmail`과 비밀번호 길이 판정을 쓴다.
 5. 응답은 `LoginEnvelope`(`accessToken`·`expiresIn`·`member`)이고 refresh token은 `architecture.md` "쿠키"의 속성으로만 준다. 응답에 `Authorization` 헤더를 싣지 않는다. 가입·로그인은 요청의 쿠키를 읽지 않는다.

@@ -72,7 +72,7 @@
 
 ## 계약을 따라 바뀌는 것
 
-- access token 유효 시간은 30분, 로그인은 7일로 모든 프로필에 같게 둔다.
+- access token 유효 시간은 30분, 로그인은 7일이다. 값은 지금처럼 프로필마다 두고(운영은 환경 변수), 운영 값이 30분·7일이다. 로컬에서 재발급을 빨리 확인하려고 짧게 둘 수 있다.
 - 응답의 `Authorization` 헤더와 본문의 `refreshToken`을 뺀다.
 - 보호된 요청의 토큰 만료·무효·누락은 모두 `UNAUTHORIZED`다.
 - 로그인 저장소 장애는 로그인·재발급·로그아웃에서 `LOGIN_UNAVAILABLE`(503), 가입에서 `MEMBER_CREATED_WITHOUT_LOGIN`(500)이다. 어디까지가 장애인지는 `architecture.md` "예외 및 실패 처리".
