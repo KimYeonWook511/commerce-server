@@ -1,6 +1,6 @@
 # 유일 제약 위반은 먼저 찾아 거르고 남은 충돌은 정해진 것만 adapter가 도메인 예외로 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261205-pr439-unique-violation-find-first-member-email](20261205-pr439-unique-violation-find-first-member-email.md)
 - Date: 2026-12-03
 
 ## Context

@@ -9,8 +9,9 @@
 ```
 src/main/java/com/commerce/
 ├── common/            # 공통 설정, 예외, JPA base entity, Kafka, 유틸
-│   └── security/      # 인증/인가 웹 진입점(필터·인가 인터셉터·인증 컨텍스트·resolver) — leaf, 도메인·auth 무의존
-├── auth/              # 인증 유스케이스 (회원가입·로그인·토큰 재발급), JWT 구현(토큰 인증 port 구현), refresh token
+│   ├── security/      # 인증/인가 웹 진입점(필터·인가 인터셉터·인증 컨텍스트·resolver) — leaf, 도메인·auth 무의존
+│   └── web/           # CORS 필터와 허용 origin 설정
+├── auth/              # 인증 유스케이스 (회원가입·로그인·재발급·로그아웃), JWT 구현(토큰 인증 port 구현), 로그인 저장소(Redis)
 ├── member/            # 회원 등록·조회
 ├── product/           # 상품 공개 조회, 관리자 상품 관리
 ├── stock/             # 재고 차감·복구·관리자 조정, 변경 이력
@@ -118,6 +119,18 @@ Port 인터페이스 설계 원칙:
 단순 위임 흐름(상품 공개/관리자 조회, 관리자 상품·재고 관리, 장바구니 추가·조회·수량변경·삭제 등)은 `Controller → service(…Service) → Repository`의 평탄한 위임이라(usecase 없음) 코드가 그대로 출처다. 본 섹션은 경계·순서·보상이 얽힌 흐름만 다룬다.
 
 ```
+# 회원가입 — 순서·경계 (→ PR#439)
+1. 이메일·이름을 member 도메인 값 객체로 다듬고 판정한다. 다듬은 값만 저장된다
+2. [트랜잭션 안] 이메일로 먼저 찾고 없으면 회원 INSERT. 동시 가입의 유일 제약 위반은 adapter가 이미 가입된 이메일로 바꾼다
+3. [트랜잭션 밖, 커밋 뒤] 토큰을 발급하고 마지막에 로그인을 Redis에 만든다. 여기서 실패하면 회원은 있으므로
+   `MEMBER_CREATED_WITHOUT_LOGIN`으로 답한다. 가입 흐름에 트랜잭션을 두지 않아 이 순서가 지켜진다
+
+# 재발급 — 순서·경계 (→ PR#439)
+1. 가장 앞 필터가 요청이 닿은 때를 잰다(10초 판정에 쓴다)
+2. 쿠키의 refresh token 검증 → 회원 조회 → 새 토큰 발급. 여기까지는 Redis를 바꾸지 않는다
+3. Lua 한 번으로 로그인을 교체·보류·끝냄 중 하나로 정한다 — 겹친 재발급과
+   로그아웃이 어느 순서로 와도 결과가 하나다. 실패한 Lua를 다시 보내지 않는다
+
 # 결제 시작 — 순서·경계 (클래스명은 코드가 출처)
 1. 회원 소유 주문 조회 → 같은 (회원, 멱등키) 결제가 이미 있으면 같은 주문인지 대조하고 그 시도의 지금 상태를 응답
 2. 결제 완료·확인 중인 시도·결제할 수 없는 주문을 차례로 판정한다 (결제 도메인 정책 하나가 정한다)
@@ -194,7 +207,7 @@ Port 인터페이스 설계 원칙:
 
 > 공통 원칙(모든 도메인에 적용, → PR#166): cross-aggregate 참조는 객체가 아니라 `Long` ID(또는 값)로 한다. same-aggregate 관계만 객체 참조를 유지한다. cross-aggregate FK는 제거됐고(운영 DB 적용은 별도 결정), 조회는 사용처별 batch composition 또는 컬럼 직접 사용으로 대체한다. 도메인별 적용 세부는 각 `docs/tasks/*-jpa-association-decouple/` 참조.
 
-- **`auth`** — 인증 유스케이스의 owner. 비밀번호 검증, JWT 발급·검증, refresh token 저장. 회원 생성·조회는 `member`에 위임한다. `common.security`가 정의한 토큰 인증 port를 JWT로 구현한다(auth → common 한 방향).
+- **`auth`** — 인증 유스케이스의 owner. 비밀번호 검증, JWT 발급·검증, 로그인 저장(가입·로그인마다 Redis 키 하나, 재발급마다 refresh token 교체). 회원 생성·조회와 이메일·이름 다듬기는 `member`에 위임한다. `common.security`가 정의한 토큰 인증 port를 JWT로 구현한다(auth → common 한 방향).
 - **`common.security`** — HTTP 요청 인증/인가를 웹 진입점에 강제하는 authz shared kernel. 자기 웹 구성을 스스로 등록하는 **leaf**로, 도메인도 auth도 토큰 기술(JWT)도 모른다. "토큰 → 누구인가"라는 단 하나의 호출만 port로 뒤집어 auth가 구현한다. 인가 어휘(`Role`)를 소유하고 도메인·auth가 이를 위로 의존한다.
 - **`product`** — 공개 상품 조회와 관리자 상품 관리(등록·수정·soft delete). 상세는 상품 정보 + 현재 재고를 조합한다.
 - **`stock`** — 상품별 재고, 주문 경로의 차감·복구, 관리자 조정, 변경 이력. `Product : Stock = 1:1`. `StockHistory`는 별도 aggregate.
@@ -254,11 +267,13 @@ application Filter는 `FilterRegistrationBean`으로 명시 등록하고 `Ordere
 
 | 순서 | Filter | 역할 |
 |---|---|---|
-| 1 | `TraceIdFilter` | 모든 요청에 UUID traceId 발급 → MDC push, 응답 헤더 `X-Trace-Id` 부착 |
-| 2 | `AccessLogFilter` | 모든 요청에 시작/종료 접근 로그 |
-| 3 | `TokenAuthenticationFilter` | 인증 필요 경로의 Bearer 토큰 검증 → 인증 컨텍스트 저장 |
+| 1 | `ReissueArrivalFilter` | `/auth/reissue`에만 걸려 요청이 닿은 때를 요청 속성에 둔다. MDC·로그를 건드리지 않고 거부하지 않는다 |
+| 2 | `TraceIdFilter` | 모든 요청에 UUID traceId 발급 → MDC push, 응답 헤더 `X-Trace-Id` 부착 |
+| 3 | `AccessLogFilter` | 모든 요청에 시작/종료 접근 로그 |
+| 4 | `CorsFilter` | 허용 origin(`cors.allowed-origins`)의 CORS 요청 처리. 목록 밖 Origin은 403 |
+| 5 | `TokenAuthenticationFilter` | 인증 필요 경로의 Bearer 토큰 검증 → 인증 컨텍스트 저장 |
 
-순서가 구조적으로 중요하다: `TraceIdFilter`·`AccessLogFilter`가 `TokenAuthenticationFilter`보다 바깥(먼저)에 있어, 인증 실패(401) 요청에도 traceId와 접근 로그가 남는다.
+순서가 구조적으로 중요하다: `TraceIdFilter`·`AccessLogFilter`가 `TokenAuthenticationFilter`보다 바깥(먼저)에 있어, 인증 실패(401) 요청에도 traceId와 접근 로그가 남는다. `CorsFilter`도 인증 필터보다 앞이라 preflight가 인증에 막히지 않고 401 응답에도 CORS 헤더가 실린다.
 
 인증된 요청의 `memberId`는 인증 Filter가 MDC에 넣고(populate) 이후 도메인 로그와 접근 로그에 자동 포함된다. MDC 정리는 스코프 경계 기준 두 규칙을 따른다: (a) 최외곽 요청 Filter가 요청 끝 `finally`에서 `MDC.clear()`로 스레드 스코프를 통째 비우고(모든 안쪽 스코프가 풀린 지점이라 안전, 스레드 풀 잔류 방지), (b) 최외곽이 아닌 nested 스코프(도메인 유스케이스 키, 비동기 경계 복원분)는 자신이 push한 키만 제거한다(운영 코드에서 nested `MDC.clear()` 금지 — 바깥·형제 스코프 키를 함께 날림). 이 모델은 최외곽 Filter가 MDC를 만지는 가장 바깥으로 유지됨을 전제한다. 구체 정리 규칙은 `docs/conventions/logging.md`가 단일 출처다.
 
@@ -304,7 +319,7 @@ HTTP 요청 traceId는 스레드 로컬 MDC라 비동기 경계에서 자동 전
 ## 저장소 및 인프라 의존성
 
 - 영속 데이터는 MySQL에 저장한다.
-- 토큰은 Redis에 저장한다. 주문 생성·주문 취소의 멱등성은 Redis 에 in-flight 마커만 저장 (TTL 60초). 멱등성 진실은 DB unique 제약이다. Redis 장애 시 infra adapter 가 전용 기술 예외로 변환, application 이 catch 해 DB unique 안전망 경로로 fallback 진행 (단독 요청 정상 응답 가능). 결제 시작은 Redis를 쓰지 않고 DB 유일 제약만으로 동시 도착을 받는다(→ PR#437).
+- 로그인은 Redis에 로그인마다 키 하나로 저장하고, 키는 refresh token이 만료되는 시각에 사라진다. Redis를 쓸 수 없으면 로그인·재발급·로그아웃은 503 `LOGIN_UNAVAILABLE`이다(→ PR#439). 주문 생성·주문 취소의 멱등성은 Redis 에 in-flight 마커만 저장 (TTL 60초). 멱등성 진실은 DB unique 제약이다. Redis 장애 시 infra adapter 가 전용 기술 예외로 변환, application 이 catch 해 DB unique 안전망 경로로 fallback 진행 (단독 요청 정상 응답 가능). 결제 시작은 Redis를 쓰지 않고 DB 유일 제약만으로 동시 도착을 받는다(→ PR#437).
 - Redis 명령은 200ms까지만 기다리고, 연결이 끊긴 동안에는 바로 실패시킨다. Redis가 멈춰도 요청 스레드가 오래 묶이지 않고 위의 DB 경로나 503으로 빨리 넘어가게 하기 위해서다(→ PR#391).
 - 재고 복구 이벤트는 Outbox 모듈을 중심으로 Kafka로 전달한다.
 - 외부 결제는 결제사 이름 없는 port 하나로 나가고, 토스페이먼츠 구현체는 `payment/infrastructure/pg/toss`에 가둔다. 시크릿 키는 환경 변수로 넣고, 비어 있으면 서버가 뜨지 않는다.

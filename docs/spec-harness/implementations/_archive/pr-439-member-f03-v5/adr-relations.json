@@ -1,0 +1,359 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260515-pr97-refresh-token-delete-removal.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260529-pr166-explicit-persistence-call.md",
+    "20260601-pr180-order-idempotency-inflight-guard.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-notification-port-abstraction.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-notify-after-send-and-repeat.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-replay-by-refund-existence.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20260907-pr342-close-pre-payment-cancel.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261022-pr344-payment-answers-closeability.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261118-pr357-git-flow-release.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261125-pr394-order-stock-decrease-at-commit.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-token-store-failure-503.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-attempt-request-reconcile-vocabulary.md",
+    "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+    "20261203-pr437-cancel-response-accepted-basis.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-exception-type-and-inheritance-split.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-infra-unavailable-503-inheritance.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+    "20261203-pr437-order-expiry-closes-payment.md",
+    "20261203-pr437-order-query-contract-status-names.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-contention-redecide.md",
+    "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+    "20261203-pr437-pg-call-log-allowed-fields.md",
+    "20261203-pr437-pg-call-source-from-caller.md",
+    "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+    "20261203-pr437-postprocess-policy-split-by-domain.md",
+    "20261203-pr437-reconcile-dedicated-thread-pool.md",
+    "20261203-pr437-reconcile-timestamps-from-approval-request.md",
+    "20261203-pr437-refund-independent-aggregate.md",
+    "20261203-pr437-refund-intake-only.md",
+    "20261203-pr437-refund-intent-single-tx.md",
+    "20261203-pr437-refund-no-automatic-failure-terminal.md",
+    "20261203-pr437-refund-reason-enumerated.md",
+    "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+    "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+    "20261203-pr437-remove-payment-age-expiry-batch.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-security-common-leaf.md",
+    "20261203-pr437-toss-approval-three-outcomes.md",
+    "20261203-pr437-toss-approve-read-timeout-10s.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261203-pr437-transaction-service-domain-boundary.md",
+    "20261203-pr437-unbounded-result-recovery-by-key-lookup.md",
+    "20261203-pr437-unique-violation-find-first.md",
+    "20261203-pr437-unique-violation-translation-in-adapter.md",
+    "20261203-pr437-unknown-approval-resolved-by-key-lookup.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260515-pr97-refresh-token-delete-removal.md",
+      "quote": "`RefreshTokenStore` 인터페이스와 `RedisRefreshTokenStore` 구현체에서 `delete()` 제거.",
+      "code": "auth/application/port/LoginStore.end, auth/infrastructure/cache/RedisLoginStore.end",
+      "by": "20261205-pr439-login-per-redis-key-rotate-lua.md"
+    },
+    {
+      "adr": "20261201-pr431-token-store-failure-503.md",
+      "quote": "인증 토큰의 Redis 저장·조회가 실패하면 즉시 503으로 실패시킨다",
+      "code": "auth/application/usecase/AuthSignUpUseCase.signUp",
+      "by": "20261205-pr439-login-store-unavailable-503.md"
+    },
+    {
+      "adr": "20261203-pr437-infra-unavailable-503-inheritance.md",
+      "quote": "refresh token 저장소 장애는 adapter가 `DataAccessException`을 잡아 `AuthException(REFRESH_STORE_UNAVAILABLE)`으로 변환해 던지고, `GlobalExceptionHandler`가 `CustomException`을 503으로 자동 매핑한다.",
+      "code": "auth/application/usecase/AuthSignUpUseCase.signUp",
+      "by": "20261205-pr439-login-store-unavailable-503.md"
+    },
+    {
+      "adr": "20261203-pr437-unique-violation-find-first.md",
+      "quote": "회원 가입, 주문 생성, 장바구니 담기, 재고 복구 메시지 소비는 `DB find → 없으면 insert → 충돌 시 500` 본질 흐름으로 통일한다.",
+      "code": "member/infrastructure/persistence/MemberRepositoryAdapter.save",
+      "by": "20261205-pr439-unique-violation-find-first-member-email.md"
+    },
+    {
+      "adr": "20261203-pr437-unique-violation-translation-in-adapter.md",
+      "quote": "정해진 것은 환불 요청 멱등키와 결제 테이블의 유일 제약이다.",
+      "code": "member/infrastructure/persistence/MemberRepositoryAdapter.save",
+      "by": "20261205-pr439-unique-violation-find-first-member-email.md"
+    },
+    {
+      "adr": "20261203-pr437-security-common-leaf.md",
+      "quote": "토큰 만료·무효 등 \"토큰을 검증해야 아는\" 실패는 auth의 `AuthException`이 port 호출로 전파되고, 필터가 공통 베이스 `CustomException`으로 받아 세부 사유 없이 `UNAUTHORIZED` 하나로 답한다.",
+      "code": "auth/infrastructure/jwt/JwtTokenValidator.validate",
+      "by": "20261205-pr439-access-token-failure-security-exception.md"
+    }
+  ],
+  "decisions": {
+    "20260515-pr97-refresh-token-delete-removal.md": [
+      {
+        "quote": "`RefreshTokenStore` 인터페이스와 `RedisRefreshTokenStore` 구현체에서 `delete()` 제거.",
+        "state": "gone"
+      },
+      {
+        "quote": "향후 과제: 로그아웃 기능 구현 시 `delete()` 재추가 및 Redis 실패 정책 결정 필요.",
+        "state": "note"
+      },
+      {
+        "quote": "로그아웃은 보안 목적이므로 strict / soft 정책 선택이 신중히 검토되어야 한다.",
+        "state": "note"
+      }
+    ],
+    "20261201-pr431-token-store-failure-503.md": [
+      {
+        "quote": "인증 토큰의 Redis 저장·조회가 실패하면 즉시 503으로 실패시킨다",
+        "state": "gone"
+      },
+      {
+        "quote": "Redis 저장/조회가 실패하면 삼키지 않고 `AuthException(REFRESH_STORE_UNAVAILABLE)`(503)을 던진다.",
+        "state": "alive",
+        "rewritten": "Redis 저장/조회가 실패하면 삼키지 않고 `AuthException(LOGIN_UNAVAILABLE)`(503)을 던진다."
+      },
+      {
+        "quote": "Redis 장애 시 신규 로그인/회원가입이 일시적으로 불가하다.",
+        "state": "alive",
+        "rewritten": "Redis 장애 시 신규 로그인이 일시적으로 불가하고, 가입은 회원만 만들어지고 로그인은 만들어지지 않는다."
+      },
+      {
+        "quote": "재발급도 Redis 장애 동안 실패한다. 유효한 access token을 가진 회원은 영향받지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "Redis가 단일 장애점이다. Sentinel이나 Cluster 구성은 아직 하지 않았다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-infra-unavailable-503-inheritance.md": [
+      {
+        "quote": "인프라 일시 장애를 표현하는 `ErrorCategory.UNAVAILABLE`(→ 503 Service Unavailable)을 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "refresh token 저장소 장애는 adapter가 `DataAccessException`을 잡아 `AuthException(REFRESH_STORE_UNAVAILABLE)`으로 변환해 던지고, `GlobalExceptionHandler`가 `CustomException`을 503으로 자동 매핑한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "전용 예외 클래스와 도메인 전용 advice는 두지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "공통 인프라 장애 베이스 예외는 만들지 않는다. 잡는 자리가 늘어도 같다.",
+        "state": "alive"
+      },
+      {
+        "quote": "도메인이 늘어도 인프라 일시 장애용 advice를 새로 만들지 않는다. 대신할 경로가 없는 인프라 장애가 늘면 같은 방식을 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "인프라 장애 예외의 상속도 잡히지 않고 새어 나갔을 때 자동 응답이 맞는 답인지로 정한다. fallback을 위해 반드시 catch해야 하는 케이스(주문의 멱등 저장소)는 자동 매핑을 피하는 전용 `RuntimeException` 타입을 유지하고, 대신할 경로가 없는 케이스(인증 저장소, 결제사 서킷 거절)는 공통 예외의 자동 매핑을 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "예외 처리기는 503을 ERROR로 남기지 않고, 장애를 알아챈 자리가 WARN으로 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`UNAVAILABLE` 오류 코드를 더할 때 그것을 알아챈 자리가 WARN을 남기는지 확인한다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-unique-violation-find-first.md": [
+      {
+        "quote": "회원 가입, 주문 생성, 장바구니 담기, 재고 복구 메시지 소비는 `DB find → 없으면 insert → 충돌 시 500` 본질 흐름으로 통일한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "재고 복구 메시지 소비는 HTTP 요청이 아니라서 500 대신 예외를 그대로 전파한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작과 환불 생성도 먼저 찾지만, 남은 충돌 중 정해진 유일 제약 위반만 persistence adapter가 도메인 예외로 바꾼다. 환불 생성은 그 예외로 409를 답하고, 결제 시작은 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive",
+        "rewritten": "회원 가입, 결제 시작, 환불 생성도 먼저 찾지만, 남은 충돌 중 정해진 유일 제약 위반만 persistence adapter가 도메인 예외로 바꾼다. 회원 가입은 그 예외로 `EMAIL_ALREADY_REGISTERED`(409)를 답하고, 환불 생성은 그 예외로 409를 답하고, 결제 시작은 그 예외를 잡아 처음부터 다시 판정한다."
+      },
+      {
+        "quote": "그 밖의 위반은 그대로 올려 보낸다. application은 무결성 위반(`DataIntegrityViolationException`과 그 하위 타입)을 잡지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`GlobalExceptionHandler` 에 `DataAccessException` 부모 핸들러(`DATA_ACCESS_ERROR`, 응답 코드는 `INTERNAL_ERROR`) 를 두어 DAO 카테고리 fallback 을 stack trace 와 함께 500 으로 처리한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성에서 정당한 멱등 재요청은 Redis reserve 성공 후 DB find 사전 체크로 흡수하고 race window 충돌은 안전망 500 으로 위임한다. Redis를 쓸 수 없으면 선점 없이 DB find부터 한다(→ PR#180).",
+        "state": "alive"
+      },
+      {
+        "quote": "어느 곳에서 충돌이 잦아지면 저장한 뒤 예외를 잡는 방식으로 바꿀지 다시 본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 유일 제약도 이 두 조건으로 방식을 고른다.",
+        "state": "alive",
+        "rewritten": "새 유일 제약도 트랜잭션이 짧고 충돌이 드물다는 두 조건으로 방식을 고른다."
+      },
+      {
+        "quote": "마이그레이션에서 이름을 바꾸면 adapter도 함께 고쳐야 한다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-unique-violation-translation-in-adapter.md": [
+      {
+        "quote": "정해진 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 것은 환불 요청 멱등키와 결제 테이블의 유일 제약이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "나머지 유일 제약 위반은 안전망으로 보낸다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "**제약 이름을 볼 수 있는 자리에서 가른다.** 환불을 저장하는 persistence 어댑터가 무결성 위반을 받아 **환불 요청 멱등키 제약이면 도메인 예외로 옮기고, 그 밖은 그대로 올려 보낸다.** 유스케이스는 그 도메인 예외만 잡아 기존 회원 응답으로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 시작도 옮긴다.** 결제를 저장하는 persistence 어댑터가 무결성 위반을 받아 결제 테이블의 유일 제약(활성 자리·회원 멱등키·결제 번호. 이름에 `uk_payment_`가 들었는지로 가린다) 위반이면 도메인 예외 하나로 옮기고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "부딪힐 수 있는 유일 제약 셋이 모두 \"같은 자리를 다른 요청이 먼저 잡았다\"는 뜻이기 때문이다.",
+        "state": "note"
+      },
+      {
+        "quote": "결제 시작 유스케이스는 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유일 제약에 막힌 요청의 응답은 같은 멱등키의 다른 요청이 처리 중이라 막힌 요청과 같다. 주문 취소는 `ORDER_CANCEL_IN_PROGRESS`다. 결제 시작은 다시 판정한 결과를 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 유일 제약 위반이 아니면 판단축은 **안쪽이 그 예외를 실제로 다루는가**다.",
+        "state": "alive"
+      },
+      {
+        "quote": "낙관 락 충돌은 번역하지 않고 원형을 그대로 쓴다. 요청 흐름에서 다시 해도 끝내 실패하면 원래 예외를 그대로 올리고 공통 처리(`GlobalExceptionHandler`)가 409로 답한다. 결제 API만 다르다. 끝내 지면 `INTERNAL_ERROR`로 답한다. 주문 만료 배치는 건너뛴다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "상위 계층이 DAO 추상 예외를 다뤄도 된다고 정한 결정은 **재시도가 트랜잭션 경계 밖에 있다**는 배치를 전제한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유스케이스에 트랜잭션을 붙이면 그 전제가 깨져 재시도가 도달하지 않는 코드가 된다.",
+        "state": "note"
+      },
+      {
+        "quote": "필수값 누락·외래 키 위반이 안전망에 닿는다. 제약 이름을 바꿀 때 어댑터를 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 테이블에 뜻이 다른 `uk_payment_` 제약을 더하면 같은 예외로 접힌다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-security-common-leaf.md": [
+      {
+        "quote": "security 전체를 `com.commerce.common.security`로 옮겨 **leaf**로 둔다. 인증/인가를 웹 진입점에 강제하는 authz shared kernel이며, 자기 웹 구성을 스스로 등록하고, 어떤 도메인·auth·토큰 기술(JWT)도 의존하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "\"토큰 → 누구인가\"라는 **단 하나의 호출만 port로 역전**한다. `TokenValidator`(port, common.security)를 auth가 JWT로 구현한다(`JwtTokenValidator`, auth → common 한 방향). security는 토큰 기술을 모른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "인가 어휘 **`Role`은 authz leaf(common.security)가 소유**한다. 도메인의 회원 분류(`member.MemberRole`)는 그대로 두고, 둘은 JWT의 role 문자열로만 오간다(발급 시 `name()`, 검증 시 `valueOf`). member 도메인은 순수하게 유지되고, 두 enum은 서로를 직접 참조하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "필터가 스스로 판정하는 실패(토큰 없음·권한 부족)는 `SecurityErrorCode`가 낸다. 코드는 `UNAUTHORIZED`·`FORBIDDEN`이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "토큰 만료·무효 등 \"토큰을 검증해야 아는\" 실패는 auth의 `AuthException`이 port 호출로 전파되고",
+        "state": "gone"
+      },
+      {
+        "quote": "필터가 공통 베이스 `CustomException`으로 받아 세부 사유 없이 `UNAUTHORIZED` 하나로 답한다. 그 밖의 예외는 잡지 않고 전파한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "ArchUnit이 \"common은 leaf(도메인·auth 무의존)\"를 강제한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "클라이언트는 응답 코드로 토큰 만료와 무효를 가를 수 없다. 둘 다 다시 로그인하거나 토큰을 재발급받는다.",
+        "state": "alive"
+      }
+    ]
+  }
+}

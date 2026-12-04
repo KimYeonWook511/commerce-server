@@ -1,6 +1,6 @@
 # 사용처 없는 `RefreshTokenStore.delete()`를 제거한다
 
-- Status: accepted
+- Status: superseded by [20261205-pr439-login-per-redis-key-rotate-lua](20261205-pr439-login-per-redis-key-rotate-lua.md)
 - Date: 2026-05-15
 
 ## Context

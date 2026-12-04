@@ -75,11 +75,33 @@
 
 ## 인증
 
+- 로그인은 기기마다 따로 이어집니다. 한 기기에서 로그아웃하거나 로그인이 끝나도 다른 기기의 로그인은 그대로입니다.
+- refresh token은 쿠키로만 주고받습니다. 쿠키는 `refreshToken`, `HttpOnly; Secure; SameSite=Strict; Path=/auth`이고 `Max-Age`는 로그인 유효 시간(7일)입니다.
+- 받아들여진 가입·로그인·재발급만 새 쿠키를 싣고, 받아들여진 로그아웃은 같은 속성에 빈 값과 `Max-Age=0`을 싣습니다. 그 밖의 응답에는 `Set-Cookie`가 없습니다.
+- 응답에 `Authorization` 헤더를 싣지 않습니다.
+- 가입·로그인·재발급의 성공 응답 `data`는 같은 모양입니다.
+
+```json
+{
+  "accessToken": "jwt-access-token",
+  "expiresIn": 1800,
+  "member": {
+    "memberId": 1,
+    "email": "user@example.com",
+    "username": "tester",
+    "role": "ROLE_USER"
+  }
+}
+```
+
+- `expiresIn`: access token을 쓸 수 있는 시간(초)
+- 로그인 저장소(Redis)를 쓸 수 없으면 로그인·재발급·로그아웃은 `503 LOGIN_UNAVAILABLE`입니다. 잠시 뒤 다시 시도할 수 있습니다.
+
 ### `POST /auth/signup`
 
 설명:
-- 회원 가입을 처리하고, 회원 정보와 함께 access token, refresh token을 발급합니다.
-- 응답 본문 외에도 `Authorization` 헤더와 `refreshToken` 쿠키를 함께 반환합니다.
+- 회원을 만들고 로그인합니다. 역할은 늘 `ROLE_USER`입니다.
+- 이메일과 이름은 앞뒤 공백을 뗀 값으로, 이메일은 ASCII 대문자를 소문자로 바꾼 값으로 저장합니다. 대문자나 앞뒤 공백만 다른 이메일은 같은 이메일입니다.
 
 요청:
 - Body
@@ -92,33 +114,23 @@
 }
 ```
 
-- `email`: 이메일 형식, 필수
-- `password`: 8자 이상 20자 이하, 필수
-- `username`: 12자 이하, 필수
+- `email`: 다듬은 값이 이메일 형식(ASCII, `@` 하나, `@` 뒤에 `.`)이고 1~50자, 필수
+- `password`: 8~20자, 필수
+- `username`: 다듬은 값이 1~12자, 필수
+- 그 밖의 필드(`role` 등)는 무시합니다.
 
 응답:
+- `201`, 위 공통 `data`와 refresh token 쿠키
 
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "member": {
-      "memberId": 1,
-      "email": "user@example.com",
-      "username": "tester"
-    },
-    "accessToken": "jwt-access-token",
-    "refreshToken": "jwt-refresh-token"
-  }
-}
-```
+실패 응답:
+- `400 INVALID_REQUEST`: 입력 오류. `data`에 필드 이름과 사유
+- `409 EMAIL_ALREADY_REGISTERED`: 이미 가입된 이메일. 같은 이메일로 동시에 가입해도 하나만 가입되고 나머지는 이 코드입니다.
+- `500 MEMBER_CREATED_WITHOUT_LOGIN`: 회원은 만들어졌지만 로그인을 만들지 못함. 쿠키가 없고, 로그인하면 됩니다.
 
 ### `POST /auth/login`
 
 설명:
-- 이메일과 비밀번호로 로그인하고, 회원 정보와 함께 access token, refresh token을 발급합니다.
-- 응답 본문 외에도 `Authorization` 헤더와 `refreshToken` 쿠키를 함께 반환합니다.
+- 이메일과 비밀번호로 로그인합니다. 요청의 쿠키는 보지 않습니다.
 
 요청:
 - Body
@@ -130,57 +142,50 @@
 }
 ```
 
-- `email`: 이메일 형식, 필수
-- `password`: 필수
+- `email`: 다듬은 값이 비지 않음, 필수
+- `password`: 빈 문자열 아님, 필수
 
 응답:
+- `200`, 위 공통 `data`와 refresh token 쿠키
 
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "member": {
-      "memberId": 1,
-      "email": "user@example.com",
-      "username": "tester"
-    },
-    "accessToken": "jwt-access-token",
-    "refreshToken": "jwt-refresh-token"
-  }
-}
-```
+실패 응답:
+- `400 INVALID_REQUEST`: 입력 오류
+- `401 INVALID_CREDENTIALS`: 회원이 없거나 비밀번호가 틀림. 가입 규칙에 맞지 않는 이메일·비밀번호도 이 코드입니다.
+- `503 LOGIN_UNAVAILABLE`
 
 ### `POST /auth/reissue`
 
 설명:
-- refresh token으로 access token과 refresh token을 재발급합니다.
-- `Cookie.refreshToken`을 우선 사용하고, 쿠키가 없으면 body의 `refreshToken`을 사용합니다.
-- 응답 본문 외에도 `Authorization` 헤더와 `refreshToken` 쿠키를 함께 반환합니다.
+- 쿠키의 refresh token으로 access token과 refresh token을 새로 발급합니다. 본문의 refresh token은 받지 않습니다.
+- 같은 refresh token으로 보낸 재발급은 하나만 받아들여집니다.
+- 재발급으로 바뀐 바로 직전 refresh token은 바뀐 지 10초 안에 오면 거부만 하고, 10초가 지나 오면 그 로그인을 끝냅니다. 그보다 앞의 refresh token은 바로 그 로그인을 끝냅니다. 어느 쪽이든 응답은 같은 거부입니다.
 
 요청:
 - Cookie
   - `refreshToken`
-- 또는 Body
-
-```json
-{
-  "refreshToken": "jwt-refresh-token"
-}
-```
 
 응답:
+- `200`, 위 공통 `data`와 새 refresh token 쿠키
 
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "accessToken": "new-access-token",
-    "refreshToken": "new-refresh-token"
-  }
-}
-```
+실패 응답:
+- `401 REFRESH_TOKEN_REJECTED`: 쿠키가 없거나, 만료됐거나, 잘못됐거나, 이미 바뀌었거나, 끝난 로그인의 것
+- `503 LOGIN_UNAVAILABLE`
+
+### `POST /auth/logout`
+
+설명:
+- 쿠키의 refresh token이 가리키는 로그인을 끝내고 쿠키를 지웁니다. 같은 회원의 다른 로그인은 그대로입니다.
+- 만료됐거나 이미 바뀐 refresh token이어도 그 로그인을 끝냅니다. 쿠키가 없거나 잘못됐거나 이미 끝난 로그인이어도 `200`이라 여러 번 보내도 됩니다.
+
+요청:
+- Cookie
+  - `refreshToken`
+
+응답:
+- `200`, `data: null`, 쿠키를 지우는 `Set-Cookie`
+
+실패 응답:
+- `503 LOGIN_UNAVAILABLE`
 
 ## 상품
 

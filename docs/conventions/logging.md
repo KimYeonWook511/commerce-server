@@ -22,6 +22,8 @@
 
 - 인증·인가 반복 실패(401·403 연속) — 부정 의심
 - 결제 검증·서명 실패 — PG 연동 이슈 추적
+- access·refresh token 검증 실패 — JWT 검증기가 원인마다 하나 남긴다. 필터의 401은 예외 처리기에 닿지 않고, 로그아웃은 실패를 삼키며, 응답 코드로는 원인을 가를 수 없어서다. 필터·usecase·예외 처리기는 다시 남기지 않는다
+- 이미 바뀐 refresh token의 재발급으로 끝낸 로그인 — 재발급 usecase가 남긴다. 응답이 다른 거부와 같아 이 로그로만 안다
 
 ---
 
@@ -31,9 +33,9 @@
 |--------|----------|------|
 | **Filter/Interceptor** | HTTP 메타데이터 일괄(method, path, status, latency, traceId, memberId). body는 안 남김(마스킹·메모리 부담) | `REQUEST POST /api/orders traceId=abc memberId=42` / `RESPONSE 201 latency=88ms` |
 | **Presentation (Controller)** | 직접 로그 남기지 않음 (얇은 위임 레이어) | — |
-| **Application (Service)** | 유스케이스 시작·완료의 도메인 이벤트 INFO. 핵심 파라미터를 의미 있는 필드로 표현 | `log.info("주문 생성 orderId={} memberId={} itemCount={}", ...)` |
+| **Application (Service)** | 유스케이스 시작·완료의 도메인 이벤트 INFO. 핵심 파라미터를 의미 있는 필드로 표현. 재사용으로 끝낸 로그인 WARN(위 "4xx") | `log.info("주문 생성 orderId={} memberId={} itemCount={}", ...)` |
 | **Domain** | 로그 없음 (순수 도메인 보호, SLF4J 의존 금지) | — |
-| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG. 외부 대상이 죽어 503(`UNAVAILABLE`)으로 답할 때 예외 처리기는 ERROR로 남기지 않고, 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다. 장애 동안 요청마다 같은 원인이라 이 WARN은 stack trace 없이 예외 메시지만 싣는다. 외부 호출을 막는 장치(서킷)의 상태 전환은 열림 WARN, 반열림·닫힘 INFO다 | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` / `log.warn("refresh token 조회 실패: memberId={}, error={}", memberId, e.getMessage())` / `log.warn("결제사 서킷 열림 from={} failureRate={}", ...)` |
+| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG. 외부 대상이 죽어 503(`UNAVAILABLE`)으로 답할 때 예외 처리기는 ERROR로 남기지 않고, 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다. 장애 동안 요청마다 같은 원인이라 이 WARN은 stack trace 없이 예외 메시지만 싣는다. 외부 호출을 막는 장치(서킷)의 상태 전환은 열림 WARN, 반열림·닫힘 INFO다. 토큰 검증 실패 WARN(위 "4xx") | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` / `log.warn("로그인 {} 실패: sid={}, error={}", operation, sid, e.getMessage())` / `log.warn("결제사 서킷 열림 from={} failureRate={}", ...)` |
 
 운영 액세스 로그에는 요청·응답 body를 남기지 않는다. 디버깅이 필요하면 Filter 옵션으로 DEBUG에서 켤 수 있게 한다(운영 OFF, 로컬 ON).
 
@@ -43,10 +45,12 @@
 
 ### 처리 위치
 
-`GlobalExceptionHandler`에서 일괄 처리한다. Application·Adapter는 직접 로그를 남기지 않는다. 예외는 셋이다.
+`GlobalExceptionHandler`에서 일괄 처리한다. Application·Adapter는 직접 로그를 남기지 않는다. 예외는 다섯이다.
 
 - 보상 catch의 1차/2차 예외. 어떻게 남기고 전파하는지는 [exception.md](exception.md)의 "보상 catch 안의 2차 작업" 절이 정본이고, 레벨은 아래 표와 같다.
 - 503(`UNAVAILABLE`)으로 답하는 장애. 끝단이 ERROR로 남기지 않아 알아챈 자리가 남긴다.
+- 장애를 application이 잡아 계약의 5xx 응답으로 바꾼 경우(가입의 `MEMBER_CREATED_WITHOUT_LOGIN`). 알아챈 adapter의 WARN과 끝단의 ERROR가 함께 남고 application은 남기지 않는다([exception.md](exception.md)의 "Redis 캐시 장애").
+- 토큰 검증 실패와 재사용으로 끝낸 로그인. 위 "4xx"대로 JWT 검증기와 재발급 usecase가 남긴다.
 - **흐름이 잡아 삼켜 끝단에 닿지 않는 예외** — 거기서 안 남기면 어디에도 안 남는다. 삼키는 자리가 남기되, 다시 시도하면 풀리는 경합은 INFO로, 사람이 손대기 전까지 안 풀리는 것은 ERROR와 전체 stack으로 갈라 남긴다. 같은 수준으로 두면 뒤엣것이 정상 흐름 로그에 묻힌다.
 
 ### Stack trace 포함 정책
@@ -57,6 +61,8 @@
 | 보상 1차 예외 | ERROR | ✅ 전체 | message, traceId, stack |
 | Composite Exception (치명적 2차) | ERROR | ✅ 전체 + `suppressed[]` | message, suppressed traces |
 | 운영 주목 4xx (WARN 대상) | WARN | ❌ | code, message, traceId, memberId, 핵심 컨텍스트 |
+| 토큰 검증 실패 | WARN | ❌ | tokenType, reason, traceId |
+| 재사용으로 끝낸 로그인 | WARN | ❌ | memberId, sid, elapsedMillis(바뀐 뒤 지난 밀리초), traceId |
 | 보상 2차 예외 (덜 중요) | WARN | ❌ | message, traceId |
 | 외부 호출 retry | WARN | ❌ | attempt, target, message |
 | `OptimisticLockingFailureException` | WARN | ❌ | code(`COMMON-409-1`), traceId |

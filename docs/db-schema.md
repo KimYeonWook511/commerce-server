@@ -65,6 +65,9 @@ COLUMNS:
 INDEX:
 - `email (UNIQUE)`
 
+비고:
+- `email`·`username`은 앞뒤 공백을 뗀 값이고, `email`은 ASCII 대문자를 소문자로 바꾼 값이다. 같은 이메일의 동시 가입은 `uk_member_email`이 하나만 남긴다 (→ PR#439)
+
 ### `tbl_product`
 
 COLUMNS:

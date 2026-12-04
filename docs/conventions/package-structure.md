@@ -100,7 +100,7 @@ payment/infrastructure/
 
 이렇게 나누면 충돌 규칙을 지키기 쉽다.
 
-- **기술 예외를 도메인 예외로 바꾸는 일은 `persistence/` adapter에서만 한다.** PG 경계(`pg/`)도 예외를 바꾸지만 성격이 다르다. HTTP 타임아웃이나 결제사 에러 코드를 바꾸지 `OptimisticLockException`을 다루지 않는다.
+- **DB 기술 예외를 도메인 예외로 바꾸는 일은 `persistence/` adapter에서만 한다.** PG 경계(`pg/`)와 캐시 경계(`cache/`)도 예외를 바꾸지만 성격이 다르다. HTTP 타임아웃이나 결제사 에러 코드, Redis 장애를 바꾸지 `OptimisticLockException`을 다루지 않는다(캐시는 아래 "캐시(Redis 등) — port와 구현").
 - **`saveAndFlush`를 부르는 곳이 `persistence/` 한곳에 모인다.** 저장 메서드는 구현이 아니라 부르는 쪽이 무엇에 기대는지로 가른다. 충돌을 이 호출 안에서 확정하기를 기대하면 `saveChecked`, 이 저장이 뒤 저장보다 먼저 나가기를 기대하면 `saveFlushed`, 아무것도 기대하지 않으면 `save`다. 자세한 내용은 [optimistic-lock.md](optimistic-lock.md)의 "flush를 언제 당겨오나, 저장 메서드를 무엇으로 가르나"에 있다.
 - **락 전략이 adapter 메서드 이름으로 드러난다.** 비관 락을 거는 `findByIdForUpdate`가 `persistence/`에 있다.
 
@@ -158,6 +158,8 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
 ```
 
 캐시 구현도 기술 예외를 경계에서 바꾼다. Redis 타임아웃이 그대로 application까지 올라가면 안 되고 구현이 잡아서 캐시 미스로 보고 DB로 넘기거나 port 예외로 바꾼다.
+
+정본이 Redis인 저장소(로그인 저장소 `LoginStore`)는 대신할 DB가 없으므로 장애를 캐시 미스로 보지 않고 port 예외로 바꾼다. 그다음 처리는 [exception.md](exception.md)의 "Redis 캐시 장애"를 따른다.
 
 ### 메시지 브로커(Kafka) — 방향에 따라 위치가 갈린다
 
