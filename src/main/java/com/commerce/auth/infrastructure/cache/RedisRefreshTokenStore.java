@@ -31,7 +31,7 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
 			redisTemplate.opsForValue().set(buildKey(memberId), refreshToken, ttl);
 		} catch (DataAccessException e) {
 			log.warn("refresh token 저장 실패: memberId={}, error={}", memberId, e.getMessage());
-			throw new AuthException(AuthErrorCode.REFRESH_STORE_UNAVAILABLE, e);
+			throw new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE, e);
 		}
 	}
 
@@ -41,7 +41,7 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
 			return Optional.ofNullable(redisTemplate.opsForValue().get(buildKey(memberId)));
 		} catch (DataAccessException e) {
 			log.warn("refresh token 조회 실패: memberId={}, error={}", memberId, e.getMessage());
-			throw new AuthException(AuthErrorCode.REFRESH_STORE_UNAVAILABLE, e);
+			throw new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE, e);
 		}
 	}
 

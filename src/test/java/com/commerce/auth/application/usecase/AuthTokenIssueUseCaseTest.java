@@ -90,7 +90,7 @@ class AuthTokenIssueUseCaseTest {
 
 		given(tokenIssuer.createAccessToken(any(TokenClaims.class))).willReturn("access-token");
 		given(tokenIssuer.createRefreshToken(any(TokenClaims.class))).willReturn("refresh-token");
-		willThrow(new AuthException(AuthErrorCode.REFRESH_STORE_UNAVAILABLE)).given(refreshTokenStore).save(anyLong(), anyString());
+		willThrow(new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE)).given(refreshTokenStore).save(anyLong(), anyString());
 
 		// when & then
 		assertThatThrownBy(() -> authTokenIssueUseCase.issue(member))

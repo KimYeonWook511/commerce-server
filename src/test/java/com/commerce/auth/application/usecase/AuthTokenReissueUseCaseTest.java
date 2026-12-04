@@ -158,7 +158,7 @@ class AuthTokenReissueUseCaseTest {
 	void reissue_whenRedisGetFails_propagatesStoreUnavailable() {
 		// given
 		given(refreshTokenValidator.validateRefreshToken("refresh-token")).willReturn(1L);
-		willThrow(new AuthException(AuthErrorCode.REFRESH_STORE_UNAVAILABLE)).given(refreshTokenStore).get(1L);
+		willThrow(new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE)).given(refreshTokenStore).get(1L);
 
 		AuthTokenReissueCommand command = AuthTokenReissueCommand.builder()
 			.refreshToken("refresh-token")
