@@ -16,7 +16,7 @@
 | `member/infrastructure/persistence` | 저장 adapter가 `uk_member_email` 위반을 `EMAIL_ALREADY_REGISTERED`로 바꾼다 |
 | `auth/application/port` | `RefreshTokenStore`를 `LoginStore`로 바꾼다. refresh token 검증 port `RefreshTokenValidator`가 회원 번호·로그인 번호·토큰 번호를 돌려주고, 로그아웃용으로 만료를 무시하고 로그인 번호만 읽는 메서드를 더한다. 발급 port `TokenIssuer`가 refresh token에 로그인 번호·토큰 번호를 싣는다. 둘 다 auth의 port이고 access token을 보는 `common.security`의 `TokenValidator`와 다르다 |
 | `auth/application/usecase` | 가입·로그인·재발급을 바꾸고 로그아웃을 더한다. 가입·로그인·재발급은 결과 타입 하나(회원 정보·access token·유효 시간 초·refresh token)를 쓴다 |
-| `auth/infrastructure` | Redis `LoginStore` adapter, JWT 발급·검증. refresh token의 발급 시각·만료 판정은 `Clock` bean으로 한다. 유효 시간은 지금처럼 프로필별 `jwt.*.expiration`(운영은 환경 변수, 30분·7일)에서 읽고 `expiresIn`과 쿠키 `Max-Age`도 이 값에서 만든다 |
+| `auth/infrastructure` | Redis `LoginStore` adapter, JWT 발급·검증. refresh token의 발급 시각·만료 판정은 `Clock` bean으로 한다. 유효 시간은 프로필별 `jwt.*.expiration`(운영은 환경 변수)에서 읽고 `expiresIn`과 쿠키 `Max-Age`도 이 값에서 만든다 |
 | `auth/presentation/http` | 요청 검증, 응답 DTO(`accessToken`·`expiresIn`·`member`), refresh token 쿠키 읽기·쓰기·지우기, `POST /auth/logout`, 재발급 요청이 닿은 때를 재는 필터 |
 | `auth/domain` | 쓰이지 않는 `AuthErrorCode` 상수를 지우고 phase 2 오류 코드를 바꾼다(아래 "오류 코드") |
 | `common/security` | 로그인이 필요 없는 경로에 `/auth/logout` |
@@ -129,6 +129,6 @@ presentation의 사용자 정의 제약이 member 도메인 규칙을 부른다.
 - 동시성 테스트는 실제 MySQL·Redis에서 돈다.
 - **로그인 저장소 실패 주입**: API 통합에서 adapter가 쓰는 `StringRedisTemplate`을 spy로 감싸 한 번만 `DataAccessException`(예: `QueryTimeoutException`)을 던지게 하고 다음 요청은 실제 Redis로 보낸다. adapter의 변환과 WARN은 실제 코드로 돈다. 실행되지 않은 실패는 실제 메서드를 부르지 않고 던지고, 실행된 뒤의 실패는 실제 메서드를 부른 뒤 던진다.
 - **회원 DB 실패 주입**: API 통합에서 `JpaMemberRepository`를 같은 방식의 spy로 감싸 `DataAccessException`을 던지게 한다.
-- **10초 판정**: API 통합과 동시성 테스트에서 `ClockConfig`의 `Clock` bean을 `@MockitoBean`으로 바꾸고 `instant()`가 돌려줄 시각을 테스트가 정한다(결제 통합 테스트와 같은 방식). 실제로 10초를 기다리지 않는다. JWT 검증기도 이 `Clock`으로 만료를 본다. 바로 직전 refresh token의 끝냄을 기대하면 시계를 10초에 Redis 명령 제한 시간 설정을 더한 만큼 이상(지금 10.2초 이상) 옮긴다. 10초 경계 자체는 P-SCN-012가 확인한다.
+- **10초 판정**: API 통합과 동시성 테스트에서 `ClockConfig`의 `Clock` bean을 `@MockitoBean`으로 바꾸고 `instant()`가 돌려줄 시각을 테스트가 정한다. 실제로 10초를 기다리지 않는다. JWT 검증기도 이 `Clock`으로 만료를 본다. 바로 직전 refresh token의 끝냄을 기대하면 시계를 10초에 Redis 명령 제한 시간 설정을 더한 만큼 이상(지금 10.2초 이상) 옮긴다. 10초 경계 자체는 P-SCN-012가 확인한다.
 - **토큰 발급 실패**는 실제 환경에서 일으키기 어려워 단위 테스트에서 `TokenIssuer`를 mock으로 실패시킨다.
 - **여러 계층의 로그 확인**: adapter와 예외 처리기의 로그를 함께 보는 확인은 위 주입을 쓴 API 통합에서 로그를 잡아 본다.
