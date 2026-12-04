@@ -53,7 +53,7 @@
 
 | 케이스 | 레벨 | Stack trace | 남길 필드 |
 |--------|------|-------------|---------|
-| 5xx 시스템 (`DataIntegrityViolationException` 등, 503 제외) | ERROR | ✅ 전체 | message, code, traceId, memberId, stack |
+| 5xx 시스템 (`DataIntegrityViolationException` 등, 503 제외) | ERROR | ✅ 전체 | message, cause(enum 상수 이름), traceId, memberId, stack. 직접 정의한 예외면 code도 |
 | 보상 1차 예외 | ERROR | ✅ 전체 | message, traceId, stack |
 | Composite Exception (치명적 2차) | ERROR | ✅ 전체 + `suppressed[]` | message, suppressed traces |
 | 운영 주목 4xx (WARN 대상) | WARN | ❌ | code, message, traceId, memberId, 핵심 컨텍스트 |
