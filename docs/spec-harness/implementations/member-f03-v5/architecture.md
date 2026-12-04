@@ -52,7 +52,7 @@
 
 - `common/web`이 Spring `CorsFilter`를 `TokenAuthenticationFilter`보다 앞(순서 `HIGHEST_PRECEDENCE + 25`)에 등록한다. preflight는 인증 필터에 닿지 않고, 401 응답에도 CORS 헤더가 실린다.
 - 허용 origin은 `cors.allowed-origins` 목록이다(`spec.md` "가정"). credentials 허용, 메서드 GET·POST·PUT·PATCH·DELETE, 요청 헤더 모두 허용.
-- 목록 밖 Origin을 단 요청은 `CorsFilter`가 403으로 끝낸다. 이 403은 Spring 기본의 본문 없는 응답이고 계약의 `FORBIDDEN`이 아니다. 그래서 다른 origin의 페이지가 쿠키를 실어 보낸 재발급·로그아웃은 로그인을 바꾸지 않는다. `Origin`이 없는 요청은 CORS 대상이 아니다.
+- 목록 밖 Origin을 단 요청은 `CorsFilter`가 403으로 끝낸다. 이 403은 Spring 기본 응답(본문은 JSON이 아닌 `Invalid CORS request` 텍스트)이고 계약의 `FORBIDDEN`이 아니다. 그래서 다른 origin의 페이지가 쿠키를 실어 보낸 재발급·로그아웃은 로그인을 바꾸지 않는다. `Origin`이 없는 요청은 CORS 대상이 아니다.
 
 ## 데이터 흐름
 

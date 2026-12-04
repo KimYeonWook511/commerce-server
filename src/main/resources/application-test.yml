@@ -28,6 +28,10 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
+cors:
+  allowed-origins:
+    - http://localhost:5173
+
 jwt:
   access:
     secret.key: testAccessSecretKey0123456789abcdef!!
