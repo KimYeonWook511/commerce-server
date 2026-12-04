@@ -9,6 +9,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.commerce.common.jpa.JpaConfig;
 import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
@@ -17,7 +18,7 @@ import com.commerce.member.domain.repository.MemberRepository;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import(MemberRepositoryAdapter.class)
+@Import({JpaConfig.class, MemberRepositoryAdapter.class})
 class MemberRepositoryJpaAdapterTest {
 
 	@Autowired

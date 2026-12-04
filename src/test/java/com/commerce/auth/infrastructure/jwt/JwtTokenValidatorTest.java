@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
@@ -31,7 +32,7 @@ class JwtTokenValidatorTest {
 		Keys.hmacShaKeyFor("completelyDifferentWrongKey0123456789abcdef!!".getBytes());
 
 	private final JwtProperties jwtProperties = jwtProperties();
-	private final JwtTokenIssuer jwtTokenIssuer = new JwtTokenIssuer(jwtProperties);
+	private final JwtTokenIssuer jwtTokenIssuer = new JwtTokenIssuer(jwtProperties, Clock.systemUTC());
 	private final JwtTokenValidator jwtTokenValidator = new JwtTokenValidator(jwtProperties);
 
 	// ── access (TokenValidator) ──
@@ -39,7 +40,7 @@ class JwtTokenValidatorTest {
 	@DisplayName("유효한 access token이면 인증 컨텍스트를 반환한다")
 	@Test
 	void validate_whenAccessTokenValid_returnContext() {
-		String token = jwtTokenIssuer.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
+		String token = jwtTokenIssuer.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER)).value();
 
 		AuthenticationContext context = jwtTokenValidator.validate(token);
 
@@ -78,7 +79,7 @@ class JwtTokenValidatorTest {
 	@DisplayName("발급된 access token의 payload를 고치면(역할을 ROLE_ADMIN으로) TOKEN_INVALID 예외가 발생한다")
 	@Test
 	void validate_whenPayloadTampered_throwException() {
-		String token = jwtTokenIssuer.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
+		String token = jwtTokenIssuer.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER)).value();
 		String[] parts = token.split("\\.");
 		String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
 		assertThat(payload).contains("ROLE_USER");
@@ -92,7 +93,7 @@ class JwtTokenValidatorTest {
 	@DisplayName("발급된 refresh token을 access 자리에서 검증하면 TOKEN_INVALID 예외가 발생한다")
 	@Test
 	void validate_whenIssuedRefreshToken_throwException() {
-		String token = jwtTokenIssuer.createRefreshToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
+		String token = jwtTokenIssuer.createRefreshToken(1L, "sid-1", "jti-1").value();
 		assertAuthErrorCode(() -> jwtTokenValidator.validate(token), AuthErrorCode.TOKEN_INVALID);
 	}
 
@@ -101,7 +102,7 @@ class JwtTokenValidatorTest {
 	@DisplayName("유효한 refresh token이면 회원 id를 반환한다")
 	@Test
 	void validateRefreshToken_whenRefreshTokenValid_returnMemberId() {
-		String token = jwtTokenIssuer.createRefreshToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
+		String token = jwtTokenIssuer.createRefreshToken(1L, "sid-1", "jti-1").value();
 
 		assertThat(jwtTokenValidator.validateRefreshToken(token)).isEqualTo(1L);
 	}

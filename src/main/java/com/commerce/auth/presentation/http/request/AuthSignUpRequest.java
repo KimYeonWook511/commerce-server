@@ -1,26 +1,25 @@
 package com.commerce.auth.presentation.http.request;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import com.commerce.auth.presentation.http.request.validation.SignUpEmail;
+import com.commerce.auth.presentation.http.request.validation.SignUpPassword;
+import com.commerce.auth.presentation.http.request.validation.SignUpUsername;
+
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/** 역할 같은 다른 필드는 받지 않는다. 가입은 늘 일반 회원이다 */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AuthSignUpRequest {
 
-	@Email
-	@NotBlank
+	@SignUpEmail
 	private String email;
 
-	@NotBlank
-	@Size(min = 8, max = 20)
+	@SignUpPassword
 	private String password;
 
-	@NotBlank
-	@Size(max = 12)
+	@SignUpUsername
 	private String username;
 
 }

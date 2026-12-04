@@ -1,10 +1,12 @@
 package com.commerce.auth.application.port;
 
+import com.commerce.auth.application.port.vo.IssuedToken;
 import com.commerce.auth.application.port.vo.TokenClaims;
 
 public interface TokenIssuer {
 
-	String createAccessToken(TokenClaims claims);
+	IssuedToken createAccessToken(TokenClaims claims);
 
-	String createRefreshToken(TokenClaims claims);
+	/** 역할은 싣지 않는다. 재발급이 회원을 다시 읽는다 */
+	IssuedToken createRefreshToken(Long memberId, String sid, String jti);
 }

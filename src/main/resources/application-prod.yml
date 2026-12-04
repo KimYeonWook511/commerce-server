@@ -40,10 +40,8 @@ spring:
 jwt:
   access:
     secret.key: ${PROD_JWT_ACCESS_SECRET} # HMAC-SHA algorithms MUST have a size >= 256 bits
-    expiration: ${PROD_JWT_ACCESS_EXPIRATION}
   refresh:
     secret.key: ${PROD_JWT_REFRESH_SECRET} # HMAC-SHA algorithms MUST have a size >= 256 bits
-    expiration: ${PROD_JWT_REFRESH_EXPIRATION}
 
 payment:
   pg:

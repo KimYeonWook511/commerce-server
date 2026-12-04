@@ -1,20 +1,21 @@
 package com.commerce.auth.presentation.http.request;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
+import com.commerce.auth.presentation.http.request.validation.LoginEmail;
+
+import jakarta.validation.constraints.NotEmpty;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/** 공백만 있는 비밀번호는 빈 것으로 보지 않는다 */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AuthLoginRequest {
 
-	@Email
-	@NotBlank
+	@LoginEmail
 	private String email;
 
-	@NotBlank
+	@NotEmpty(message = "비밀번호를 입력해 주세요")
 	private String password;
 
 }
