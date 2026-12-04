@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicReference;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -131,6 +134,25 @@ class TokenAuthenticationFilterTest {
 		assertThat(objectMapper.readTree(response.getContentAsString()).path("code").asText())
 			.isEqualTo("UNAUTHORIZED");
 		assertThat(response.getContentAsString()).doesNotContain(cause.name(), cause.getCode());
+	}
+
+	@DisplayName("검증기가 거부한 토큰(서명이 틀림, 고침, refresh token)은 UNAUTHORIZED이고 컨트롤러에 닿지 않는다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"wrong-signature-token", "tampered-token", "refresh-token"})
+	void rejectedToken_unauthorizedAndChainNotCalled(String token) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders");
+		request.addHeader("Authorization", "Bearer " + token);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		FilterChain chain = mock(FilterChain.class);
+
+		when(tokenValidator.validate(token)).thenThrow(new AuthException(AuthErrorCode.TOKEN_INVALID));
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(response.getStatus()).isEqualTo(401);
+		assertThat(objectMapper.readTree(response.getContentAsString()).path("code").asText())
+			.isEqualTo("UNAUTHORIZED");
+		verify(chain, never()).doFilter(any(), any());
 	}
 
 	@DisplayName("WHITELIST 경로(/products)는 MDC.put을 호출하지 않는다")

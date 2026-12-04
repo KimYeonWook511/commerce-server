@@ -3,7 +3,9 @@ package com.commerce.auth.infrastructure.jwt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
@@ -70,6 +72,27 @@ class JwtTokenValidatorTest {
 	@Test
 	void validate_whenSignatureTampered_throwException() {
 		String token = signedToken("1", JwtType.ACCESS_TOKEN, "ROLE_USER", WRONG_KEY);
+		assertAuthErrorCode(() -> jwtTokenValidator.validate(token), AuthErrorCode.TOKEN_INVALID);
+	}
+
+	@DisplayName("발급된 access token의 payload를 고치면(역할을 ROLE_ADMIN으로) TOKEN_INVALID 예외가 발생한다")
+	@Test
+	void validate_whenPayloadTampered_throwException() {
+		String token = jwtTokenIssuer.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
+		String[] parts = token.split("\\.");
+		String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+		assertThat(payload).contains("ROLE_USER");
+		String tamperedPayload = Base64.getUrlEncoder().withoutPadding()
+			.encodeToString(payload.replace("ROLE_USER", "ROLE_ADMIN").getBytes(StandardCharsets.UTF_8));
+		String tampered = parts[0] + "." + tamperedPayload + "." + parts[2];
+
+		assertAuthErrorCode(() -> jwtTokenValidator.validate(tampered), AuthErrorCode.TOKEN_INVALID);
+	}
+
+	@DisplayName("발급된 refresh token을 access 자리에서 검증하면 TOKEN_INVALID 예외가 발생한다")
+	@Test
+	void validate_whenIssuedRefreshToken_throwException() {
+		String token = jwtTokenIssuer.createRefreshToken(TokenClaims.of(1L, MemberRole.ROLE_USER));
 		assertAuthErrorCode(() -> jwtTokenValidator.validate(token), AuthErrorCode.TOKEN_INVALID);
 	}
 
