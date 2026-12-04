@@ -12,7 +12,7 @@
 - `docs/spec-harness/implementations/member-f03-v5/verification.md` — 아래 검증 대상의 확인 방법과 끝의 동시 요청 목록
 - `docs/spec-harness/implementations/member-f03-v5/plan.md` — "원칙 점검"의 "규칙과 다른 점"(토큰 검증 실패 로그, 재사용으로 끝낸 로그인 로그)
 - `docs/conventions/exception.md`, `docs/conventions/logging.md`, `docs/conventions/testing.md`("동시성 테스트 작성 규칙"), `docs/conventions/package-structure.md`
-- step 2의 `LoginStore`·`Clock` bean, step 3의 발급·쿠키·`LoginEnvelope`
+- step 2의 `LoginStore`, `common/time/ClockConfig`의 `Clock`, step 3의 발급·쿠키·`LoginEnvelope`
 - `src/main/java/com/commerce/auth/infrastructure/jwt/JwtTokenValidator.java`, `src/main/java/com/commerce/common/security/filter/TokenAuthenticationFilter.java`, `src/main/java/com/commerce/common/log/filter/TraceIdFilterConfig.java`
 
 ## 검증 대상

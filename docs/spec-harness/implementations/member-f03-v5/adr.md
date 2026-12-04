@@ -50,7 +50,7 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 ## ADR-L2: 인프라 일시 장애는 503으로 답하고, 로그인 저장소 장애는 로그인·재발급·로그아웃에서 `LOGIN_UNAVAILABLE`(503)이다
 
 - 상태: accepted
-- 대체하는 루트 ADR: `20261201-pr431-token-store-failure-503.md`, `20261201-pr431-infra-unavailable-503-inheritance.md`, `20261127-pr410-unavailable-not-error-logged.md`
+- 대체하는 루트 ADR: `20261201-pr431-token-store-failure-503.md`, `20261203-pr437-infra-unavailable-503-inheritance.md`, `20261127-pr410-unavailable-not-error-logged.md`
 
 ### 배경
 
@@ -63,7 +63,7 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 ### 결정 내용
 
 - 인프라 일시 장애는 `ErrorCategory.UNAVAILABLE`(503)이다. `GlobalExceptionHandler`가 `CustomException`을 503으로 자동 매핑하고, 전용 예외 클래스·도메인 전용 advice·공통 인프라 장애 베이스 예외는 두지 않는다.
-- 예외의 상속은 잡히지 않고 새어 나갔을 때 자동 응답이 맞는지로 정한다. 대신할 경로가 있어 반드시 잡아야 하는 곳(주문·결제의 멱등 저장소)은 전용 `RuntimeException`을 쓰고, 대신할 경로가 없는 곳(로그인 저장소, 결제사 서킷 거절)은 `CustomException`의 자동 매핑을 쓴다.
+- 예외의 상속은 잡히지 않고 새어 나갔을 때 자동 응답이 맞는지로 정한다. 대신할 경로가 있어 반드시 잡아야 하는 곳(주문의 멱등 저장소)은 전용 `RuntimeException`을 쓰고, 대신할 경로가 없는 곳(로그인 저장소, 결제사 서킷 거절)은 `CustomException`의 자동 매핑을 쓴다.
 - 계약이 다른 응답을 정한 경로는 그 `CustomException`을 잡아 계약의 응답으로 바꾼다. 지금은 가입 하나다(ADR-L3).
 - 예외 처리기는 503을 ERROR로 남기지 않는다. 502 등 나머지 5xx와 잡아서 500으로 바꾼 경로는 ERROR와 stack trace로 남긴다.
 - 장애는 알아챈 자리가 WARN으로 남긴다. 결제사는 서킷 열림 WARN, Redis는 로그인 저장소 adapter의 WARN이다. 장애 동안 요청마다 같은 원인이라 stack trace 없이 예외 메시지만 싣는다. 규칙 본문은 `docs/conventions/logging.md`에 둔다.
@@ -119,7 +119,7 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 
 ### 배경
 
-응답 `code`가 `도메인-HTTP상태-번호`였다. 기능 spec은 뜻이 드러나는 이름을 쓰고, 계약에 따로 이름이 없는 서버 오류는 `INTERNAL_ERROR` 하나로 답하게 한다.
+공통 오류 코드는 이미 계약 이름(`INVALID_REQUEST`·`UNAUTHORIZED`·`FORBIDDEN`·`INTERNAL_ERROR`)이고 5xx 로그는 enum 상수 이름을 남긴다. 회원·인증 코드는 아직 `도메인-HTTP상태-번호`다. 기능 spec은 뜻이 드러나는 이름을 쓰고, 계약에 따로 이름이 없는 서버 오류는 `INTERNAL_ERROR` 하나로 답하게 한다.
 
 ### 고려한 대안
 
@@ -136,7 +136,7 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 
 ### 결과
 
-- 모든 API의 공통 오류 코드 이름이 바뀐다. 다른 도메인의 고유 코드는 그 기능을 맞추는 작업이 바꾼다.
+- 회원·인증 코드가 계약 이름으로 바뀐다. 다른 도메인의 고유 코드는 그 기능을 맞추는 작업이 바꾼다.
 
 ## ADR-L5: refresh token 쿠키는 `/auth` 경로에 `SameSite=Strict`로 두고 웹 origin만 CORS로 허용한다
 
@@ -166,10 +166,10 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 
 - 서버 주소에 경로 접두어가 생기면 쿠키 경로도 바꾼다. 웹 주소가 바뀌면 허용 origin 설정을 바꾼다.
 
-## ADR-L6: 유일 제약 위반은 먼저 찾아 거르고, 회원에게 답할 사실인 위반만 persistence adapter가 도메인 예외로 바꾼다
+## ADR-L6: 유일 제약 위반은 먼저 찾아 거르고, 정해진 위반만 persistence adapter가 도메인 예외로 바꾼다
 
 - 상태: accepted
-- 대체하는 루트 ADR: `20261201-pr431-unique-violation-find-first.md`, `20261201-pr433-unique-violation-translation-in-adapter.md`
+- 대체하는 루트 ADR: `20261203-pr437-unique-violation-find-first.md`, `20261203-pr437-unique-violation-translation-in-adapter.md`
 
 ### 배경
 
@@ -185,15 +185,15 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 - **먼저 찾는다**: 회원 가입, 주문 생성, 장바구니 담기, 재고 복구 메시지 소비, 결제 시작, 환불 생성은 `DB find → 없으면 insert`다.
 - **정해진 위반만 adapter가 바꾼다**: 제약 이름을 볼 수 있는 persistence adapter가 무결성 위반을 받아 정해진 제약이면 도메인 예외로 바꾸고, 그 밖은 그대로 올린다. application은 무결성 위반을 잡지 않는다.
 
-  | 제약 | 도메인 예외의 응답 |
+  | 제약 | 도메인 예외를 받은 뒤 |
   | --- | --- |
-  | 회원 `uk_member_email` | `EMAIL_ALREADY_REGISTERED`(409). 가입 usecase는 잡지 않는다 |
+  | 회원 `uk_member_email` | 가입 usecase는 잡지 않아 `EMAIL_ALREADY_REGISTERED`(409) |
   | 환불 `uk_refund_payment_idempotency` | 주문 취소 usecase가 잡아 `ORDER_CANCEL_IN_PROGRESS`로 바꾼다 |
-  | 결제 `uk_payment_` 접두어 | 하나의 도메인 예외로 바꾸고 usecase는 잡지 않아 `PAYMENT_REQUEST_IN_PROGRESS`(409) |
+  | 결제 `uk_payment_` 접두어 | 하나의 도메인 예외로 바꾸고, 결제 시작 usecase가 잡아 처음부터 다시 판정한다 |
 
 - **나머지는 안전망**: 주문 생성·장바구니 담기의 남은 충돌, 필수값 누락·외래 키 위반은 `GlobalExceptionHandler`가 500으로 답한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 예외를 그대로 전파한다. `DataAccessException` 부모 핸들러가 DAO 예외를 stack trace와 함께 500으로 처리한다.
 - **주문 멱등 재요청**: Redis 선점 뒤 DB find로 흡수하고 남은 충돌은 안전망에 맡긴다. Redis를 쓸 수 없으면 선점 없이 DB find부터 한다.
-- **정해진 위반이 아니면** 안쪽이 그 예외를 실제로 다루는지로 번역 여부를 정한다. 낙관 락 충돌은 다시 하는 동안 다루지 않으므로 번역하지 않는다. 요청 흐름에서 끝내 실패하면 원래 예외가 공통 처리로 409가 되고, 주문 만료 배치는 건너뛴다.
+- **정해진 위반이 아니면** 안쪽이 그 예외를 실제로 다루는지로 번역 여부를 정한다. 낙관 락 충돌은 번역하지 않는다. 요청 흐름에서 다시 해도 끝내 실패하면 원래 예외가 공통 처리로 409가 되고, 결제 API만 `INTERNAL_ERROR`로 답한다. 주문 만료 배치는 건너뛴다.
 - 상위 계층이 DAO 추상 예외를 다루는 것은 재시도가 트랜잭션 경계 밖에 있다는 배치를 전제한다.
 
 ### 근거
@@ -205,35 +205,4 @@ refresh token을 회원마다 하나 두어 다른 기기에서 로그인하면 
 - 트랜잭션이 짧고 충돌이 드물다는 전제에 기댄다. 새 유일 제약도 이 기준으로 고르고, 충돌이 잦은 곳(캐시가 빈 뒤 몰리는 삽입, 대규모 일괄 처리)은 저장한 뒤 예외를 잡는 방식을 쓴다.
 - adapter의 판정은 제약 이름에 기댄다. 이름을 바꾸면 실제 DB를 쓰는 테스트만 잡으므로 adapter를 함께 고친다.
 - 결제 테이블에 뜻이 다른 `uk_payment_` 제약을 더하면 같은 예외로 접힌다.
-- 승인 반려도 환불을 저장하지만 이 예외를 따로 잡지 않는다. 테스트만 부르는 재고의 낙관 락 재시도는 끝내 실패하면 도메인 예외로 바꾼다.
 - application이 무결성 위반을 잡지 않는 것은 ArchUnit(`integrityViolationIsTranslatedInAdapter`)이 막는다.
-
-## ADR-L7: 인증·인가 진입점은 `common.security` leaf가 소유하고, 토큰 검증 실패는 필터가 `UNAUTHORIZED` 하나로 답한다
-
-- 상태: accepted
-- 대체하는 루트 ADR: `20260711-pr287-security-common-leaf.md`
-
-### 배경
-
-인증·인가 진입점이 도메인을 역참조해 패키지 사이클이 있어 `common.security`를 leaf로 옮겼다. 필터는 토큰 만료·무효마다 auth의 코드를 그대로 내보냈는데, 기능 spec은 로그인이 필요한 요청의 토큰 문제를 모두 `UNAUTHORIZED`로 답하게 한다.
-
-### 고려한 대안
-
-- 필터가 auth의 코드를 그대로 내보내고 그 코드들의 이름만 `UNAUTHORIZED`로 바꾼다: 같은 코드를 내는 상수가 auth에 여럿 남는다.
-
-### 결정 내용
-
-- 인증·인가 진입점(필터, 인가 인터셉터, 인증 컨텍스트, argument resolver)은 `com.commerce.common.security` leaf에 두고 도메인·auth·JWT에 의존하지 않는다. 자기 웹 구성(필터·인터셉터 등록)은 스스로 등록한다.
-- "토큰 → 누구인가" 호출 하나만 port(`TokenValidator`)로 뒤집고 auth가 JWT로 구현한다(`JwtTokenValidator`).
-- 인가 어휘 `Role`은 `common.security`가 소유한다. 회원 분류 `member.MemberRole`과는 JWT의 role 문자열로만 오간다.
-- 진입점이 판정하는 실패는 `SecurityErrorCode`가 낸다. 토큰이 없거나 검증에 실패하면 필터가 `UNAUTHORIZED`(401), 권한이 없으면 `AuthorizationInterceptor`가 `FORBIDDEN`(403)이다. 검증 실패의 원인은 JWT 검증기가 WARN 하나로 남긴다.
-- ArchUnit이 "common은 도메인·auth에 의존하지 않는다"를 강제한다.
-
-### 근거
-
-- 가장 많이 의존받는 인가 진입점이 leaf라 안정적이고, 응답 코드는 계약 이름 하나로 모인다.
-
-### 결과
-
-- member 도메인이 `common.security.Role`에 의존한다. `Role`은 동작 없는 enum이라 받아들인다.
-- 토큰 만료와 무효는 응답으로 가를 수 없고 JWT 검증기의 WARN으로만 가른다.

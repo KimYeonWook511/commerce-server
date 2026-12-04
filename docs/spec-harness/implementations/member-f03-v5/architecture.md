@@ -6,7 +6,7 @@
 
 ## 개요
 
-인증 흐름 넷(가입·로그인·재발급·로그아웃)을 F03-v5 계약에 맞추고, 공통 오류 코드와 CORS를 모든 API에 둔다. 레이어 배치는 `docs/conventions/package-structure.md`를 따른다.
+인증 흐름 넷(가입·로그인·재발급·로그아웃)을 F03-v5 계약에 맞추고, CORS를 모든 API에 둔다. 공통 오류 코드는 이미 계약 이름이다. 레이어 배치는 `docs/conventions/package-structure.md`를 따른다.
 
 ## 변경 대상
 
@@ -18,34 +18,27 @@
 | `auth/application/usecase` | 가입·로그인·재발급을 바꾸고 로그아웃을 더한다. 가입·로그인·재발급은 결과 타입 하나(회원 정보·access token·유효 시간 초·refresh token)를 쓴다 |
 | `auth/infrastructure` | Redis `LoginStore` adapter, JWT 발급·검증. refresh token의 발급 시각·만료 판정은 `Clock` bean으로 한다. 유효 시간은 `application.yml`의 `jwt.*.expiration` 한 곳에 30분·7일로 두고 `expiresIn`과 쿠키 `Max-Age`도 이 값에서 만든다 |
 | `auth/presentation/http` | 요청 검증, 응답 DTO(`accessToken`·`expiresIn`·`member`), refresh token 쿠키 읽기·쓰기·지우기, `POST /auth/logout`, 재발급 요청이 닿은 때를 재는 필터 |
-| `common/exception` | 공통 오류 코드 이름(아래 "오류 코드") |
-| `common/security` | 필터의 401 코드를 `UNAUTHORIZED` 하나로, 로그인이 필요 없는 경로에 `/auth/logout`. `FORBIDDEN`은 지금처럼 `AuthorizationInterceptor`가 `@RequireRole`을 보고 낸다 |
+| `auth/domain` | 쓰이지 않는 `AuthErrorCode` 상수를 지우고 phase 2 오류 코드를 바꾼다(아래 "오류 코드") |
+| `common/security` | 로그인이 필요 없는 경로에 `/auth/logout` |
 | `common/web` (새로) | CORS 필터와 허용 origin 설정 |
-| `common/time` (새로) | auth가 쓰는 `Clock` bean |
 
 ## 설계 방향
 
 ### 오류 코드
 
-`ErrorCode.getCode()`가 응답의 `code`다. 예외 처리기의 로그는 enum 상수 이름을 남겨 같은 응답 코드의 원인을 가른다. phase 칸은 그 행을 바꾸는 phase다(`plan.md` "Phase 구성").
+`ErrorCode.getCode()`가 응답의 `code`다. 예외 처리기의 로그는 enum 상수 이름을 남겨 같은 응답 코드의 원인을 가른다. 공통 코드(`INVALID_REQUEST`·`UNAUTHORIZED`·`FORBIDDEN`·`INTERNAL_ERROR`)와 보호된 요청의 토큰 검증 실패를 필터가 `UNAUTHORIZED` 하나로 답하는 것은 지금 코드가 이미 그렇다. 아래 표는 이번에 바꾸는 코드이고, phase 칸은 그 행을 바꾸는 phase다(`plan.md` "Phase 구성").
 
 | 지금 | 바뀐 뒤 응답 코드 | 자리 | phase |
 | --- | --- | --- | --- |
-| `COMMON-400` | `INVALID_REQUEST` | `CommonErrorCode.INVALID_REQUEST` | 1 |
-| `COMMON-500`, `COMMON-500-1`·`-2`·`-3` | `INTERNAL_ERROR` | `CommonErrorCode`의 네 상수를 그대로 두고 코드만 바꾼다 | 1 |
-| `AUTH-401` | `UNAUTHORIZED` | `SecurityErrorCode.UNAUTHORIZED` | 1 |
-| `AUTH-403` | `FORBIDDEN` | `SecurityErrorCode.FORBIDDEN` | 1 |
-| `AUTH-401-2`·`-3`·`-4`(보호된 요청의 토큰 만료·무효·빈 값) | `UNAUTHORIZED` | 필터가 검증 실패를 모두 `SecurityErrorCode.UNAUTHORIZED`로 답한다. 원인은 아래 "예외 및 실패 처리"의 토큰 검증 실패 로그 | 1 |
-| `AUTH-401-2`·`-3`·`-4`(재발급의 토큰 만료, 서명·`type`·회원 번호가 틀림, 빈 값) | phase 1 끝까지 그대로, phase 2에서 `REFRESH_TOKEN_REJECTED` | `AuthErrorCode`의 `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY` | 2 |
+| `AUTH-401-2`·`-3`·`-4`(재발급의 토큰 만료, 서명·`type`·회원 번호가 틀림, 빈 값) | `REFRESH_TOKEN_REJECTED` | `AuthErrorCode`의 `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY` | 2 |
 | `AUTH-401-1` | `INVALID_CREDENTIALS` | `AuthErrorCode` | 2 |
 | `AUTH-401-5`(재발급의 토큰이 저장된 것과 다르거나 없음) | `REFRESH_TOKEN_REJECTED` | `AuthErrorCode.REFRESH_TOKEN_NOT_FOUND` | 2 |
 | `AUTH-503-1`(`REFRESH_STORE_UNAVAILABLE`) | `LOGIN_UNAVAILABLE` | `AuthErrorCode.LOGIN_UNAVAILABLE`(분류 `UNAVAILABLE`) | 2 |
-| `AUTH-500-1` | `INTERNAL_ERROR` | `AuthErrorCode.INTERNAL_ERROR` | 1 |
 | (없음) | `MEMBER_CREATED_WITHOUT_LOGIN` | `AuthErrorCode`(분류 `INTERNAL`) | 2 |
 | `MEMBER-409` | `EMAIL_ALREADY_REGISTERED` | `MemberErrorCode.DUPLICATE_EMAIL`. 상수는 그대로 두고 코드만 바꾼다 | 2 |
 
 - 분류 `INTERNAL`이어도 응답 코드는 상수마다 정한다. `MEMBER_CREATED_WITHOUT_LOGIN`처럼 계약에 이름이 있는 서버 오류가 있기 때문이다.
-- 쓰이지 않게 되는 `AuthErrorCode` 상수는 그 상수를 마지막으로 쓰던 행의 phase에서 지운다. `UNAUTHORIZED`·`FORBIDDEN`은 phase 1, `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY`·`REFRESH_TOKEN_NOT_FOUND`는 phase 2에서 `REFRESH_TOKEN_REJECTED` 하나로 바꾼다.
+- 이미 쓰이지 않는 `AuthErrorCode`의 `UNAUTHORIZED`·`FORBIDDEN`·`INTERNAL_ERROR`는 phase 1에서 지운다. `TOKEN_EXPIRED`·`TOKEN_INVALID`·`TOKEN_EMPTY`·`REFRESH_TOKEN_NOT_FOUND`는 phase 2에서 `REFRESH_TOKEN_REJECTED` 하나로 바꾼다.
 - `MEMBER-404`, `COMMON-409-1`과 다른 도메인의 코드는 바꾸지 않는다.
 
 ### 쿠키
@@ -104,7 +97,7 @@
 
 ### 보호된 요청
 
-`TokenAuthenticationFilter`는 로그인이 필요 없는 경로(`/auth/login`·`/auth/signup`·`/auth/reissue`·`/auth/logout`·`/products`·`/products/**`·`/payments/naverpay/return`)를 토큰을 보지 않고 통과시킨다. 나머지는 토큰이 없거나 검증에 실패하면 `UNAUTHORIZED`다. `/payments/naverpay/return`은 결제 작업의 몫이라 건드리지 않는다.
+`TokenAuthenticationFilter`는 로그인이 필요 없는 경로(`/auth/login`·`/auth/signup`·`/auth/reissue`·`/auth/logout`·`/products`·`/products/**`)를 토큰을 보지 않고 통과시킨다. 나머지는 토큰이 없거나 검증에 실패하면 `UNAUTHORIZED`다.
 
 ## 예외 및 실패 처리
 
@@ -136,6 +129,6 @@ presentation의 사용자 정의 제약이 member 도메인 규칙을 부른다.
 - 동시성 테스트는 실제 MySQL·Redis에서 돈다.
 - **로그인 저장소 실패 주입**: API 통합에서 adapter가 쓰는 `StringRedisTemplate`을 spy로 감싸 한 번만 `DataAccessException`(예: `QueryTimeoutException`)을 던지게 하고 다음 요청은 실제 Redis로 보낸다. adapter의 변환과 WARN은 실제 코드로 돈다. 실행되지 않은 실패는 실제 메서드를 부르지 않고 던지고, 실행된 뒤의 실패는 실제 메서드를 부른 뒤 던진다.
 - **회원 DB 실패 주입**: API 통합에서 `JpaMemberRepository`를 같은 방식의 spy로 감싸 `DataAccessException`을 던지게 한다.
-- **10초 판정**: API 통합과 동시성 테스트에서 `Clock` bean을 시각을 옮길 수 있는 것으로 바꿔 끼운다. 실제로 10초를 기다리지 않는다. JWT 검증기도 이 `Clock`으로 만료를 본다. 바로 직전 refresh token의 끝냄을 기대하면 시계를 10초에 Redis 명령 제한 시간 설정을 더한 만큼 이상(지금 10.2초 이상) 옮긴다. 10초 경계 자체는 P-SCN-012가 확인한다.
+- **10초 판정**: API 통합과 동시성 테스트에서 `ClockConfig`의 `Clock` bean을 `@MockitoBean`으로 바꾸고 `instant()`가 돌려줄 시각을 테스트가 정한다(결제 통합 테스트와 같은 방식). 실제로 10초를 기다리지 않는다. JWT 검증기도 이 `Clock`으로 만료를 본다. 바로 직전 refresh token의 끝냄을 기대하면 시계를 10초에 Redis 명령 제한 시간 설정을 더한 만큼 이상(지금 10.2초 이상) 옮긴다. 10초 경계 자체는 P-SCN-012가 확인한다.
 - **토큰 발급 실패**는 실제 환경에서 일으키기 어려워 단위 테스트에서 `TokenIssuer`를 mock으로 실패시킨다.
 - **여러 계층의 로그 확인**: adapter와 예외 처리기의 로그를 함께 보는 확인은 위 주입을 쓴 API 통합에서 로그를 잡아 본다.

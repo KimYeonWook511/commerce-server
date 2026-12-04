@@ -11,7 +11,7 @@
 ## Summary
 
 - 가입·로그인·재발급·로그아웃을 F03-v5 계약에 맞춘다. 로그인마다 refresh token을 두고, 겹친 재발급은 하나만 받아들이며, refresh token은 쿠키로만 주고받는다.
-- 로그인은 Redis에 로그인마다 키 하나로 두고 재발급은 Lua 한 번으로 교체·보류·끝냄을 정한다. 이메일·이름 다듬기는 member 도메인에 두고, 공통 오류 코드를 계약 이름으로 바꾼다.
+- 로그인은 Redis에 로그인마다 키 하나로 두고 재발급은 Lua 한 번으로 교체·보류·끝냄을 정한다. 이메일·이름 다듬기는 member 도메인에 두고, 회원·인증 오류 코드를 계약 이름으로 바꾼다. 공통 오류 코드는 이미 계약 이름이다.
 
 ## 기술 맥락
 
@@ -32,13 +32,12 @@
   - 가입의 로그인 저장소 장애: `docs/conventions/exception.md` "Redis 캐시 장애"는 대신할 경로가 없는 장애를 잡지 않고 503으로 답하게 한다. 가입은 계약이 `MEMBER_CREATED_WITHOUT_LOGIN`(500)을 정해 usecase가 잡아 바꾸고, adapter WARN과 처리기 ERROR가 함께 남는다. `docs/conventions/logging.md` "처리 위치"에 없는 갈래다.
   - 토큰 검증 실패 로그: 필터·재발급·로그아웃의 토큰 검증 실패는 원인마다 JWT 검증기(infrastructure)가 WARN 하나로 남긴다. 필터의 401은 예외 처리기에 닿지 않고, 로그아웃은 실패를 삼키며, 응답 코드로는 원인을 가를 수 없기 때문이다. `logging.md`의 "처리 위치", "레이어별 로그 정책"의 Infrastructure 칸, 일상 401은 남기지 않는다는 "4xx"와 "로그 레벨 기준"의 WARN 줄, "Stack trace 포함 정책"의 운영 주목 4xx 필드(`code`·`memberId`를 싣지 않는다)와 다르다.
   - 재사용으로 끝낸 로그인: 응답은 401 거부지만 재발급 usecase(application)가 WARN 하나에 `memberId`·로그인 번호·지난 시간을 남긴다. 응답으로는 다른 거부와 가를 수 없어, 이미 재발급으로 바뀐 refresh token으로 재발급이 와서 그 로그인을 끝냈다는 것은 이 WARN으로만 안다. `logging.md`의 "처리 위치", "레이어별 로그 정책"의 Application 칸, "4xx"와 "로그 레벨 기준"의 WARN 줄, "Stack trace 포함 정책"의 운영 주목 4xx 필드(`code`를 싣지 않는다)와 다르다.
-  - 5xx 로그 필드: `logging.md` "Stack trace 포함 정책"은 5xx에 `code`를 남기게 한다. 응답 코드가 `INTERNAL_ERROR` 하나로 모이므로 enum 상수 이름을 남긴다.
 
 ## 구조 결정
 
 - member 도메인: 이메일·이름 다듬기와 형식 판정, 동시 가입의 유일 제약 변환.
 - auth: 로그인 저장 port를 `LoginStore`로 바꾸고, refresh token에 로그인 번호와 토큰 번호를 싣고, 로그아웃을 더한다.
-- common: 공통 오류 코드 이름, 인증 필터의 401 코드, CORS 필터, `Clock` bean.
+- common: 로그인이 필요 없는 경로에 `/auth/logout`, CORS 필터. `Clock` bean(`common/time/ClockConfig`)은 이미 있어 그대로 쓴다.
 - 상세는 `architecture.md`.
 
 ## 설계 문서 구성 (이 spec에서 작성할 하위 문서)
@@ -52,19 +51,17 @@
 
 ## Root Sync 목록
 
-- `docs/api-spec.md`: "인증"과 공통 오류 코드.
+- `docs/api-spec.md`: "인증".
 - `docs/db-schema.md`: `tbl_member`의 저장값이 다듬은 값.
-- `docs/architecture.md`: auth, 필터 순서(재발급 시각 필터, CORS), Redis 로그인 저장, `common/time`의 `Clock` bean.
+- `docs/architecture.md`: auth, 필터 순서(재발급 시각 필터, CORS), Redis 로그인 저장.
 - `docs/conventions/exception.md`
   - "공통 처리를 먼저 고른다"의 목록.
-  - "기본 흐름 — find-first"의 적용처에서 회원 가입을 빼고, `COMMON-500-1` 표기를 상수 이름으로.
+  - "기본 흐름 — find-first"의 적용처에서 회원 가입을 뺀다.
   - "유일 제약 위반을 도메인 예외로 바꾸는 경우"의 표와 머리말에 회원 가입.
-  - "GlobalExceptionHandler 안전망"의 `COMMON-500-*` 표기를 상수 이름으로.
   - "Redis 캐시 장애"에 "계약이 다른 응답을 정한 경로는 잡아 그 응답으로 바꾼다" 갈래와, 같은 절의 로그 목록에 그때의 로그(adapter WARN과 처리기 ERROR).
 - `docs/conventions/logging.md`
   - "처리 위치"와 "레이어별 로그 정책"에 위 "규칙과 다른 점"의 가입 갈래, 토큰 검증 실패 WARN(Infrastructure), 재사용으로 끝낸 로그인 WARN(Application).
   - "4xx"와 "로그 레벨 기준"의 WARN 줄, "Stack trace 포함 정책"의 운영 주목 4xx 줄에 토큰 검증 실패 WARN과 재사용으로 끝낸 로그인 WARN과 그 필드.
-  - "Stack trace 포함 정책"의 5xx 남길 필드를 `code` 대신 enum 상수 이름으로.
   - "레이어별 로그 정책"의 refresh token 조회 실패 예시.
 - `docs/conventions/package-structure.md` "캐시(Redis 등) — port와 구현": 정본이 Redis인 저장소(로그인 저장소)는 장애를 캐시 미스로 보지 않고 port 예외로 바꾼다는 것과 `exception.md` "Redis 캐시 장애"를 가리키는 줄.
 - `docs/conventions/package-structure.md` "infrastructure — 외부 대상으로 나눈다": "기술 예외를 도메인 예외로 바꾸는 일은 `persistence/` adapter에서만 한다"를, 캐시 adapter가 장애를 port 예외로 바꾸는 것(같은 문서 "캐시(Redis 등)")과 함께 서게 고친다.
@@ -72,9 +69,9 @@
 
 ## Phase 구성 *(필수)*
 
-공통 오류 코드 변경은 모든 API의 응답과 많은 테스트를 바꾸고 회원 흐름과 따로 검증할 수 있어 먼저 끊는다.
+공통 오류 코드 이름과 5xx 로그의 상수 이름은 지금 코드에 이미 있다. 남은 정리(쓰이지 않는 `AuthErrorCode` 상수)와 그 확인을 회원 흐름과 따로 검증할 수 있어 먼저 끊는다.
 
-- **`1-error-codes`**: `architecture.md` "오류 코드" 표의 phase 1 행을 바꾸고 서버 오류의 로그에 enum 상수 이름을 남긴다. 이 phase 끝에 "P-SCN-001이 통과하고, 응답 코드 문자열 말고는 상태 코드와 흐름이 그대로다"가 검증된다.
+- **`1-error-codes`**: 쓰이지 않는 `AuthErrorCode` 상수를 지우고(`architecture.md` "오류 코드"), 공통 코드와 5xx 로그의 상수 이름을 시나리오로 확인한다. 이 phase 끝에 "P-SCN-001이 통과하고, 상태 코드와 흐름이 그대로다"가 검증된다.
 - **`2-member-auth`**: phase 2 행의 오류 코드, 회원 다듬기, 로그인 저장소, 가입·로그인·재발급·로그아웃, 쿠키, CORS. 이 phase 끝에 "`verification.md`의 서버 확인이 모두 통과한다"가 검증된다.
 
 ## 복잡도·예외 기록

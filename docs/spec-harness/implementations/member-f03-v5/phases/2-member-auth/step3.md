@@ -12,7 +12,7 @@
 - `docs/spec-harness/implementations/member-f03-v5/verification.md` — 아래 검증 대상의 확인 방법
 - `docs/spec-harness/implementations/member-f03-v5/plan.md` — "원칙 점검"의 "규칙과 다른 점"(가입의 로그인 저장소 장애 로그)
 - `docs/conventions/exception.md`, `docs/conventions/logging.md`, `docs/conventions/testing.md`, `docs/conventions/package-structure.md`
-- step 1이 만든 `MemberEmail`·`MemberUsername`, step 2가 만든 `LoginStore`와 `Clock` bean
+- step 1이 만든 `MemberEmail`·`MemberUsername`, step 2가 만든 `LoginStore`, `common/time/ClockConfig`의 `Clock`
 - `src/main/java/com/commerce/auth/` — 가입·로그인·발급 usecase, `JwtTokenIssuer`, `AuthController`, `AuthErrorCode`
 
 ## 검증 대상

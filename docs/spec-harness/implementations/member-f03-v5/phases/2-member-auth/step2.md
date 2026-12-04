@@ -8,7 +8,7 @@
 
 - `docs/spec-harness/implementations/member-f03-v5/data-model.md` — "로그인", "상태 전이"(Lua 1~4, "시각", "그 밖의 규칙"), "불변식"
 - `docs/spec-harness/implementations/member-f03-v5/adr.md` — ADR-L1과 Redis 관련 결정
-- `docs/spec-harness/implementations/member-f03-v5/architecture.md` — "변경 대상"의 `auth/application/port`·`auth/infrastructure`·`common/time` 행, "예외 및 실패 처리"의 `LOGIN_UNAVAILABLE` 기준과 "Redis 실패", "테스트 포인트"
+- `docs/spec-harness/implementations/member-f03-v5/architecture.md` — "변경 대상"의 `auth/application/port`·`auth/infrastructure` 행, "예외 및 실패 처리"의 `LOGIN_UNAVAILABLE` 기준과 "Redis 실패", "테스트 포인트"
 - `docs/spec-harness/implementations/member-f03-v5/verification.md` — 아래 검증 대상의 확인 방법
 - `docs/conventions/exception.md` — "Redis 캐시 장애", `docs/conventions/package-structure.md` — "캐시(Redis 등) — port와 구현"
 - `docs/spec-harness/implementations/member-f03-v5/plan.md` — "Root Sync 목록"의 `package-structure.md` 두 항목(cache adapter가 장애를 port 예외로 바꾸는 근거)
@@ -27,7 +27,7 @@
 ## 구현 지시
 
 1. 위 시나리오를 테스트로 옮기는 것부터 한다. 시나리오에 적힌 값과 경계를 그대로 쓴다. 시각은 `Clock`을 옮겨 주고 실제로 기다리지 않는다. 제한 시간 500ms 경우는 그 설정으로 띄운 별도 컨텍스트에서 확인한다.
-2. `common/time`에 `Clock` bean을 둔다.
+2. `Clock`은 이미 있는 `common/time/ClockConfig`의 bean을 주입받아 쓴다. 새 `Clock` bean을 만들지 않는다.
 3. `auth/application/port`에 `LoginStore`를 둔다. 메서드는 `create(sid, jti, exp)`, `rotate(sid, 쿠키의 jti, 새 jti, 닿은 때, exp)`, `end(sid)`다. `rotate`의 결과는 교체·보류·끝냄이고 끝냄은 지난 밀리초(없으면 빈 값)를 함께 돌려준다. port는 Redis 키를 모른다.
 4. `auth/infrastructure/cache`에 Redis adapter를 둔다. 키·필드·TTL은 `data-model.md` "로그인", 판정은 "상태 전이"의 Lua 1~4를 그대로 따른다. `create`와 `rotate`는 각각 Lua 한 번, `end`는 `DEL` 한 번이다.
 5. 받아들인 때는 adapter가 Lua를 보내기 직전 `Clock` 시각에 `spring.data.redis.timeout` 값을 더해 정한다. 제한 시간 값은 설정에서 읽고 숫자로 박지 않는다.
