@@ -498,6 +498,50 @@ class StartPaymentUseCaseIntegrationTest {
 		assertThat(repeated.amount()).isEqualTo(order.getTotalPrice());
 	}
 
+	@DisplayName("같은 멱등키로 다시 보냈을 때 그 시도가 확인 중·받아들이지 않음·새 결제 시작으로 중단이면 거부가 아니라 결제 상태 조회와 같은 상태를 받는다")
+	@Test
+	void start_whenSameKeyRepeatedForPendingRejectedOrSupersededAttempt_returnsCurrentState() {
+		Member member = saveMember();
+		Order pendingOrder = saveOrder(member, 1);
+		PaymentView pending = startPaymentUseCase.start(command(member, pendingOrder, "idem-pending"));
+		Payment pendingAttempt = paymentPersistence.findByPaymentNumber(pending.paymentNumber()).orElseThrow();
+		pendingAttempt.markInProgress("pg-key-pending", LocalDateTime.now());
+		paymentPersistence.save(pendingAttempt);
+
+		Order rejectedOrder = saveOrder(member, 1);
+		PaymentView rejected = startPaymentUseCase.start(command(member, rejectedOrder, "idem-rejected"));
+		Payment rejectedAttempt = paymentPersistence.findByPaymentNumber(rejected.paymentNumber()).orElseThrow();
+		rejectedAttempt.markInProgress("pg-key-rejected", LocalDateTime.now());
+		int approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
+		rejectedAttempt.reject(PaymentCloseCode.AMOUNT_MISMATCH,
+			approvalOf(rejectedAttempt, approvedAmount, "pg-tx-rejected"));
+		paymentPersistence.save(rejectedAttempt);
+
+		Order supersededOrder = saveOrder(member, 1);
+		PaymentView superseded = startPaymentUseCase.start(command(member, supersededOrder, "idem-superseded"));
+		startPaymentUseCase.start(command(member, supersededOrder, "idem-current"));
+		long attemptsBefore = paymentPersistence.count();
+
+		PaymentView repeatedPending = startPaymentUseCase.start(command(member, pendingOrder, "idem-pending"));
+		PaymentView repeatedRejected = startPaymentUseCase.start(command(member, rejectedOrder, "idem-rejected"));
+		PaymentView repeatedSuperseded = startPaymentUseCase.start(command(member, supersededOrder, "idem-superseded"));
+
+		assertThat(repeatedPending.status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(repeatedRejected.status()).isEqualTo(VisibleState.Status.REJECTED);
+		assertThat(repeatedRejected.refundAmount()).isEqualTo(approvedAmount);
+		assertThat(repeatedSuperseded.status()).isEqualTo(VisibleState.Status.EXPIRED);
+		for (PaymentView repeated : List.of(repeatedPending, repeatedRejected, repeatedSuperseded)) {
+			PaymentView viewed = getPaymentUseCase.get(member.getId(), repeated.paymentNumber());
+			assertThat(repeated.status()).isEqualTo(viewed.status());
+			assertThat(repeated.failureReason()).isEqualTo(viewed.failureReason());
+			assertThat(repeated.refundAmount()).isEqualTo(viewed.refundAmount());
+		}
+		assertThat(List.of(repeatedPending, repeatedRejected, repeatedSuperseded))
+			.extracting(PaymentView::paymentNumber)
+			.containsExactly(pending.paymentNumber(), rejected.paymentNumber(), superseded.paymentNumber());
+		assertThat(paymentPersistence.count()).isEqualTo(attemptsBefore);
+	}
+
 	private StartPaymentCommand command(Member member, Order order, String idempotencyKey) {
 		return new StartPaymentCommand(member.getId(), order.getId(), PaymentPg.TOSSPAYMENTS, idempotencyKey);
 	}

@@ -1,0 +1,72 @@
+{
+  "spec": "F01-v4-payment-sync",
+  "exported_at": "2026-12-05T19:29:00.641735+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-05T18:45:37.287476+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "confirm-new-scenario-tests",
+          "status": "completed",
+          "summary": "기존 결제 테스트에 새 시나리오의 서버 결과 단언을 더한다: 승인 요청 본문에 결제 키·결제창 금액이 빠지면 INVALID_REQUEST(슬라이스), 남의 실패·받아들이지 않음 시도 조회와 남의 완료·실패·받아들이지 않음·중단 시도 승인 요청이 PAYMENT_NOT_FOUND이고 시도가 그대로임(통합), 같은 멱등키로 다시 보낸 결제 시작이 확인 중·받아들이지 않음(돌려줄 금액 포함)·새 결제 시작으로 중단된 시도를 조회와 같은 상태로 돌려줌(통합), 결제사 답을 반영하기 전 조회가 확인 중임(통합), 다른 키로 동시에 시작한 결제 중 나머지가 조회에서 중단임(동시성). 운영 코드는 바꾸지 않았다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-05T18:33:18.015171+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "운영 코드는 고치지 않았고 새로 더한 단언은 모두 지금 코드에서 통과한다. 기존 테스트로 이미 충분히 확인되던 시나리오는 그대로 두었다: 남의 주문이나 없는 주문의 결제 시작(F01-SCN-080), 이미 결제된 주문(082), 확인 중인 시도가 있는 주문(083), 결제할 수 없는 주문(084), 끝난 결제(085), 만료 시점이 지난 결제 대기를 조회만 해도 중단으로 보이는 것(088). 아래 넷은 기존 단언이 시나리오보다 좁아 새 테스트로 넓혔다. 1) 입력 제약 위반(079): 결제 키 없음은 빈 문자열로만 확인되고 있어, …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "recheck-expiry-on-in-progress",
+          "status": "completed",
+          "summary": "결제 대기를 떠나는 두 쓰기(PaymentService.failBeforeCall·markInProgress)가 트랜잭션 안에서 다시 읽은 시도가 결제 대기일 때만 그 주문을 읽어 Order.isUnpayable(쓰기 직전 시각, deadline, false)이면 ORDER_NOT_PAYABLE로 거부한다. failBeforeCall은 시각 인자를 더 받고 ApprovePaymentUseCase가 LocalDateTime.now(clock)으로 넘긴다. 통합 테스트 5개(만료 시점과 같은 시각·1ms 전, 이미 확인 중인 시도의 전이 거부, 판정과 쓰기의 시각을 나눈 승인 요청 둘)와 동시성 테스트 1개(늦은 요청을 허락 받는 자리에 세우고 시계를 만료 뒤로 옮김)를 더한다. 구현 전에는 같은 시각 거부 2개와 시각을 나눈 승인 요청 2개가 실패하고 전이 거부·동시성은 통과했다. 쓰기마다 따로 만료를 먼저 보게 바꿨을 때: failBeforeCall만 바꾸면 전이 거부 통합 테스트가 실패하고 동시성은 통과(그 경합은 확인 중 쓰기에서 일어남), markInProgress만 바꾸면 전이 거부 통합 테스트와 동시성 테스트가 둘 다 실패했다. 되돌린 뒤 네 묶음 모두 통과한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-05T18:45:31.821539+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) GetPaymentUseCase는 시계 대역이 아니라 LocalDateTime.now()로 판정한다. 그래서 ’그 뒤 결제 상태 조회는 중단’을 확인하는 두 승인 요청 통합 테스트는 주문 created_at을 2시간 전으로 옮겨 만료 시점이 실제로 지나게 하고, 그 만료 시점을 기준으로 시계 대역을 짠다. 운영 코드의 조회 쪽은 이번 범위가 아니라 건드리지 않았다. 2) 결제창 금액 쓰기에 넘길 시각은 판정 직후 읽혀 그 사이에 걸 자리가 없다. 그래서 통합 테스트의 시계 대역은 읽은 횟수로 바꾼다(판정 1번 뒤, 또는 판정과…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,9 +6,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -118,6 +124,9 @@ class ApprovePaymentUseCaseConcurrencyTest {
 	@MockitoBean
 	private NotificationPort notificationPort;
 
+	@MockitoBean
+	private Clock clock;
+
 	/** 진 쪽을 판정 뒤 첫 쓰기 직전이나 전이 직전에 세우려고 감싼다 */
 	@MockitoSpyBean
 	private PaymentRepository paymentRepository;
@@ -152,6 +161,9 @@ class ApprovePaymentUseCaseConcurrencyTest {
 	private FakePaymentGateway gateway;
 	private FakePgCallGuard circuit;
 
+	/** 비어 있으면 시계는 지금을 돌려준다 */
+	private final AtomicReference<LocalDateTime> movedNow = new AtomicReference<>();
+
 	private static final AtomicInteger uniqueSuffix = new AtomicInteger();
 
 	@DynamicPropertySource
@@ -164,6 +176,11 @@ class ApprovePaymentUseCaseConcurrencyTest {
 	void setUp() {
 		gateway = FakePaymentGateway.delegatedFrom(paymentGatewayPort);
 		circuit = FakePgCallGuard.delegatedFrom(pgCallGuard);
+		willAnswer(invocation -> {
+			LocalDateTime moved = movedNow.get();
+			return moved == null ? Instant.now() : moved.atZone(ZoneId.systemDefault()).toInstant();
+		}).given(clock).instant();
+		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 	}
 
 	@AfterEach
@@ -187,6 +204,27 @@ class ApprovePaymentUseCaseConcurrencyTest {
 
 		assertThat(((PaymentView)race.winnerResult()).status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		assertThat(race.loserResult(PaymentView.class).status()).isEqualTo(VisibleState.Status.SUCCEEDED);
+		assertThat(gateway.approveCalls()).isEqualTo(1);
+		assertThat(circuit.outstanding()).isZero();
+	}
+
+	@DisplayName("같은 시도의 승인 요청 둘 중 하나가 확인 중으로 바꾼 뒤 만료 시점이 지나 다른 하나가 그 쓰기에 닿으면, 늦은 요청은 다시 주문하라는 거부가 아니라 확인 중을 받고 승인 호출은 한 번이다")
+	@Test
+	void approve_whenDeadlinePassesAfterOtherMarkedInProgress_returnsPending() throws InterruptedException {
+		Fixture fixture = readyAttempt();
+		gateway.answerApproval(undetermined(false, false, null));
+		LocalDateTime afterDeadline = orderPaymentDeadline.expiresAt(LocalDateTime.now());
+		Gate gate = pauseLoserBeforeReadingMarkInProgressTime();
+
+		Race race = race(gate, () -> {
+			PaymentView winner = approve(fixture, UNIT_PRICE);
+			movedNow.set(afterDeadline);
+			return winner;
+		}, () -> approve(fixture, UNIT_PRICE));
+
+		then(paymentService).should().markInProgress(anyLong(), anyString(), eq(afterDeadline));
+		assertThat(((PaymentView)race.winnerResult()).status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(race.loserResult(PaymentView.class).status()).isEqualTo(VisibleState.Status.PENDING);
 		assertThat(gateway.approveCalls()).isEqualTo(1);
 		assertThat(circuit.outstanding()).isZero();
 	}
@@ -418,8 +456,18 @@ class ApprovePaymentUseCaseConcurrencyTest {
 		Gate gate = new Gate();
 		switch (point) {
 			case MARK_IN_PROGRESS -> willAnswer(gate::pause).given(paymentService).markInProgress(anyLong(), anyString(), any());
-			case FAIL_BEFORE_CALL -> willAnswer(gate::pause).given(paymentService).failBeforeCall(anyLong(), anyInt(), anyInt());
+			case FAIL_BEFORE_CALL -> willAnswer(gate::pause).given(paymentService).failBeforeCall(anyLong(), anyInt(), anyInt(), any());
 		}
+		return gate;
+	}
+
+	/** 진 쪽이 확인 중으로 바꾸는 쓰기에 넘길 시각을 읽기 전, 결제사 호출 허락을 받는 자리에 선다 */
+	private Gate pauseLoserBeforeReadingMarkInProgressTime() {
+		Gate gate = new Gate();
+		willAnswer(invocation -> {
+			gate.holdIfLoser();
+			return circuit.tryAcquire();
+		}).given(pgCallGuard).tryAcquire();
 		return gate;
 	}
 
@@ -515,11 +563,15 @@ class ApprovePaymentUseCaseConcurrencyTest {
 		private volatile Thread loser;
 
 		private Object pause(InvocationOnMock invocation) throws Throwable {
+			holdIfLoser();
+			return invocation.callRealMethod();
+		}
+
+		private void holdIfLoser() throws InterruptedException {
 			if (Thread.currentThread() == loser && reached.getCount() > 0) {
 				reached.countDown();
 				release.await(WAIT_SECONDS, TimeUnit.SECONDS);
 			}
-			return invocation.callRealMethod();
 		}
 	}
 
