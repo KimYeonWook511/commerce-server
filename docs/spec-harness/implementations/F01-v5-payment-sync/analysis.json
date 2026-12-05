@@ -1,0 +1,583 @@
+{
+  "generated_at": "2026-12-05T20:44:20+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "대응 step이 없는 요구는 운영 코드를 바꾸지 않아 기준 버전 테스트가 AC 네 묶음으로 확인한다",
+      "F01-FR-019·020·022, F01-SC-011은 다른 구현 spec이 맡는다",
+      "수동·sandboxTest 확인은 결제사 호출을 바꾸지 않아 기준 버전 PR 결과를 잇는다",
+      "닫기 전 회차: 사슬이 끊긴 곳이 없고 F01-SC-002에 P-SCN-025를 더했다"
+    ],
+    "concurrency": [
+      "운영 코드 변경은 정렬뿐이고 통지 기록과 대사의 경합은 @Version이 하나만 반영한다",
+      "통지 주기 겹침의 중복 알림은 이미 받아들인 결과다",
+      "Slack 전송 뒤 기록 실패는 다음 주기에 다시 알린다",
+      "새 테스트는 integrationTest에서 실제 MySQL로 돌아 null 정렬을 확인한다",
+      "닫기 전 회차: 한 시도의 Slack 전송만 계속 실패하면 주기마다 앞자리 하나를 차지하지만 100건 중 한 자리라 다른 시도가 밀리지 않는다"
+    ],
+    "access": [
+      "세 엔드포인트의 호출 주체와 신원 확인이 계약에 정해져 있고 요청 경로를 바꾸지 않는다",
+      "통지는 스케줄러만 부르는 배치이고 알림에 개인정보가 담기지 않는다"
+    ],
+    "domain-expert": [
+      "엔티티·전이·대상 조건·의존 방향이 그대로다",
+      "순서 약속을 domain port 주석에 적어 규칙의 주인이 도메인에 남는다"
+    ],
+    "domain": [
+      "확인 중이 시간만으로 바뀌는 경로가 없다",
+      "확인 중 시도는 markInProgress로만 생겨 승인 요청 시각이 늘 있다"
+    ],
+    "rules": [
+      "레이어·예외·영속성·낙관 락·로깅 규칙에 닿는 변경이 없다",
+      "bdd requires_in_steps가 step 본문에 반영됐다",
+      "닫기 전 회차 이어 보기: ADR-L5 배경의 '결정은 그대로' 표현과 ADR-L4 배경의 옛 ADR 인용은 HIGH 기준에 미치지 않아 올리지 않았다"
+    ],
+    "clarity": [
+      "측정값과 정렬 규칙이 문서마다 같다",
+      "미해소 표시가 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F01-FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-079"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-002",
+      "scenarios": [
+        "SCN-002",
+        "SCN-003"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-003",
+      "scenarios": [
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-087"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-004",
+      "scenarios": [
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-071"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-005",
+      "scenarios": [
+        "SCN-013",
+        "SCN-014",
+        "SCN-015",
+        "SCN-016",
+        "SCN-052",
+        "SCN-083",
+        "SCN-089"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-006",
+      "scenarios": [
+        "SCN-017",
+        "SCN-018",
+        "SCN-019",
+        "SCN-020",
+        "SCN-021",
+        "SCN-086"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-007",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049",
+        "SCN-071"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-008",
+      "scenarios": [
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050",
+        "SCN-051",
+        "P-SCN-025"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "step1의 새 테스트와 기존 테스트"
+    },
+    {
+      "key": "F01-FR-009",
+      "scenarios": [
+        "SCN-028",
+        "SCN-029",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-010",
+      "scenarios": [
+        "SCN-005",
+        "SCN-030",
+        "SCN-082"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-011",
+      "scenarios": [
+        "SCN-031",
+        "SCN-032",
+        "SCN-033",
+        "SCN-052",
+        "SCN-053",
+        "SCN-088"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-012",
+      "scenarios": [
+        "SCN-035",
+        "SCN-053",
+        "SCN-066",
+        "SCN-071",
+        "SCN-085"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-013",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-014",
+      "scenarios": [
+        "SCN-027",
+        "SCN-040",
+        "SCN-051",
+        "SCN-054"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-015",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-016",
+      "scenarios": [
+        "SCN-003",
+        "SCN-016",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-044",
+        "SCN-054",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-017",
+      "scenarios": [
+        "SCN-045",
+        "SCN-077"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-018",
+      "scenarios": [
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-019",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-FR-020",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-FR-021",
+      "scenarios": [
+        "SCN-023",
+        "SCN-065",
+        "SCN-066",
+        "SCN-071",
+        "SCN-073",
+        "SCN-075"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-FR-022",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-005",
+        "SCN-006"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-002",
+      "scenarios": [
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050",
+        "P-SCN-025"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "step1의 새 테스트와 기존 테스트"
+    },
+    {
+      "key": "F01-SC-003",
+      "scenarios": [
+        "SCN-015",
+        "SCN-016",
+        "SCN-089"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-004",
+      "scenarios": [
+        "SCN-017"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-005",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-006",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-007",
+      "scenarios": [
+        "SCN-030",
+        "SCN-031",
+        "SCN-032",
+        "SCN-035",
+        "SCN-053"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-008",
+      "scenarios": [
+        "SCN-045",
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-009",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-010",
+      "scenarios": [
+        "SCN-003",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-054",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    },
+    {
+      "key": "F01-SC-011",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-SC-012",
+      "scenarios": [
+        "SCN-065",
+        "SCN-066",
+        "SCN-073",
+        "SCN-075",
+        "SCN-076",
+        "SCN-077"
+      ],
+      "steps": [],
+      "note": "기준 버전 테스트가 AC 네 묶음으로 확인"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "D1",
+          "category": "도달할 수 없는 상태 조합",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시",
+          "summary": "확인 중이 아닌 상태마다 승인 요청 시각이 1시간 넘은 시도를 만들라는 지시가 READY·EXPIRED에서는 상태 기계로 만들 수 없는 조합을 요구한다",
+          "scenario": "구현자가 상태를 행에 직접 써 일어날 수 없는 데이터를 만들거나, 시각 없이 만들어 상태 때문에 알리지 않는다는 것을 확인하지 못한다",
+          "recommendation": "시각을 가질 수 있는 상태만 도메인 전이로 시각을 찍고 READY·EXPIRED는 시각 없이 두며, 행에 직접 쓰지 않는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "conflicts_with": [],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 명료성 CL2의 '모든 상태에 시각을 채운다'는 READY·EXPIRED에서 전이로 만들 수 없어 도메인 검사 권고대로 정했다. 상태마다 만드는 법을 빠짐없이 고르게 하고 행에 직접 쓰는 것을 금지했다"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "대상·측정 기준 모호",
+          "severity": "LOW",
+          "location": "phases/1-main/step1.md#구현 지시 1",
+          "summary": "승인 요청 시각이 정확히 1시간 전인 시도를 알리는지 정해지지 않았다",
+          "scenario": "구현자마다 정확히 1시간인 시도의 기대를 다르게 쓴다",
+          "recommendation": "기존 경계 테스트와 같은 쪽(알리지 않음)으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "테스트 배치 규칙(testing.md)",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시",
+          "summary": "step이 대상 조회의 순서 확인을 전체 컨텍스트 usecase 통합 테스트로 이끈다",
+          "scenario": "JPQL 정렬 테스트가 application 패키지에 생겨 기존 adapter 테스트와 갈라진다",
+          "recommendation": "조회 순서는 persistence adapter 테스트 쪽, 한 주기 통지는 usecase 통합 테스트 쪽에 둔다고 적고 관련 코드에 adapter를 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 테스트 이름은 지목하지 않았다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "루트 문서 갱신 범위",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정",
+          "summary": "1시간을 결과 확정 기한으로 적은 docs/db-schema.md 문장이 고칠 목록에서 빠졌다",
+          "scenario": "Root Sync가 api-spec.md만 고치고 db-schema.md를 믿은 사람이 1시간 넘은 확인 중 시도를 실패로 닫으면 두 번 결제된다",
+          "recommendation": "고칠 대상을 _archive를 뺀 루트 문서와 코드 주석 전부로 적고 셋을 나열한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. Design Review 뒤 spec.md는 바꿀 수 없어 plan.md 구조 결정에만 적었다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [],
+      "resolved": [
+        "D1",
+        "CL1",
+        "R1",
+        "R2"
+      ],
+      "note": "도메인·명료성·저장소 규칙 검사관이 고친 곳을 다시 보고 모두 풀렸다고 했다. 새 발견 없음"
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전 회차",
+      "findings": [
+        {
+          "id": "R3",
+          "category": "머지된 작업 기록 불변(CLAUDE.md 핵심 규칙 3, docs/adr/README.md)",
+          "severity": "CRITICAL",
+          "location": "plan.md#구조 결정",
+          "summary": "plan이 1시간을 확정 기한으로 적은 '루트 문서 전부'를 고치라고 해, docs/adr/의 기존 ADR 본문까지 고칠 대상이 된다",
+          "scenario": "Root Sync에서 루트 문서의 '1시간'을 찾다가 docs/adr/20261203-pr437-reconcile-timestamps-from-approval-request.md 근거의 '1시간 안 확정은 승인을 요청한 때부터 재는 약속이다'를 plan대로 고쳐 머지된 ADR 본문을 바꾼다. 다른 에이전트는 나열된 세 곳만 고쳐 결과가 갈린다",
+          "recommendation": "고칠 범위를 '_archive와 기존 ADR을 뺀 코드 주석과 루트 문서'로 좁히고, 기존 ADR은 설계 검사 결정(대체 대상 아님)대로 그대로 둔다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 기존 루트 ADR을 본문 수정 대신 새 ADR로 대체하기로 했다. 설계 검사에서 '근거 문장만 달라 대체하지 않는다'고 정했던 것을 사용자가 바꿨다. 옛 ADR만 읽은 사람이 1시간을 확정 기한으로 읽어 확인 중 시도를 실패로 닫는 처리를 더할 위험을 없애기 위해서다. adr.md에 대체 ADR-L5를 더하고 plan.md에 대체 계획을 적었다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "findings": [],
+      "resolved": [
+        "R3"
+      ],
+      "note": "저장소 규칙 검사관이 대체 ADR-L5가 옛 ADR의 결정을 빠짐없이 옮겼고 docs/adr/README.md '대체를 적는 법'과 맞으며, 같은 종류의 근거가 다른 루트 ADR에 없다고 확인했다"
+    }
+  ],
+  "closed_at": "2026-12-05T21:00:20.570635+09:00",
+  "fingerprint": {
+    "spec.md": "77f78954bfe3",
+    "verification.md": "a62fe40104f2",
+    "plan.md": "861c1cf302ad",
+    "adr.md": "25f7112cd426",
+    "phases/1-main/step1.md": "041ad8e6b77d",
+    "upstream/contract.md": "7bb52fb1af4a",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "5ec556db76c1",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "58df67bf540e",
+    "upstream/spec.md": "97dad1cc0522"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "phases/1-main/step1.md",
+      "plan.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-05T21:00:20.562157+09:00"
+  }
+}
