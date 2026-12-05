@@ -1,0 +1,22 @@
+{
+  "feature": "F01",
+  "version": "F01-v4",
+  "folder": "features/F01-card-payment",
+  "source": {
+    "commit": "22fa17b7025c4b4dcccf55339b2f4b8734968089",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "15af952b2b96",
+    "glossary.md": "a16e94c07b43",
+    "interview.md": "ffc173084376",
+    "openapi.yaml": "7b34e6e0efaa",
+    "scenarios.md": "a6de832b2bc5",
+    "spec.md": "83653f35c198"
+  },
+  "imported_at": "2026-12-05T13:37:51.968536+09:00",
+  "base_version": "F01-v3",
+  "apply_later": [
+    "F01-v5"
+  ]
+}
