@@ -17,6 +17,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -373,6 +374,26 @@ class PaymentControllerTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data.amount").exists());
+
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+	}
+
+	@DisplayName("승인 요청 본문에 결제 키나 결제창 금액이 빠져 있으면 요청 형식 오류다")
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"{\"amount\": 1000}|paymentKey",
+		"{\"paymentKey\": \"pg-key-1\"}|amount"
+	})
+	void approvePayment_whenFieldAbsent_returnsInvalidRequest(String body, String absentField) throws Exception {
+		stubForValidToken();
+
+		mockMvc.perform(post("/payments/PAY-000001/approve")
+				.header("Authorization", "Bearer access-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data." + absentField).exists());
 
 		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
 	}

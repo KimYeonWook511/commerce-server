@@ -1,0 +1,860 @@
+{
+  "generated_at": "2026-12-05T15:54:14+09:00",
+  "closed_at": "2026-12-05T15:54:14.378966+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "step·AC는 아직 없어 보지 않았다",
+      "F07·웹이 맡는 시나리오는 넘겨진 것으로 확인했다",
+      "ddd·bdd 검사는 이 관점 밖이다"
+    ],
+    "access": [
+      "세 엔드포인트 모두 로그인한 회원의 자기 것만 다루고, 없는 것과 남의 것이 같은 응답이다",
+      "결제 HTTP 경로는 PaymentController의 세 개뿐이다"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 커밋 실패와 재시도·타임아웃 정책은 바꾸지 않아 기준 버전 설계가 그대로다",
+      "반영 지연 1시간은 대사 주기와 10분 보류를 더해도 지킨다"
+    ],
+    "rules": [
+      "구조·영속성·로깅 규칙은 견줄 설계 변경이 없다",
+      "플랫폼 요구가 가져온 요구를 약하게 만드는 것은 없다"
+    ],
+    "clarity": [
+      "미해소 표시와 측정 기준 없는 형용사는 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-079"
+      ],
+      "steps": [],
+      "note": "슬라이스와 통합"
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-002",
+        "SCN-003"
+      ],
+      "steps": [],
+      "note": "002는 웹과 배포 때 사람이 확인"
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-005",
+        "SCN-006",
+        "SCN-079",
+        "SCN-082",
+        "SCN-087"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-071",
+        "P-SCN-024"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-013",
+        "SCN-014",
+        "SCN-015",
+        "SCN-016",
+        "SCN-052",
+        "SCN-083",
+        "SCN-089"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-017",
+        "SCN-018",
+        "SCN-019",
+        "SCN-020",
+        "SCN-021",
+        "SCN-086"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049",
+        "SCN-071"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-008",
+      "scenarios": [
+        "SCN-012",
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050",
+        "SCN-051",
+        "SCN-067",
+        "SCN-068",
+        "SCN-069",
+        "SCN-070",
+        "SCN-074"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-009",
+      "scenarios": [
+        "SCN-028",
+        "SCN-029",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "029·055는 웹이 확인하고 서버 쪽은 028이 덮는다"
+    },
+    {
+      "key": "FR-010",
+      "scenarios": [
+        "SCN-005",
+        "SCN-030",
+        "SCN-082"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-011",
+      "scenarios": [
+        "SCN-030",
+        "SCN-031",
+        "SCN-032",
+        "SCN-033",
+        "SCN-034",
+        "SCN-052",
+        "SCN-053",
+        "SCN-066",
+        "SCN-071",
+        "SCN-084",
+        "SCN-088",
+        "P-SCN-023",
+        "P-SCN-024"
+      ],
+      "steps": [],
+      "note": "SCN-062는 F07이 확인한다"
+    },
+    {
+      "key": "FR-012",
+      "scenarios": [
+        "SCN-035",
+        "SCN-066",
+        "SCN-071",
+        "SCN-085"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-013",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061",
+        "SCN-067",
+        "SCN-074"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-014",
+      "scenarios": [
+        "SCN-027",
+        "SCN-040",
+        "SCN-051",
+        "SCN-054"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-015",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-016",
+      "scenarios": [
+        "SCN-003",
+        "SCN-016",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-044",
+        "SCN-054",
+        "SCN-055",
+        "P-SCN-023"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-017",
+      "scenarios": [
+        "SCN-045",
+        "SCN-077"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-018",
+      "scenarios": [
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-019",
+      "scenarios": [
+        "(F07 구현 spec 몫)"
+      ],
+      "steps": [],
+      "note": "SCN-056~059, 063"
+    },
+    {
+      "key": "FR-020",
+      "scenarios": [
+        "(F07 구현 spec 몫)"
+      ],
+      "steps": [],
+      "note": "SCN-060, 064"
+    },
+    {
+      "key": "FR-021",
+      "scenarios": [
+        "SCN-023",
+        "SCN-065",
+        "SCN-066",
+        "SCN-071",
+        "SCN-073",
+        "SCN-075"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "FR-022",
+      "scenarios": [
+        "SCN-072",
+        "SCN-073",
+        "SCN-075",
+        "SCN-076",
+        "SCN-077",
+        "SCN-078"
+      ],
+      "steps": [],
+      "note": "웹이 맡는다"
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-005",
+        "SCN-006"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-012",
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050",
+        "SCN-068",
+        "SCN-069",
+        "SCN-070",
+        "SCN-074"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-015",
+        "SCN-016",
+        "SCN-089",
+        "P-SCN-024"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-004",
+      "scenarios": [
+        "SCN-017"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-005",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-006",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-007",
+      "scenarios": [
+        "SCN-030",
+        "SCN-031",
+        "SCN-032",
+        "SCN-035",
+        "SCN-053"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-008",
+      "scenarios": [
+        "SCN-045",
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-009",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-010",
+      "scenarios": [
+        "SCN-003",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-054",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-011",
+      "scenarios": [
+        "(F07 구현 spec 몫)"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "SC-012",
+      "scenarios": [
+        "SCN-065",
+        "SCN-066",
+        "SCN-073",
+        "SCN-075",
+        "SCN-076",
+        "SCN-077",
+        "SCN-078"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "4aafc4aa6776",
+    "verification.md": "e24f2f109522",
+    "plan.md": "262a152bb01e",
+    "adr.md": "c30c5a553b0f",
+    "upstream/contract.md": "15af952b2b96",
+    "upstream/glossary.md": "a16e94c07b43",
+    "upstream/interview.md": "ffc173084376",
+    "upstream/openapi.yaml": "7b34e6e0efaa",
+    "upstream/scenarios.md": "a6de832b2bc5",
+    "upstream/spec.md": "83653f35c198"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "닫기 전 회차와 이어 보기를 마친 뒤 사용자가 고른 문장 다듬기(doc-polisher)를 spec.md·plan.md·verification.md·adr.md에 반영했다. 뜻은 바꾸지 않았고, 되풀이된 규칙은 adr.md ADR-L1을 정본으로 가리키게 줄였다",
+    "at": "2026-12-05T15:54:14.378216+09:00"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "D1",
+          "category": "금지 전이 / 바깥에 보이는 상태",
+          "severity": "CRITICAL",
+          "location": "plan.md#원칙 점검 (코드: ApprovePaymentUseCase.prepare, PaymentService.markInProgress, GetPaymentUseCase)",
+          "summary": "만료 시점 직후 응답·조회가 중단으로 보인 결제 대기가 처리 중이던 승인 요청으로 확인 중·완료로 바뀔 수 있다",
+          "scenario": "만료 시점 T 1ms 전 승인 요청이 판정을 통과하고 markInProgress 커밋 전에 T가 지난다 → 그 사이 조회가 EXPIRED → 이어서 확인 중·완료가 된다",
+          "recommendation": "결제 대기를 확인 중으로 바꾸는 트랜잭션과 중단으로 보이는 읽기의 순서를 정하거나, 기능 변경 요청으로 약속을 약하게 한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "사용자가 이번 PR은 문서만 맞추고 코드는 별도 issue에서 고치기로 정했다. spec.md Clarifications와 F01-FR-011·016 행에 지키지 못하는 틈으로 적었다"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "지킬 수 없는 약속",
+          "severity": "MEDIUM",
+          "location": "upstream/contract.md#거절 사유 (코드: ApprovePaymentUseCase.reflect, Payment.failByLookup)",
+          "summary": "승인 요청의 답을 반영하지 못했거나 서버가 멈춘 시도는 계약 '거절 사유'의 첫 규칙을 지킬 수 없다",
+          "scenario": null,
+          "recommendation": "docs 저장소에 기능 변경 요청을 내 그 경우의 거절 사유를 다시 확인한 답의 것으로 약하게 한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "코드로 지킬 수 없는 계약 문장이라 사용자 확인 뒤 docs 저장소에 기능 변경 요청을 냈다(spec.md 'docs 저장소에 낸 변경 요청'). 문구만 달라져 새 버전을 기다리지 않는다"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "상태 기계의 정본 위치",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, verification.md (F01-SCN-027 줄)",
+          "summary": "verification.md가 이 폴더에 없는 data-model.md를 가리키고, 옮겨 온 규칙이 어디서 지켜지는지 찾아갈 길이 없다",
+          "scenario": null,
+          "recommendation": "plan.md 구조 결정에 기준 버전 data-model.md와 옮겨 온 계약 절을 한 줄로 적고, verification.md 참조를 아카이브 경로로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "권고대로 plan.md 구조 결정에 한 줄을 더하고 F01-SCN-027 줄의 참조를 기준 버전 경로로 바꿨다"
+          }
+        },
+        {
+          "id": "D4",
+          "category": "ddd/invariants-at-factory",
+          "severity": "LOW",
+          "location": "src/main/java/com/commerce/payment/domain/Payment.java#start",
+          "summary": "Payment.start가 금액·식별자와 결제 번호 형식을 생성 시점에 검사하지 않는다",
+          "scenario": null,
+          "recommendation": "결제 생성 경로를 고칠 때 Payment.start에서 검사한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "모호한 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "같은 결제 멱등 키로 다시 온 결제 시작에서 묶인 시도가 없는 경우가 빠졌다",
+          "scenario": null,
+          "recommendation": "묶인 시도가 있으면 그 시도, 없으면 처음 온 요청처럼 판정한다고 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "권고대로 계약 '결제 시작 멱등'을 가리키며 두 경우를 적었다"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "문서 간 어긋남",
+          "severity": "MEDIUM",
+          "location": "plan.md#Phase 구성",
+          "summary": "phase가 돌리는 테스트 범위와 끝 검증 문구, verification.md의 CI 재실행이 서로 다르다",
+          "scenario": null,
+          "recommendation": "완료 기준을 한 곳에 정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 1-main을 'F01-SCN-079~089가 가리키는 기존 테스트가 통과한다, 나머지는 CI'로 한 문장에 맞췄다"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "풀어쓰지 않은 축약",
+          "severity": "MEDIUM",
+          "location": "spec.md#기준 버전 뒤로 바뀐 것 (F01-FR-005 행)",
+          "summary": "'활성 자리 유일 제약'이 어느 상태까지 포함하는지 적히지 않았다",
+          "scenario": null,
+          "recommendation": "결제 대기·확인 중·완료인 시도가 차지하는 자리라고 풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "권고대로 풀어 썼다"
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "대상 불명",
+          "severity": "LOW",
+          "location": "spec.md#기준 버전 뒤로 바뀐 것",
+          "summary": "'F01-SCN-005 ~ 078 중 since_base의 것'이 어느 시나리오인지 알 수 없다",
+          "scenario": null,
+          "recommendation": "이 행들의 매핑이 기준 버전 그대로라고 한 문장으로 정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'verification.md의 이 행들은 기준 버전 매핑 그대로다'를 더했다"
+          }
+        },
+        {
+          "id": "CC1",
+          "category": "시나리오 매핑의 경합 순서 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md (F01-SCN-089 줄)",
+          "summary": "F01-SCN-089 매핑이 결제 시작이 모두 끝난 뒤로 좁혀 읽고, 승인 요청과 결제 시작이 겹치는 순서를 확인하는 테스트를 가리키지 않는다",
+          "scenario": null,
+          "recommendation": "좁힌 읽기를 지우고 순서마다 결과를 단언하는 확인 방법을 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "좁힌 읽기를 지우고 기준 버전 P-SCN-014를 넣었으며, 결과를 단언하지 않는 F01-SCN-015 근거를 뺐다. 080~087 줄은 같은 결과의 API 시나리오를 가리켜 그대로 둔다"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "예외 처리 규약",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v4-payment-sync/",
+          "summary": "exception.md가 만들라고 한 common-handling-checks.md가 spec 폴더에 없다",
+          "scenario": null,
+          "recommendation": "빈 목록으로 만든다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "빈 목록으로 만들었다. '적지 않은 예외는 공통 처리를 따르고 나중에 확인받는다'는 승인받지 않아 developer는 spec에 없는 예외를 만나면 멈춘다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "규칙 문서와 가져온 요구가 어긋남",
+          "severity": "MEDIUM",
+          "location": "docs/conventions/exception.md#결제 결과 UNKNOWN",
+          "summary": "exception.md의 10분 기준이 실패를 확정하는 시각으로 읽혀 F01-FR-008보다 느슨하다",
+          "scenario": null,
+          "recommendation": "보낸 시각 기준으로 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "이번 PR에서 '10분이 지나기 전에 보낸 조회'로 고쳤다. 코드(PgLookupVerdict)는 이미 보낸 시각을 본다"
+          }
+        },
+        {
+          "id": "X1",
+          "category": "state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "Order.cancelBeforePayment, ApprovePaymentUseCase.prepare",
+          "summary": "결제할 수 없게 된 주문의 결제 대기에 승인 요청이 나가지 않는다는 보장이 aggregate 밖의 관례에 기댄다",
+          "scenario": null,
+          "recommendation": "F07 구현 spec이 지킬 제약으로 spec.md에 남긴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md '다른 구현 spec이 맡는 것'의 F01-SCN-062 줄에 기준 버전 P-FR-006 제약을 적었다. 지금 주문을 결제할 수 없게 만드는 길은 주문 만료뿐이고 같은 트랜잭션에서 결제 대기를 끝낸다"
+          }
+        },
+        {
+          "id": "X2",
+          "category": "state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "StartPaymentUseCase.isPaid, PaymentApprovalService.confirm",
+          "summary": "주문의 결제 전·결제 완료 판정이 Order 밖에 있다",
+          "scenario": null,
+          "recommendation": "주문 상태를 건드리는 다음 작업에서 Order로 모은다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "X3",
+          "category": "state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "isUnpayable 호출부",
+          "summary": "결제할 수 없는 주문의 입력을 유스케이스마다 따로 만든다",
+          "scenario": null,
+          "recommendation": "정리할 때 도메인 쪽 한 관문으로 모은다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "닫기 전 회차",
+      "findings": [
+        {
+          "id": "C1",
+          "category": "경합 결과를 하나로 정하는 규칙 누락 / bdd/has-concurrency-case",
+          "severity": "HIGH",
+          "location": "plan.md#구조 결정, adr.md#ADR-L1, verification.md#플랫폼 시나리오",
+          "summary": "확인 중으로 바꾸는 쓰기가 다시 읽은 시도의 상태와 만료 중 무엇을 먼저 보는지 정해지지 않아, 이미 확인 중이 된 시도에 ORDER_NOT_PAYABLE을 답하는 구현이 나올 수 있다",
+          "scenario": "같은 결제 번호의 승인 요청 A·B가 만료 시점 전에 판정을 통과하고, A가 확인 중으로 커밋한 뒤 만료 시점이 지나 B가 쓰기에 닿는다. 만료를 먼저 보면 B는 다시 주문하라는 답을 받고 A는 완료돼, 다시 주문하면 두 번 결제된다",
+          "recommendation": "만료는 다시 읽은 시도가 결제 대기일 때만 보고, 아니면 전이 거부 뒤 다시 판정한다고 정하고 동시성 시나리오를 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 결제 대기를 먼저 보기로 정했다. 계약 '판정 순서'와 같고 늦은 요청도 지금 상태를 받는다. plan·adr·step2에 순서를 적고 P-SCN-024(동시성)를 더했다"
+          }
+        },
+        {
+          "id": "D5",
+          "category": "금지 전이 / 바깥에 보이는 상태",
+          "severity": "CRITICAL",
+          "location": "plan.md#구조 결정, adr.md#ADR-L1",
+          "summary": "만료 조건이 확인 중 쓰기에만 붙어, 결제창 금액이 달라 결제 대기를 실패로 끝내는 쓰기에는 판정 뒤 만료 시점이 지나는 틈이 남는다",
+          "scenario": "만료 시점 1ms 전 결제창 금액이 다른 승인 요청이 판정을 통과한다. 실패로 끝내는 쓰기 커밋 전에 조회가 중단을 받고, 이어서 시도가 실패가 돼 중단으로 보인 시도가 실패로 바뀐다(F01-FR-016)",
+          "recommendation": "결제 대기를 떠나는 승인 요청의 두 쓰기 모두 같은 조건을 보게 하고 P-SCN-023에 금액이 다른 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 실패 쪽에도 같은 조건을 두기로 정했다. failBeforeCall이 시각을 받아 결제 대기 확인 뒤 Order.isUnpayable로 거부하고, P-SCN-023에 두 쓰기를 모두 적었다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "C2",
+          "category": "경합을 재현하지 않는 확인 방법 / bdd/has-concurrency-case",
+          "severity": "HIGH",
+          "location": "verification.md#플랫폼 시나리오 (P-SCN-024 확인 방법)",
+          "summary": "P-SCN-024의 '쓰기 앞에서 멈춘다'가 쓰기에 쓸 시각을 읽기 전인지 정하지 않아, 기존 게이트로 만들면 만료를 먼저 보는 구현도 통과한다",
+          "scenario": "기존 pauseLoserBefore(MARK_IN_PROGRESS)로 테스트를 쓰면 늦은 요청의 시각 인자는 게이트 전에 만료 전 값으로 계산된다. 만료를 먼저 보는 구현이 들어와도 테스트는 통과하고, 운영에서는 늦은 요청이 ORDER_NOT_PAYABLE을 받아 다시 주문하면 두 번 결제된다",
+          "recommendation": "늦은 요청은 쓰기에 쓸 시각을 읽기 전에 멈추고, 풀어 준 뒤 읽는 시각이 만료 뒤여야 하며, 만료를 먼저 보는 구현이면 실패해야 한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 시각 읽기 전에 멈추게 적기로 정했다. P-SCN-024 확인 방법과 step2에 시각을 읽기 전(예: pgCallGuard.tryAcquire)에 멈추고, 기존 게이트는 쓰지 않으며, 순서를 바꿔 실패하는지 한 번 확인한다고 적었다. 같은 종류로 P-SCN-023의 통합 확인도 판정과 쓰기가 읽는 시각을 나눠 적었다"
+          }
+        }
+      ],
+      "resolved": [
+        "C1",
+        "D5"
+      ]
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "C3",
+          "category": "경합을 재현하지 않는 확인 방법 / bdd/has-concurrency-case",
+          "severity": "HIGH",
+          "location": "verification.md#플랫폼 시나리오 (P-SCN-023·024 확인 방법)",
+          "summary": "failBeforeCall이 결제 대기를 만료보다 먼저 보는지 확인하는 방법이 없어, 만료를 먼저 보는 구현이 통과한다",
+          "scenario": "같은 결제 번호의 승인 요청 A·B가 만료 전에 판정을 통과하고, A가 확인 중으로 커밋한 뒤 만료 뒤 B가 failBeforeCall에 닿는다. 서비스가 만료를 먼저 보면 ORDER_NOT_PAYABLE이 그대로 응답돼 다시 주문하면 두 번 결제된다. 지금 확인 방법 어느 것도 이 구현을 실패시키지 않는다",
+          "recommendation": "두 쓰기 각각에 이미 확인 중인 시도와 만료 뒤 시각을 주면 전이 거부라는 통합 확인을 P-SCN-023에 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "C2의 same_kind를 함께 고치지 않아 나왔다. 같은 자리 연속 발견으로 멈추고 물어 사용자가 더 다듬기로 정했다. P-SCN-023 통합 확인과 step2에 두 쓰기(실패 쪽은 금액이 같을 때와 다를 때) 각각 확인 중 시도와 만료 뒤 시각이면 PAYMENT_STATUS_TRANSITION_NOT_ALLOWED라는 확인과 순서를 뒤집어 실패하는지 보는 확인을 더했다"
+          }
+        }
+      ],
+      "resolved": [
+        "C2"
+      ]
+    }
+  ],
+  "resolved_in_last_round": [
+    "C3"
+  ]
+}

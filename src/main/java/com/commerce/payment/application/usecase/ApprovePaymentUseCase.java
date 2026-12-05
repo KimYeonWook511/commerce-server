@@ -99,7 +99,8 @@ public class ApprovePaymentUseCase {
 			}
 		}
 
-		if (paymentService.failBeforeCall(attempt.getId(), windowAmount, order.getTotalPrice())) {
+		if (paymentService.failBeforeCall(
+			attempt.getId(), windowAmount, order.getTotalPrice(), LocalDateTime.now(clock))) {
 			return Prepared.answered();
 		}
 

@@ -7,9 +7,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.common.util.UlidGenerator;
+import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
@@ -32,6 +36,8 @@ public class PaymentService {
 	private static final String PAYMENT_NUMBER_PREFIX = "PAY-";
 
 	private final PaymentRepository paymentRepository;
+	private final OrderRepository orderRepository;
+	private final OrderPaymentDeadline orderPaymentDeadline;
 
 	/**
 	 * 앞 결제 대기를 중단으로 끝내 활성 슬롯을 비우고 새 결제가 그 자리를 잡는다.
@@ -58,11 +64,13 @@ public class PaymentService {
 	 * 결제창 금액이 주문 금액과 다르면 승인을 보내지 않고 실패로 끝낸다. 다시 읽은 시도가 결제 대기가 아니면
 	 * 금액이 같아도 전이가 거부되고, 부르는 쪽이 처음부터 다시 판정한다.
 	 *
+	 * @param now 이 쓰기 직전에 읽은 시각. 이때 결제할 수 없는 주문이면 거부한다
 	 * @return 끝냈으면 true, 두 금액이 같아 바꾸지 않았으면 false
 	 */
 	@Transactional
-	public boolean failBeforeCall(Long id, int windowAmount, int orderAmount) {
+	public boolean failBeforeCall(Long id, int windowAmount, int orderAmount, LocalDateTime now) {
 		Payment payment = load(id);
+		rejectIfOrderUnpayable(payment, now);
 		if (!payment.failBeforeCall(windowAmount, orderAmount)) {
 			return false;
 		}
@@ -76,11 +84,13 @@ public class PaymentService {
 	 * 승인 호출 직전. 결제 키를 담고 승인 요청 시각을 찍는다. 부르기 전에 따로 커밋하므로 응답을 못
 	 * 받아도 그 결제를 다시 확인할 결제 키가 우리 쪽에 남는다.
 	 *
-	 * <p>이 저장에 지면 부르는 쪽이 결제사를 부르지 않고 처음부터 다시 판정한다.
+	 * <p>이 저장에 지면 부르는 쪽이 결제사를 부르지 않고 처음부터 다시 판정한다. 승인 요청 시각에 결제할 수
+	 * 없는 주문이면 거부한다.
 	 */
 	@Transactional
 	public Payment markInProgress(Long id, String pgPaymentKey, LocalDateTime approvalRequestedAt) {
 		Payment payment = load(id);
+		rejectIfOrderUnpayable(payment, approvalRequestedAt);
 		payment.markInProgress(pgPaymentKey, approvalRequestedAt);
 		return paymentRepository.saveChecked(payment);
 	}
@@ -163,6 +173,24 @@ public class PaymentService {
 		Payment payment = load(id);
 		payment.recordNotified(notifiedAt);
 		paymentRepository.saveChecked(payment);
+	}
+
+	/**
+	 * 판정과 이 쓰기 사이에 만료 시점이 지났으면 바꾸지 않는다. 응답이 다시 주문하라고 답할 때와 같은 판정을 써야
+	 * 둘이 갈라지지 않는다.
+	 *
+	 * <p>결제 대기인지를 먼저 본다. 이미 확인 중이 된 시도에 늦게 닿은 승인 요청은 전이 거부로 다시 판정해 지금
+	 * 상태를 받아야 한다. 결제 대기는 그 주문의 활성 자리를 차지하므로 확인 중인 다른 시도가 없다.
+	 */
+	private void rejectIfOrderUnpayable(Payment payment, LocalDateTime now) {
+		if (payment.getStatus() != PaymentStatus.READY) {
+			return;
+		}
+		Order order = orderRepository.findById(payment.getOrderId())
+			.orElseThrow(() -> new IllegalStateException("결제 시도의 주문이 없다 paymentId=" + payment.getId()));
+		if (order.isUnpayable(now, orderPaymentDeadline, false)) {
+			throw new PaymentException(PaymentErrorCode.ORDER_NOT_PAYABLE);
+		}
 	}
 
 	/** 앞 결제가 없을 때의 생성. 결제사에 보낼 결제 번호를 새로 발급하고 그 자리에서 활성 슬롯을 잡는다 */

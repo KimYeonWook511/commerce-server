@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -42,6 +43,7 @@ public class StartPaymentUseCase {
 	private final PaymentService paymentService;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 	private final ContentionRetry contentionRetry;
+	private final Clock clock;
 
 	public PaymentView start(StartPaymentCommand command) {
 		if (!StringUtils.hasText(command.idempotencyKey())) {
@@ -51,7 +53,7 @@ public class StartPaymentUseCase {
 		Started started = contentionRetry.run("결제 시작", () -> decideAndStart(command));
 		// 결제할 수 없는지는 결제 대기의 보이는 상태에만 쓰인다. 결제 대기는 그 주문의 활성 시도라 확인 중인
 		// 시도가 따로 없다.
-		boolean unpayable = started.order().isUnpayable(LocalDateTime.now(), orderPaymentDeadline, false);
+		boolean unpayable = started.order().isUnpayable(LocalDateTime.now(clock), orderPaymentDeadline, false);
 		return PaymentView.started(started.payment(), unpayable);
 	}
 
@@ -73,7 +75,7 @@ public class StartPaymentUseCase {
 
 		Optional<Payment> active = paymentRepository.findActiveByOrderId(order.getId());
 		boolean awaitingResult = active.filter(payment -> payment.getStatus().isPending()).isPresent();
-		boolean unpayable = order.isUnpayable(LocalDateTime.now(), orderPaymentDeadline, awaitingResult);
+		boolean unpayable = order.isUnpayable(LocalDateTime.now(clock), orderPaymentDeadline, awaitingResult);
 		switch (PaymentStartPolicy.decide(isPaid(order), active, unpayable)) {
 			case ALREADY_PAID -> throw new PaymentException(PaymentErrorCode.ORDER_ALREADY_PAID);
 			case RESULT_PENDING -> throw new PaymentException(PaymentErrorCode.PAYMENT_RESULT_PENDING);

@@ -274,6 +274,10 @@ class StartPaymentUseCaseConcurrencyTest {
 		assertThat(outcome.rejections).isEmpty();
 		assertThat(outcome.successes).hasSize(THREADS);
 		assertThat(activeCount()).isEqualTo(1);
+		assertThat(outcome.successes)
+			.extracting(view -> getPaymentUseCase.get(member.getId(), view.paymentNumber()).status())
+			.filteredOn(status -> status == VisibleState.Status.EXPIRED)
+			.hasSize(THREADS - 1);
 	}
 
 	// ── 같은 키, 다른 주문 ───────────────────────────────────────
