@@ -181,6 +181,32 @@ class GetPaymentUseCaseIntegrationTest {
 			.isEqualTo(VisibleState.Status.EXPIRED);
 	}
 
+	@DisplayName("남의 결제 번호는 실패·받아들이지 않음이어도 결제 없음이고 그 시도는 그대로다")
+	@Test
+	void get_whenFailedOrRejectedAttemptOfAnotherMember_rejectsAsNotFoundAndKeepsAttempts() {
+		Member owner = saveMember();
+		Member stranger = saveMember();
+		Payment failed = saveInProgress(owner, saveOrder(owner));
+		failed.decline("카드 한도 초과");
+		paymentPersistence.save(failed);
+		Order rejectedOrder = saveOrder(owner);
+		Payment rejected = saveInProgress(owner, rejectedOrder);
+		rejected.reject(PaymentCloseCode.AMOUNT_MISMATCH,
+			approvalOf(rejected, rejectedOrder.getTotalPrice() + 1_000, "pg-tx-rejected"));
+		paymentPersistence.save(rejected);
+
+		for (Payment target : List.of(failed, rejected)) {
+			assertThatThrownBy(() -> getPaymentUseCase.get(stranger.getId(), target.getPaymentNumber()))
+				.isInstanceOfSatisfying(PaymentException.class,
+					ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_NOT_FOUND));
+		}
+
+		assertThat(getPaymentUseCase.get(owner.getId(), failed.getPaymentNumber()).status())
+			.isEqualTo(VisibleState.Status.FAILED);
+		assertThat(getPaymentUseCase.get(owner.getId(), rejected.getPaymentNumber()).status())
+			.isEqualTo(VisibleState.Status.REJECTED);
+	}
+
 	@DisplayName("결제 번호 형식이 아니면 결제 없음이다")
 	@ParameterizedTest
 	@ValueSource(strings = {"", "PAY-1", "PAY 0001", "PAY-0001!", "PAY-0001/"})

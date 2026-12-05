@@ -653,6 +653,25 @@ class ApprovePaymentUseCaseIntegrationTest {
 		assertThat(refundPersistence.findAll()).isEmpty();
 	}
 
+	@DisplayName("결제사가 승인했어도 그 답을 반영하기 전의 결제 상태 조회는 완료가 아니라 확인 중이다")
+	@Test
+	void get_whileApprovalAnswerNotReflected_returnsPending() throws Exception {
+		Fixture fixture = readyAttempt();
+		String key = key();
+		gateway.holdApproval();
+		ExecutorService requester = Executors.newSingleThreadExecutor();
+		Future<PaymentView> approving = requester.submit(() -> approve(fixture, key, UNIT_PRICE));
+		assertThat(gateway.awaitApprovalHeld()).isTrue();
+
+		PaymentView whileHeld = get(fixture);
+		gateway.releaseApproval();
+		PaymentView result = approving.get(WAIT_SECONDS, TimeUnit.SECONDS);
+		requester.shutdown();
+
+		assertThat(whileHeld.status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(result.status()).isEqualTo(VisibleState.Status.SUCCEEDED);
+	}
+
 	// ── 이미 처리된 시도 ─────────────────────────────────────────
 
 	@DisplayName("완료된 시도에 승인 요청이 다시 오면 결제사를 부르지 않고 완료를 돌려준다")
@@ -781,6 +800,37 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 		assertThat(get(owner).status()).isEqualTo(VisibleState.Status.READY);
 		assertThat(get(pendingOwner).status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(gateway.approveCalls()).isEqualTo(callsBefore);
+	}
+
+	@DisplayName("남의 결제 번호가 완료·실패·받아들이지 않음·중단이어도 결제창 금액과 상관없이 결제를 찾을 수 없다는 같은 답이고 그 시도는 그대로다")
+	@Test
+	void approve_whenFinishedAttemptNotOwned_rejectsWithNotFoundAndLeavesAttempt() {
+		Fixture succeeded = readyAttempt();
+		approve(succeeded, key(), UNIT_PRICE);
+		Fixture failed = readyAttempt();
+		gateway.answerApproval(declined("한도 초과"));
+		approve(failed, key(), UNIT_PRICE);
+		Fixture rejected = readyAttempt();
+		gateway.answerApproval((payment, amount) ->
+			approved(payment.getPaymentNumber(), payment.getPgPaymentKey(), amount, PgMethod.OTHER));
+		approve(rejected, key(), UNIT_PRICE);
+		Fixture superseded = readyAttempt();
+		start(superseded.member(), superseded.order());
+		int callsBefore = gateway.approveCalls();
+		Member stranger = saveMember();
+
+		for (Fixture target : List.of(succeeded, failed, rejected, superseded)) {
+			for (int amount : List.of(UNIT_PRICE, UNIT_PRICE - 1)) {
+				assertRejected(() -> approvePaymentUseCase.approve(
+					stranger.getId(), target.paymentNumber(), key(), amount), PaymentErrorCode.PAYMENT_NOT_FOUND);
+			}
+		}
+
+		assertThat(get(succeeded).status()).isEqualTo(VisibleState.Status.SUCCEEDED);
+		assertThat(get(failed).status()).isEqualTo(VisibleState.Status.FAILED);
+		assertThat(get(rejected).status()).isEqualTo(VisibleState.Status.REJECTED);
+		assertThat(get(superseded).status()).isEqualTo(VisibleState.Status.EXPIRED);
 		assertThat(gateway.approveCalls()).isEqualTo(callsBefore);
 	}
 
