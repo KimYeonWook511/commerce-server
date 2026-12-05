@@ -330,6 +330,44 @@ class ApprovePaymentUseCaseIntegrationTest {
 		assertRejected(() -> start(other.member(), other.order()), PaymentErrorCode.ORDER_ALREADY_PAID);
 	}
 
+	@DisplayName("승인 답의 결제 번호에 맞는 시도가 없어 보내는 운영자 알림이 실패해도 회원 응답과 시도 상태는 알림이 성공했을 때와 같다")
+	@Test
+	void approve_whenAlertForUnknownRevealedNumberFails_answersAsIfAlertSucceeded() {
+		Fixture alerted = readyAttempt();
+		Fixture alertFailed = readyAttempt();
+
+		MemberFlowOutcome succeeded = approveRevealingUnknownNumber(alerted);
+		willThrow(new IllegalStateException("알림 전송 실패"))
+			.given(notificationPort).notifyManualReviewRequired(any(), any(), any());
+		MemberFlowOutcome failed = approveRevealingUnknownNumber(alertFailed);
+
+		assertThat(failed).isEqualTo(succeeded);
+		assertThat(failed.view().status()).isEqualTo(VisibleState.Status.FAILED);
+		assertThat(failed.closeCode()).isEqualTo(PaymentCloseCode.PAYMENT_KEY_MISMATCH);
+		then(notificationPort).should()
+			.notifyManualReviewRequired(eq(alertFailed.order().getId()), eq(alertFailed.paymentNumber()), any());
+	}
+
+	@DisplayName("다시 확인한 답이 다른 시도의 승인 뒤 취소된 결제를 가리켜 보내는 운영자 알림이 실패해도 회원 응답과 두 시도의 상태는 알림이 성공했을 때와 같다")
+	@Test
+	void approve_whenAlertForOtherCanceledApprovalFails_answersAsIfAlertSucceeded() {
+		Fixture alerted = readyAttempt();
+		Fixture alertedOther = readyAttempt();
+		Fixture alertFailed = readyAttempt();
+		Fixture alertFailedOther = readyAttempt();
+
+		MemberFlowOutcome succeeded = approveRevealingOthersCanceledApproval(alerted, alertedOther);
+		willThrow(new IllegalStateException("알림 전송 실패"))
+			.given(notificationPort).notifyManualReviewRequired(any(), any(), any());
+		MemberFlowOutcome failed = approveRevealingOthersCanceledApproval(alertFailed, alertFailedOther);
+
+		assertThat(failed).isEqualTo(succeeded);
+		assertThat(failed.view().status()).isEqualTo(VisibleState.Status.FAILED);
+		assertThat(failed.otherStatus()).isEqualTo(VisibleState.Status.SUCCEEDED);
+		then(notificationPort).should()
+			.notifyManualReviewRequired(eq(alertFailedOther.order().getId()), eq(alertFailedOther.paymentNumber()), any());
+	}
+
 	@DisplayName("드러난 승인의 결제 번호가 다른 회원의 결제 대기면 그 시도는 받아들이지 않음과 환불 접수로 끝나고 주문은 결제 완료가 되지 않는다")
 	@Test
 	void approve_whenApprovalRevealsAnotherMembersReadyAttempt_rejectsIt() {
@@ -1318,11 +1356,41 @@ class ApprovePaymentUseCaseIntegrationTest {
 		return orderPersistence.saveAndFlush(order);
 	}
 
+	private MemberFlowOutcome approveRevealingUnknownNumber(Fixture fixture) {
+		gateway.answerApproval(approved("PAY-nobody-" + (++uniqueSuffix), key(), UNIT_PRICE, PgMethod.CARD));
+		PaymentView view = approve(fixture, key(), UNIT_PRICE);
+		return MemberFlowOutcome.of(view, reload(fixture), null);
+	}
+
+	private MemberFlowOutcome approveRevealingOthersCanceledApproval(Fixture fixture, Fixture other) {
+		String otherKey = key();
+		paymentService.markInProgress(reload(other).getId(), otherKey, LocalDateTime.now());
+		gateway.answerApproval(undetermined(true, false, null));
+		gateway.answerLookup(lookupApproved(other.paymentNumber(), otherKey, UNIT_PRICE, PgMethod.CARD, true));
+		PaymentView view = approve(fixture, key(), UNIT_PRICE);
+		return MemberFlowOutcome.of(view, reload(fixture), get(other).status());
+	}
+
 	private static void awaitQuietly(CountDownLatch latch) {
 		try {
 			latch.await(WAIT_SECONDS, TimeUnit.SECONDS);
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
+		}
+	}
+
+	/** 시도마다 다른 결제 번호를 빼고, 회원 응답과 시도 상태만 비교한다 */
+	private record MemberFlowOutcome(
+		PaymentView view,
+		PaymentStatus status,
+		PaymentCloseCode closeCode,
+		VisibleState.Status otherStatus
+	) {
+
+		private static MemberFlowOutcome of(PaymentView view, Payment attempt, VisibleState.Status otherStatus) {
+			PaymentView withoutNumber = new PaymentView(
+				null, view.status(), view.failureReason(), view.refundAmount(), view.amount());
+			return new MemberFlowOutcome(withoutNumber, attempt.getStatus(), attempt.getCloseCode(), otherStatus);
 		}
 	}
 

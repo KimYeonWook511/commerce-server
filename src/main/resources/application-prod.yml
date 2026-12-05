@@ -53,6 +53,13 @@ payment:
   pg:
     toss:
       secret-key: ${PROD_TOSSPAYMENTS_SECRET_KEY}
+  notification:
+    slack:
+      # 변수가 없으면 빈 값이 되어 아래 검사가 서버 기동을 막는다.
+      webhooks:
+        manual-review: ${PROD_SLACK_WEBHOOK_MANUAL_REVIEW:}
+        reconcile-backlog: ${PROD_SLACK_WEBHOOK_RECONCILE_BACKLOG:}
+      require-all-webhooks: true
 
 outbox:
   stock-restore:

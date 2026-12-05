@@ -1,0 +1,110 @@
+{
+  "spec": "ops-alert-slack",
+  "exported_at": "2026-12-05T19:58:30.455185+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-05T19:28:33.717783+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "slack-notification-adapter",
+          "status": "completed",
+          "summary": "payment/infrastructure/notification에 SlackNotificationAdapter·SlackWebhookClient·SlackWebhookException·SlackNotificationProperties(payment.notification.slack.webhooks.manual-review/reconcile-backlog, timeout.connect/read, AlertKind enum, isWebhookUrlBlank 판정, 주소 가린 toString)·SlackNotificationConfig(설정 등록, slackWebhookRestClient·slackWebhookClient 빈)를 두고 LogNotificationAdapter를 지우며, application.yml에 연결 2s·읽기 3s·빈 주소 기본값을 더하고 가짜 webhook 서버(FakeSlackWebhook)로 어댑터·설정 테스트를 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-05T19:20:25.471284+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 연결 실패 때 가장 안쪽 원인은 JDK HttpClient 안에서 ConnectException이 아니라 ClosedChannelException으로 나온다. 그래서 테스트는 클래스 이름을 박아 두지 않고, 같은 주소를 RestClient로 바로 불러 얻은 예외 사슬의 가장 안쪽 이름이 메시지에 실렸는지 확인한다. 2) 테스트 프로필 로그 설정(root WARN)이 남아 있으면 성공 INFO를 받지 못해, 어댑터 테스트가 PgCircuitBreakerConfigTest처럼 어댑터 로거 레벨을 INFO로 올렸다가 되돌린다. 3)…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "./gradlew test",
+                  "expectExit": 0,
+                  "actualExit": 1
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "profile-webhook-settings",
+          "status": "completed",
+          "summary": "SlackNotificationProperties에 require-all-webhooks(기본 꺼짐)를 더해 켜져 있으면 생성 시 주소가 빈 키 이름만 담은 IllegalStateException으로 기동을 막고(빈 값 판정은 Webhooks.isUrlBlank 하나로 어댑터와 공유), application-prod.yml은 검사를 켜고 PROD_SLACK_WEBHOOK_*를 빈 기본값으로, application-local.yml은 LOCAL_SLACK_WEBHOOK_*를 빈 기본값으로 읽으며, .env.prod.example·.env.local.example에 변수 이름만 더하고, 검사 켬·끔·운영·로컬 프로필 기동 테스트를 SlackNotificationPropertiesTest에 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-05T19:23:59.419245+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 운영 프로필의 주소를 단계 지시와 달리 기본값 없는 `${PROD_SLACK_WEBHOOK_*}`가 아니라 빈 기본값 `${PROD_SLACK_WEBHOOK_*:}`로 읽는다. 설정 값을 객체에 넣을 때 Spring은 풀지 못한 placeholder를 글자 그대로 남긴다. 그래서 기본값이 없으면 환경 변수를 빠뜨렸을 때 주소 칸에 ’${PROD_SLACK_WEBHOOK_MANUAL_REVIEW}’라는 글자가 들어가 빈 값 검사를 통과하고, 서버가 뜬 뒤 보낼 때에야 주소 형식 오류로 실패한다. 빈 기본값이면 빈 값이 되어 키 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "member-flow-alert-failure",
+          "status": "completed",
+          "summary": "ApprovePaymentUseCaseIntegrationTest에 회원 승인 요청 중 운영자 알림이 RuntimeException으로 실패해도 회원 응답과 시도 상태가 알림 성공 때와 같은지 비교하는 테스트 두 개(승인 답의 결제 번호에 맞는 시도가 없음, 다시 확인한 답이 다른 시도의 승인 뒤 취소된 결제를 가리킴)와 비교용 MemberFlowOutcome 레코드를 더하고, 기존 결제·환불 통지와 대사 밀림 알림의 전송 실패 테스트가 그대로 통과함을 확인한다. 운영 코드는 고치지 않았다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-05T19:28:26.144834+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "step 문서는 기존 테스트 ’승인 답에 다른 결제 번호가 실려 오면 …’과 같은 상황에서 알림을 실패시키라고 했다. 그런데 그 상황(다른 시도가 존재함)에서는 알림이 아예 나가지 않는다. 승인 답 경로는 ResolveLookupUseCase.apply에 canceledAfterApproval=false를 넘기므로 canceledAfterApproval 조건에서 Notice가 생기지 않는다. 그래서 그대로 따라 쓰면 알림 실패를 전혀 거치지 않는 빈 테스트가 된다. 회원 요청 안에서 실제로 알림이 나가는 두 경로로 대신했다. (1)…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

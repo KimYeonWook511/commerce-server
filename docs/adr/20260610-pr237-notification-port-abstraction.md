@@ -1,6 +1,6 @@
 # 대사·보상 통지는 NotificationPort 추상화로 두고 채널 adapter는 후속으로 분리한다
 
-- Status: accepted
+- Status: superseded by [20261205-pr446-ops-alert-slack-sync-send](20261205-pr446-ops-alert-slack-sync-send.md)
 - Date: 2026-06-10
 - 부분 대체: PR#305. 아래 Decision 중 **오래 풀리지 않는 건의 통지를 best-effort로 두는 것**이 보낸 뒤 시각을 남기고 상태가 이어지는 동안 반복하는 것으로 대체됐다([20260816-pr305-notify-after-send-and-repeat](20260816-pr305-notify-after-send-and-repeat.md)). 나머지(`NotificationPort`와 로그 구현만 두는 것, 통지 실패가 트랜잭션을 막지 않는 것)는 유지된다.
 
