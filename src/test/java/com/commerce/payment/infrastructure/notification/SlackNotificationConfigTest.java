@@ -19,7 +19,7 @@ class SlackNotificationConfigTest {
 
 	@DisplayName("제한 시간을 따로 주지 않으면 연결 2초, 읽기 3초다")
 	@Test
-	void defaults_connectTwoSecondsReadThreeSeconds() {
+	void bind_whenTimeoutUnset_usesTwoSecondConnectAndThreeSecondRead() {
 		runner.withInitializer(new ConfigDataApplicationContextInitializer())
 			.run(context -> {
 				SlackNotificationProperties.Timeout timeout = context.getBean(SlackNotificationProperties.class).timeout();
