@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ public class GetPaymentUseCase {
 	private final PaymentRepository paymentRepository;
 	private final OrderRepository orderRepository;
 	private final OrderPaymentDeadline orderPaymentDeadline;
+	private final Clock clock;
 
 	/**
 	 * 형식이 다른 번호, 없는 번호, 남의 번호는 모두 같은 결제 없음이다. 다르게 답하면 남의 결제가 있다는 것이
@@ -39,7 +41,7 @@ public class GetPaymentUseCase {
 
 		// 결제할 수 없는지는 결제 대기의 보이는 상태에만 쓰인다. 결제 대기는 그 주문의 활성 시도라 확인 중인
 		// 시도가 따로 없다.
-		boolean unpayable = order.isUnpayable(LocalDateTime.now(), orderPaymentDeadline, false);
+		boolean unpayable = order.isUnpayable(LocalDateTime.now(clock), orderPaymentDeadline, false);
 		return PaymentView.of(payment, unpayable);
 	}
 }
