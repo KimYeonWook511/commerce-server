@@ -178,7 +178,7 @@ class SlackNotificationAdapterTest {
 	private static SlackNotificationProperties propertiesWith(String manualReviewUrl, String reconcileBacklogUrl) {
 		return new SlackNotificationProperties(
 			new SlackNotificationProperties.Webhooks(manualReviewUrl, reconcileBacklogUrl),
-			new SlackNotificationProperties.Timeout(Duration.ofSeconds(2), Duration.ofSeconds(3)));
+			new SlackNotificationProperties.Timeout(Duration.ofSeconds(2), Duration.ofSeconds(3)), false);
 	}
 
 	/** 같은 주소를 RestClient로 바로 불러 원래 예외 사슬의 가장 안쪽 클래스 이름을 얻는다 */

@@ -52,6 +52,11 @@ payment:
   pg:
     toss:
       secret-key: ${LOCAL_TOSSPAYMENTS_SECRET_KEY}
+  notification:
+    slack:
+      webhooks:
+        manual-review: ${LOCAL_SLACK_WEBHOOK_MANUAL_REVIEW:}
+        reconcile-backlog: ${LOCAL_SLACK_WEBHOOK_RECONCILE_BACKLOG:}
 
 order:
   expiration:
