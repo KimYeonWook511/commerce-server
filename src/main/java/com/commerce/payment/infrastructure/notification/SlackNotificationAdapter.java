@@ -41,12 +41,18 @@ public class SlackNotificationAdapter implements NotificationPort {
 	}
 
 	/** 주소가 비어 있어 보내지 않았으면 false */
-	private boolean send(AlertKind kind, String text) {
+	private boolean send(AlertKind kind, String plainText) {
+		String text = escapeForSlack(plainText);
 		if (properties.isWebhookUrlBlank(kind)) {
 			log.warn("Slack 주소가 없어 알림을 보내지 않음 key={} text={}", kind.key(), text);
 			return false;
 		}
 		client.send(kind.key(), properties.webhookUrl(kind), text);
 		return true;
+	}
+
+	/** Slack은 text의 {@code & < >}를 제어 문자로 읽는다. 그대로 두면 {@code <!channel>} 같은 값이 채널 전체를 부른다. */
+	private static String escapeForSlack(String text) {
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 }

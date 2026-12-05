@@ -108,6 +108,18 @@ class SlackNotificationAdapterTest {
 		assertNoLogContainsSecret();
 	}
 
+	@DisplayName("알림 값에 Slack 제어 문자 & < >가 있으면 그대로 보이게 바꿔 보낸다")
+	@Test
+	void notifyManualReviewRequired_whenValueHasSlackControlChars_escapesThem() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyManualReviewRequired(10L, "P-1", "<!channel> A & B");
+
+		String text = onlyText(manualReview.received().get(0).body());
+		assertThat(text).contains("&lt;!channel&gt; A &amp; B");
+		assertThat(text).doesNotContain("<!channel>");
+	}
+
 	@DisplayName("2xx가 아닌 응답이면 키와 상태 코드만 담고 cause 없는 전송 실패 예외가 난다")
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(ints = {400, 404, 500})
