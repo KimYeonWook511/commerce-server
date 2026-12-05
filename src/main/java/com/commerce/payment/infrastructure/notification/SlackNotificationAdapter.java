@@ -1,0 +1,52 @@
+package com.commerce.payment.infrastructure.notification;
+
+import org.springframework.stereotype.Component;
+
+import com.commerce.payment.application.port.NotificationPort;
+import com.commerce.payment.infrastructure.notification.SlackNotificationProperties.AlertKind;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 운영자 알림을 알림 종류 키의 Slack webhook으로 보낸다. 부른 스레드에서 동기로 보내고, 실패하면
+ * {@link SlackWebhookException}을 그대로 던진다. 부르는 쪽이 실패를 받아야 다음 주기에 다시 보낸다.
+ *
+ * <p>키의 주소가 비어 있으면 보내지 않고 보낼 문구를 WARN 로그로 남긴다. 운영이 아닌 프로필은 이렇게 동작한다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class SlackNotificationAdapter implements NotificationPort {
+
+	private final SlackNotificationProperties properties;
+	private final SlackWebhookClient client;
+
+	@Override
+	public void notifyManualReviewRequired(Long orderId, String paymentNumber, String reason) {
+		String text = "수동 검토가 필요하다\n주문 식별자: " + orderId + "\n결제 번호: " + paymentNumber + "\n사유: " + reason;
+		if (send(AlertKind.MANUAL_REVIEW, text)) {
+			log.info("Slack 알림 전송 key={} orderId={} paymentNumber={}",
+				AlertKind.MANUAL_REVIEW.key(), orderId, paymentNumber);
+		}
+	}
+
+	@Override
+	public void notifyReconcileBacklog(String subject, int targetCount, int threshold) {
+		String text = "대사가 밀렸다\n대상: " + subject + "\n대상 수: " + targetCount + "\n임계: " + threshold;
+		if (send(AlertKind.RECONCILE_BACKLOG, text)) {
+			log.info("Slack 알림 전송 key={} subject={} targetCount={}",
+				AlertKind.RECONCILE_BACKLOG.key(), subject, targetCount);
+		}
+	}
+
+	/** 주소가 비어 있어 보내지 않았으면 false */
+	private boolean send(AlertKind kind, String text) {
+		if (properties.isWebhookUrlBlank(kind)) {
+			log.warn("Slack 주소가 없어 알림을 보내지 않음 key={} text={}", kind.key(), text);
+			return false;
+		}
+		client.send(kind.key(), properties.webhookUrl(kind), text);
+		return true;
+	}
+}

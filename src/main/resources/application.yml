@@ -41,3 +41,13 @@ payment:
     refund:
       notify:
         cron: "0 */10 * * * *"
+  notification:
+    slack:
+      webhooks:
+        # 주소는 채널에 글을 올릴 수 있는 비밀값이라 여기 적지 않는다. 비어 있으면 보내지 않고 문구를 WARN 로그로 남긴다.
+        manual-review: ""
+        reconcile-backlog: ""
+      timeout:
+        # Slack이 멈춰도 회원 결제 요청 안의 알림이 응답을 늦추는 시간을 두 값의 합(5초)으로 묶는다.
+        connect: 2s
+        read: 3s
