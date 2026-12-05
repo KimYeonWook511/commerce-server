@@ -1,0 +1,258 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260529-pr166-explicit-persistence-call.md",
+    "20260601-pr180-order-idempotency-inflight-guard.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-notification-port-abstraction.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-notify-after-send-and-repeat.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-replay-by-refund-existence.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20260907-pr342-close-pre-payment-cancel.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261022-pr344-payment-answers-closeability.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261118-pr357-git-flow-release.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261125-pr394-order-stock-decrease-at-commit.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-attempt-request-reconcile-vocabulary.md",
+    "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+    "20261203-pr437-cancel-response-accepted-basis.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-exception-type-and-inheritance-split.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+    "20261203-pr437-order-expiry-closes-payment.md",
+    "20261203-pr437-order-query-contract-status-names.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-contention-redecide.md",
+    "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+    "20261203-pr437-pg-call-log-allowed-fields.md",
+    "20261203-pr437-pg-call-source-from-caller.md",
+    "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+    "20261203-pr437-postprocess-policy-split-by-domain.md",
+    "20261203-pr437-reconcile-dedicated-thread-pool.md",
+    "20261203-pr437-reconcile-timestamps-from-approval-request.md",
+    "20261203-pr437-refund-independent-aggregate.md",
+    "20261203-pr437-refund-intake-only.md",
+    "20261203-pr437-refund-intent-single-tx.md",
+    "20261203-pr437-refund-no-automatic-failure-terminal.md",
+    "20261203-pr437-refund-reason-enumerated.md",
+    "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+    "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+    "20261203-pr437-remove-payment-age-expiry-batch.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-approval-three-outcomes.md",
+    "20261203-pr437-toss-approve-read-timeout-10s.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261203-pr437-transaction-service-domain-boundary.md",
+    "20261203-pr437-unbounded-result-recovery-by-key-lookup.md",
+    "20261203-pr437-unknown-approval-resolved-by-key-lookup.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-login-store-unavailable-503.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr439-unique-violation-find-first-member-email.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260610-pr237-notification-port-abstraction.md",
+      "quote": "채널 adapter는 후속으로 분리한다",
+      "code": "src/main/java/com/commerce/payment/infrastructure/notification/SlackNotificationAdapter.java notifyManualReviewRequired·notifyReconcileBacklog (LogNotificationAdapter 삭제)",
+      "by": "20261205-pr446-ops-alert-slack-sync-send.md"
+    },
+    {
+      "adr": "20260610-pr237-notification-port-abstraction.md",
+      "quote": "+ no-op(로그) 구현만 둔다",
+      "code": "src/main/java/com/commerce/payment/infrastructure/notification/SlackNotificationAdapter.java notifyManualReviewRequired·notifyReconcileBacklog (LogNotificationAdapter 삭제)",
+      "by": "20261205-pr446-ops-alert-slack-sync-send.md"
+    },
+    {
+      "adr": "20260610-pr237-notification-port-abstraction.md",
+      "quote": "실제 채널 adapter(디스코드 웹훅 등)는 별도 후속으로 분리한다.",
+      "code": "src/main/java/com/commerce/payment/infrastructure/notification/SlackNotificationAdapter.java notifyManualReviewRequired·notifyReconcileBacklog (LogNotificationAdapter 삭제)",
+      "by": "20261205-pr446-ops-alert-slack-sync-send.md"
+    },
+    {
+      "adr": "20260610-pr237-notification-port-abstraction.md",
+      "quote": "이번엔 통지가 로그로만 남는다.",
+      "code": "src/main/java/com/commerce/payment/infrastructure/notification/SlackNotificationAdapter.java notifyManualReviewRequired·notifyReconcileBacklog (LogNotificationAdapter 삭제)",
+      "by": "20261205-pr446-ops-alert-slack-sync-send.md"
+    },
+    {
+      "adr": "20261203-pr437-exception-type-and-inheritance-split.md",
+      "quote": "**전용 예외 타입은 오류 코드로 골라낼 수 없을 때만 만든다.** 기술 예외가 하나로 뭉쳐 와서 타입 말고는 그 하나를 집을 방법이 없을 때다.",
+      "code": "src/main/java/com/commerce/payment/infrastructure/notification/SlackWebhookException.java, SlackWebhookClient.send",
+      "by": "20261205-pr446-exception-type-split-with-slack-exception.md"
+    }
+  ],
+  "decisions": {
+    "20260610-pr237-notification-port-abstraction.md": [
+      {
+        "quote": "대사·보상 통지는 NotificationPort 추상화로 두고",
+        "state": "alive",
+        "rewritten": "운영자 알림은 application의 `NotificationPort`로 부르고, 채널은 그 구현으로 붙인다."
+      },
+      {
+        "quote": "채널 adapter는 후속으로 분리한다",
+        "state": "gone"
+      },
+      {
+        "quote": "보상 취소·escalation 시 운영자 통지를 위해 `NotificationPort`(알림 추상화)",
+        "state": "alive",
+        "rewritten": "운영자 알림은 application의 `NotificationPort`로 부르고, 채널은 그 구현으로 붙인다."
+      },
+      {
+        "quote": "+ no-op(로그) 구현만 둔다",
+        "state": "gone"
+      },
+      {
+        "quote": "통지 hook 지점을 대사/보상 flow에 미리 박고",
+        "state": "alive",
+        "rewritten": "알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름에 두고, 채널을 바꿀 때는 구현만 바꾼다."
+      },
+      {
+        "quote": "실제 채널 adapter(디스코드 웹훅 등)는 별도 후속으로 분리한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "통지는 commit 이후",
+        "state": "alive",
+        "rewritten": "알림은 트랜잭션을 커밋한 뒤에 부르고"
+      },
+      {
+        "quote": "best-effort이며",
+        "state": "gone"
+      },
+      {
+        "quote": "전송 실패가 트랜잭션을 막지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "port로 hook만 확보하면 채널 교체가 adapter 교체로 끝난다.",
+        "state": "note"
+      },
+      {
+        "quote": "이번엔 통지가 로그로만 남는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "실제 채널은 후속에서 adapter만 추가하면 된다.",
+        "state": "note"
+      },
+      {
+        "quote": "진실 원천은 `FAILED`+failCode(보상)·`UNKNOWN`+로그이고 알림은 부가 push다.",
+        "state": "alive",
+        "rewritten": "무엇이 맞는지는 결제·환불 상태가 정하고 알림은 부가 수단이다."
+      }
+    ],
+    "20261203-pr437-exception-type-and-inheritance-split.md": [
+      {
+        "quote": "전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정한다",
+        "state": "alive"
+      },
+      {
+        "quote": "**전용 예외 타입은 오류 코드로 골라낼 수 없을 때만 만든다.** 기술 예외가 하나로 뭉쳐 와서 타입 말고는 그 하나를 집을 방법이 없을 때다.",
+        "state": "gone"
+      },
+      {
+        "quote": "흐름이 삼키는 실패라도 오류 코드로 골라낼 수 있으면 전용 타입을 만들지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**상속은 잡히지 않고 새어 나갔을 때 자동 응답이 맞는 답인지로 정한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "맞는 답이면 `CustomException` 계열로, 반드시 잡혀서 삼켜져야 하고 자동 응답이 되면 안 되면 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 요청 멱등키의 유일 제약 예외는 새어 나가도 회원에게 맞는 답이라 `CustomException` 계열이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작의 `DuplicatePaymentAttemptException`은 언제나 잡혀 다시 판정되어야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 예외를 만들 때 두 질문을 차례로 답해야 한다.",
+        "state": "alive",
+        "rewritten": "새 예외를 만들 때 전용 타입이 필요한가, 무엇을 상속하나 두 질문을 차례로 답해야 한다."
+      },
+      {
+        "quote": "전용 타입이 필요하다는 이유만으로 `RuntimeException`을 직접 상속하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`RuntimeException`을 직접 상속한 예외가 실수로 새어 나가면 자동 응답 대신 일반 500이 된다.",
+        "state": "note"
+      },
+      {
+        "quote": "그런 예외는 잡는 자리가 반드시 있어야 하므로 리뷰에서 그 자리를 확인한다.",
+        "state": "alive",
+        "rewritten": "`RuntimeException`을 직접 상속한 예외는 잡는 자리가 반드시 있어야 하므로 리뷰에서 그 자리를 확인한다."
+      }
+    ]
+  }
+}

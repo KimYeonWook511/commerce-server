@@ -1,6 +1,6 @@
 # 전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정한다
 
-- Status: accepted
+- Status: superseded by [20261205-pr446-exception-type-split-with-slack-exception](20261205-pr446-exception-type-split-with-slack-exception.md)
 - Date: 2026-12-03
 
 ## Context
