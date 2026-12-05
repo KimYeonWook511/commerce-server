@@ -11,8 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
@@ -30,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -55,6 +58,7 @@ import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
@@ -129,6 +133,9 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 	@Autowired
 	private ReconcilePaymentUseCase reconcilePaymentUseCase;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -777,6 +784,89 @@ class ApprovePaymentUseCaseIntegrationTest {
 		assertThat(gateway.approveCalls()).isEqualTo(1);
 	}
 
+	// ── 결제 대기를 떠나는 쓰기의 만료 ────────────────────────────
+
+	@DisplayName("결제창 금액이 달라 실패로 끝내는 쓰기는 만료 시점과 같은 시각이면 다시 주문해야 한다는 거부이고 결제 대기 그대로이며, 1ms 전이면 실패로 끝낸다")
+	@Test
+	void failBeforeCall_aroundDeadline_rejectsFromDeadline() {
+		Fixture fixture = readyAttempt();
+		Long id = reload(fixture).getId();
+		LocalDateTime deadline = deadlineOf(fixture);
+
+		assertRejected(() -> paymentService.failBeforeCall(id, UNIT_PRICE - 1, UNIT_PRICE, deadline),
+			PaymentErrorCode.ORDER_NOT_PAYABLE);
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.READY);
+
+		assertThat(paymentService.failBeforeCall(id, UNIT_PRICE - 1, UNIT_PRICE, deadline.minusNanos(1_000_000))).isTrue();
+		assertThat(reload(fixture).getCloseCode()).isEqualTo(PaymentCloseCode.WINDOW_AMOUNT_MISMATCH);
+	}
+
+	@DisplayName("확인 중으로 바꾸는 쓰기는 만료 시점과 같은 시각이면 다시 주문해야 한다는 거부이고 결제 대기 그대로이며, 1ms 전이면 확인 중으로 바꾼다")
+	@Test
+	void markInProgress_aroundDeadline_rejectsFromDeadline() {
+		Fixture fixture = readyAttempt();
+		Long id = reload(fixture).getId();
+		LocalDateTime deadline = deadlineOf(fixture);
+
+		assertRejected(() -> paymentService.markInProgress(id, key(), deadline), PaymentErrorCode.ORDER_NOT_PAYABLE);
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.READY);
+
+		paymentService.markInProgress(id, key(), deadline.minusNanos(1_000_000));
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
+	}
+
+	@DisplayName("이미 확인 중인 시도는 만료 시점 뒤 시각이어도 두 쓰기 모두 다시 주문하라는 거부가 아니라 전이 거부다")
+	@Test
+	void leavingReadyWrites_whenAttemptAlreadyPendingPastDeadline_rejectTransition() {
+		Fixture fixture = readyAttempt();
+		Long id = reload(fixture).getId();
+		paymentService.markInProgress(id, key(), LocalDateTime.now());
+		LocalDateTime afterDeadline = deadlineOf(fixture).plusSeconds(1);
+
+		assertRejected(() -> paymentService.failBeforeCall(id, UNIT_PRICE, UNIT_PRICE, afterDeadline),
+			PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED);
+		assertRejected(() -> paymentService.failBeforeCall(id, UNIT_PRICE - 1, UNIT_PRICE, afterDeadline),
+			PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED);
+		assertRejected(() -> paymentService.markInProgress(id, key(), afterDeadline),
+			PaymentErrorCode.PAYMENT_STATUS_TRANSITION_NOT_ALLOWED);
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
+	}
+
+	@DisplayName("만료 전에 판정을 통과한 승인 요청이 결제창 금액이 달라 실패로 끝내려는 때 만료 시점이 지났으면 결제사를 부르지 않고 다시 주문해야 한다는 거부이고, 조회는 중단이다")
+	@Test
+	void approve_whenDeadlinePassesBeforeFailBeforeCall_rejectsWithNotPayable() {
+		Fixture fixture = readyAttempt();
+		// 결제 상태 조회는 시계 대역이 아니라 실제 시각으로 보므로, 만료 시점이 실제로 지난 주문으로 만든다.
+		orderPersistence.moveCreatedAt(fixture.order().getId(), LocalDateTime.now().minusHours(2));
+		LocalDateTime deadline = deadlineOf(fixture);
+		expireClockAfterReads(1, deadline);
+
+		assertRejected(() -> approve(fixture, key(), UNIT_PRICE - 1), PaymentErrorCode.ORDER_NOT_PAYABLE);
+
+		then(paymentService).should().failBeforeCall(anyLong(), anyInt(), anyInt(), eq(deadline.plusSeconds(1)));
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.EXPIRED);
+		assertThat(gateway.approveCalls()).isZero();
+	}
+
+	@DisplayName("만료 전에 판정을 통과한 승인 요청이 확인 중으로 바꾸려는 때 만료 시점이 지났으면 결제사를 부르지 않고 다시 주문해야 한다는 거부이고, 조회는 중단이다")
+	@Test
+	void approve_whenDeadlinePassesBeforeMarkInProgress_rejectsWithNotPayable() {
+		Fixture fixture = readyAttempt();
+		// 결제 상태 조회는 시계 대역이 아니라 실제 시각으로 보므로, 만료 시점이 실제로 지난 주문으로 만든다.
+		orderPersistence.moveCreatedAt(fixture.order().getId(), LocalDateTime.now().minusHours(2));
+		LocalDateTime deadline = deadlineOf(fixture);
+		expireClockAfterReads(2, deadline);
+
+		assertRejected(() -> approve(fixture, key(), UNIT_PRICE), PaymentErrorCode.ORDER_NOT_PAYABLE);
+
+		then(paymentService).should().markInProgress(anyLong(), anyString(), eq(deadline.plusSeconds(1)));
+		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.EXPIRED);
+		assertThat(gateway.approveCalls()).isZero();
+		assertThat(circuit.outstanding()).isZero();
+	}
+
 	// ── 찾을 수 없음 ─────────────────────────────────────────────
 
 	@DisplayName("남의 결제 번호, 없는 결제 번호, 형식이 다른 결제 번호는 모두 결제를 찾을 수 없다는 같은 답이고 남의 시도는 그대로다")
@@ -1171,6 +1261,22 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 	private Payment reload(Fixture fixture) {
 		return paymentPersistence.findByPaymentNumber(fixture.paymentNumber()).orElseThrow();
+	}
+
+	private LocalDateTime deadlineOf(Fixture fixture) {
+		return orderPaymentDeadline.expiresAt(orderRepository.findById(fixture.order().getId()).orElseThrow().getCreatedAt());
+	}
+
+	/**
+	 * 시계가 처음 {@code reads}번은 만료 시점 1분 전을, 그 뒤로는 만료 시점 1초 뒤를 돌려준다. 승인 요청은 판정,
+	 * 결제창 금액이 달라 실패로 끝내는 쓰기, 확인 중으로 바꾸는 쓰기 순으로 시계를 읽는다.
+	 */
+	private void expireClockAfterReads(int reads, LocalDateTime deadline) {
+		AtomicInteger readCount = new AtomicInteger();
+		willAnswer(invocation -> {
+			LocalDateTime now = readCount.incrementAndGet() <= reads ? deadline.minusMinutes(1) : deadline.plusSeconds(1);
+			return now.atZone(ZoneId.systemDefault()).toInstant();
+		}).given(clock).instant();
 	}
 
 	private List<Refund> refundsOf(Payment payment) {
