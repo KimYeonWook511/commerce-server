@@ -18,6 +18,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class SlackWebhookClient {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
+	// 원인 사슬이 A→B→A처럼 돌아도 부른 스레드가 멈추지 않게 한다.
+	private static final int MAX_CAUSE_DEPTH = 16;
 
 	private final RestClient restClient;
 
@@ -47,7 +49,7 @@ public class SlackWebhookClient {
 
 	private static String innermostCauseName(Throwable ex) {
 		Throwable cause = ex;
-		while (cause.getCause() != null && cause.getCause() != cause) {
+		for (int depth = 0; depth < MAX_CAUSE_DEPTH && cause.getCause() != null && cause.getCause() != cause; depth++) {
 			cause = cause.getCause();
 		}
 		return cause.getClass().getSimpleName();
