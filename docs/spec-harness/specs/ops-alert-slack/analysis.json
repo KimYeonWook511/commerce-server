@@ -1,0 +1,782 @@
+{
+  "generated_at": "2026-12-05T18:40:07+09:00",
+  "closed_at": "2026-12-05T19:11:05.282468+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "출시 후에야 알 수 있는 완료 기준이 없다",
+      "ddd adds_checks는 추적성 관점에 해당하지 않는다",
+      "bdd 추적 검사는 사슬 확인에서 통과",
+      "동시성·멱등성·5초 지연 시나리오 부재는 scenarios.md가 해당 없음과 이유를 밝혔다"
+    ],
+    "domain": [
+      "새 엔티티·aggregate 변경 없음",
+      "상태 전이 코드 불변",
+      "알림 종류 키는 설정 이름이지 엔티티가 아니다",
+      "data-model·db-schema 해당 없음",
+      "위험영역 미확정은 Clarifications와 ADR-L1에서 확정"
+    ],
+    "concurrency": [
+      "네 호출 자리 모두 트랜잭션 밖에서 알림을 부른다",
+      "외부 호출 성공 뒤 로컬 커밋 실패는 다음 주기 재전송과 중복 허용으로 정해져 있다",
+      "DB 상태를 바꾸지 않아 동시 갱신 자원이 없다",
+      "멱등성은 중복 허용으로 해당 없음을 밝혔다",
+      "재시도 없음·연결 2초·읽기 3초가 정해져 있다",
+      "회원 요청 한 번에 알림은 최대 한 건"
+    ],
+    "access": [
+      "새 엔드포인트 없음",
+      "새 자격 증명은 webhook 주소 하나이고 로그·예외·toString·기동 메시지에 싣지 않는다",
+      "Slack에서 들어오는 콜백은 범위 밖",
+      "새 조회·목록·변경 API 없음",
+      "actuator 의존성이 없어 설정값이 HTTP로 새지 않는다"
+    ],
+    "rules": [
+      "persistence·optimistic-lock 해당 없음",
+      "레이어 배치는 package-structure.md대로",
+      "공통 처리 절차 지시가 step마다 있다",
+      "testing.md 태그 구성과 AC가 맞다",
+      "내부 ID를 코드에 남기지 말라는 지시가 있다",
+      "핵심 산출물이 모두 있다"
+    ],
+    "clarity": [
+      "미해소 표시 없음",
+      "FR-006·007, FR-002·003은 충돌하지 않는다",
+      "plan·spec 엔티티 일치",
+      "step 순서 모순 없음",
+      "AC가 검증 대상과 같은 것을 확인한다"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id·state-or-time-rule-in-domain·layer-dependency-inward 통과",
+      "invariants-at-factory·state-transition-encapsulated 해당 없음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-009"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "지연 상한은 해당 없음으로 밝힘"
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-003",
+        "SCN-004",
+        "SCN-011",
+        "SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "기본값 자체를 확인하는 시나리오 없음"
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-010",
+        "SCN-013"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-011",
+        "SCN-012",
+        "SCN-013"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-008",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-009",
+      "scenarios": [
+        "SCN-015"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-010",
+      "scenarios": [
+        "SCN-001"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-006",
+        "SCN-007"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "기존 테스트"
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-009"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-004",
+      "scenarios": [
+        "SCN-001",
+        "SCN-003",
+        "SCN-004",
+        "SCN-011",
+        "SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "513ca75d337e",
+    "plan.md": "3e278dbf665f",
+    "scenarios.md": "85f98cefe6f9",
+    "adr.md": "10965802bc31",
+    "phases/1-main/step1.md": "6a372f82ea12",
+    "phases/1-main/step2.md": "c4027b77a1a8",
+    "phases/1-main/step3.md": "de3e8143c8c9"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "RR1",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "spec.md#FR-002, plan.md#복잡도·예외 기록",
+          "summary": "골라 잡는 곳이 없는데 전용 예외 SlackWebhookException을 만들어 exception.md '오류 코드로 골라낼 수 없을 때만 전용 타입을 만든다'와 어긋난다",
+          "scenario": "PR 리뷰가 AGENTS.md 지침대로 exception.md를 적용하면 이 예외를 위반으로 짚어 사용자 결정과 부딪힌다. 머지 뒤 spec 폴더의 예외 기록은 _archive로 가고 규칙 문서만 남아, 다음 사람이 이 클래스를 선례로 로그 구분용 전용 타입을 더 만들거나 반대로 지운다",
+          "evidence": "exception.md '전용 예외 타입이 필요한가' 1번; spec.md FR-002; plan.md 복잡도·예외 기록 표. RuntimeException 직접 상속 자체는 규칙대로",
+          "same_kind": [
+            "adr.md ADR-L1 결과 '전용 예외는 골라 잡는 곳이 없다'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "exception.md에 경우를 더하거나, 전용 타입을 빼고 IllegalStateException으로 둔다. 사용자가 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "사용자가 Clarify에서 공통 처리(IllegalStateException)와 비교해 전용 타입을 골랐다. 이 경우만의 예외라는 것을 ADR-L1 결정 내용에 적어 루트 ADR로 남기므로 머지 뒤에도 근거가 사라지지 않는다. 규칙 문서는 바꾸지 않아 다른 곳의 선례가 되지 않게 한다. 부르는 네 자리는 RuntimeException으로 잡아 동작은 공통 처리와 같다"
+          }
+        },
+        {
+          "id": "RR2",
+          "category": "ADR 대체 규칙",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L1",
+          "summary": "ADR-L1이 pr237의 결정 하나만 대체한다고 적고, 그대로 남는 '커밋 뒤에 보내고 실패가 트랜잭션을 막지 않는다'를 옮겨 적지 않았다. pr305 Consequences 약속(중복을 견디게 하거나 한 번만)의 처리도 밝히지 않았다",
+          "scenario": "Root Sync가 ADR-L1을 그대로 옮기고 pr237을 superseded로 바꾸면 '알림은 커밋 뒤, 실패가 트랜잭션을 막지 않는다'가 살아 있는 ADR에서 사라진다. 직접 합치면 맡은 쪽마다 결과 ADR이 달라진다",
+          "evidence": "docs/adr/README.md '대체를 적는 법' '일부만 대체됐다는 표시는 새로 쓰지 않는다', 'Consequences에 적은 약속을 다르게 처리했으면 대체한다'",
+          "same_kind": [
+            "docs/adr/20260816-pr305-notify-after-send-and-repeat.md Consequences의 중복 약속"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "ADR-L1이 pr237 전체를 대체하고 남는 결정을 결정 내용에 옮긴다. pr305 약속을 어떻게 처리했는지와 대체 여부를 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "ADR-L1이 pr237 전체를 대체하고, 남는 결정(NotificationPort로 부른다, 커밋 뒤 보내고 실패가 트랜잭션을 막지 않는다)을 결정 내용에 옮긴다. pr305의 중복 약속은 '두 번 가도 받아들인다'로 지킨다고 적고 pr305는 대체하지 않는다"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "한 번짜리 알림",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1 결과, spec.md#Edge Cases, spec.md#시나리오 2",
+          "summary": "다시 확인 뒤 알림은 대사 경로에서도 한 번짜리라 실패하면 다시 보내지 않는데, 문서는 회원 요청 경로만 그렇다고 적었다",
+          "scenario": "Slack이 멈춘 사이 대사가 승인 뒤 결제사에서 취소된 결제를 완료로 확정한다 → 알림은 ERROR 로그로만 남고, 완료 상태라 결제 통지 배치 대상도 아니어서 다시 알리지 않는다",
+          "evidence": "adr.md ADR-L1 결과 '회원 요청 안의 알림은 한 번짜리'; spec.md 배경 'ResolveLookupUseCase는 회원 결제 요청 스레드와 대사가 함께 쓴다'",
+          "same_kind": [
+            "confirmOtherAndFail 알림(대사 경로)"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "다시 확인 뒤 알림은 회원 요청이든 대사든 한 번만 보내고 실패하면 로그만 남는다고 spec Edge Cases와 ADR-L1 결과에 적고, 시나리오 2의 범위를 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "다시 확인 뒤 알림은 회원 요청·대사 모두 한 번짜리이고 실패하면 로그만 남는 것을 받아들인다고 spec Edge Cases와 ADR-L1 결과에 적고, 시나리오 2 제목을 통지 배치·대사 밀림으로 좁힌다"
+          },
+          "note": "concurrency 쪽의 'webhook이 429로 거절' 부분은 Slack 동작 가정이지만 결론은 어떤 전송 실패여도 같아 영향이 없다"
+        },
+        {
+          "id": "CC2",
+          "category": "외부 호출 지연 시 로컬 기록",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003, adr.md#ADR-L1 결과",
+          "summary": "알림이 상태 커밋과 결제사 호출 결과 기록 사이에 있어, Slack 지연만큼 호출 기록의 응답 시각이 늦고 그 사이 프로세스가 죽으면 결과가 빈다",
+          "scenario": "승인 답이 다른 시도의 결제 번호를 가리키는 이상 징후 + Slack 무응답 → reflect 안 알림이 최대 5초 걸린 뒤 recordCallResult가 그 시점을 응답 시각으로 남긴다",
+          "evidence": "ApprovePaymentUseCase.callAndReflect의 reflect 다음 recordCallResult",
+          "same_kind": [
+            "resolve 경로"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "FR-003 또는 ADR-L1 결과에 이 영향을 받아들인다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "호출 기록 응답 시각 지연과 서버가 죽을 때 결과가 비는 것을 받아들인다고 spec Edge Cases와 ADR-L1 결과에 적는다"
+          }
+        },
+        {
+          "id": "CC3",
+          "category": "타임아웃 상한 검증",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#해당 없는 경우, step1.md#검증 대상",
+          "summary": "운영 설정으로 만든 클라이언트에 연결 2초·읽기 3초가 실제로 걸리는지 확인하는 시나리오가 없다",
+          "scenario": "테스트는 300ms 클라이언트를 직접 만들어 통과하지만 운영 RestClient 빈에 설정값이 엮이지 않는다 → 모든 테스트가 통과한 채 배포되고 Slack 무응답 때 회원 요청이 5초를 크게 넘겨 묶인다",
+          "evidence": "scenarios.md 해당 없는 경우; SCN-005는 테스트 값을 쓴다",
+          "same_kind": [
+            "통지 배치 한 회차 최악 약 8분"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "기본 설정으로 만든 빈의 제한 시간이 2초·3초인지 바인딩 테스트로 확인하는 시나리오를 둔다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "SCN-005를 설정 등록이 만든 클라이언트로 확인하게 바꾸고, 기본값 2초·3초를 확인하는 SCN-016을 더한다"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "bdd/stability-marked",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-005",
+          "summary": "응답이 없으면 전송 실패 예외가 나야 한다는 동작이 제한 시간 값과 함께 유동으로만 표시됐다",
+          "scenario": "나중 작업이 SCN-005를 값일 뿐이라 보고 응답 없음을 실패로 다루지 않게 바꾼다 → 통지 배치가 받지 못한 알림을 보낸 것으로 보고 시각을 남긴다",
+          "evidence": "scenarios.md 머리말의 불변 정의; SCN-003·004는 불변, SCN-005만 유동",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "동작은 불변, 300ms 값만 유동으로 나눈다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "SCN-005를 불변으로 바꾸고 300ms는 테스트 값이라 바꿔도 된다고 적는다"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "측정 기준 없는 표현",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-005",
+          "summary": "'몇 초 안에'는 기준이 없다",
+          "scenario": "테스트마다 1초·10초 등 다른 상한을 써서 제한 시간이 실제로 걸렸는지 가려내지 못한다",
+          "evidence": "scenarios.md SCN-005",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "상한을 설정값 기준으로 적는다(읽기 제한 시간 이상, 두 제한 시간의 합 이하)",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "SCN-005 기대 결과의 시간을 '읽기 제한 시간 이상, 두 제한 시간의 합 이하'로 적는다"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "판정 규칙 미정",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-006, spec.md#FR-007, spec.md#용어",
+          "summary": "'주소가 비어 있다'가 null·빈 문자열·공백 중 무엇인지 정하지 않아 기동 검사와 어댑터가 다르게 판정할 수 있다",
+          "scenario": "운영 환경 변수에 공백만 들어가 기동 검사는 통과하고 어댑터는 WARN만 남긴다 → 운영에서 알림이 하나도 안 나가는데 통지 시각은 매번 남는다",
+          "evidence": "FR-006·FR-007·plan 구조 결정이 정의 없이 '비어 있다'를 쓴다",
+          "same_kind": [
+            "기동 검사를 통과한 잘못된 주소 형식"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "용어 표에 '비어 있음 = null이거나 공백뿐'을 정하고 설정 클래스의 판정 하나를 함께 쓰며 step2에서 공백 주소 기동 실패를 확인한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "용어에 '주소가 비어 있음 = 값이 없거나 공백뿐'을 정하고 설정 클래스의 판정 메서드 하나를 어댑터와 기동 검사가 함께 쓴다. SCN-010·011에서 공백뿐인 값도 확인한다"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "모호한 지칭",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-002, scenarios.md#SCN-004",
+          "summary": "메시지에 싣는 '원인 예외의 이름'이 직접 던져진 예외인지 가장 안쪽 원인인지 spec에 없다",
+          "scenario": "구현자마다 ResourceAccessException 또는 ConnectException을 싣고 SCN-004는 둘 다 통과한다",
+          "evidence": "plan.md는 '가장 안쪽 원인'",
+          "same_kind": [
+            "ADR-L1 결정 내용"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "FR-002·SCN-004에 '가장 안쪽 원인 예외의 클래스 이름'으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "FR-002·SCN-004·step1에 '가장 안쪽 원인 예외의 클래스 이름'으로 적는다"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "spec과 plan의 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-002, plan.md#구조 결정",
+          "summary": "잘못된 주소 형식의 처리가 plan에만 있고 spec 전송 실패 정의와 시나리오에 없다",
+          "scenario": "spec만 읽은 구현자가 IllegalArgumentException을 바꾸지 않아 주소가 담긴 메시지가 부르는 쪽 로그로 샌다",
+          "evidence": "spec.md 용어 '전송 실패'; plan.md '잘못된 주소 형식은 그 사실로 바꿔 던진다'",
+          "same_kind": [
+            "step1.md 구현 지시 2"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "FR-002와 용어에 주소 형식 오류를 넣고 시나리오를 한 줄 더하거나, plan에서 뺀다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "용어의 전송 실패에 주소 형식 오류를 넣고 FR-002 메시지 규칙에 그 사실을 싣는다고 적는다"
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "중복 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003, spec.md#FR-005",
+          "summary": "회원 응답 지연 상한이 FR-003과 FR-005에 다른 표현으로 두 번 있다",
+          "scenario": "제한 시간 기본값을 바꿀 때 한쪽만 고쳐 문서끼리 어긋난다",
+          "evidence": "FR-003 '두 제한 시간의 합'; FR-005 '최대 5초'",
+          "same_kind": [
+            "plan 성능·제약",
+            "ADR-L1 근거·결과",
+            "scenarios 해당 없는 경우"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "FR-005의 5초 문장을 지우고 FR-003을 정본으로 둔다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "FR-005의 5초 문장을 지우고 FR-003(두 제한 시간의 합, 기본값 5초)을 정본으로 둔다. plan·ADR·scenarios는 기본값 기준으로 적는다"
+          }
+        },
+        {
+          "id": "RR3",
+          "category": "로깅 규약",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검, spec.md#FR-010",
+          "summary": "성공 INFO가 logging.md 레벨·레이어 기준에 없는데 plan이 규칙을 따른 것으로 적었고, webhook 주소의 Logback 마스킹(두 번째 겹)을 둘지 정하지 않았다",
+          "scenario": "리뷰에서 성공 INFO가 레이어 로그 정책 위반으로 짚힌다. DEBUG를 켜면 HTTP 클라이언트가 주소를 찍을 수 있다",
+          "evidence": "logging.md 로그 레벨 기준·레이어별 로그 정책·민감 정보 마스킹",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "성공 INFO를 복잡도·예외 기록에 올리고, 마스킹을 넣을지 이유와 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "access",
+              "severity": "참고(관점 밖)"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "성공 INFO를 plan 복잡도·예외 기록에 올린다. RestClient는 DEBUG에서도 요청 주소를 남기지 않아 Logback 마스킹은 넣지 않는다고 plan에 적는다"
+          },
+          "note": "메인 확인: spring-web 6.2.15의 RestTemplate(HttpAccessor)은 DEBUG에서 'HTTP <method> <url>'을 남기지만 RestClient(DefaultRestClient)에는 그런 로그 문구가 없다. 이 작업은 RestClient를 쓰므로 DEBUG 주소 노출 가정은 확인되지 않았다"
+        },
+        {
+          "id": "DX1",
+          "category": "용어(ddd)",
+          "severity": "LOW",
+          "location": "spec.md#용어, FR-008",
+          "summary": "알림 종류 키 manual-review가 환불 상태 MANUAL_REVIEW와 이름이 겹친다",
+          "scenario": "운영자가 manual-review 채널의 결제 확인 중 건을 환불 MANUAL_REVIEW로 오해한다",
+          "evidence": "RefundStatus.MANUAL_REVIEW",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "용어 표에 같은 뜻이 아니라고 한 문장 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "용어 표에 manual-review가 환불 상태 MANUAL_REVIEW와 같은 뜻이 아니라고 적는다"
+          }
+        },
+        {
+          "id": "DX2",
+          "category": "용어(ddd)",
+          "severity": "LOW",
+          "location": "spec.md#용어",
+          "summary": "'통지'와 '알림'이 용어 표에서 갈리지 않는다",
+          "scenario": "새 로그·ADR에서 '통지 실패'와 '알림 전송 실패'가 섞인다",
+          "evidence": "spec 배경·기존 주석",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "용어 표에 '통지'를 한 줄 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "용어 표에 '통지'를 더한다"
+          }
+        },
+        {
+          "id": "DX3",
+          "category": "확인 범위",
+          "severity": "LOW",
+          "location": "scenarios.md#SCN-015, plan.md#시나리오 충족 점검",
+          "summary": "ArchitectureRulesTest는 클래스 위치·application→infrastructure 참조를 보지 않아 SCN-015 기대를 다 확인하지 못한다",
+          "scenario": "usecase가 SlackWebhookException을 잡아도 테스트는 통과하고 SCN-015는 확인됨으로 남는다",
+          "evidence": "ArchitectureRulesTest 규칙 목록",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "SCN-015 기대 결과를 실제로 확인되는 것만 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "SCN-015를 레이어 규칙 테스트 통과와 LogNotificationAdapter 부재로 좁히고 새 클래스 위치는 리뷰에서 본다고 적는다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "CC4",
+          "category": "실패 시 커밋 순서 규칙",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1 결정 내용",
+          "summary": "새 결정 문장 '알림은 상태를 커밋한 뒤에 보내고'가 통지 시각까지 포함하는 것으로 읽히면 통지 배치의 '보낸 뒤에 시각을 남긴다'와 반대가 된다",
+          "scenario": "루트로 옮겨진 뒤 이 문장대로 통지 배치를 고쳐 통지 시각을 먼저 커밋하고 보낸다 → Slack이 실패한 건이 보낸 것으로 기록돼 다음 주기 대상에서 빠진다",
+          "evidence": "ADR-L1 결정 내용 새 줄; 같은 ADR 근거 '보낸 뒤에 시각을 남긴다'; NotifyPaymentUseCase.notifyOne",
+          "same_kind": [
+            "NotifyRefundUseCase.notifyOne",
+            "ReconcilePaymentUseCase 대사 밀림 시각"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "결제·환불 상태 전이는 커밋한 뒤 알리고 그 커밋은 전송 실패로 되돌리지 않으며, 통지 시각은 보내는 데 성공한 뒤에만 남긴다로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "ADR-L1 결정 문장을 '결제·환불 상태 전이는 커밋한 뒤 알리고 그 커밋은 전송 실패로 되돌리지 않는다. 통지 시각은 보내는 데 성공한 뒤에만 남긴다'로 좁힌다"
+          }
+        },
+        {
+          "id": "RR4",
+          "category": "ADR 작성 규칙",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1 결정 내용",
+          "summary": "exception.md와 다르게 정한 전용 예외 결정이 동기 전송 ADR의 결정 목록 한 줄로 들어가 '결정 하나에 ADR 하나' 규칙을 어기고 제목으로 찾을 수 없다",
+          "scenario": "머지 뒤 리뷰어가 SlackWebhookException의 근거를 루트 ADR에서 제목으로 찾지 못하고 같은 위반을 다시 지적한다. 공통 처리와 비교한 내용도 고려한 대안에 없다",
+          "evidence": "docs/adr/README.md 'Decision — 하나만 적고, 결정이 여럿이면 ADR을 나눈다'",
+          "same_kind": [
+            "ADR-L1 '주소는 알림 종류 키마다 받는다'",
+            "ADR-L1 '코드는 payment/infrastructure/notification/에 둔다'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "전용 예외 결정을 제목에 exception.md와 다르다는 것이 드러나는 별도 ADR로 나누고 공통 처리 비교와 '선례로 삼지 않는다'를 적는다. 나머지 새 결정도 ADR로 남길지 판단한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": "RR1 반려 근거는 다시 열지 않고 근거가 남는 방식만 다룬다",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "전용 예외 결정을 ADR-L3(exception.md 기준과 달리 전용 예외)으로 나누고 공통 처리 비교와 선례로 삼지 않는다를 적는다. 주소를 키마다 받는 것과 코드 위치는 ADR-L1에서 빼고 Root Sync 때 architecture.md에 적는다"
+          }
+        },
+        {
+          "id": "CL5",
+          "category": "제목과 본문 불일치",
+          "severity": "LOW",
+          "location": "spec.md#시나리오 2",
+          "summary": "시나리오 2 제목은 대사 밀림 알림을 포함하는데 본문은 결제·환불 통지의 통지 시각만 다룬다",
+          "scenario": "대사 밀림 재전송이 이 시나리오 범위인지 두 가지로 읽히고, 대사 밀림은 통지 시각이 아닌 마지막 알림 시각을 쓴다",
+          "evidence": "spec.md 시나리오 2 제목·본문",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "본문에 대사 밀림 Given/When/Then을 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec 시나리오 2에 대사 밀림 알림 Given/When/Then을 더한다"
+          }
+        }
+      ],
+      "resolved": [
+        "RR2",
+        "RR3",
+        "D1",
+        "D2",
+        "D3",
+        "CC2",
+        "CC3",
+        "CL1",
+        "CL2",
+        "CL3",
+        "CL4",
+        "DX1",
+        "DX2",
+        "DX3"
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": [],
+      "note": "검사관 여섯 모두 실패 시나리오가 있는 CRITICAL·HIGH 없음. 규칙 검사관이 올리지 않은 MEDIUM 이하 참고: 빈 주소 WARN이 logging.md 레벨 기준에 없음(운영은 기동하지 않아 로컬·테스트에서만 나옴), ADR-L1의 '통지 시각은 성공한 뒤에만 남긴다'가 pr305 결정과 같은 문장"
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "phases/1-main/step3.md",
+      "plan.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-05T19:11:05.274603+09:00"
+  }
+}
