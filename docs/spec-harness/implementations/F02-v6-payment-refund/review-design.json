@@ -1,0 +1,1064 @@
+{
+  "generated_at": "2026-12-05T20:43:45+09:00",
+  "closed_at": "2026-12-06T00:16:59.783792+09:00",
+  "inspectors": [
+    "access",
+    "traceability",
+    "clarity",
+    "domain-expert",
+    "domain",
+    "concurrency",
+    "rules"
+  ],
+  "findings": [
+    {
+      "id": "DR19",
+      "category": "",
+      "severity": "MEDIUM",
+      "location": "spec.md#P-FR-003, data-model.md#이 환불의 결제사 취소",
+      "summary": "P-FR-003이 계약 '식별'의 '이 환불의 결제사 취소'에 금액 일치 조건을 더해 정의를 좁혔다",
+      "scenario": "토스가 이 환불 표시의 DONE 취소를 다른 금액으로 남김 → 계약으로는 완료여야 하는데 설계는 MANUAL_REVIEW, 완료로 하면 F02-FR-011이 깨질 수 있음",
+      "evidence": "upstream/contract.md '식별'(금액 조건 없음); spec.md P-FR-003 '금액이 환불 금액과 같은 항목만'",
+      "same_kind": [],
+      "recommendation": "docs 저장소에 금액이 다른 경우를 계약에 정해 달라고 요청하거나, 토스 문서로 다를 수 없음을 확인해 근거를 적는다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM",
+          "id": "RR6"
+        }
+      ],
+      "external": "가정",
+      "origin": null,
+      "carried_disposition": {
+        "kind": "deferred"
+      },
+      "disposition": {
+        "kind": "deferred"
+      }
+    },
+    {
+      "id": "DR33",
+      "category": "",
+      "severity": "HIGH",
+      "location": "data-model.md#취소 요청을 받을 때(순서 2·6), architecture.md#오류 코드, verification.md#P-SCN-016",
+      "summary": "계약의 '주문 품목 번호는 양의 정수' 제약이 판정 순서 2에 빠져, 0 이하 번호의 응답 코드가 INVALID_REQUEST와 CANCEL_ITEMS_INVALID로 갈린다",
+      "scenario": "앱이 품목 번호 0이나 -1로 취소를 보냄 → 계약은 INVALID_REQUEST인데 문서대로면 순서 6 '그 주문에 없는 품목'으로 CANCEL_ITEMS_INVALID → 구현마다 다른 code, 이 경우를 잡는 시나리오도 없음",
+      "evidence": "upstream/contract.md '입력 제약' '취소 품목의 주문 품목 번호 | 필수, 양의 정수 | INVALID_REQUEST'; data-model.md 순서 2 '품목 줄의 번호·수량이 없거나 정수가 아니다'",
+      "same_kind": [
+        "수량이 정수가 아닐 때와 1보다 작을 때의 경계가 순서 2와 6에 나뉨"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "순서 2에 '품목 번호가 양의 정수가 아니다'를 더하고, 계약 '입력 제약' 표의 모든 줄이 내는 코드를 P-SCN-016에서 확인한다",
+      "external": null,
+      "origin": "unchanged",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "id": "CL1",
+          "severity": "HIGH"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "판정 순서 2단계에 '품목 번호가 없거나 양의 정수가 아니다'를 더하고, P-SCN-016이 계약 '입력 제약' 표의 모든 줄의 코드를 확인하게 넓힌다 (사용자 확인 2026-12-05)"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "계약 '로그인한 회원, 자기 주문만'을 그대로 지킨다"
+    ],
+    "clarity": [
+      "옛 개념(15일 규칙·확실한 거절·결제사가 응답한다)이 규칙 문장에 없다",
+      "미해소 표시 없음",
+      "plan·verification 시나리오 수 일치"
+    ],
+    "traceability": [
+      "가져온 시나리오 38개 모두 매핑"
+    ],
+    "domain": [
+      "상태 기계가 닫혔다. 유일 제약 갖춤",
+      "spec.md와 data-model.md 엔티티·속성 일치"
+    ],
+    "concurrency": [
+      "외부 호출은 트랜잭션 밖",
+      "외부 성공 뒤 로컬 커밋 실패는 IN_PROGRESS로 남아 대사·넘긴 뒤 조회가 찾음",
+      "같은 키·다른 키 동시 취소는 유일 제약·주문 행 잠금·결제 행 낙관 락·다시 판정으로 막음"
+    ],
+    "rules": [
+      "웹 동작에 기대는 설계 없음",
+      "persistence·logging·testing 위반 없음",
+      "레이어·@Transactional·@Scheduled 배치는 정책 입력 타입 말고 규칙에 맞다"
+    ],
+    "domain-expert": [
+      "aggregate 사이 식별자 참조",
+      "Refund.open 한 관문",
+      "전이는 Refund 메서드로만"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "8d61423550c5",
+    "verification.md": "06ef5ff437a3",
+    "plan.md": "974fcb46cf8c",
+    "architecture.md": "8d92f44aebf7",
+    "data-model.md": "714369b3654b",
+    "db-schema.md": "e46431426f80",
+    "adr.md": "71b21603a807",
+    "upstream/contract.md": "8e939f9803f3",
+    "upstream/glossary.md": "fb4afaa57e07",
+    "upstream/interview.md": "b674ad59c35e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "25f0b2655209",
+    "upstream/spec.md": "68989d220d57"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "DR1",
+          "category": "",
+          "severity": "CRITICAL",
+          "location": "architecture.md#배치, adr.md#ADR-L6·L9, verification.md#P-SCN-012",
+          "summary": "1시간 넘기기가 토스를 부르는 발송·대사와 2개짜리 풀을 나눠 쓰고 한 차례 길이에 상한이 없어, 토스가 느리고 환불이 밀리면 넘기기가 돌지 못한다",
+          "scenario": "토스가 매 요청 65초까지 답하지 않는 동안 READY 200건이 쌓임 → 발송 배치와 환불 대사가 두 스레드를 몇 시간 쥠 → 1시간 넘은 환불이 MANUAL_REVIEW로 가지 않음(F02-FR-008) → 그동안 환불 통지 알림을 본 운영자가 돌려준 뒤 회복된 발송 배치가 그 환불로 취소를 보내 이중 환불",
+          "evidence": "architecture.md '네 배치는 환불 전용 스레드 풀(refundTaskScheduler, 2개)', '1시간 넘기기 … 이 차례가 밀리지 않는다'; 차례 상한 없음; verification.md가 배치를 직접 불러 풀을 거치지 않음; 루트 ADR pr437-reconcile-dedicated-thread-pool·pr333-reconcile-round-no-target-cap",
+          "same_kind": [
+            "넘긴 뒤 조회도 같은 풀",
+            "완료될 수 없는 MANUAL_REVIEW(보낸 적 있음)도 10분마다 끝없이 조회",
+            "넘기기가 늦어도 되는 상한이 문서에 없음"
+          ],
+          "recommendation": "1시간 넘기기를 토스를 부르는 배치와 다른 스레드에서 돌리고, 늦어도 되는 상한을 정해 실제 스케줄러 구성과 답하지 않는 가짜 토스로 P-SCN-012에서 확인한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH",
+              "id": "TR1"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "HIGH",
+              "id": "C2"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "id": "D2"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL",
+              "id": "CF1"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "id": "RR1"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "1시간 넘기기를 스레드 하나짜리 전용 스케줄러에서 10초마다 돌린다. 늦어도 1시간 + 한 주기 안에 넘긴다고 적고, 실제 스케줄러 구성과 답하지 않는 가짜 토스로 확인한다. 넘긴 뒤 조회는 환불 풀에 남는다. 토스를 부르지 않는 넘기기가 토스 대기에 밀리면 1시간 약속을 구조로 지킬 수 없어서다"
+          }
+        },
+        {
+          "id": "DR2",
+          "category": "",
+          "severity": "CRITICAL",
+          "location": "data-model.md#시간 규칙, architecture.md#환불 하나를 보내는 흐름, adr.md#ADR-L6",
+          "summary": "55분 보내기 멈춤과 1시간 경계를 대상을 고를 때만 보고, 토스를 부르기 직전 집기에서 다시 보지 않는다",
+          "scenario": "발송 배치가 열린 지 54분 50초인 READY 30건을 고름 → 건마다 68초 → 6번째 건이 약 60분에 집기 대조를 통과해 취소가 나감 → 60분에 넘기기·알림 → 운영자가 돌려준 뒤 61분에 토스 취소 성립 → 이중 환불",
+          "evidence": "data-model.md '배치와 조회는 받은 기준 시각만 쓴다'; 집기는 상태·시도 번호·대사 횟수만 대조; ADR-L6 '넘길 때 서버가 답을 기다리는 취소가 없다'; P-SCN-011이 유동",
+          "same_kind": [
+            "RefundRecheckPolicy의 보내기 멈춤 판정 시각",
+            "1시간 넘기기 전이도 고를 때 시각만 봄",
+            "'대사와 1시간 넘기기는 대상이 겹치지 않는다'는 고르는 시각 기준일 때만 맞음"
+          ],
+          "recommendation": "집기 전이가 그 순간 시각과 정책의 경계를 받아 55분이 지났으면 집지 않게 하고, 넘기기 전이도 1시간 경계를 스스로 확인하며, 단위 테스트(P-SCN-021)와 '고른 뒤 늦게 집는' 통합 테스트로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH",
+              "id": "D1"
+            },
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL",
+              "id": "D1"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "id": "CF2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "환불을 집는 전이와 1시간 넘기기 전이가 그 순간 시각과 정책이 준 경계를 받아 스스로 확인한다. 55분이 지났으면 집지 않는다. 고른 때와 집는 때 사이가 길어져도 1시간 뒤 새 취소가 나가지 않게 한 자리에서 막기 위해서다. 단위 테스트(경계 시각)와 고른 뒤 늦게 집는 통합 테스트로 확인한다"
+          }
+        },
+        {
+          "id": "DR3",
+          "category": "",
+          "severity": "HIGH",
+          "location": "spec.md#P-FR-004, data-model.md#취소 답·조회로 정하기",
+          "summary": "P-FR-004가 '이미 취소됐다'·'남은 금액 모자람' 답을 조회 없이 바로 사람이 처리로 넘기는 것처럼 읽힌다. data-model과 ADR-L2는 조회 뒤",
+          "scenario": "앞 요청이 성립했는데 응답만 잃은 환불에 ALREADY_CANCELED_PAYMENT가 옴 → P-FR-004대로면 바로 MANUAL_REVIEW → 운영자가 한 번 더 돌려줌(F02-SCN-017 깨짐)",
+          "evidence": "spec.md P-FR-004 목록; data-model.md CLAIMED_CANCELED 줄; ADR-L2 '조회에 이 환불의 취소가 없을 때 넘긴다'",
+          "same_kind": [],
+          "recommendation": "P-FR-004 목록에서 두 답을 빼고 조회 뒤에만 넘긴다고 data-model.md '조회로 정하기'를 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH",
+              "id": "C1"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "P-FR-004의 취소될 수 없음 목록에서 '이미 취소됐다'·'남은 금액 모자람' 답을 빼고 조회 뒤에만 넘긴다고 고친다. 2026-12-05 결정(조회 뒤 다른 경로 취소·잔액 부족이면 넘긴다)과 data-model.md·ADR-L2가 이미 조회 뒤로 정했고 문장만 잘못 읽혔다"
+          }
+        },
+        {
+          "id": "DR4",
+          "category": "",
+          "severity": "HIGH",
+          "location": "architecture.md#넘긴 뒤 조회·알림, adr.md#ADR-L6, spec.md#P-FR-001, plan.md#대체하는 루트 ADR",
+          "summary": "넘긴 뒤 완료 알림을 한 번만 보내고 실패해도 다시 보내지 않는다. accepted 루트 ADR pr305-notify-after-send-and-repeat와 부딪히는데 대체 표에 없다",
+          "scenario": "운영자가 65분에 직접 돌려줌 → 70분에 넘긴 뒤 조회가 SUCCEEDED로 바꾸고 Slack 전송 실패 → 에러 로그만 남고 재알림도 멈춤 → 이중 환불을 아무도 모름",
+          "evidence": "architecture.md '전송이 실패하면 에러 로그를 남기고 다시 보내지 않는다'; 루트 ADR pr305 '돈이 얽힌 건은 알림이 안 가는 것보다 두 번 가는 것이 낫다'",
+          "same_kind": [
+            "'사람이 처리' 알림이 보내기 직전 상태를 다시 읽지 않아 SUCCEEDED 직후 옛 목록대로 '돌려줘야 한다'를 보냄"
+          ],
+          "recommendation": "완료 알림도 보낸 뒤 시각을 행에 남겨 실패하면 다음 차례에 다시 보내고, 사람이 처리 알림은 보내기 직전 상태를 다시 확인한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "id": "RR2"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D6"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "CF5"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "넘긴 뒤 완료 알림은 보내는 데 성공한 뒤에만 보낸 기록을 남기고, 실패하면 환불 통지 배치가 다음 차례(10분)에 다시 보낸다. 사람이 처리 알림은 보내기 직전 상태를 다시 읽는다. 놓치면 이중 환불을 아무도 모르게 되고, 돈이 얽힌 알림은 두 번 가는 편이 낫다는 서버 규칙(루트 ADR pr305·pr446)과 진행 중인 F01-v5 방향에 맞춘다"
+          }
+        },
+        {
+          "id": "DR5",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#알림, data-model.md#시간 규칙, spec.md#P-FR-004",
+          "summary": "일찍 사람이 처리로 넘긴 환불의 첫 알림 시점이 문서에 없고, 통지의 1시간 승급 기준이 1시간 넘기기 경계와 따로 논다. 설정 키 이름도 틀렸다",
+          "scenario": "10:00에 열린 환불이 11:00:05 통지에서 '확정하지 못한' 문구로 먼저 알려지고 lastNotifyAt이 찍힘 → 11:00:08에 MANUAL_REVIEW가 돼도 안내가 담긴 알림은 12:00 이후",
+          "evidence": "architecture.md '알림 대상을 고르는 조건은 바꾸지 않는다'; findNotifyTargets의 createdAt 승급 줄; 실제 키 payment.postprocess.notify.interval",
+          "same_kind": [
+            "NotifyRefundUseCase의 상태별 문구"
+          ],
+          "recommendation": "통지 대상을 MANUAL_REVIEW로만 가르고 첫 알림은 다음 통지 차례(10분 안)라고 적으며 설정 키 이름을 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C3"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D8"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "환불 통지 대상을 MANUAL_REVIEW만으로 가르고 시간 승급 줄을 없앤다. 넘어가면 다음 통지 차례(10분 안)에 첫 알림이 간다고 적고 설정 키 이름을 고친다. v6에서는 1시간이 지나도 MANUAL_REVIEW가 아닌 환불이 남지 않아서다"
+          }
+        },
+        {
+          "id": "DR6",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2, data-model.md#취소 답·불변식, spec.md#위험영역 미확정",
+          "summary": "오류 코드 답 뒤 새 토스 멱등 키로 다시 보내는 것과, 문서에 없는 코드를 REJECTED(새 키)로 두는 것이 토스 동작 가정에 기댄다",
+          "scenario": "토스가 문서에 없는 코드나 500 FAILED_REFUND_PROCESS로 답하고도 취소를 성립시켜 두고 조회에 늦게 드러냄 → 새 키로 다시 보내 두 번 취소",
+          "evidence": "ADR-L2 결과 '문서로도 측정으로도 확인하지 못했다'; data-model.md '문서에 없는 코드 … REJECTED'; spec.md 위험영역 미확정 '없음'",
+          "same_kind": [
+            "ALREADY_REFUNDING_PAYMENT·ALREADY_PROCESSING_REQUEST 뜻",
+            "EXCEED_MAX_REFUND_AMOUNT처럼 '처리하지 않음'이 문구로 확인되지 않은 코드"
+          ],
+          "recommendation": "문서에 없는 코드는 같은 키 쪽(NO_ANSWER)으로 두고, 남는 가정은 위험영역 미확정에 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C4"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D5"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "문서에 없는 토스 코드는 같은 키 쪽(NO_ANSWER)으로 둔다. 문서에 있는 오류 코드 뒤 새 키는 2026-12-04 결정대로 두고 남는 위험으로 ADR-L2 결과에 적는다. 토스 문서가 오류 뒤 키 변경을 위험하다고 하고, 같은 키면 돈이 나가지 않아서다"
+          }
+        },
+        {
+          "id": "DR7",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#조회로 정하기",
+          "summary": "잔액 부족 줄이 ANSWER_MISMATCH·NO_ANSWER·IN_FLIGHT 줄보다 앞서, 토스가 처리했을 수 있는 환불에 '돈이 나가지 않았다'는 까닭이 붙는다",
+          "scenario": "전액 취소에 200이 왔으나 표시를 못 찾아 UNKNOWN(ANSWER_MISMATCH) → 조회에 표시 없음·잔액 0 → REFUNDABLE_AMOUNT_EXCEEDED → 운영자가 믿고 돌려줌",
+          "evidence": "data-model.md '조회로 정하기' 줄 순서; reviewCode 표 REFUNDABLE_AMOUNT_EXCEEDED 뜻",
+          "same_kind": [
+            "NO_ANSWER·IN_FLIGHT일 때의 잔액 줄"
+          ],
+          "recommendation": "잔액 줄은 recheck가 REJECTED·CLAIMED_CANCELED일 때만 적용한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D3"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "잔액으로 다른 경로 취소를 미루어 판단하는 줄은 recheck가 REJECTED·CLAIMED_CANCELED일 때만 쓴다. 토스가 처리했을 수 있는 환불에 '돈이 나가지 않았다'는 까닭이 붙지 않게 하기 위해서다"
+          }
+        },
+        {
+          "id": "DR8",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#이 환불의 결제사 취소",
+          "summary": "한 환불의 표시가 붙은 DONE 취소가 둘 이상일 때의 규칙이 없어 이중 취소가 조용히 완료로 묻힌다",
+          "scenario": "토스가 오류 답 뒤에도 1번 시도 취소를 성립시킴 → 2번 시도도 성립 → 조회 첫 줄로 SUCCEEDED, F02-FR-011 위반을 아무도 모름",
+          "evidence": "data-model.md가 항목 하나를 전제; ADR-L2 결과",
+          "same_kind": [
+            "취소 답(200)의 cancels[] 판정",
+            "넘긴 뒤 조회"
+          ],
+          "recommendation": "어댑터가 표시 붙은 DONE 수를 넘기고, 둘 이상이면 SUCCEEDED로 하되 이중 취소 알림과 에러 로그를 남긴다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D4"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "토스 어댑터가 표시 붙은 DONE 항목 수를 넘기고, 둘 이상이면 SUCCEEDED로 하되 이중 취소 운영자 알림과 에러 로그를 남긴다. 기록할 항목을 정한다"
+          }
+        },
+        {
+          "id": "DR9",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#시간 규칙",
+          "summary": "넘긴 뒤 조회의 기준 lastReconcileAt이 비어 있을 때를 정하지 않아, 대사를 거치지 않고 넘어간 환불이 조회에서 영원히 빠질 수 있다",
+          "scenario": "발송 배치가 59분에 보낸 환불(lastReconcileAt 없음)이 넘어감 → last_reconcile_at < :before로 고르면 NULL이 빠짐 → 성립해도 완료가 안 됨(F02-SCN-038)",
+          "evidence": "data-model.md '넘긴 뒤 조회 간격: lastReconcileAt에서 10분'; 간격표 줄은 '없으면 lastRequestedAt'",
+          "same_kind": [
+            "취소될 수 없다는 답으로 IN_PROGRESS에서 바로 넘어간 환불"
+          ],
+          "recommendation": "기준을 'lastReconcileAt, 없으면 lastRequestedAt'으로 정하고 대사를 거치지 않은 환불로 F02-SCN-038을 확인한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "CF3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "넘긴 뒤 조회의 기준 시각을 'lastReconcileAt, 없으면 lastRequestedAt'으로 정하고 대사를 거치지 않은 환불로 F02-SCN-038을 확인한다"
+          }
+        },
+        {
+          "id": "DR10",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#근거가 낡았으면 바꾸지 않는다",
+          "summary": "답 반영이 시도 번호만 대조해, 같은 토스 멱등 키로 다시 집은 뒤 늦게 온 앞 집기의 답이 새 집기의 상태를 바꾼다",
+          "scenario": "서버 A가 429(REJECTED)를 받고 90초 넘게 멈춤 → 서버 B가 같은 키로 다시 보냄 → A가 깨어나 UNKNOWN(REJECTED)로 바꿈 → B의 성립 답은 버려짐 → 다음 조회 전에 새 키로 보내 부분취소가 두 번",
+          "evidence": "data-model.md '시도 번호가 같을 때만'; NO_ANSWER·IN_FLIGHT는 같은 키 재전송; toss-sandbox.md 5차는 500·403만 잼",
+          "same_kind": [
+            "늦게 온 NO_ANSWER·IN_FLIGHT 답이 진행 중인 새 집기를 UNKNOWN으로 바꿈"
+          ],
+          "recommendation": "답 반영의 대조 값을 그 집기를 가리키는 값(집을 때 lastRequestedAt 등)까지 넓히고 P-SCN-006에 같은 키 재전송 쌍을 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "CF4"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "답 반영은 시도 번호와 함께 집을 때의 lastRequestedAt도 대조한다. P-SCN-006에 같은 키 재전송 쌍을 더한다"
+          }
+        },
+        {
+          "id": "DR11",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#결제사 port, data-model.md#상태 전이",
+          "summary": "RefundRecheckPolicy의 입력이 도메인 타입으로 정해지지 않았고, port 갈래 '사람이 처리'가 결과 상태를 담아 판정이 어댑터와 정책에 걸친다",
+          "scenario": "구현자가 decide(PgCancelResult)로 만들면 ArchUnit domainDoesNotDependOnOuterLayers 실패, 정책을 application으로 옮기면 도메인 판정이 무너짐",
+          "evidence": "architecture.md PgCancelResult 갈래(성립·사람이 처리·판단할 수 없음); 선례 PgLookupVerdict는 도메인 타입 PgLookupAnswer",
+          "same_kind": [
+            "'넘긴 뒤 조회' 표가 정책 단위 테스트 범위에 없음"
+          ],
+          "recommendation": "답의 뜻(성립·취소될 수 없음·금액이 다름·판단할 수 없음)과 조회 결과를 payment/domain 타입으로 두고, 토스 코드→뜻은 어댑터 테스트, 뜻→전이는 정책 테스트가 본다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D2"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "RR5"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "답의 뜻과 조회 결과를 payment/domain 타입으로 두고 port dto는 싣기만 한다. 토스 코드→뜻은 어댑터 테스트, 뜻→전이는 RefundRecheckPolicy 단위 테스트가 '넘긴 뒤 조회' 표까지 본다"
+          }
+        },
+        {
+          "id": "DR12",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#용어집",
+          "summary": "recheck가 '답의 뜻' 필드와 '다시 확인(조회)' 행위에 함께 쓰이고, reconcileCount 정의가 용어집과 필드 표에서 다르다",
+          "scenario": "RecheckReviewedRefundUseCase를 'recheck가 있는 환불'로 읽어 recheck IS NOT NULL로 고르면 넘길 때 비워 대상이 0건",
+          "evidence": "용어집 recheck·넘긴 뒤 조회; 필드 표 '다른 상태로 갈 때 비운다'; 가져온 glossary '다시 확인'",
+          "same_kind": [
+            "reconcileCount 정의"
+          ],
+          "recommendation": "답의 뜻 필드 이름을 바꾸고(예: pendingAnswer) reconcileCount 정의를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "답의 뜻 필드 이름을 조회 행위와 겹치지 않게 바꾸고 reconcileCount 정의를 필드 표와 맞춘다"
+          }
+        },
+        {
+          "id": "DR13",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이·Aggregate",
+          "summary": "MANUAL_REVIEW→SUCCEEDED 전이 하나가 결제사 취소 성립과 운영자 완료 기록 두 원인을 받아 거래 키와 refundSucceededAmount 뜻이 갈린다",
+          "scenario": "#438이 같은 전이로 거래 키 없이 완료하며 applyRefundSucceeded도 부르면 refundSucceededAmount에 결제사 밖 환불이 섞임",
+          "evidence": "data-model.md '운영자 완료 기록(#438)도 이 전이를 쓴다'; Payment.refundSucceededAmount 주석",
+          "same_kind": [],
+          "recommendation": "원인마다 이름 있는 전이를 두고 이번엔 결제사 취소 성립만 만들며 운영자 기록은 #438이 정한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D4"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제사 취소 성립과 운영자 완료 기록을 이름 있는 전이로 나눈다. 이번 작업은 결제사 취소 성립만 만들고 운영자 기록은 #438이 정한다"
+          }
+        },
+        {
+          "id": "DR14",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Aggregate",
+          "summary": "환불 성립 전이와 Payment.applyRefundSucceeded의 짝을 부르는 쪽 규율에만 맡긴다(회색지대)",
+          "scenario": "새 성립 경로가 applyRefundSucceeded를 빠뜨리면 결제 행의 돌려준 금액이 조용히 어긋남",
+          "evidence": "data-model.md '성립 전이를 실제로 한 트랜잭션만 부른다'; 부르는 곳 셋",
+          "same_kind": [],
+          "recommendation": "성립 전이를 Payment를 통해서만 열거나 강제 수단(ArchUnit 등)에 맡긴다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D5"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "성립 전이를 Payment를 거쳐서만 하게 해 결제 행 반영을 빠뜨릴 수 없게 한다. 환불을 여는 길과 같은 방식이다"
+          }
+        },
+        {
+          "id": "DR15",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Refund 필드, plan.md#규칙 문서 수정",
+          "summary": "SUCCEEDED가 돼도 reviewCode를 남기면서 'reviewCode가 있으면 사람이 처리'라는 RefundReviewCode 주석을 고치지 않는다",
+          "scenario": "#438이 주석대로 review_code IS NOT NULL로 목록을 고르면 이미 완료된 환불이 남아 운영자가 한 번 더 돌려줌",
+          "evidence": "RefundReviewCode 주석 '둘은 함께 움직인다'; plan.md 수정 목록에 없음",
+          "same_kind": [
+            "RefundStatus 주석"
+          ],
+          "recommendation": "'MANUAL_REVIEW인지는 status만 말하고 reviewCode는 까닭의 이력'을 적고 두 주석 수정을 목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D6"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'MANUAL_REVIEW인지는 status만 말하고 reviewCode는 사람이 처리로 간 까닭의 이력이다'를 적고 RefundReviewCode·RefundStatus 주석 수정을 목록에 더한다"
+          }
+        },
+        {
+          "id": "DR16",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#취소 요청을 받을 때, architecture.md#바뀌는 것 한눈에",
+          "summary": "같은 품목 두 줄·수량 1 미만 검사를 서비스로 옮겨 취소 줄 규칙이 Order와 서비스로 갈린다",
+          "scenario": "[(A,1),(A,1)]을 Order.planCancellation이 받아들이고 서비스만 막음; 섞인 거부의 응답 코드가 두 곳 순서에 따라 갈림",
+          "evidence": "data-model.md '이 검사를 서비스로 옮긴다'; Order.verifiedLines",
+          "same_kind": [],
+          "recommendation": "취소 줄 규칙은 Order.planCancellation 한 관문에서 정해진 순서로 검사한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM",
+              "id": "D7"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "취소 줄 규칙(품목마다 한 줄, 수량 1 이상, 이 주문의 품목, 남은 수량 이하)을 Order.planCancellation 한 관문에서 정해진 순서로 검사한다"
+          }
+        },
+        {
+          "id": "DR17",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "plan.md#대체하는 루트 ADR, adr.md#ADR-L2·L4·L5·L6·L7",
+          "summary": "대체 표가 이미 대체된 ADR을 가리키고, 바뀌는 결정 일부와 몇몇 accepted ADR을 빠뜨렸다",
+          "scenario": "Root Sync가 표대로 하면 pr446 ADR이 accepted로 남아 예외 상속을 다르게 말함; refund-no-automatic-failure-terminal의 '나가는 길은 사람뿐'이 남는 결정으로 옮겨져 ADR-L5와 부딪힘",
+          "evidence": "(a) pr437 예외 → pr446이 이미 대체 (b) refund-no-automatic-failure-terminal의 나가는 길·REQUEST_REJECTED·REFUNDABLE_AMOUNT_EXCEEDED 돈 칸 (c) pr340-replay-by-refund-existence → ADR-L7 (d) pr437-pg-idempotency-key '재요청 상한 없음' vs 55분 (e) pr437-order-query-contract-status-names '웹과 함께 배포'",
+          "same_kind": [
+            "pr333-reconcile-round-no-target-cap(DR1)"
+          ],
+          "recommendation": "대체 표를 지금 accepted인 루트 ADR 기준으로 다시 맞추고 ADR 각 줄도 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "RR3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "대체하는 루트 ADR 표를 지금 accepted인 루트 ADR 기준으로 다시 맞추고 ADR 각 줄도 고친다"
+          }
+        },
+        {
+          "id": "DR18",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "plan.md#규칙 문서 수정",
+          "summary": "exception.md·optimistic-lock.md에서 어긋나게 되는 문장 일부가 수정 목록에 없고, 시스템 환불 저장 경로에서 새 예외를 잡는 자리가 설계에 없다",
+          "scenario": "Root Sync가 목록대로만 고치면 exception.md가 계속 '결제 API만 다시 판정'이라 말해 다음 작업에서 주문 취소 충돌을 409로 내보내는 코드가 규칙에 맞게 읽힘",
+          "evidence": "exception.md 첫 절·낙관 락 절·도메인 예외 표·결제사 호출 결과; optimistic-lock.md 3.4 경로; 루트 ADR pr446 '잡는 자리가 반드시 있어야'",
+          "same_kind": [
+            "PaymentApprovalService의 시스템 환불 저장"
+          ],
+          "recommendation": "수정 목록에 위 문장들을 더하고 시스템 환불 경로의 잡는 자리를 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "RR4"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "규칙 문서 수정 목록에 빠진 문장을 더하고 시스템 환불 저장 경로에서 새 예외를 잡는 자리를 적는다"
+          }
+        },
+        {
+          "id": "DR19",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-003, data-model.md#이 환불의 결제사 취소",
+          "summary": "P-FR-003이 계약 '식별'의 '이 환불의 결제사 취소'에 금액 일치 조건을 더해 정의를 좁혔다",
+          "scenario": "토스가 이 환불 표시의 DONE 취소를 다른 금액으로 남김 → 계약으로는 완료여야 하는데 설계는 MANUAL_REVIEW, 완료로 하면 F02-FR-011이 깨질 수 있음",
+          "evidence": "upstream/contract.md '식별'(금액 조건 없음); spec.md P-FR-003 '금액이 환불 금액과 같은 항목만'",
+          "same_kind": [],
+          "recommendation": "docs 저장소에 금액이 다른 경우를 계약에 정해 달라고 요청하거나, 토스 문서로 다를 수 없음을 확인해 근거를 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "RR6"
+            }
+          ],
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "DR20",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md#다른 구현 spec이 맡는 것",
+          "summary": "운영자 기록이 걸린 시나리오 넷 가운데 spec.md에는 F02-SCN-019·038만 #438로 적혀 있다",
+          "scenario": "#438 작업자가 spec.md만 보고 F02-SCN-018·020의 운영자 기록 부분을 빠뜨림",
+          "evidence": "verification.md F02-SCN-018·020의 운영자 기록 부분",
+          "same_kind": [],
+          "recommendation": "spec.md에 018·020을 더하고 경계를 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "id": "TR2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md의 #438이 맡는 시나리오에 F02-SCN-018·020을 더하고 경계를 적는다"
+          }
+        },
+        {
+          "id": "DR21",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "verification.md#SC-001",
+          "summary": "간편결제를 토스 테스트 환경에서 확인한 근거가 문서에 없다",
+          "scenario": "간편결제 취소가 테스트 환경에서 다르게 동작해도 이 작업의 확인이 잡지 못함",
+          "evidence": "toss-sandbox.md 5차 토스페이 측정",
+          "same_kind": [],
+          "recommendation": "toss-sandbox.md 5차 토스페이 측정을 근거로 적고 다른 간편결제는 가정으로 둔다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "id": "TR3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "toss-sandbox.md 5차 토스페이 측정을 근거로 적고 다른 간편결제는 가정으로 둔다"
+          }
+        },
+        {
+          "id": "DR22",
+          "category": "",
+          "severity": "LOW",
+          "location": "architecture.md#알림",
+          "summary": "새 알림 세 가지가 무엇을 싣는지 적혀 있지 않다",
+          "scenario": "구현자가 회원 번호나 결제 키를 알림에 실음",
+          "evidence": "architecture.md 알림 표",
+          "same_kind": [],
+          "recommendation": "주문 번호·결제 번호·환불 키·까닭·안내를 싣고 회원 번호·결제 키·비밀값·응답 원본은 싣지 않는다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "LOW",
+              "id": "A1"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "새 알림이 싣는 것과 싣지 않는 것을 architecture.md 알림에 적는다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "DR23",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#취소 답, verification.md#P-SCN-002",
+          "summary": "취소 답 표가 '위에서부터 처음 맞는 줄'인데 '문서에 없는 코드' 줄이 '토스 오류 코드가 실린 그 밖의 모든 답' 줄 아래라 닿지 않는다",
+          "scenario": "토스가 문서에 없는 코드로 답함 → 표를 위에서부터 읽는 구현은 REJECTED로 나눠 새 키로 다시 보냄 → 토스가 이미 처리했다면 이중 취소. P-FR-004·P-SCN-002·ADR-L2는 같은 키로 정함",
+          "evidence": "data-model.md 취소 답 표의 줄 순서",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "문서에 없는 코드 줄을 위로 올리거나 '그 밖의 모든 답' 줄을 문서에 있는 코드로 좁힌다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "TR4",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "id": "C5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "문서에 없는 코드 줄을 위로 올리고 아래 줄을 '토스 문서에 있는 그 밖의 오류 코드'로 좁힌다. 고친 문장의 실수다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR24",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#불변식, adr.md#ADR-L1·L2, spec.md#P-FR-003, verification.md#P-SCN-024",
+          "summary": "이중 취소 알림은 완료를 정하는 그 순간에 둘이 보일 때만 작동하는데, 문서는 늦게 드러나는 이중 취소까지 알린다고 적었다",
+          "scenario": "k-0에 문서에 있는 오류 코드 답, 실제로는 성립했고 조회에 늦게 드러남 → k-1로 새 키 전송, 응답에 k-1만 있어 SUCCEEDED → 뒤에 k-0이 드러나도 SUCCEEDED는 다시 조회하지 않아 알림 없음",
+          "evidence": "불변식·ADR-L2 결과 문장; 둘 이상 판정은 완료를 정하는 한 번뿐",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "덮는 범위를 '완료를 정할 때 둘 다 보이면'으로 좁히고 늦게 드러나는 경우는 받아들인 위험으로 적는다. 또는 새 키로 보낸 적 있는 SUCCEEDED를 정한 때 한 번 더 조회한다",
+          "external": "가정",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CF6",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "id": "D7",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "덮는 범위를 '완료를 정할 때 둘 다 보이면'으로 좁히고 늦게 드러나는 경우는 받아들인 위험으로 적는다. 언제 드러나는지 토스 문서에 없어 다시 조회할 때를 정할 근거가 없다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR25",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Refund 필드, data-model.md#이 환불의 결제사 취소, architecture.md#알림",
+          "summary": "이중 취소 표시를 reviewCode에 덮어써, 사람이 처리를 거친 환불에 이중 취소가 겹치면 두 사실 중 하나가 완료 알림에서 빠진다",
+          "scenario": "MANUAL_REVIEW(UNSETTLED_TOO_LONG) 알림을 받은 운영자가 직접 돌려줌 → 넘긴 뒤 조회가 표시 붙은 취소 둘을 찾음 → reviewCode가 PG_DUPLICATE_CANCEL로 덮여 알림이 '한 번 몫을 돌려받아라'만 말함 → 세 번 나갔는데 한 번 몫만 회수",
+          "evidence": "reviewCode를 '까닭의 이력'이라 정의하면서 결제사 취소 둘 이상일 때도 바꿈; 알림 문구가 둘 중 하나만 고름",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "이중 취소 사실은 reviewCode와 다른 자리에 두고 완료 알림이 두 사실을 함께 보고 문구를 만든다",
+          "external": "가정",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "D9",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "id": "D8",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "이중 취소는 V19 새 컬럼 pg_duplicate_cancel·pg_duplicate_detail에 두고 PG_DUPLICATE_CANCEL 코드는 없앤다. reviewCode는 사람이 처리 까닭만 담고, 완료 알림은 두 사실을 따로 보고 안내를 모두 싣는다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR26",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "plan.md#대체하는 루트 ADR 표",
+          "summary": "표 중간에 '주문 조회 … 대체하지 않는다' 문단이 끼어 ADR-L12·L13 두 줄이 표 밖으로 떨어졌다",
+          "scenario": "Root Sync가 표를 읽으며 떨어진 두 줄을 놓침 → 두 루트 ADR이 accepted로 남아 환불 배치 65초·취소 호출 기록과 어긋남",
+          "evidence": "plan.md 대체 표",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "문단을 표 뒤로 옮긴다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "RR7",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "id": "C6",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "문단을 표 뒤로 옮긴다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR27",
+          "category": "",
+          "severity": "LOW",
+          "location": "plan.md#원칙 점검",
+          "summary": "성립 전이를 Payment 밖에서 부르지 못하게 하는 새 ArchUnit 규칙이 원칙 점검과 package-structure.md 수정 목록에 없다",
+          "scenario": "Root Sync가 목록대로 package-structure.md를 고치면 ArchUnit 규칙 표에 이 규칙만 빠짐",
+          "evidence": "data-model.md 'Aggregate', ADR-L10, P-SCN-020; plan.md ArchUnit 항목은 Refund.open만",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "두 곳에 이 규칙을 더한다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "RR8",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "plan.md ArchUnit 항목과 package-structure.md 수정 목록에 더한다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR28",
+          "category": "",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L9, architecture.md#배치",
+          "summary": "루트 ADR '한 주기의 대사 대상은 개수로 자르지 않고, 밀리면 알린다'의 앞 절반만 따르고 밀림 알림을 둘지 적지 않았다",
+          "scenario": "구현자마다 환불 대사에 임계값 설정과 밀림 알림을 붙이거나 안 붙여 갈림",
+          "evidence": "ADR-L9 '한 차례에 집는 환불 수는 자르지 않는다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "밀림 알림을 둘지 정해 ADR-L9 또는 architecture.md '알림'에 적는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "RR9",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "처음엔 밀림 알림을 두지 않기로 했으나 다시 물어 바꿨다. 발송 배치와 환불 대사도 결제 대사처럼 한 차례 대상 수가 밀림 기준을 넘으면 알린다. 사람이 처리 알림은 1시간 뒤에야 나가므로 그 전에 운영자가 알게 한다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR29",
+          "category": "",
+          "severity": "HIGH",
+          "location": "data-model.md#취소 답, verification.md#P-SCN-002",
+          "summary": "새 키로 보내는 줄이 '예:' 목록이 되고 어디에도 안 걸린 코드가 같은 키로 가게 바뀌어, 어떤 코드가 '토스 문서에 있는 코드'인지 구현마다 갈린다",
+          "scenario": "구현자가 표에 적힌 코드만 문서에 있음으로 둠 → 토스가 400 INVALID_REQUEST로 답함 → 같은 키로 재전송, 토스는 같은 거절만 돌려줌 → 서버를 고쳐도 풀리지 않고 1시간에 사람이 처리로 넘어감. 2026-12-04 결정(잘못된 요청은 고치면 새 키로 풀린다)과 어긋남",
+          "evidence": "data-model.md 취소 답 '토스 문서에 있는 그 밖의 오류 코드. 예: …'에 INVALID_REQUEST 없음; spec.md Clarifications 2026-12-04; ADR-L2 결정",
+          "same_kind": [
+            "P-SCN-002가 확인하는 '문서에 있는 코드'의 범위"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "새 키로 보내는 줄을 토스 문서의 닫힌 목록으로 정하고 목록 밖만 '문서에 없는 코드'로 적는다. 어댑터의 코드 목록이 지키고 P-SCN-002가 목록의 모든 코드로 확인한다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D9",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'토스 문서에 있는 코드'를 토스 'API 에러 코드' 문서의 '전체 에러 목록'(2026-12-05에 본 143개)으로 닫는다. 목록 밖만 같은 키, 어댑터가 목록을 들고 어댑터 테스트가 목록의 모든 코드를 본다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR30",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "plan.md#대체하는 루트 ADR, adr.md#ADR-L9, architecture.md#배치",
+          "summary": "ADR-L9가 환불 배치에 밀림 알림을 두지 않기로 해 루트 ADR '한 주기의 대사 대상은 개수로 자르지 않고, 밀리면 알린다'의 알림 결정을 환불 대사에서 바꿨는데 대체 표에 없다",
+          "scenario": "Root Sync가 대체 표대로 처리 → 루트 ADR이 accepted로 남음 → 다음 작업이 알림 없는 환불 대사를 규칙 위반으로 보거나 밀림 알림을 다시 붙임",
+          "evidence": "docs/adr/20260904-pr333-reconcile-round-no-target-cap.md Decision; pr333-reconcile-dedicated-thread-pool Context가 결제·환불 대사를 함께 대사로 묶음; plan.md 대체 표에 행 없음",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "대체 표에 그 루트 ADR 행을 'ADR-L9(환불 배치에는 밀림 알림을 두지 않는다만)'으로 더한다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "RR10",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "환불 배치에도 밀림 알림을 두기로 해(DR28) 루트 ADR을 그대로 따르므로 대체할 것이 없어졌다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR31",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-model.md#취소 답",
+          "summary": "코드 없는 429를 마지막 새 키 줄에 넣었지만 표는 처음 맞는 줄로 정해 위쪽 '토스 오류 코드가 없는 답 → 같은 키' 줄이 먼저 잡는다",
+          "scenario": "토스 앞단이 코드 없는 429로 답함 → 표대로면 같은 키, 마지막 줄을 따로 보는 구현은 새 키 → 구현마다 갈리고 어댑터 테스트 기대도 정해지지 않음. 새 키 쪽은 429가 요청을 막았다는 문서에 없는 가정에 기댐",
+          "evidence": "data-model.md 취소 답 머리말과 두 줄; 토스 문서는 429를 셀러·지급 목록 조회 API에서만 말함",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "마지막 줄에서 '코드 없는 429'를 빼 코드 없는 답은 모두 같은 키로 보내고 P-SCN-002가 코드 없는 429의 결과를 확인한다",
+          "external": "가정",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D10",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "코드 없는 429는 '토스 오류 코드가 없는 답' 줄로 같은 키에 보낸다. 토스 문서가 취소 API의 429를 말하지 않고, 같은 키면 돈이 두 번 나가지 않는다. P-SCN-002가 확인한다 (사용자 확인 2026-12-05)"
+          }
+        },
+        {
+          "id": "DR32",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "architecture.md#배치·알림·RefundPostProcessPolicy 줄, adr.md#ADR-L11, verification.md#P-SCN-021",
+          "summary": "환불 배치의 밀림 알림을 더하며 밀림 기준과 1시간 다시 알림 간격을 어느 정책이 들고 판정하는지 정하지 않았다",
+          "scenario": "구현자가 '결제 대사처럼'을 따라 환불 usecase에서 PaymentPostProcessPolicy.isReconcileBacklogged를 부름 → 정책을 결제용·환불용으로 나눈 루트 결정 위반. 또는 usecase에서 직접 비교 → '판정도 정책이 한다' 위반",
+          "evidence": "루트 ADR pr333-reconcile-round-no-target-cap '판정도 정책이 한다'; pr437-postprocess-policy-split-by-domain '정책을 결제용과 환불용으로 나눈다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "밀림 기준과 다시 알림 간격을 RefundPostProcessPolicy가 들고 판정하고, 같은 설정 키를 application/config/에서 읽어 넘긴다고 적는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "RR11",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "밀림 기준과 밀림 재알림 간격은 RefundPostProcessPolicy가 들고 판정하고, 같은 설정 키를 application/config/가 읽어 넘긴다. P-SCN-021 경계에 더한다 (사용자 확인 2026-12-05)"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "db-schema.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-06T00:16:59.782943+09:00"
+  }
+}
