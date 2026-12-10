@@ -23,5 +23,5 @@
     "worktree_pattern": "worktrees/<type>-<name>",
     "types": ["feature", "fix", "docs", "chore", "refactor", "test"]
   },
-  "plugin_version": "11.1.1"
+  "plugin_version": "11.2.0"
 }
