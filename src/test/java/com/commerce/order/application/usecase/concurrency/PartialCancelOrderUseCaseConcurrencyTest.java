@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -56,8 +55,8 @@ import com.commerce.support.TestcontainersSupport;
 
 /**
  * 부분취소 요청이 겹칠 때 지켜야 하는 것을 실제 DB 위에서 확인한다. 수량 축은 주문 행 잠금이, 금액 축은
- * 결제 행의 낙관 락이 지키는데 둘 다 트랜잭션 경계와 잠금이 진짜일 때만 성립하므로 협력 객체를 대역으로
- * 바꾸면 경합의 무대가 사라진다. 잠금 뒤에 품목을 지연 로딩으로 읽는 경로도 그대로 지난다 — 품목을 미리
+ * 결제 행의 낙관 락이 지키고 거기에 진 요청은 처음부터 다시 판정한다. 둘 다 트랜잭션 경계와 잠금이 진짜일
+ * 때만 성립하므로 협력 객체를 대역으로 바꾸면 경합의 무대가 사라진다. 잠금 뒤에 품목을 지연 로딩으로 읽는 경로도 그대로 지난다 — 품목을 미리
  * 적재하면 앞 요청이 커밋한 취소수량을 읽는지가 확인되지 않는다.
  *
  * <p>어느 요청이 먼저 처리되는지는 단언하지 않는다. 그것은 타이밍에 달려 있고 지켜야 하는 것은 성공한
@@ -136,28 +135,49 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 
 	// ── 수량 축 — 주문 행 잠금이 지킨다 ──
 
-	@DisplayName("서로 다른 품목을 동시에 취소하면 성공한 것만 반영되고 거절된 요청은 자국을 남기지 않는다")
+	@DisplayName("서로 다른 품목을 동시에 취소하면 둘 다 받아들여진다")
 	@Test
-	void cancel_whenDifferentItemsRace_appliesOnlySucceededRequests() throws InterruptedException {
+	void cancel_whenDifferentItemsRace_acceptsBoth() throws InterruptedException {
 		BaseOrder base = baseOrder();
 
-		Race race = runConcurrently(index -> index == 0
+		Race race = runConcurrently(THREADS, index -> index == 0
 			? cancel(base, "race-apple", List.of(new OrderCancelLine(base.appleItemId(), 1)))
 			: cancel(base, "race-pear", List.of(new OrderCancelLine(base.pearItemId(), 1))));
 
 		assertThat(race.unexpected).isEmpty();
-		assertThat(race.succeeded).isNotEmpty();
-		assertRejectedByPaymentRowContention(race);
+		assertThat(race.rejected).isEmpty();
+		assertThat(race.succeeded).hasSize(THREADS);
+		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(1);
+		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isEqualTo(1);
+		assertThat(appleStock(base)).isEqualTo(1);
+		assertThat(pearStock(base)).isEqualTo(1);
+		assertThat(refundPersistence.findAll()).hasSize(2);
+		assertThat(reload(base).getRefundOpenedAmount()).isEqualTo(APPLE_UNIT_PRICE + PEAR_UNIT_PRICE);
+	}
 
-		int apple = race.succeeded.containsKey(0) ? 1 : 0;
-		int pear = race.succeeded.containsKey(1) ? 1 : 0;
-		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(apple);
-		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isEqualTo(pear);
-		assertThat(appleStock(base)).isEqualTo(apple);
-		assertThat(pearStock(base)).isEqualTo(pear);
-		assertThat(refundPersistence.findAll()).hasSize(apple + pear);
-		assertThat(reload(base).getRefundOpenedAmount())
-			.isEqualTo(apple * APPLE_UNIT_PRICE + pear * PEAR_UNIT_PRICE);
+	@DisplayName("서로 다른 취소 멱등 키로 부분취소를 동시에 보내면 받아들여진 환불 금액 합이 승인 금액을 넘지 않고 남은 수량을 넘는 요청은 거부된다")
+	@Test
+	void cancel_whenPartialCancelsRaceBeyondRemaining_keepsRefundsWithinApprovedAmount() throws InterruptedException {
+		BaseOrder base = baseOrder();
+		int requests = APPLE_QUANTITY + 2;
+
+		Race race = runConcurrently(requests, index ->
+			cancel(base, "over-apple-" + index, List.of(new OrderCancelLine(base.appleItemId(), 1))));
+
+		assertThat(race.unexpected).isEmpty();
+		assertThat(race.succeeded).hasSize(APPLE_QUANTITY);
+		assertThat(race.rejected.values()).hasSize(requests - APPLE_QUANTITY)
+			.allSatisfy(rejection -> assertThat(rejection)
+				.isInstanceOfSatisfying(OrderException.class,
+					ex -> assertThat(ex.getErrorCode()).isEqualTo(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED)));
+		int acceptedRefundSum = race.succeeded.values().stream().mapToInt(OrderCancelResult::getRefundedAmount).sum();
+		assertThat(acceptedRefundSum).isEqualTo(APPLE_QUANTITY * APPLE_UNIT_PRICE);
+		Payment payment = reload(base);
+		assertThat(payment.getRefundOpenedAmount()).isEqualTo(acceptedRefundSum)
+			.isLessThanOrEqualTo(payment.getApprovedAmount());
+		assertThat(refundPersistence.findAll()).hasSize(APPLE_QUANTITY);
+		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(APPLE_QUANTITY);
+		assertThat(appleStock(base)).isEqualTo(APPLE_QUANTITY);
 	}
 
 	@DisplayName("같은 품목의 마지막 잔여를 동시에 취소하면 하나만 성공해 취소수량이 주문수량을 넘지 않는다")
@@ -167,7 +187,7 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		// 사과 잔여를 1로 만든다.
 		cancel(base, "seed-apple", List.of(new OrderCancelLine(base.appleItemId(), APPLE_QUANTITY - 1)));
 
-		Race race = runConcurrently(index ->
+		Race race = runConcurrently(THREADS, index ->
 			cancel(base, "last-apple-" + index, List.of(new OrderCancelLine(base.appleItemId(), 1))));
 
 		assertThat(race.unexpected).isEmpty();
@@ -190,40 +210,30 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		// 사과 잔여도 배 잔여도 1로 만든다.
 		cancel(base, "seed-apple", List.of(new OrderCancelLine(base.appleItemId(), APPLE_QUANTITY - 1)));
 
-		Race race = runConcurrently(index -> index == 0
+		Race race = runConcurrently(THREADS, index -> index == 0
 			? cancel(base, "last-apple", List.of(new OrderCancelLine(base.appleItemId(), 1)))
 			: cancel(base, "last-pear", List.of(new OrderCancelLine(base.pearItemId(), 1))));
 
 		assertThat(race.unexpected).isEmpty();
-		assertThat(race.succeeded).isNotEmpty();
-		assertRejectedByPaymentRowContention(race);
-
-		if (race.succeeded.size() == THREADS) {
-			assertThat(orderPersistence.getOrderStatusById(base.orderId())).isEqualTo(OrderStatus.CANCELED);
-			// 마지막 잔여를 지운 요청 하나만 전이를 답으로 들고 온다.
-			assertThat(race.succeeded.values().stream()
-				.filter(result -> result.getStatus() == OrderStatus.CANCELED)
-				.count()).isEqualTo(1);
-		} else {
-			// 거절된 쪽의 잔여가 남아 주문은 결제완료를 유지한다.
-			assertThat(orderPersistence.getOrderStatusById(base.orderId())).isEqualTo(OrderStatus.PAID);
-			assertThat(orderPersistence.getCancelledQuantity(base.appleItemId()))
-				.isEqualTo(race.succeeded.containsKey(0) ? APPLE_QUANTITY : APPLE_QUANTITY - 1);
-			assertThat(orderPersistence.getCancelledQuantity(base.pearItemId()))
-				.isEqualTo(race.succeeded.containsKey(1) ? PEAR_QUANTITY : 0);
-		}
+		assertThat(race.rejected).isEmpty();
+		assertThat(race.succeeded).hasSize(THREADS);
+		assertThat(orderPersistence.getOrderStatusById(base.orderId())).isEqualTo(OrderStatus.CANCELED);
+		// 마지막 잔여를 지운 요청 하나만 전이를 답으로 들고 온다.
+		assertThat(race.succeeded.values().stream()
+			.filter(result -> result.getStatus() == OrderStatus.CANCELED)
+			.count()).isEqualTo(1);
 	}
 
 	// ── 헬퍼 ──
 
-	private Race runConcurrently(IntFunction<OrderCancelResult> request) throws InterruptedException {
-		CountDownLatch ready = new CountDownLatch(THREADS);
+	private Race runConcurrently(int threads, IntFunction<OrderCancelResult> request) throws InterruptedException {
+		CountDownLatch ready = new CountDownLatch(threads);
 		CountDownLatch start = new CountDownLatch(1);
-		CountDownLatch done = new CountDownLatch(THREADS);
+		CountDownLatch done = new CountDownLatch(threads);
 		Race race = new Race();
-		ExecutorService executor = Executors.newFixedThreadPool(THREADS);
+		ExecutorService executor = Executors.newFixedThreadPool(threads);
 
-		for (int i = 0; i < THREADS; i++) {
+		for (int i = 0; i < threads; i++) {
 			int index = i;
 			executor.submit(() -> {
 				ready.countDown();
@@ -245,11 +255,6 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		done.await();
 		executor.shutdown();
 		return race;
-	}
-
-	private void assertRejectedByPaymentRowContention(Race race) {
-		assertThat(race.rejected.values()).allSatisfy(rejection ->
-			assertThat(rejection).isInstanceOf(OptimisticLockingFailureException.class));
 	}
 
 	private OrderCancelResult cancel(BaseOrder base, String idempotencyKey, List<OrderCancelLine> lines) {

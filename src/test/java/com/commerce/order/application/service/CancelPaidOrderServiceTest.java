@@ -116,7 +116,7 @@ class CancelPaidOrderServiceTest {
 		then(increaseStockService).shouldHaveNoInteractions();
 		then(orderRepository).should(never()).save(any());
 		then(refundRepository).should(never()).save(any());
-		then(paymentRepository).should(never()).save(any());
+		then(paymentRepository).should(never()).saveChecked(any());
 	}
 
 	@DisplayName("주문이 취소로 종착했어도 같은 취소 멱등 키의 환불이 있으면 앞 결과를 돌려준다")

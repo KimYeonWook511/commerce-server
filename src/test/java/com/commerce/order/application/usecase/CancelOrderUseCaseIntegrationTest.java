@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.then;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,6 @@ import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
-import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderCancelLine;
 import com.commerce.order.domain.OrderStatus;
@@ -58,7 +56,7 @@ import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 주문 취소가 환불 사건을 만들어 결제사로 잇는 흐름을 실제 DB·실제 선점 저장소 위에서 확인한다.
+ * 주문 취소가 환불 사건을 만들어 결제사로 잇는 흐름을 실제 DB 위에서 확인한다.
  * 멱등 흡수와 응답 값 접기는 커밋 경계를 지나야 드러나므로 대역으로 대체할 수 없다.
  */
 @SpringBootTest
@@ -83,9 +81,6 @@ class CancelOrderUseCaseIntegrationTest {
 
 	@Autowired
 	private CancelOrderUseCase cancelOrderUseCase;
-
-	@Autowired
-	private OrderIdempotencyStore orderIdempotencyStore;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -235,9 +230,9 @@ class CancelOrderUseCaseIntegrationTest {
 		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("남의 결제 전 주문 번호로는 취소할 수 없고 그 주문이 있는지도, 취소 선점 자원도 드러나지 않는다")
+	@DisplayName("남의 결제 전 주문 번호로는 취소할 수 없고 그 주문이 있는지도 드러나지 않는다")
 	@Test
-	void cancel_whenInitOrderBelongsToAnotherMember_rejectsWithoutLeakingReservation() {
+	void cancel_whenInitOrderBelongsToAnotherMember_rejectsWithoutLeakingOrder() {
 		Member owner = memberPersistence.save(member("init-owner"));
 		Product product = productPersistence.save(product());
 		Order order = Order.create(owner.getId());
@@ -255,10 +250,6 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThat(refundPersistence.findAll()).isEmpty();
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
-		// 실패한 요청도 끝에서 선점을 풀어, 요청 전후로 같은 키를 다시 선점할 수 있다.
-		boolean reservedAgain = orderIdempotencyStore.reserveCancel(saved.getId(), idempotencyKey, Duration.ofSeconds(60));
-		assertThat(reservedAgain).isTrue();
-		orderIdempotencyStore.clearCancel(saved.getId(), idempotencyKey);
 	}
 
 	@DisplayName("결제 결과를 모르는 결제가 걸린 주문은 취소할 수 없고 환불도 생기지 않는다")
@@ -428,7 +419,7 @@ class CancelOrderUseCaseIntegrationTest {
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
 				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
-		// 첫 요청이 끝에서 선점을 풀어 두므로 두 번째 요청도 "처리 중"이 아니라 같은 거부를 받는다.
+		// 거부된 요청은 아무것도 남기지 않아 두 번째 요청도 같은 거부를 받는다.
 		assertThatThrownBy(() ->
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), idempotencyKey, List.of()))
 			.isInstanceOf(OrderException.class)

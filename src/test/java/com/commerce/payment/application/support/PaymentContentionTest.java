@@ -13,11 +13,12 @@ import org.springframework.dao.PessimisticLockingFailureException;
 
 import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CustomException;
+import com.commerce.common.retry.ContentionRetry;
 import com.commerce.payment.domain.exception.DuplicatePaymentAttemptException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 
-class ContentionRetryTest {
+class PaymentContentionTest {
 
 	private final ContentionRetry contentionRetry = new ContentionRetry();
 
@@ -31,7 +32,7 @@ class ContentionRetryTest {
 			default -> "won";
 		};
 
-		assertThat(contentionRetry.run("test", attempt)).isEqualTo("won");
+		assertThat(run(attempt)).isEqualTo("won");
 		assertThat(calls).hasValue(3);
 	}
 
@@ -46,7 +47,7 @@ class ContentionRetryTest {
 			return "won";
 		};
 
-		assertThat(contentionRetry.run("test", attempt)).isEqualTo("won");
+		assertThat(run(attempt)).isEqualTo("won");
 		assertThat(calls).hasValue(2);
 	}
 
@@ -62,7 +63,7 @@ class ContentionRetryTest {
 			throw last;
 		};
 
-		assertThatThrownBy(() -> contentionRetry.run("test", attempt))
+		assertThatThrownBy(() -> run(attempt))
 			.isInstanceOfSatisfying(CustomException.class, ex -> {
 				assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INTERNAL_ERROR);
 				assertThat(ex.getCause()).isSameAs(last);
@@ -76,11 +77,11 @@ class ContentionRetryTest {
 		AtomicInteger deadlockCalls = new AtomicInteger();
 		AtomicInteger lockWaitCalls = new AtomicInteger();
 
-		assertThatThrownBy(() -> contentionRetry.run("test", () -> {
+		assertThatThrownBy(() -> run(() -> {
 			deadlockCalls.incrementAndGet();
 			throw new PessimisticLockingFailureException("deadlock");
 		})).isInstanceOf(PessimisticLockingFailureException.class);
-		assertThatThrownBy(() -> contentionRetry.run("test", () -> {
+		assertThatThrownBy(() -> run(() -> {
 			lockWaitCalls.incrementAndGet();
 			throw new CannotAcquireLockException("lock wait timeout");
 		})).isInstanceOf(CannotAcquireLockException.class);
@@ -94,12 +95,16 @@ class ContentionRetryTest {
 	void run_whenBusinessRejection_doesNotRetry() {
 		AtomicInteger calls = new AtomicInteger();
 
-		assertThatThrownBy(() -> contentionRetry.run("test", () -> {
+		assertThatThrownBy(() -> run(() -> {
 			calls.incrementAndGet();
 			throw new PaymentException(PaymentErrorCode.PAYMENT_RESULT_PENDING);
 		})).isInstanceOfSatisfying(PaymentException.class,
 			ex -> assertThat(ex.getErrorCode()).isEqualTo(PaymentErrorCode.PAYMENT_RESULT_PENDING));
 
 		assertThat(calls).hasValue(1);
+	}
+
+	private String run(Supplier<String> attempt) {
+		return contentionRetry.run("test", attempt, PaymentContention::isLoss, PaymentContention::exhausted);
 	}
 }
