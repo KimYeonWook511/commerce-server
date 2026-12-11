@@ -36,6 +36,7 @@ import com.commerce.order.infrastructure.OrderIdempotencyStoreUnavailableExcepti
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,7 +61,7 @@ class OrderCancelUseCaseTest {
 		ReflectionTestUtils.setField(cancelOrderUseCase, "idempotencyTtlSeconds", 60L);
 	}
 
-	@DisplayName("결제된 주문을 취소하면 환불을 접수만 하고 처리 중으로 답한다")
+	@DisplayName("결제된 주문을 취소하면 환불을 접수만 하고 진행 중으로 답한다")
 	@Test
 	void cancel_whenPaid_answersRefundInProgress() {
 		givenPaidOrderCanceled();
@@ -68,12 +69,12 @@ class OrderCancelUseCaseTest {
 		OrderCancelResult result = cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
 
 		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
-		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.IN_PROGRESS);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.PENDING);
 		assertThat(result.getRefundedAmount()).isEqualTo(APPROVED_AMOUNT);
 		assertThat(result.getRemainingAmount()).isZero();
 	}
 
-	@DisplayName("같은 요청 키의 환불이 이미 있으면 앞 결과를 돌려준다")
+	@DisplayName("같은 취소 멱등 키의 환불이 이미 있으면 앞 결과를 돌려준다")
 	@Test
 	void cancel_whenTransactionReplaysPreviousRefund_returnsPreviousResult() {
 		givenReserved();
@@ -83,7 +84,7 @@ class OrderCancelUseCaseTest {
 		OrderCancelResult result = cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
 
 		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
-		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.IN_PROGRESS);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.PENDING);
 		assertThat(result.getRefundedAmount()).isEqualTo(APPROVED_AMOUNT);
 	}
 
@@ -104,12 +105,30 @@ class OrderCancelUseCaseTest {
 	void cancel_whenCancelPaidOrderServiceRejects_propagatesTheRejection() {
 		givenReserved();
 		given(cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
-			.willThrow(new OrderException(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+			.willThrow(new OrderException(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThatThrownBy(() -> cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
+	}
+
+	@DisplayName("결제사 취소로 완료된 환불이면 완료로, 사람이 처리하는 환불이면 진행 중으로 답한다")
+	@Test
+	void cancel_whenRefundStatusVaries_answersOnlyPendingOrSucceeded() {
+		givenReserved();
+		CancelPaidOrderResult succeeded = replayedResult(OrderStatus.CANCELED);
+		ReflectionTestUtils.setField(succeeded.refund(), "status", RefundStatus.SUCCEEDED);
+		given(cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
+			.willReturn(succeeded);
+
+		assertThat(cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()).getRefundStatus())
+			.isEqualTo(OrderCancelRefundStatus.SUCCEEDED);
+
+		ReflectionTestUtils.setField(succeeded.refund(), "status", RefundStatus.MANUAL_REVIEW);
+
+		assertThat(cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()).getRefundStatus())
+			.isEqualTo(OrderCancelRefundStatus.PENDING);
 	}
 
 	@DisplayName("멱등키가 없으면 요청 형식 검증으로 거절한다")
@@ -168,7 +187,7 @@ class OrderCancelUseCaseTest {
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
 
-		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.IN_PROGRESS);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.PENDING);
 		then(orderIdempotencyStore).should(never()).clearCancel(anyLong(), anyString());
 	}
 

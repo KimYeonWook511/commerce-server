@@ -46,8 +46,6 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.RefundStatus;
-import com.commerce.payment.domain.exception.PaymentErrorCode;
-import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -141,7 +139,7 @@ class CancelOrderUseCaseIntegrationTest {
 			fixture.memberId(), fixture.orderId(), "cancel-key-1", List.of());
 
 		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
-		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.IN_PROGRESS);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.PENDING);
 		assertThat(result.getRefundedAmount()).isEqualTo(UNIT_PRICE);
 		assertThat(result.getRemainingAmount()).isZero();
 
@@ -189,7 +187,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(fixture.memberId(), fixture.orderId(), "another-cancel-key", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(stockPersistence.findByProductId(fixture.productId()).orElseThrow().getQuantity())
@@ -209,7 +207,9 @@ class CancelOrderUseCaseIntegrationTest {
 		// 취소 멱등 키는 같은 회원 안에서 하나의 취소를 가리키므로, 다른 주문에 쓰면 새 취소로 받지 않는다.
 		assertThatThrownBy(() -> cancelOrderUseCase.cancel(
 			second.memberId(), second.orderId(), "shared-cancel-key", List.of()))
-			.isInstanceOf(OrderException.class);
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(firstResult.getOrderId()).isEqualTo(first.orderId());
 		assertThat(refundPersistence.findAll()).hasSize(1);
@@ -321,7 +321,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-7", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(stockPersistence.findByProductId(product.getId()).orElseThrow().getQuantity()).isZero();
@@ -348,7 +348,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-inprogress", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(paymentPersistence.findById(savedPayment.getId()).orElseThrow().getStatus())
@@ -377,7 +377,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-closed", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(refundPersistence.findAll()).isEmpty();
@@ -406,7 +406,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-unknown-init", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(refundPersistence.findAll()).isEmpty();
@@ -427,13 +427,13 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), idempotencyKey, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 		// 첫 요청이 끝에서 선점을 풀어 두므로 두 번째 요청도 "처리 중"이 아니라 같은 거부를 받는다.
 		assertThatThrownBy(() ->
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), idempotencyKey, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(stockPersistence.findByProductId(product.getId()).orElseThrow().getQuantity()).isZero();
@@ -565,9 +565,9 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThatThrownBy(() ->
 			cancel(base, "partial-key-8", List.of(new OrderCancelLine(base.pearItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isZero();
@@ -583,9 +583,9 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThatThrownBy(() ->
 			cancel(base, "partial-key-9", List.of(new OrderCancelLine(base.pearItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isZero();
@@ -602,9 +602,9 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThatThrownBy(() ->
 			cancel(base, "legacy-key", List.of(new OrderCancelLine(base.appleItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		OrderCancelResult replayed = cancel(base, "legacy-key", List.of());
 

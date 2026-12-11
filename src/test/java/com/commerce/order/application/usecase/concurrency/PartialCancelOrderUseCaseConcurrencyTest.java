@@ -177,7 +177,7 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		assertThat(race.rejected.values()).allSatisfy(rejection -> assertThat(rejection)
 			.isInstanceOf(OrderException.class)
 			.extracting(ex -> ((OrderException) ex).getErrorCode())
-			.isEqualTo(OrderErrorCode.ORDER_CANCEL_QUANTITY_EXCEEDED));
+			.isEqualTo(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED));
 		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(APPLE_QUANTITY);
 		assertThat(appleStock(base)).isEqualTo(APPLE_QUANTITY);
 		assertThat(refundPersistence.findAll()).hasSize(2);

@@ -74,20 +74,27 @@ class RefundRepositoryAdapterIntegrationTest {
 		return Refund.open(paymentId, null, newRefundKey(), RefundRequester.SYSTEM, reason.name(), 10_000, reason);
 	}
 
-	@DisplayName("다른 회원이 다른 결제에 같은 취소 멱등 키를 쓰면 각각 만들어진다")
+	@DisplayName("다른 회원이 다른 결제에 같은 취소 멱등 키를 쓰면 각각 만들어지고 회원마다 자기 환불을 찾는다")
 	@Test
 	void save_whenSameIdempotencyKeyOnDifferentMembers_createsBoth() {
-		long firstPaymentId = ++nextPaymentId;
-		long secondPaymentId = ++nextPaymentId;
+		long firstMemberId = ++nextMemberId;
+		long secondMemberId = ++nextMemberId;
 
-		Refund first = refundRepository.save(openedRefund(firstPaymentId, RefundRequester.MEMBER, "IDEM-shared"));
-		Refund second = refundRepository.save(openedRefund(secondPaymentId, RefundRequester.MEMBER, "IDEM-shared"));
+		Refund first = refundRepository.save(memberRefund(++nextPaymentId, firstMemberId, "IDEM-shared"));
+		Refund second = refundRepository.save(memberRefund(++nextPaymentId, secondMemberId, "IDEM-shared"));
 
 		assertThat(first.getId()).isNotEqualTo(second.getId());
-		assertThat(refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			firstPaymentId, RefundRequester.MEMBER, "IDEM-shared")).contains(first);
-		assertThat(refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			secondPaymentId, RefundRequester.MEMBER, "IDEM-shared")).contains(second);
+		assertThat(refundRepository.findMemberRefund(firstMemberId, "IDEM-shared")).contains(first);
+		assertThat(refundRepository.findMemberRefund(secondMemberId, "IDEM-shared")).contains(second);
+	}
+
+	@DisplayName("시스템 환불은 사유 값과 같은 취소 멱등 키로 회원 환불을 찾을 때 걸리지 않는다")
+	@Test
+	void findMemberRefund_whenOnlySystemRefundHasKey_returnsEmpty() {
+		long memberId = ++nextMemberId;
+		refundRepository.save(systemRefund(++nextPaymentId, RefundReason.ORDER_NOT_INIT));
+
+		assertThat(refundRepository.findMemberRefund(memberId, RefundReason.ORDER_NOT_INIT.name())).isEmpty();
 	}
 
 	@DisplayName("같은 회원이 다른 결제에 같은 취소 멱등 키로 회원 취소를 열면 DB 제약이 막고 도메인 예외로 옮겨진다")

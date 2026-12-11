@@ -11,8 +11,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 
@@ -88,7 +86,7 @@ class OrderCancellationTest {
 		assertThatThrownBy(() -> order.planCancellation(List.of(new OrderCancelLine(APPLE_ITEM_ID, 3))))
 			.isInstanceOf(OrderException.class)
 			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_QUANTITY_EXCEEDED));
+				.isEqualTo(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED));
 		assertThat(appleItem(order).getCancelledQuantity()).isEqualTo(1);
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
 	}
@@ -107,7 +105,7 @@ class OrderCancellationTest {
 		)))
 			.isInstanceOf(OrderException.class)
 			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_QUANTITY_EXCEEDED));
+				.isEqualTo(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED));
 		assertThat(appleItem(order).getCancelledQuantity()).isEqualTo(1);
 		assertThat(pearItem(order).getCancelledQuantity()).isZero();
 	}
@@ -130,34 +128,49 @@ class OrderCancellationTest {
 		assertThat(appleItem(order).getCancelledQuantity()).isEqualTo(1);
 	}
 
-	@DisplayName("이 주문에 없는 품목 식별자를 요청하면 잘못된 요청으로 거절된다")
+	@DisplayName("이 주문에 없는 품목 식별자를 요청하면 잘못된 취소 줄로 거절된다")
 	@Test
-	void planCancellation_whenOrderItemNotInOrder_throwInvalidRequest() {
+	void planCancellation_whenOrderItemNotInOrder_throwItemsInvalid() {
 		// Given
 		Order order = paidOrder();
 
 		// When & Then
-		assertThatThrownBy(() -> order.planCancellation(List.of(new OrderCancelLine(999L, 1))))
-			.isInstanceOf(CommonException.class)
-			.satisfies(exception -> assertThat(((CommonException)exception).getErrorCode())
-				.isEqualTo(CommonErrorCode.INVALID_REQUEST));
+		assertItemsInvalid(order, List.of(new OrderCancelLine(999L, 1)));
 		assertThat(appleItem(order).getCancelledQuantity()).isZero();
 	}
 
-	@DisplayName("수량이 0이거나 음수면 잘못된 요청으로 거절된다")
+	@DisplayName("수량이 0이거나 음수면 잘못된 취소 줄로 거절된다")
 	@Test
-	void planCancellation_whenQuantityNotPositive_throwInvalidRequest() {
+	void planCancellation_whenQuantityNotPositive_throwItemsInvalid() {
 		// Given
 		Order order = paidOrder();
 
 		// When & Then
-		assertThatThrownBy(() -> order.planCancellation(List.of(new OrderCancelLine(APPLE_ITEM_ID, 0))))
-			.isInstanceOf(CommonException.class)
-			.satisfies(exception -> assertThat(((CommonException)exception).getErrorCode())
-				.isEqualTo(CommonErrorCode.INVALID_REQUEST));
-		assertThatThrownBy(() -> order.planCancellation(List.of(new OrderCancelLine(APPLE_ITEM_ID, -1))))
-			.isInstanceOf(CommonException.class);
+		assertItemsInvalid(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 0)));
+		assertItemsInvalid(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, -1)));
 		assertThat(appleItem(order).getCancelledQuantity()).isZero();
+	}
+
+	@DisplayName("같은 품목이 두 줄로 오면 합치지 않고 잘못된 취소 줄로 거절된다")
+	@Test
+	void planCancellation_whenSameItemAppearsTwice_throwItemsInvalid() {
+		// Given
+		Order order = paidOrder();
+
+		// When & Then
+		assertItemsInvalid(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 1), new OrderCancelLine(APPLE_ITEM_ID, 1)));
+		assertThat(appleItem(order).getCancelledQuantity()).isZero();
+	}
+
+	@DisplayName("잘못된 줄과 남은 수량을 넘는 줄이 함께 오면 줄 순서와 상관없이 잘못된 취소 줄로 거절된다")
+	@Test
+	void planCancellation_whenInvalidLineFollowsExceedingLine_throwItemsInvalid() {
+		// Given
+		Order order = paidOrder();
+
+		// When & Then
+		assertItemsInvalid(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 4), new OrderCancelLine(PEAR_ITEM_ID, 0)));
+		assertItemsInvalid(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 4), new OrderCancelLine(999L, 1)));
 	}
 
 	@DisplayName("빈 목록을 넘기면 이미 다 취소된 품목은 빠지고 남은 품목만 취소 대상이 된다")
@@ -180,7 +193,7 @@ class OrderCancellationTest {
 
 	@DisplayName("잔여가 하나도 없는 주문에 빈 목록을 넘기면 취소 대상이 없어 거절된다")
 	@Test
-	void planCancellation_whenNothingRemains_throwCancelNotAllowed() {
+	void planCancellation_whenNothingRemains_throwNotCancellable() {
 		// Given
 		Order order = paidOrder();
 		cancel(order, List.of(
@@ -192,7 +205,7 @@ class OrderCancellationTest {
 		assertThatThrownBy(() -> order.planCancellation(List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
 		assertThat(appleItem(order).getCancelledQuantity()).isEqualTo(3);
 	}
@@ -324,26 +337,53 @@ class OrderCancellationTest {
 		))).isFalse();
 	}
 
-	@DisplayName("요청 줄이 비어 있으면 대조하지 않고 같은 요청으로 본다")
+	@DisplayName("품목을 고르지 않은 앞 요청에 다시 고르지 않은 요청이 오면 같은 요청으로 본다")
 	@Test
-	void matchesCancellation_whenRequestedLinesEmpty_returnTrue() {
+	void matchesCancellation_whenBothNotSelected_returnTrue() {
 		// Given
 		Order order = paidOrder();
-		cancel(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 2)), REFUND_ID);
+		cancel(order, List.of(), REFUND_ID);
 
 		// When & Then
 		assertThat(order.matchesCancellation(REFUND_ID, List.of())).isTrue();
 		assertThat(order.matchesCancellation(REFUND_ID, null)).isTrue();
 	}
 
-	@DisplayName("취소 품목 내역이 없는 환불에 품목 목록을 대조하면 다른 요청으로 본다")
+	@DisplayName("품목을 고르지 않은 앞 요청에 같은 품목을 모두 고른 요청이 오면 다른 요청으로 본다")
 	@Test
-	void matchesCancellation_whenRefundHasNoRecord_returnFalse() {
+	void matchesCancellation_whenPreviousNotSelectedAndRequestSelectsSameLines_returnFalse() {
+		// Given
+		Order order = paidOrder();
+		cancel(order, List.of(), REFUND_ID);
+
+		// When & Then
+		assertThat(order.matchesCancellation(REFUND_ID, List.of(
+			new OrderCancelLine(APPLE_ITEM_ID, 3),
+			new OrderCancelLine(PEAR_ITEM_ID, 1)
+		))).isFalse();
+	}
+
+	@DisplayName("품목을 고른 앞 요청에 고르지 않은 요청이 오면 다른 요청으로 본다")
+	@Test
+	void matchesCancellation_whenPreviousSelectedAndRequestNotSelected_returnFalse() {
+		// Given
+		Order order = paidOrder();
+		cancel(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 3), new OrderCancelLine(PEAR_ITEM_ID, 1)), REFUND_ID);
+
+		// When & Then
+		assertThat(order.matchesCancellation(REFUND_ID, List.of())).isFalse();
+		assertThat(order.matchesCancellation(REFUND_ID, null)).isFalse();
+	}
+
+	@DisplayName("취소 품목 내역이 없는 환불은 품목을 고르지 않은 요청으로 대조한다")
+	@Test
+	void matchesCancellation_whenRefundHasNoRecord_matchOnlyNotSelected() {
 		// Given: 취소 품목 내역을 남기기 전에 열린 환불이라 무엇을 취소했는지 알 수 없다
 		Order order = paidOrder();
 
 		// When & Then
 		assertThat(order.matchesCancellation(REFUND_ID, List.of(new OrderCancelLine(APPLE_ITEM_ID, 1)))).isFalse();
+		assertThat(order.matchesCancellation(REFUND_ID, List.of())).isTrue();
 	}
 
 	@DisplayName("다른 환불의 내역은 이 환불의 대조 대상이 아니다")
@@ -357,6 +397,13 @@ class OrderCancellationTest {
 		// When & Then
 		assertThat(order.matchesCancellation(REFUND_ID, List.of(new OrderCancelLine(APPLE_ITEM_ID, 1)))).isTrue();
 		assertThat(order.matchesCancellation(REFUND_ID, List.of(new OrderCancelLine(PEAR_ITEM_ID, 1)))).isFalse();
+	}
+
+	private void assertItemsInvalid(Order order, List<OrderCancelLine> lines) {
+		assertThatThrownBy(() -> order.planCancellation(lines))
+			.isInstanceOf(OrderException.class)
+			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_ITEMS_INVALID));
 	}
 
 	private void cancel(Order order, List<OrderCancelLine> lines, long refundId) {
