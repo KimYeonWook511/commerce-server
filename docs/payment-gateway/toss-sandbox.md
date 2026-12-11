@@ -14,6 +14,7 @@
 | 2차 | 2026-12-01 21:32~22:43 | 토스페이 | [2026-12-01-second.jsonl](toss-sandbox/2026-12-01-second.jsonl) (442건) |
 | 3차 | 2026-12-01 22:53~22:54 | 토스페이 | [2026-12-01-third.jsonl](toss-sandbox/2026-12-01-third.jsonl) (18건) |
 | 4차 | 2026-12-01 23:10~12-02 00:20 | 토스페이, 카드 | [2026-12-01-fourth.jsonl](toss-sandbox/2026-12-01-fourth.jsonl) (1,510건) |
+| 5차 | 2026-12-04 18:28~18:47 | 카드, 토스페이 | [2026-12-04-fifth.jsonl](toss-sandbox/2026-12-04-fifth.jsonl) (40건) |
 
 - **조건**: 결제창형 연동 키(`test_gck`·`test_gsk`로 시작하는 키), 상점 `mId`는 `tgen_docs`. 여러 사람이 함께 쓰는 상점으로 보인다. 상점관리자는 보지 못해 API 응답으로만 확인했다.
 - **부른 API**: 조회 `GET /v1/payments/{paymentKey}`와 `GET /v1/payments/orders/{orderId}`, 승인 요청 `POST /v1/payments/confirm`, 취소 `POST /v1/payments/{paymentKey}/cancel`, 거래 조회 `GET /v1/transactions`. 이 문서에서 '조회'는 따로 적지 않으면 결제 키로 조회한 것이다.
@@ -26,7 +27,7 @@
 
 ## 토스 문서가 말하는 것
 
-2026-12-01에 본 문서다.
+2026-12-01에 본 문서다. 5차에 더한 줄은 2026-12-04에 봤다.
 
 | 내용 | 문서의 말 | 출처 |
 | --- | --- | --- |
@@ -36,6 +37,9 @@
 | `PROVIDER_ERROR` | "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해주세요." | [API 에러 코드](https://docs.tosspayments.com/reference/error-codes) |
 | `EXPIRED_PAYMENT` | 에러 코드 문서에 없다 | [API 에러 코드](https://docs.tosspayments.com/reference/error-codes) |
 | 300자를 넘는 멱등키 | 400 `INVALID_IDEMPOTENCY_KEY` | [인증 및 기타 헤더 설정](https://docs.tosspayments.com/reference/using-api/authorization)의 멱등키 헤더 |
+| 같은 멱등키 | "같은 요청이 두 번 일어나도 실제로 요청이 이루어지지 않고 첫 번째 요청 응답과 같은 응답을 보내줍니다." 오류 응답도 그렇게 돌려주는지는 적혀 있지 않다 | [인증 및 기타 헤더 설정](https://docs.tosspayments.com/reference/using-api/authorization)의 멱등키 헤더 |
+| 오류 뒤 멱등키 바꾸기 | "멱등한 요청에서 에러가 반환되었을 때 멱등키를 변경해서 동일한 요청을 재시도하는 것은 위험이 있습니다. 정확한 오류 원인을 토스페이먼츠로부터 확인한 다음에 다시 요청을 보내주세요." | [인증 및 기타 헤더 설정](https://docs.tosspayments.com/reference/using-api/authorization)의 멱등키 헤더 |
+| `TossPayments-Test-Code` 헤더 | "토스페이먼츠에서 일어나는 모든 에러를 테스트 환경에서도 라이브 환경과 똑같이 재현할 수 있어요." 라이브 키로 부르면 무시된다 | [환경 설정하기](https://docs.tosspayments.com/guides/v2/get-started/environment)의 테스트 환경에서 에러 재현하기 |
 
 ## 문서와 다르게 나온 것
 
@@ -187,7 +191,42 @@
 | 3 | 같은 멱등키로 다시 | ✅ 200, 2와 같은 응답 |
 | 4 | 조회 | `CANCELED`, 잔액 0 |
 
+5차에 카드와 토스페이로 1번씩 다시 쟀고 같았다. 같은 멱등키로 다시 보낸 응답은 55~67ms에 왔다(처음은 0.6~1초).
+
 없는 결제 키로 취소하면 ❌ 404 `NOT_FOUND_PAYMENT`, 틀린 시크릿 키는 ❌ 401 `UNAUTHORIZED_KEY`다.
+
+### 취소 응답과 조회의 `cancels[]`
+
+5차. 전액 취소(카드·토스페이 1건씩)와 카드 1건을 300원·300원·400원으로 나눠 취소한 것이다. 취소마다 `cancelReason`에 `구매자 주문 취소 [R-…]`를, `cancelRequestId`에 같은 `R-…`을 실어 보냈다.
+
+| 값 | 잰 결과 |
+| --- | --- |
+| `cancels[]` | 취소 응답과 조회 모두 그 결제의 지난 취소를 전부 시간순으로 담는다. 세 번째 부분취소의 응답에 첫째·둘째·셋째가 다 있다 |
+| `cancelReason` | 보낸 그대로 돌아온다(대괄호 포함) |
+| `cancelRequestId` | 보냈지만 응답과 조회 모두 `null`이다 |
+| `transactionKey` | 취소마다 다르다. 결제의 `lastTransactionKey`는 가장 최근 취소의 것이다 |
+| `refundableAmount` | 그 취소 직후 남은 금액이다(700원, 400원, 0원) |
+| `cancelStatus` | `DONE` |
+| `canceledAt` | 초 단위, `+09:00` |
+| `receiptKey` | 없다 |
+| 그 밖의 칸 | `cardDiscountAmount`, `easyPayDiscountAmount`, `taxExemptionAmount`, `taxFreeAmount`, `transferDiscountAmount` |
+
+### 오류로 거절된 취소를 같은 멱등키로 다시 보낸다
+
+5차. 카드 1건(1,000원)에 300원씩 보냈다. 오류는 `TossPayments-Test-Code` 헤더로 만들었고, 다시 보낼 때는 헤더를 뺐다. '때'는 그 멱등키의 첫 거절부터다.
+
+| 순서 | 한 것 | 때 | 응답 | 그 뒤 남은 금액 |
+| --- | --- | --- | --- | --- |
+| 1 | K6, 헤더 `FAILED_INTERNAL_SYSTEM_PROCESSING` | | ❌ 500 "내부 시스템 처리 작업이 실패했습니다. 잠시 후 다시 시도해주세요." | 1,000원 |
+| 2 | K6, 헤더 없이 | 2초 | ❌ 500, 1과 같은 응답 | 1,000원 |
+| 3 | K7, 헤더 `FORBIDDEN_CONSECUTIVE_REQUEST` | | ❌ 403 "반복적인 요청은 허용되지 않습니다. 잠시 후 다시 시도해주세요." | 1,000원 |
+| 4 | K7, 헤더 없이 | 2초 | ❌ 403, 3과 같은 응답 | 1,000원 |
+| 5 | 새 멱등키 K8 | | ✅ 200 `PARTIAL_CANCELED`, `cancels[]`에 K8 하나 | 700원 |
+| 6 | K6·K7, 헤더 없이 | 1분 20~24초 | ❌ 500·403, 처음과 같은 응답 | 700원 |
+| 7 | K6·K7, 헤더 없이 | 5분 21~24초 | ❌ 500·403, 처음과 같은 응답 | 700원 |
+| 8 | 새 멱등키로 남은 700원 | | ✅ 200 `PARTIAL_CANCELED` | 0원 |
+
+헤더 없이 보낸 2·4·6·7도 처음 오류가 그대로 돌아왔고, 매번 이어서 조회한 `cancels[]`에 K6·K7의 취소는 없었다. 헤더로 만든 응답은 결제사가 실제로 장애가 난 것이 아니다.
 
 ## `orderId`로 조회하거나 거래를 조회할 때
 
@@ -322,7 +361,7 @@ na1~na5의 승인 요청은 인증 뒤 0.2~2.4초에 보냈다. ra2-1은 카드�
 - **가상계좌**: 이 키의 결제창에 없다.
 - **실제 카드사 거절, 결제사의 5xx·시간 초과, 중간에서 끊긴 연결**: 헤더로 만든 응답과 클라이언트가 소켓을 닫은 것만 쟀다.
 - **즉시 할인이 붙은 승인**: 퀵계좌이체에 할인 안내가 있었지만 잰 결제에는 붙지 않았다(`discount` 없음).
-- **일시적으로 거절된 취소**를 같은 멱등키로 다시 보내는 것
+- **일시적으로 거절된 취소를 5분 넘게 지나** 같은 멱등키로 다시 보내는 것: 5차에서 헤더로 만든 거절을 5분 24초까지 쟀다
 - **한 번에 전액 취소된 결제(`CANCELED`)를 새 멱등키로 다시 취소**하는 것
 - **승인이 조회에 보이기까지 걸리는 시간의 상한**
 - **드문 경우**: 건수가 적다. 늦은 승인은 시각마다 1~3건, 끊은 시간마다 2건이다.
@@ -334,6 +373,7 @@ na1~na5의 승인 요청은 인증 뒤 0.2~2.4초에 보냈다. ra2-1은 카드�
 - **1차**: 호출마다 요청과 응답을 적었다. 결제 키·`orderId`·멱등키는 `P1`·`O1`·`K1`처럼 바꿨고, 같은 이름은 같은 값이다. 응답은 쓸 것만 골라 담았고, 카드 번호·`secret`·영수증 주소·거래 키는 뺐다. `has_card`처럼 `has_`로 시작하는 것은 그 값이 있었는지만 적은 것이다. `label`의 `추가: 승인된 결제를 orderId로 조회`는 나눠서 전액 취소된 뒤의 조회다. `F …입금 전 취소`는 처음에 가상계좌를 재려고 붙인 이름이고 실제 결제수단은 `response.method`를 본다.
 - **2차**: `order_match`는 응답의 `orderId`가 보낸 것과 같은지, `total`은 `totalAmount`, `balance`는 `balanceAmount`, `failure`는 `failure.code`다. 동시 조회의 `started_ms`는 그 조회를 시작한 때, `ms`는 응답까지 걸린 시간이다.
 - **3차**: 2차와 같은 모양이다. `what`이 `orderId 조회`로 시작하는 것만 `orderId`로 조회한 것이다.
+- **5차**: 1차처럼 호출마다 요청과 응답을 적었다. 결제 키·`orderId`·멱등키·거래 키는 `P1`·`O1`·`K1`·`T1`처럼 바꿨고, 같은 이름은 같은 값이다. `sent.testCode`는 `TossPayments-Test-Code` 헤더 값, `cancels[].other_fields`는 그 취소 항목에 더 있던 칸의 이름이다.
 - **4차**: 2차와 같은 모양에 더해, `pay`는 측정한 사람이 인증 때 고른 결제수단, `elapsed_from_auth`는 인증부터 승인을 보낸 때까지의 초, `sent_amount`는 승인 요청에 보낸 금액, `header`는 `TossPayments-Test-Code` 헤더 값, `failure_message`는 `failure.message`다. `H`는 1차의 H를 다시 조회한 것이고 `rejected_at`은 1차에서 그 승인이 거절된 때다.
 
 ## 다시 재는 법
