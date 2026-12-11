@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.domain.Order;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
@@ -119,6 +121,12 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
+	}
+
+	@BeforeEach
+	void setUpPg() {
+		// 받아들인 취소의 환불을 바로 보내므로 결제사가 답하게 한다. 이 테스트가 보는 경합과는 상관없다.
+		FakePaymentGateway.delegatedFrom(paymentGatewayPort);
 	}
 
 	@AfterEach

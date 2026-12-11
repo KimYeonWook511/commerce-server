@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -105,6 +106,20 @@ class SlackNotificationAdapterTest {
 		List<ReceivedRequest> received = reconcileBacklog.received();
 		assertThat(received).hasSize(1);
 		assertThat(onlyText(received.get(0).body())).contains("결제 대사", "501", "500");
+		assertNoLogContainsSecret();
+	}
+
+	@DisplayName("결제사 인증 실패 알림은 수동 검토 키의 주소로 결제사 코드와 처음 받은 시각을 담아 나간다")
+	@Test
+	void notifyPgAuthFailure_sendsCodeAndFirstFailedAtToManualReviewWebhook() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyPgAuthFailure("UNAUTHORIZED_KEY", LocalDateTime.of(2026, 12, 11, 9, 30));
+
+		assertThat(reconcileBacklog.received()).isEmpty();
+		List<ReceivedRequest> received = manualReview.received();
+		assertThat(received).hasSize(1);
+		assertThat(onlyText(received.get(0).body())).contains("UNAUTHORIZED_KEY", "2026-12-11T09:30");
 		assertNoLogContainsSecret();
 	}
 

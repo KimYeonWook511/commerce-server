@@ -2,12 +2,17 @@ package com.commerce.order.presentation.http;
 
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -42,11 +47,23 @@ import com.commerce.member.infrastructure.persistence.support.MemberPersistenceT
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.payment.application.port.FakePaymentGateway;
+import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
+import com.commerce.payment.application.port.FakePaymentGateway.FakePgCancel;
+import com.commerce.payment.application.port.FakePgCallGuard;
+import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
+import com.commerce.payment.application.port.PgCallGuard;
+import com.commerce.payment.application.support.PgAuthFailureAlert;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PgApproval;
+import com.commerce.payment.domain.PgCancelAnswer;
+import com.commerce.payment.domain.PgMethod;
 import com.commerce.payment.domain.Refund;
+import com.commerce.payment.domain.RefundPendingAnswer;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -64,7 +81,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 취소 API를 실제 DB 위에서 HTTP로 보내 계약의 판정 순서·오류 코드·응답 값을 본다. 거부된 요청이 주문·재고·환불을
  * 바꾸지 않는지는 그 커밋 경계를 지나야 드러나므로 대역으로 대신하지 않는다.
  *
- * <p>기준 주문은 1만원 사과 3개와 2만원 배 1개로 5만원을 결제한 주문이고 두 상품의 재고는 0이다.
+ * <p>기준 주문은 1만원 사과 3개와 2만원 배 1개로 5만원을 결제한 주문이고 두 상품의 재고는 0이다. 결제사는 테스트용
+ * 결제사가 맡고, 결제사 상점관리자의 취소 내역은 그 결제사가 쌓은 취소 내역으로 본다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -96,6 +114,19 @@ class OrderCancelApiIntegrationTest {
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
+
+	@MockitoBean
+	private PgCallGuard pgCallGuard;
+
+	@MockitoBean
+	private NotificationPort notificationPort;
+
+	@Autowired
+	private PgAuthFailureAlert pgAuthFailureAlert;
+
+	private FakePaymentGateway pg;
+
+	private FakePgCallGuard circuit;
 
 	@MockitoSpyBean
 	private TokenValidator tokenValidator;
@@ -133,6 +164,14 @@ class OrderCancelApiIntegrationTest {
 	}
 
 	@BeforeEach
+	void setUpPg() {
+		pg = FakePaymentGateway.delegatedFrom(paymentGatewayPort);
+		circuit = FakePgCallGuard.delegatedFrom(pgCallGuard);
+		// 앞 테스트가 남긴 인증 실패 이어짐을 끝낸다.
+		pgAuthFailureAlert.onAuthPassed();
+	}
+
+	@BeforeEach
 	void authenticateByToken() {
 		// 토큰 "member-<회원 번호>"를 그 회원의 로그인으로 받는다.
 		willAnswer(invocation -> new AuthenticationContext(
@@ -150,6 +189,88 @@ class OrderCancelApiIntegrationTest {
 
 	// ── 받아들인 취소 ─────────────────────────────────────────────
 
+	@DisplayName("카드로 결제한 주문을 품목을 고르지 않고 취소하면 환불 완료와 승인 금액 전부를 받고 결제사에서 전액 취소돼 있다")
+	@Test
+	void cancel_whenCardOrderFullyCanceled_answersSucceededAndPgCanceledAll() throws Exception {
+		BaseOrder base = baseOrder();
+
+		JsonNode data = accepted(base.memberId(), base.orderId(), "full-card", null);
+
+		assertFullyRefunded(base, data);
+	}
+
+	@DisplayName("간편결제로 결제한 주문을 품목을 고르지 않고 취소해도 환불 완료와 승인 금액 전부를 받고 결제사에서 전액 취소돼 있다")
+	@Test
+	void cancel_whenEasyPayOrderFullyCanceled_answersSucceededAndPgCanceledAll() throws Exception {
+		BaseOrder base = baseOrderFor(memberPersistence.save(member()).getId(), true, false, PgMethod.EASY_PAY);
+
+		JsonNode data = accepted(base.memberId(), base.orderId(), "full-easy-pay", null);
+
+		assertFullyRefunded(base, data);
+	}
+
+	@DisplayName("한 주문을 두 번에 나눠 취소하면 두 환불 금액 합과 결제사 취소 금액 합이 승인 금액과 같고 주문이 취소가 된다")
+	@Test
+	void cancel_whenCanceledInTwoParts_sumsMatchApprovedAmount() throws Exception {
+		BaseOrder base = baseOrder();
+
+		JsonNode first = accepted(base.memberId(), base.orderId(), "two-part-1", items(line(base.appleItemId(), 2)));
+		JsonNode second = accepted(base.memberId(), base.orderId(), "two-part-2", null);
+
+		assertThat(first.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(second.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(first.get("refundedAmount").asInt() + second.get("refundedAmount").asInt())
+			.isEqualTo(APPROVED_AMOUNT);
+		assertThat(second.get("remainingAmount").asInt()).isZero();
+		assertThat(second.get("status").asText()).isEqualTo("CANCELED");
+		assertThat(pgCanceledAmount(base)).isEqualTo(APPROVED_AMOUNT);
+	}
+
+	@DisplayName("취소가 받아들여지면 상품 재고가 취소 수량만큼 늘고, 더 기다려도 한 번만 늘어난 그대로다")
+	@Test
+	void cancel_whenAccepted_restoresStockOnlyOnce() throws Exception {
+		BaseOrder base = baseOrder();
+
+		accepted(base.memberId(), base.orderId(), "stock-once", items(line(base.appleItemId(), 2)));
+
+		await().atMost(Duration.ofSeconds(5))
+			.untilAsserted(() -> assertThat(stockOf(base.appleProductId())).isEqualTo(2));
+		await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+			.untilAsserted(() -> assertThat(stockOf(base.appleProductId())).isEqualTo(2));
+		assertThat(stockOf(base.pearProductId())).isZero();
+	}
+
+	@DisplayName("승인 서킷이 열려 있으면 결제사를 부르지 않고 진행 중으로 답하며 환불은 보내지 않은 채로 남는다")
+	@Test
+	void cancel_whenCircuitOpen_answersPendingWithoutCallingPg() throws Exception {
+		BaseOrder base = baseOrder();
+		circuit.open();
+
+		JsonNode data = accepted(base.memberId(), base.orderId(), "circuit-open", null);
+
+		assertThat(data.get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(data.get("status").asText()).isEqualTo("CANCELED");
+		assertThat(pg.cancelCalls()).isZero();
+		assertThat(refundPersistence.findAll()).singleElement()
+			.extracting(Refund::getStatus).isEqualTo(RefundStatus.READY);
+		assertThat(circuit.outstanding()).isZero();
+	}
+
+	@DisplayName("결제사가 인증 실패로 답하면 진행 중으로 답하고 운영자에게 인증 실패를 알린다")
+	@Test
+	void cancel_whenPgAuthFails_answersPendingAndAlertsOperator() throws Exception {
+		BaseOrder base = baseOrder();
+		pg.answerCancel(CancelReply.answer(FakePaymentGateway.cancelError("UNAUTHORIZED_KEY",
+			PgCancelAnswer.undetermined(RefundPendingAnswer.REJECTED), true)));
+
+		JsonNode data = accepted(base.memberId(), base.orderId(), "auth-failure", null);
+
+		assertThat(data.get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(pgCancels(base)).isEmpty();
+		then(notificationPort).should().notifyPgAuthFailure(eq("UNAUTHORIZED_KEY"), any());
+		assertThat(circuit.outstanding()).isZero();
+	}
+
 	@DisplayName("품목 하나의 일부 수량을 취소하면 단가 곱하기 수량을 돌려주고 나머지를 더 취소할 수 있으며 주문은 결제 완료로 남는다")
 	@Test
 	void cancel_whenPartOfOneItem_answersThatValueAndKeepsOrderPaid() throws Exception {
@@ -160,8 +281,8 @@ class OrderCancelApiIntegrationTest {
 		assertThat(data.get("refundedAmount").asInt()).isEqualTo(2 * APPLE_UNIT_PRICE);
 		assertThat(data.get("remainingAmount").asInt()).isEqualTo(APPROVED_AMOUNT - 2 * APPLE_UNIT_PRICE);
 		assertThat(data.get("status").asText()).isEqualTo("PAID");
-		assertThat(data.get("refundStatus").asText()).isEqualTo("PENDING");
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(data.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(pgCanceledAmount(base)).isEqualTo(2 * APPLE_UNIT_PRICE);
 	}
 
 	@DisplayName("부분취소한 주문을 품목을 고르지 않고 취소하면 남은 수량만 취소되고 환불 금액이 앞 응답의 더 취소할 수 있는 금액과 같다")
@@ -185,7 +306,10 @@ class OrderCancelApiIntegrationTest {
 	@Test
 	void cancel_whenPendingRefundExists_subtractsItFromRemainingAndShowsItPending() throws Exception {
 		BaseOrder base = baseOrder();
+		// 앞 취소는 결제사에 닿지 않아 진행 중으로 남는다.
+		pg.answerCancel(CancelReply.lostBeforeArrival());
 		accepted(base.memberId(), base.orderId(), "pending-1", items(line(base.appleItemId(), 1)));
+		pg.answerCancel(CancelReply.process());
 
 		JsonNode second = accepted(base.memberId(), base.orderId(), "pending-2", items(line(base.pearItemId(), 1)));
 		JsonNode firstAgain = accepted(base.memberId(), base.orderId(), "pending-1", items(line(base.appleItemId(), 1)));
@@ -213,7 +337,7 @@ class OrderCancelApiIntegrationTest {
 
 	// ── 취소 멱등 키 ─────────────────────────────────────────────
 
-	@DisplayName("모두 취소된 주문에 처음과 같은 취소 멱등 키·품목·수량으로 다시 보내면 처음 환불 금액과 지금 상태를 받는다")
+	@DisplayName("모두 취소된 주문에 처음과 같은 취소 멱등 키·품목·수량으로 다시 보내면 처음 환불 금액과 지금 상태를 받고 결제사 취소는 하나다")
 	@Test
 	void cancel_whenSameRequestRepeatedOnCanceledOrder_replaysResult() throws Exception {
 		BaseOrder base = baseOrder();
@@ -225,10 +349,10 @@ class OrderCancelApiIntegrationTest {
 
 		assertThat(again.get("refundedAmount").asInt()).isEqualTo(first.get("refundedAmount").asInt());
 		assertThat(again.get("status").asText()).isEqualTo("CANCELED");
-		assertThat(again.get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(again.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
 		assertThat(again.get("remainingAmount").asInt()).isZero();
 		assertThat(refundPersistence.findAll()).hasSize(1);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pgCancels(base)).hasSize(1);
 	}
 
 	@DisplayName("받아들여진 취소의 취소 멱등 키로 다른 품목·수량을 보내면 거부되고 아무것도 바뀌지 않는다")
@@ -244,7 +368,6 @@ class OrderCancelApiIntegrationTest {
 			409, "CANCEL_IDEMPOTENCY_KEY_CONFLICT");
 
 		assertThat(snapshot(base)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	static Stream<Arguments> differentRequestsForSameKey() {
@@ -320,7 +443,6 @@ class OrderCancelApiIntegrationTest {
 			2 * APPLE_UNIT_PRICE, APPLE_UNIT_PRICE);
 		assertThat(paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount())
 			.isLessThanOrEqualTo(APPROVED_AMOUNT);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	// ── 거부 ─────────────────────────────────────────────
@@ -337,7 +459,6 @@ class OrderCancelApiIntegrationTest {
 		rejected(base.memberId(), base.orderId(), "lines-1", lines.render(base), httpStatus, code);
 
 		assertThat(snapshot(base)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	static Stream<Arguments> invalidLines() {
@@ -374,7 +495,7 @@ class OrderCancelApiIntegrationTest {
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(stockOf(product.getId())).isZero();
 		assertThat(refundPersistence.findAll()).isEmpty();
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pg.cancelCalls()).isZero();
 	}
 
 	@DisplayName("모두 취소된 주문을 새 취소 멱등 키로 다시 취소하면 거부되고 새 환불이 생기지 않는다")
@@ -387,7 +508,6 @@ class OrderCancelApiIntegrationTest {
 		rejected(base.memberId(), base.orderId(), "done-2", null, 409, "ORDER_NOT_CANCELLABLE");
 
 		assertThat(snapshot(base)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("모두 취소된 주문에 새 결제 시작을 보내면 다시 주문해야 한다는 거부를 받는다")
@@ -395,6 +515,7 @@ class OrderCancelApiIntegrationTest {
 	void startPayment_whenOrderFullyCanceled_rejectsAsNotPayable() throws Exception {
 		BaseOrder base = baseOrder();
 		accepted(base.memberId(), base.orderId(), "before-restart", null);
+		int cancelCallsBefore = pg.cancelCalls();
 
 		JsonNode body = perform(post("/payments")
 			.header("Authorization", "Bearer " + TOKEN_PREFIX + base.memberId())
@@ -403,7 +524,8 @@ class OrderCancelApiIntegrationTest {
 			.content("{\"orderId\": " + base.orderId() + ", \"provider\": \"TOSSPAYMENTS\"}"), 409);
 
 		assertThat(body.get("code").asText()).isEqualTo("ORDER_NOT_PAYABLE");
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pg.cancelCalls()).isEqualTo(cancelCallsBefore);
+		assertThat(pg.approveCalls()).isZero();
 	}
 
 	@DisplayName("로그인하지 않고 취소를 보내면 로그인 필요 응답을 받고 아무것도 바뀌지 않는다")
@@ -417,7 +539,6 @@ class OrderCancelApiIntegrationTest {
 
 		assertThat(body.get("code").asText()).isEqualTo("UNAUTHORIZED");
 		assertThat(snapshot(base)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("남의 결제 완료·결제 전·취소된 주문을 무엇을 실어 보내도 없는 주문과 같은 응답을 받고 그 주문은 바뀌지 않는다")
@@ -440,7 +561,6 @@ class OrderCancelApiIntegrationTest {
 
 		assertThat(body.get("data").isNull()).isTrue();
 		assertThat(snapshot(owner)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	static Stream<Arguments> strangerRequests() {
@@ -482,7 +602,6 @@ class OrderCancelApiIntegrationTest {
 
 		assertThat(response.get("code").asText()).isEqualTo(code);
 		assertThat(snapshot(base)).isEqualTo(before);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
 	static Stream<Arguments> inputConstraintViolations() {
@@ -556,10 +675,29 @@ class OrderCancelApiIntegrationTest {
 		return objectMapper.readTree(response.getContentAsString());
 	}
 
-	/** 거부된 요청이 바꾸지 않아야 하는 것 */
+	private void assertFullyRefunded(BaseOrder base, JsonNode data) {
+		assertThat(data.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(data.get("refundedAmount").asInt()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(data.get("remainingAmount").asInt()).isZero();
+		assertThat(data.get("status").asText()).isEqualTo("CANCELED");
+		assertThat(pgCancels(base)).singleElement().satisfies(cancel -> {
+			assertThat(cancel.done()).isTrue();
+			assertThat(cancel.amount()).isEqualTo(APPROVED_AMOUNT);
+		});
+	}
+
+	private List<FakePgCancel> pgCancels(BaseOrder base) {
+		return base.pgPaymentKey() == null ? List.of() : pg.pgCancels(base.pgPaymentKey());
+	}
+
+	private long pgCanceledAmount(BaseOrder base) {
+		return pgCancels(base).stream().filter(FakePgCancel::done).mapToLong(FakePgCancel::amount).sum();
+	}
+
+	/** 거부된 요청이 바꾸지 않아야 하는 것. 결제사 취소 내역도 그대로여야 한다 */
 	private record Snapshot(
 		OrderStatus orderStatus, int appleCancelled, int pearCancelled, int appleStock, int pearStock,
-		int refundCount, int refundOpenedAmount) {
+		int refundCount, int refundOpenedAmount, List<FakePgCancel> pgCancels) {
 	}
 
 	private Snapshot snapshot(BaseOrder base) {
@@ -571,7 +709,8 @@ class OrderCancelApiIntegrationTest {
 			stockOf(base.pearProductId()),
 			refundPersistence.findAll().size(),
 			base.paymentId() == null
-				? 0 : paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount());
+				? 0 : paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount(),
+			pgCancels(base));
 	}
 
 	private int stockOf(Long productId) {
@@ -586,11 +725,16 @@ class OrderCancelApiIntegrationTest {
 		return baseOrderFor(memberId, true, false);
 	}
 
+	private BaseOrder baseOrderFor(Long memberId, boolean paid, boolean withRejectedAttempt) {
+		return baseOrderFor(memberId, paid, withRejectedAttempt, PgMethod.CARD);
+	}
+
 	/**
 	 * @param paid               결제 완료 주문으로 만들지. 아니면 결제 전 주문이고 결제가 없다
 	 * @param withRejectedAttempt 완료 결제 앞에 승인 금액보다 1천원 많이 승인돼 받아들이지 않은 결제 시도를 둘지
+	 * @param method              완료 결제의 결제 수단
 	 */
-	private BaseOrder baseOrderFor(Long memberId, boolean paid, boolean withRejectedAttempt) {
+	private BaseOrder baseOrderFor(Long memberId, boolean paid, boolean withRejectedAttempt, PgMethod method) {
 		int suffix = ++uniqueSuffix;
 		Product apple = productPersistence.save(product(APPLE_UNIT_PRICE));
 		Product pear = productPersistence.save(product(PEAR_UNIT_PRICE));
@@ -623,15 +767,19 @@ class OrderCancelApiIntegrationTest {
 		}
 
 		Long paymentId = null;
+		String pgPaymentKey = null;
 		if (paid) {
+			pgPaymentKey = "pg-payment-api-" + suffix;
 			Payment payment = Payment.start(savedOrder.getId(), memberId, PaymentPg.TOSSPAYMENTS,
 				"PK-api-" + suffix, "idem-api-" + suffix, APPROVED_AMOUNT);
-			payment.markInProgress("pg-payment-api-" + suffix, LocalDateTime.now());
-			payment.succeed(approvalOf(payment, APPROVED_AMOUNT, "pg-tx-api-" + suffix));
+			payment.markInProgress(pgPaymentKey, LocalDateTime.now());
+			payment.succeed(PgApproval.of(
+				payment.getPaymentNumber(), pgPaymentKey, APPROVED_AMOUNT, method, "pg-tx-api-" + suffix));
 			paymentId = paymentPersistence.save(payment).getId();
+			pg.registerPayment(pgPaymentKey, APPROVED_AMOUNT);
 		}
 
-		return new BaseOrder(memberId, savedOrder.getId(), paymentId, rejectedPaymentId,
+		return new BaseOrder(memberId, savedOrder.getId(), paymentId, pgPaymentKey, rejectedPaymentId,
 			apple.getId(), pear.getId(),
 			savedOrder.getOrderItems().get(0).getId(), savedOrder.getOrderItems().get(1).getId(),
 			savedOther.getOrderItems().get(0).getId());
@@ -649,7 +797,7 @@ class OrderCancelApiIntegrationTest {
 	}
 
 	record BaseOrder(
-		Long memberId, Long orderId, Long paymentId, Long rejectedPaymentId,
+		Long memberId, Long orderId, Long paymentId, String pgPaymentKey, Long rejectedPaymentId,
 		Long appleProductId, Long pearProductId, Long appleItemId, Long pearItemId, Long otherOrderItemId) {
 	}
 }

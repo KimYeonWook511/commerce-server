@@ -2,11 +2,14 @@ package com.commerce.order.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,6 +30,9 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
+import com.commerce.order.domain.repository.OrderRepository;
+import com.commerce.payment.application.usecase.SendRefundUseCase;
+import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
@@ -34,6 +40,8 @@ import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.repository.PaymentRepository;
+import com.commerce.payment.domain.repository.RefundRepository;
 
 @ExtendWith(MockitoExtension.class)
 class OrderCancelUseCaseTest {
@@ -46,24 +54,67 @@ class OrderCancelUseCaseTest {
 	@Mock
 	private CancelPaidOrderService cancelPaidOrderService;
 
+	@Mock
+	private SendRefundUseCase sendRefundUseCase;
+
+	@Mock
+	private OrderRepository orderRepository;
+
+	@Mock
+	private PaymentRepository paymentRepository;
+
+	@Mock
+	private RefundRepository refundRepository;
+
+	@Mock
+	private Payment payment;
+
 	private CancelOrderUseCase cancelOrderUseCase;
 
 	@BeforeEach
 	void setUp() {
-		cancelOrderUseCase = new CancelOrderUseCase(cancelPaidOrderService, new ContentionRetry());
+		cancelOrderUseCase = new CancelOrderUseCase(cancelPaidOrderService, new ContentionRetry(),
+			sendRefundUseCase, orderRepository, paymentRepository, refundRepository);
 	}
 
-	@DisplayName("결제된 주문을 취소하면 환불을 접수만 하고 진행 중으로 답한다")
+	@DisplayName("결제된 주문을 취소하면 접수를 커밋한 뒤 환불을 보내고 다시 읽은 환불 상태로 답한다")
 	@Test
-	void cancel_whenPaid_answersRefundInProgress() {
-		givenPaidOrderCanceled();
+	void cancel_whenPaid_sendsRefundAndAnswersCurrentState() {
+		CancelPaidOrderResult canceled = givenPaidOrderCanceled();
+		givenCurrentRefundStatus(canceled, RefundStatus.SUCCEEDED);
+
+		OrderCancelResult result = cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
+
+		then(sendRefundUseCase).should().sendNow(canceled.refund().getId(), canceled.refund().basis());
+		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.SUCCEEDED);
+		assertThat(result.getRefundedAmount()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(result.getRemainingAmount()).isZero();
+	}
+
+	@DisplayName("환불을 보내다 예외가 나도 받아들인 취소의 결과로 답한다")
+	@Test
+	void cancel_whenSendingThrows_stillAnswersAcceptedCancel() {
+		CancelPaidOrderResult canceled = givenPaidOrderCanceled();
+		givenCurrentRefundStatus(canceled, RefundStatus.READY);
+		given(sendRefundUseCase.sendNow(anyLong(), any())).willThrow(new IllegalStateException("보내기 실패"));
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
 
 		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
 		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.PENDING);
 		assertThat(result.getRefundedAmount()).isEqualTo(APPROVED_AMOUNT);
-		assertThat(result.getRemainingAmount()).isZero();
+	}
+
+	@DisplayName("같은 취소 멱등 키로 다시 온 취소는 환불을 다시 보내지 않는다")
+	@Test
+	void cancel_whenReplayed_doesNotSendRefund() {
+		given(cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
+			.willReturn(replayedResult(OrderStatus.CANCELED));
+
+		cancelOrderUseCase.cancel(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of());
+
+		then(sendRefundUseCase).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("같은 취소 멱등 키의 환불이 이미 있으면 앞 결과를 돌려준다")
@@ -201,9 +252,21 @@ class OrderCancelUseCaseTest {
 
 	// ── 헬퍼 ──
 
-	private void givenPaidOrderCanceled() {
+	private CancelPaidOrderResult givenPaidOrderCanceled() {
+		CancelPaidOrderResult canceled = canceledResult();
 		given(cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
-			.willReturn(canceledResult());
+			.willReturn(canceled);
+		return canceled;
+	}
+
+	/** 보낸 뒤 다시 읽은 환불·주문·결제 */
+	private void givenCurrentRefundStatus(CancelPaidOrderResult canceled, RefundStatus status) {
+		Refund current = canceledResult().refund();
+		ReflectionTestUtils.setField(current, "status", status);
+		given(refundRepository.findById(canceled.refund().getId())).willReturn(Optional.of(current));
+		given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(canceled.order()));
+		given(paymentRepository.findById(current.getPaymentId())).willReturn(Optional.of(payment));
+		given(payment.remainingRefundableAmount()).willReturn(0);
 	}
 
 	/** 트랜잭션이 커밋해 돌려주는 것은 이미 취소된 주문이다 */
