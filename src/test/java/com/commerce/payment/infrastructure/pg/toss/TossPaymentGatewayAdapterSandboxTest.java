@@ -80,7 +80,8 @@ class TossPaymentGatewayAdapterSandboxTest {
 
 	private static TossPaymentGatewayAdapter adapter(String secretKey) {
 		TossProperties properties = new TossProperties(secretKey, "https://api.tosspayments.com",
-			new TossProperties.Timeout(Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ofSeconds(5)));
+			new TossProperties.Timeout(Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ofSeconds(5),
+				Duration.ofSeconds(65)));
 		return new TossPaymentGatewayAdapter(new TossClient(properties), new ObjectMapper());
 	}
 

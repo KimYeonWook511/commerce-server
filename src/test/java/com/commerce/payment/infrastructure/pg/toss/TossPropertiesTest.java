@@ -17,7 +17,8 @@ class TossPropertiesTest {
 	@Test
 	void toString_doesNotRevealSecretKey() {
 		TossProperties properties = new TossProperties(FAKE_SECRET_KEY, "https://api.tosspayments.com",
-			new TossProperties.Timeout(Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ofSeconds(5)));
+			new TossProperties.Timeout(Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ofSeconds(5),
+				Duration.ofSeconds(65)));
 
 		assertThat(properties.toString()).doesNotContain(FAKE_SECRET_KEY).contains("secretKey=***");
 	}
@@ -31,6 +32,21 @@ class TossPropertiesTest {
 			.run(context -> {
 				assertThat(context).hasFailed();
 				assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("secretKey");
+			});
+	}
+
+	@DisplayName("읽기 제한 시간 기본값은 회원 요청 10초, 결제 대사 5초, 환불 배치 65초이고 연결은 3초다")
+	@Test
+	void timeout_defaults() {
+		new ApplicationContextRunner()
+			.withUserConfiguration(TossClientConfig.class)
+			.withPropertyValues("payment.pg.toss.secret-key=" + FAKE_SECRET_KEY)
+			.run(context -> {
+				TossProperties.Timeout timeout = context.getBean(TossProperties.class).timeout();
+				assertThat(timeout.connect()).isEqualTo(Duration.ofSeconds(3));
+				assertThat(timeout.read()).isEqualTo(Duration.ofSeconds(10));
+				assertThat(timeout.batchRead()).isEqualTo(Duration.ofSeconds(5));
+				assertThat(timeout.refundBatchRead()).isEqualTo(Duration.ofSeconds(65));
 			});
 	}
 }
