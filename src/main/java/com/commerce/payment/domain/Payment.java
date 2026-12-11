@@ -2,6 +2,7 @@ package com.commerce.payment.domain;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -115,8 +116,8 @@ public class Payment extends BaseTimeEntity {
 	private int refundOpenedAmount;
 
 	/**
-	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이다. 환불을 결제사로 보내지
-	 * 않으므로 이 값을 올리는 곳이 없다.
+	 * 실제로 돌아간 금액. 위 금액 중 결제사 취소로 완료된 환불 금액의 합이며 {@link #confirmRefundByPg}만
+	 * 올린다.
 	 */
 	@Column(name = "refund_succeeded_amount", nullable = false)
 	private int refundSucceededAmount;
@@ -409,6 +410,41 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
+	 * 결제사 취소로 환불을 완료한다. 결제사 취소로 완료하는 유일한 길이라, 완료와 돌려준 금액 반영이 따로 놀지
+	 * 않고 환불 하나당 한 번만 반영된다.
+	 *
+	 * <p>이 결제의 환불이고, 근거가 지금 환불 행과 같으며, 항목마다 이 환불의 키·끝남·같은 금액·거래 키가 맞을
+	 * 때만 완료한다. 완료한 뒤 돌려준 금액이 환불 금액 합을 넘게 되면 결제 행 금액은 올리지 않는다 — 결제사에서
+	 * 돈이 나갔으므로 환불은 그래도 완료이고, 어긋난 기록은 결과 값으로 알린다.
+	 *
+	 * @param cancels        이 환불의 결제사 취소. 둘 이상이면 결제사에서 두 번 취소된 것이다
+	 * @param basis          그 취소를 찾기 전에 집기가 돌려준 근거 값
+	 * @param expectedStatus 그 흐름이 기대하는 환불 상태
+	 */
+	public RefundConfirmation confirmRefundByPg(
+		Refund refund,
+		List<PgRefundCancel> cancels,
+		RefundBasis basis,
+		RefundStatus expectedStatus
+	) {
+		if (!refund.getPaymentId().equals(this.id)) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.NOT_OWNED);
+		}
+		if (cancels == null || cancels.isEmpty() || !cancels.stream().allMatch(cancel -> isCancelOf(refund, cancel))) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.CANCELS_MISMATCH);
+		}
+		if (!refund.confirmPgCancel(cancels, basis, expectedStatus)) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.STALE);
+		}
+		boolean duplicateCancel = cancels.size() > 1;
+		if (refundSucceededAmount + refund.getAmount() > refundOpenedAmount) {
+			return RefundConfirmation.confirmed(false, duplicateCancel);
+		}
+		this.refundSucceededAmount += refund.getAmount();
+		return RefundConfirmation.confirmed(true, duplicateCancel);
+	}
+
+	/**
 	 * 승인을 한 번도 부르지 않은 채 끝난다. 자리를 내준 것도 주문이 만료된 것도 여기로 오며, 어느 쪽인지는
 	 * 종결 코드가 말한다.
 	 */
@@ -514,6 +550,14 @@ public class Payment extends BaseTimeEntity {
 			throw new PaymentException(PaymentErrorCode.REFUND_APPROVED_AMOUNT_MISSING);
 		}
 		return approvedAmount - refundOpenedAmount;
+	}
+
+	private static boolean isCancelOf(Refund refund, PgRefundCancel cancel) {
+		return refund.getRefundKey().equals(cancel.refundKey())
+			&& cancel.done()
+			&& cancel.amount() == refund.getAmount()
+			&& cancel.transactionKey() != null
+			&& !cancel.transactionKey().isBlank();
 	}
 
 	private Refund requireOwnRefund(Refund refund) {
