@@ -1,5 +1,7 @@
 package com.commerce.payment.infrastructure.notification;
 
+import java.time.LocalDateTime;
+
 import org.springframework.stereotype.Component;
 
 import com.commerce.payment.application.port.NotificationPort;
@@ -37,6 +39,15 @@ public class SlackNotificationAdapter implements NotificationPort {
 		if (send(AlertKind.RECONCILE_BACKLOG, text)) {
 			log.info("Slack 알림 전송 key={} subject={} targetCount={}",
 				AlertKind.RECONCILE_BACKLOG.key(), subject, targetCount);
+		}
+	}
+
+	@Override
+	public void notifyPgAuthFailure(String pgCode, LocalDateTime firstFailedAt) {
+		String text = "결제사 인증 실패가 이어진다\n결제사 코드: " + pgCode + "\n처음 받은 시각: " + firstFailedAt
+			+ "\n결제사 시크릿 키 설정을 확인해야 한다";
+		if (send(AlertKind.MANUAL_REVIEW, text)) {
+			log.info("Slack 알림 전송 key={} pgCode={}", AlertKind.MANUAL_REVIEW.key(), pgCode);
 		}
 	}
 

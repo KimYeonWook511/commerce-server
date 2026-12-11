@@ -112,6 +112,16 @@ public class PgCallLog extends BaseTimeEntity {
 		return new PgCallLog(paymentId, null, PgCallType.APPROVE, pgIdempotencyKey, requestedAt);
 	}
 
+	/** 환불 취소 호출을 부르기 직전에 남긴다 */
+	public static PgCallLog startRefundCall(
+		Long paymentId,
+		Long refundId,
+		String pgIdempotencyKey,
+		LocalDateTime requestedAt
+	) {
+		return new PgCallLog(paymentId, refundId, PgCallType.REFUND, pgIdempotencyKey, requestedAt);
+	}
+
 	/**
 	 * 그 호출의 결과를 한 번 채운다. 그 뒤로는 고치지 않고 지우지 않는다.
 	 * 응답을 못 받은 호출은 응답 시각이 비고 무슨 일이 있었는지는 실패 유형만이 말한다.
