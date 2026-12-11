@@ -100,7 +100,7 @@ public class OrderController {
 	@PostMapping("/{orderId}/cancel")
 	public ResponseEntity<ApiResponse<OrderCancelResult>> cancelOrder(
 		@AuthenticatedMemberId Long memberId,
-		@PathVariable Long orderId,
+		@PathVariable String orderId,
 		@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
 		@Valid @RequestBody(required = false) OrderCancelRequest request
 	) {
@@ -110,30 +110,38 @@ public class OrderController {
 		}
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(
-			memberId, orderId, idempotencyKey, cancelLines(request));
+			memberId, positiveOrderId(orderId), idempotencyKey, cancelLines(request));
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
 	}
 
 	/**
+	 * 주문 번호를 문자열로 받아 직접 읽는다. 숫자 타입으로 받으면 숫자가 아닌 값이 변환 실패로 서버 오류가
+	 * 되고, 0과 음수는 없는 주문으로 답하게 된다.
+	 */
+	private static Long positiveOrderId(String orderId) {
+		long parsed;
+		try {
+			parsed = Long.parseLong(orderId);
+		} catch (NumberFormatException ex) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
+		if (parsed < 1) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
+		return parsed;
+	}
+
+	/**
 	 * 본문이 없거나 품목 목록이 비면 빈 목록으로 넘긴다 — 남은 수량 전부를 취소한다는 뜻이고, 그 해석은
-	 * 주문이 한다.
-	 *
-	 * <p>같은 주문 상품이 여러 줄로 오면 합치지 않고 거절한다. 취소는 되돌릴 수 없어 모호한 의도를 서버가
-	 * 해석해 실행하지 않는다. 이 거절을 요청 경계에만 두어, 도메인과 양쪽에서 걸릴 때 응답이 갈리는 것을
-	 * 막는다.
+	 * 주문이 한다. 같은 품목 두 줄과 1보다 작은 수량도 주문이 판정한다. 여기서 거르면 남의 주문에 실어 보낸
+	 * 요청이 없는 주문보다 먼저 거부된다.
 	 */
 	private static List<OrderCancelLine> cancelLines(OrderCancelRequest request) {
 		if (request == null || request.getItems() == null) {
 			return List.of();
 		}
-
-		List<OrderCancelLine> lines = request.getItems().stream()
+		return request.getItems().stream()
 			.map(item -> new OrderCancelLine(item.getOrderItemId(), item.getQuantity()))
 			.toList();
-		long distinctItemCount = lines.stream().map(OrderCancelLine::orderItemId).distinct().count();
-		if (distinctItemCount != lines.size()) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
-		return lines;
 	}
 }

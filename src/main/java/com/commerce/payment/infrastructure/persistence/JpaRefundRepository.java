@@ -14,11 +14,7 @@ import com.commerce.payment.domain.RefundRequester;
 
 public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 
-	Optional<Refund> findByPaymentIdAndRequesterAndIdempotencyKey(
-		Long paymentId,
-		RefundRequester requester,
-		String idempotencyKey
-	);
+	Optional<Refund> findByMemberIdAndIdempotencyKey(Long memberId, String idempotencyKey);
 
 	Optional<Refund> findByPaymentIdAndRequester(Long paymentId, RefundRequester requester);
 

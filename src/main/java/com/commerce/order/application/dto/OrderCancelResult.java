@@ -11,7 +11,7 @@ public class OrderCancelResult {
 
 	private Long orderId;
 	private OrderStatus status;
-	/** 환불 진행 상태. COMPLETED 또는 IN_PROGRESS다. */
+	/** 환불 상태. PENDING 또는 SUCCEEDED다. */
 	private OrderCancelRefundStatus refundStatus;
 	/** 이번 요청으로 환불되는 금액. 그 결제의 모든 환불 합이 아니라 이번 건 하나다 */
 	private int refundedAmount;

@@ -7,7 +7,6 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 
 import com.commerce.payment.domain.Refund;
-import com.commerce.payment.domain.RefundRequester;
 
 /**
  * 합계 조회를 두지 않는다. 한도 판정은 결제 행의 승인 금액과 돌려주기로 한 금액만 읽으므로 결제를 로드하는
@@ -24,14 +23,10 @@ public interface RefundRepository {
 	Optional<Refund> findById(Long id);
 
 	/**
-	 * 그 결제에서 요청자와 요청 키로 기존 사건을 찾는다. 유일 제약이 그 셋으로 묶여 있어 인덱스가
-	 * 그대로 먹고, 회원 요청이 시스템 환불을 집어 오는 일도 없다.
+	 * 회원 취소 환불을 회원 번호와 취소 멱등 키로 찾는다. 유일 제약과 같은 범위라 같은 회원이 다른 주문에 쓴
+	 * 키도 찾히고, 시스템 환불은 회원 번호가 비어 걸리지 않는다.
 	 */
-	Optional<Refund> findByPaymentIdAndRequesterAndIdempotencyKey(
-		Long paymentId,
-		RefundRequester requester,
-		String idempotencyKey
-	);
+	Optional<Refund> findMemberRefund(Long memberId, String idempotencyKey);
 
 	/** 그 결제의 시스템 환불. 승인 반려는 결제당 한 건이라 이미 있으면 그것을 돌려준다 */
 	Optional<Refund> findSystemRefundByPaymentId(Long paymentId);

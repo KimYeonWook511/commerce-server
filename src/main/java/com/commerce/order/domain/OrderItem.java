@@ -3,8 +3,6 @@ package com.commerce.order.domain;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.common.jpa.BaseTimeEntity;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -76,11 +74,20 @@ public class OrderItem extends BaseTimeEntity {
 	 * 반영 전에 모든 줄에 돌릴 수 있다.
 	 */
 	void checkCancellable(int requestedQuantity) {
+		checkQuantityValid(requestedQuantity);
+		checkWithinRemaining(requestedQuantity);
+	}
+
+	/** 수량이 1보다 작으면 잘못된 취소 줄이다. 남은 수량과 상관없이 요청만으로 정해진다 */
+	void checkQuantityValid(int requestedQuantity) {
 		if (requestedQuantity < 1) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+			throw new OrderException(OrderErrorCode.CANCEL_ITEMS_INVALID);
 		}
+	}
+
+	void checkWithinRemaining(int requestedQuantity) {
 		if (requestedQuantity > remainingQuantity()) {
-			throw new OrderException(OrderErrorCode.ORDER_CANCEL_QUANTITY_EXCEEDED);
+			throw new OrderException(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED);
 		}
 	}
 
@@ -89,12 +96,11 @@ public class OrderItem extends BaseTimeEntity {
 		return unitPrice * requestedQuantity;
 	}
 
-	/** 그 환불로 이 품목을 몇 개 취소했나. 그 환불의 내역이 없으면 0이다 */
-	int cancelledQuantityFor(Long refundId) {
+	/** 그 환불로 이 품목을 취소한 내역 */
+	List<OrderItemCancellation> cancellationsFor(Long refundId) {
 		return this.cancellations.stream()
 			.filter(cancellation -> cancellation.getRefundId().equals(refundId))
-			.mapToInt(OrderItemCancellation::getQuantity)
-			.sum();
+			.toList();
 	}
 
 	/**

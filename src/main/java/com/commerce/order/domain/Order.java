@@ -3,12 +3,12 @@ package com.commerce.order.domain;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.common.jpa.BaseTimeEntity;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -130,15 +130,14 @@ public class Order extends BaseTimeEntity {
 	/**
 	 * 결제완료 주문만 취소를 받을 수 있다는 것을 검증한다. 통과하면 아무것도 돌려주지 않고, 막히면 던진다.
 	 *
-	 * <p>이 판정은 취소를 접수하는 트랜잭션이 주문 행을 잠그고 멱등 재생을 판정한 뒤에 불려야 한다.
-	 * 같은 요청 키의 환불이 이미 있는 재요청은 이 판정보다 먼저 앞선 결과를 받으므로 이 판정에 닿지
-	 * 않는다 — 취소로 종착한 주문이라도 **다른** 요청 키로 오면 그 재생 판정을 지나 여기서 거부된다.
-	 * 승인 결과를 모르는 결제를 보는 검사보다도 먼저 불려야 한다 — 결제 전 주문에는 그 검사가 답하는
-	 * "결제 확인 중" 안내가 실현될 길이 없기 때문이다.
+	 * <p>이 판정은 취소를 접수하는 트랜잭션이 주문 행을 잠그고 멱등 재생을 판정한 뒤, 취소 줄 검사보다
+	 * 먼저 불려야 한다. 같은 요청 키의 환불이 이미 있는 재요청은 이 판정보다 먼저 앞선 결과를 받으므로
+	 * 이 판정에 닿지 않는다 — 취소로 종착한 주문이라도 **다른** 요청 키로 오면 그 재생 판정을 지나 여기서
+	 * 거부된다.
 	 */
 	public void checkCancellable() {
 		if (this.status != OrderStatus.PAID) {
-			throw new OrderException(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+			throw new OrderException(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 		}
 	}
 
@@ -148,6 +147,9 @@ public class Order extends BaseTimeEntity {
 	 * <p>줄 목록이 비어 있으면 잔여가 남은 품목만 골라 그 잔여수량으로 채운다. 이미 전부 취소된 품목을
 	 * 넣으면 수량 0인 줄이 되어 요청 전체가 거부되고, 품목 식별자를 모르는 호출자가 남은 품목을 영영
 	 * 취소하지 못한다.
+	 *
+	 * <p>골랐으면 줄 목록 전체에서 잘못된 줄(같은 품목 두 줄, 이 주문에 없는 품목, 1보다 작은 수량)을 먼저
+	 * 보고, 없을 때만 남은 수량을 본다.
 	 *
 	 * <p>주문 상태를 보지 않는다 — 취소 가능 여부는 {@link #checkCancellable()}이 따로 검증한다. 여기에
 	 * 상태 가드를 두면 잔여가 하나도 없는 주문이 상태로 먼저 걸려, 확정된 줄이 없는 것을 막는 가드가
@@ -160,7 +162,7 @@ public class Order extends BaseTimeEntity {
 			: remainingLines();
 
 		if (targetLines.isEmpty()) {
-			throw new OrderException(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+			throw new OrderException(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 		}
 
 		int cancelAmount = 0;
@@ -195,24 +197,31 @@ public class Order extends BaseTimeEntity {
 	}
 
 	/**
-	 * 그 환불로 취소한 내역이 이번 요청 줄과 같은지 답한다. 같은 요청 키로 다시 온 요청에 앞 결과를
-	 * 돌려줄지 거절할지를 이 판정이 가르며, 줄의 순서는 따지지 않는다.
+	 * 그 환불로 취소한 내역이 이번 요청과 같은지 답한다. 같은 요청 키로 다시 온 요청에 앞 결과를 돌려줄지
+	 * 거절할지를 이 판정이 가른다.
 	 *
-	 * <p>요청 줄이 비어 있으면 대조하지 않고 같다고 답한다 — 보낸 목록이 없으니 비교할 내용이 없다.
-	 * 반대로 저장된 내역이 하나도 없는데 요청 줄이 있으면 다르다고 답한다. 취소 품목 내역을 남기기
-	 * 전에 열린 환불이 그런 모습인데, 그 환불이 무엇을 취소했는지 알 수 없으므로 같다고 판정하지 않는다.
+	 * <p>품목을 골랐는지부터 본다. 고르지 않은 요청과 같은 품목을 모두 고른 요청은 줄이 같아도 다른 요청이다.
+	 * 둘 다 골랐으면 품목별 수량을 줄 순서와 상관없이 대조한다.
+	 *
+	 * <p>그 환불의 내역이 하나도 없으면 고르지 않은 요청으로 본다. 취소 품목 내역을 남기기 전에 열린
+	 * 환불이 그런 모습인데, 무엇을 취소했는지 알 수 없으므로 품목을 고른 요청과 같다고 판정하지 않는다.
 	 */
 	public boolean matchesCancellation(Long refundId, List<OrderCancelLine> requestedLines) {
-		if (requestedLines == null || requestedLines.isEmpty()) {
+		boolean requestSelected = requestedLines != null && !requestedLines.isEmpty();
+		List<OrderItemCancellation> recorded = this.orderItems.stream()
+			.flatMap(orderItem -> orderItem.cancellationsFor(refundId).stream())
+			.toList();
+		boolean previousSelected = recorded.stream().anyMatch(OrderItemCancellation::isItemsSelected);
+		if (requestSelected != previousSelected) {
+			return false;
+		}
+		if (!requestSelected) {
 			return true;
 		}
 
 		Map<Long, Integer> recordedQuantities = new HashMap<>();
-		for (OrderItem orderItem : this.orderItems) {
-			int quantity = orderItem.cancelledQuantityFor(refundId);
-			if (quantity > 0) {
-				recordedQuantities.put(orderItem.getId(), quantity);
-			}
+		for (OrderItemCancellation cancellation : recorded) {
+			recordedQuantities.merge(cancellation.getOrderItem().getId(), cancellation.getQuantity(), Integer::sum);
 		}
 		if (recordedQuantities.size() != requestedLines.size()) {
 			return false;
@@ -229,20 +238,24 @@ public class Order extends BaseTimeEntity {
 	}
 
 	private List<OrderCancelLine> verifiedLines(List<OrderCancelLine> requestedLines) {
+		Set<Long> seenItemIds = new HashSet<>();
 		for (OrderCancelLine line : requestedLines) {
-			findOrderItem(line.orderItemId()).checkCancellable(line.quantity());
+			if (!seenItemIds.add(line.orderItemId())) {
+				throw new OrderException(OrderErrorCode.CANCEL_ITEMS_INVALID);
+			}
+			findOrderItem(line.orderItemId()).checkQuantityValid(line.quantity());
+		}
+		for (OrderCancelLine line : requestedLines) {
+			findOrderItem(line.orderItemId()).checkWithinRemaining(line.quantity());
 		}
 		return List.copyOf(requestedLines);
 	}
 
 	private OrderItem findOrderItem(Long orderItemId) {
-		if (orderItemId == null) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
 		return this.orderItems.stream()
-			.filter(orderItem -> orderItemId.equals(orderItem.getId()))
+			.filter(orderItem -> orderItem.getId() != null && orderItem.getId().equals(orderItemId))
 			.findFirst()
-			.orElseThrow(() -> new CommonException(CommonErrorCode.INVALID_REQUEST));
+			.orElseThrow(() -> new OrderException(OrderErrorCode.CANCEL_ITEMS_INVALID));
 	}
 
 	private boolean isFullyCancelled() {

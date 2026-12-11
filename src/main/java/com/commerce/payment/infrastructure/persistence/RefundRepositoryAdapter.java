@@ -76,13 +76,8 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	}
 
 	@Override
-	public Optional<Refund> findByPaymentIdAndRequesterAndIdempotencyKey(
-		Long paymentId,
-		RefundRequester requester,
-		String idempotencyKey
-	) {
-		return jpaRefundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			paymentId, requester, idempotencyKey);
+	public Optional<Refund> findMemberRefund(Long memberId, String idempotencyKey) {
+		return jpaRefundRepository.findByMemberIdAndIdempotencyKey(memberId, idempotencyKey);
 	}
 
 	@Override
