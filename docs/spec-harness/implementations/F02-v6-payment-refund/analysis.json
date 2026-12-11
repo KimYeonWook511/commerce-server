@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-07T01:10:52+09:00",
-  "closed_at": "2026-12-07T01:11:05.895811+09:00",
+  "closed_at": "2026-12-11T18:40:24.449266+09:00",
   "inspectors": [
     "traceability",
     "domain",
@@ -22,7 +22,8 @@
     ],
     "concurrency": [
       "중간 상태 배포 없음(한 PR, main push만 배포)",
-      "외부 호출이 tx 밖, 외부 성공 뒤 로컬 실패는 대사·넘긴 뒤 조회가 회수"
+      "외부 호출이 tx 밖, 외부 성공 뒤 로컬 실패는 대사·넘긴 뒤 조회가 회수",
+      "닫은 뒤 #451 반영 이어 보기: C1 풀림(AN43), 새 CRITICAL·HIGH 없음"
     ],
     "access": [
       "엔드포인트는 취소 하나, 주문 주인 확인이 키 조회보다 앞, 회원 단위 키가 step 1-1~1-3에 옮겨짐"
@@ -30,7 +31,8 @@
     "rules": [
       "common-handling-checks 안내가 모든 step에 있다",
       "step이 가리키는 파일은 모두 spec·plan·코드에 있다",
-      "닫기 전 회차 이어 보기: R11 풀림(AN41), 고친 문장에서 새 CRITICAL·HIGH 없음"
+      "닫기 전 회차 이어 보기: R11 풀림(AN41), 고친 문장에서 새 CRITICAL·HIGH 없음",
+      "닫은 뒤 #451 반영 이어 보기: 발견 없음"
     ],
     "clarity": [
       "미해소 표시·측정 기준 없는 형용사 없음",
@@ -46,7 +48,7 @@
     "spec.md": "8d61423550c5",
     "verification.md": "06ef5ff437a3",
     "plan.md": "a5522fc51d6c",
-    "architecture.md": "012886d16b9f",
+    "architecture.md": "1d2936f263e9",
     "data-model.md": "143a91ddd728",
     "db-schema.md": "87bc01be52ce",
     "adr.md": "9f1ff40e03e4",
@@ -58,7 +60,7 @@
     "phases/3-send-and-recover/step1.md": "6f81aa09804f",
     "phases/3-send-and-recover/step2.md": "8e981afc2264",
     "phases/3-send-and-recover/step3.md": "837c615d490a",
-    "phases/3-send-and-recover/step4.md": "00786cd53652",
+    "phases/3-send-and-recover/step4.md": "240b16364fea",
     "upstream/contract.md": "8e939f9803f3",
     "upstream/glossary.md": "fb4afaa57e07",
     "upstream/interview.md": "b674ad59c35e",
@@ -1077,24 +1079,65 @@
           }
         }
       ]
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "AN42",
+          "category": "알림 대상 순서",
+          "severity": "HIGH",
+          "location": "architecture.md '알림', phases/3-send-and-recover/step4.md 구현 지시 7",
+          "summary": "환불 통지가 식별자 순으로 100건만 집어, 다시 알리는 MANUAL_REVIEW가 쌓이면 새로 넘어간 환불과 완료 알림이 한 번도 나가지 않을 수 있다(#451)",
+          "scenario": "알린 적 있는 MANUAL_REVIEW가 식별자 작은 쪽에 100건 넘게 쌓인 상태에서 넘긴 뒤 조회가 환불을 완료로 바꾼다 → 완료 알림 대상이 100자리 밖이라 '직접 돌려주지 말라'가 나가지 않는다 → 운영자가 사람이 처리 알림만 보고 직접 돌려줘 이중 환불",
+          "recommendation": "완료 알림 → 알린 적 없는 MANUAL_REVIEW → 알린 시각이 이른 순(같으면 식별자 순)으로 집는다",
+          "external": "issue #451",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "main",
+              "id": "#451",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "이번 PR에 넣어 #451을 함께 닫는다. 고르는 순서는 완료 알림 → 알린 적 없는 MANUAL_REVIEW → 마지막으로 알린 시각이 이른 순(같으면 식별자 순), 한 차례 100건은 그대로. architecture.md '알림'과 phase 3 step 4 구현 지시 7, 통합 테스트로 본다 (사용자 확인 2026-12-11)"
+          }
+        },
+        {
+          "id": "AN43",
+          "category": "알림 대상 순서의 굶김 검증",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step4.md 구현 지시 7",
+          "summary": "예정된 통합 테스트가 완료 대상의 lastNotifyAt을 정하지 않아, issue #451 본문의 정렬로 구현해도 통과하고 '완료 알림 먼저'가 검증되지 않는다",
+          "scenario": "다시 알릴 MANUAL_REVIEW 150건이 쌓인 상태에서 20분 전에 사람이 처리 알림을 받은 환불 X가 넘긴 뒤 조회로 완료된다 → issue 순서로 구현하면 X가 매 차례 100자리 밖에 머물러 완료 알림이 나가지 않는다 → 운영자가 직접 돌려줘 이중 환불. AC는 통과한다",
+          "recommendation": "완료 대상의 lastNotifyAt이 다시 알릴 MANUAL_REVIEW 100건보다 최근이어도 그 차례에 나가는지 본다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "C1",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 3 step 4 구현 지시 7의 통합 테스트가 순서의 단계마다 앞 단계가 뒤 단계의 정렬 키와 상관없이 앞서는지 데이터를 갈라 보게 하고, 최근에 알림을 받은 완료 대상이 다시 알릴 100건보다 앞서는 경우를 더한다 (사용자 확인 2026-12-11)"
+          }
+        }
+      ]
     }
   ],
   "edited_after_review": {
     "files": [
-      "adr.md",
-      "architecture.md",
-      "data-model.md",
-      "db-schema.md",
-      "phases/1-cancel-contract/step2.md",
-      "phases/1-cancel-contract/step3.md",
-      "phases/2-toss-cancel/step1.md",
-      "phases/2-toss-cancel/step2.md",
-      "phases/3-send-and-recover/step2.md",
-      "phases/3-send-and-recover/step3.md",
-      "phases/3-send-and-recover/step4.md",
-      "plan.md"
+      "phases/3-send-and-recover/step4.md"
     ],
-    "reason": "문장 다듬기",
-    "at": "2026-12-07T01:11:05.886170+09:00"
+    "reason": "동시성 검사관 지적(AN43)으로 step 4 통합 테스트 조건 보강, 같은 검사관이 이어 보기로 확인",
+    "at": "2026-12-11T18:40:24.440540+09:00"
   }
 }
