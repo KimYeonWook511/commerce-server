@@ -77,9 +77,6 @@ class NotifyPaymentUseCaseIntegrationTest {
 	private static final int UNIT_PRICE = 5_000;
 	private static final String PG_PAYMENT_KEY = "pg-payment-1";
 
-	/** 한 주기에 집는 수 */
-	private static final int BATCH_SIZE = 100;
-
 	@Autowired
 	private NotifyPaymentUseCase notifyPaymentUseCase;
 
@@ -266,7 +263,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 		LocalDateTime requestedAt = LocalDateTime.now().minusHours(5);
 		// 결제 식별자가 클수록 마지막으로 알린 시각이 이르다. 식별자 순으로 집으면 이 100건이 한 주기를 다 채운다.
 		List<Payment> notified = new ArrayList<>();
-		for (int i = 0; i < BATCH_SIZE; i++) {
+		for (int i = 0; i < NotifyPaymentUseCase.BATCH_SIZE; i++) {
 			notified.add(notifiedAttempt(requestedAt, requestedAt.plusHours(2).minusMinutes(i)));
 		}
 		Payment neverNotified = attemptIn(PaymentStatus.UNKNOWN, requestedAt);
@@ -274,7 +271,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 		notifyPaymentUseCase.notifyStalled();
 
 		ArgumentCaptor<String> paymentNumbers = ArgumentCaptor.forClass(String.class);
-		then(notificationPort).should(times(BATCH_SIZE))
+		then(notificationPort).should(times(NotifyPaymentUseCase.BATCH_SIZE))
 			.notifyManualReviewRequired(any(Long.class), paymentNumbers.capture(), any(String.class));
 		// 알린 적 있는 시도 중에서는 마지막으로 알린 시각이 가장 늦은 것, 곧 식별자가 가장 작은 것이 밀린다.
 		assertThat(paymentNumbers.getAllValues())
