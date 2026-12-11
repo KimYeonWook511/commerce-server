@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
+import com.commerce.common.retry.ContentionRetry;
 import com.commerce.payment.application.dto.OtherApprovalResult;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
@@ -16,7 +17,7 @@ import com.commerce.payment.application.port.dto.PgLookupResult;
 import com.commerce.payment.application.port.dto.PgPaymentSnapshot;
 import com.commerce.payment.application.service.PaymentApprovalService;
 import com.commerce.payment.application.service.PaymentService;
-import com.commerce.payment.application.support.ContentionRetry;
+import com.commerce.payment.application.support.PaymentContention;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.PgLookupAnswer;
@@ -83,7 +84,8 @@ public class ResolveLookupUseCase {
 	public void apply(Long paymentId, PgLookupAnswer answer, LocalDateTime sentAt) {
 		Optional<Notice> notice;
 		try {
-			notice = contentionRetry.run("다시 확인 반영", () -> reflect(paymentId, answer, sentAt));
+			notice = contentionRetry.run("다시 확인 반영", () -> reflect(paymentId, answer, sentAt),
+				PaymentContention::isLoss, PaymentContention::exhausted);
 		} catch (RuntimeException ex) {
 			log.error("다시 확인한 답을 반영하지 못해 확인 중으로 둔다 paymentId={} outcome={}",
 				paymentId, answer.outcome(), ex);

@@ -9,6 +9,7 @@ import org.springframework.util.StringUtils;
 
 import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CommonException;
+import com.commerce.common.retry.ContentionRetry;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
@@ -16,7 +17,7 @@ import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.dto.PaymentView;
 import com.commerce.payment.application.service.PaymentService;
-import com.commerce.payment.application.support.ContentionRetry;
+import com.commerce.payment.application.support.PaymentContention;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
@@ -50,7 +51,8 @@ public class StartPaymentUseCase {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 
-		Started started = contentionRetry.run("결제 시작", () -> decideAndStart(command));
+		Started started = contentionRetry.run("결제 시작", () -> decideAndStart(command),
+			PaymentContention::isLoss, PaymentContention::exhausted);
 		// 결제할 수 없는지는 결제 대기의 보이는 상태에만 쓰인다. 결제 대기는 그 주문의 활성 시도라 확인 중인
 		// 시도가 따로 없다.
 		boolean unpayable = started.order().isUnpayable(LocalDateTime.now(clock), orderPaymentDeadline, false);

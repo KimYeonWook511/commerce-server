@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
 
+import com.commerce.common.retry.ContentionRetry;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -17,7 +18,7 @@ import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.service.PgCallLogService;
-import com.commerce.payment.application.support.ContentionRetry;
+import com.commerce.payment.application.support.PaymentContention;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.PgCallLog;
@@ -69,7 +70,8 @@ public class ApprovePaymentUseCase {
 		}
 
 		Prepared prepared = contentionRetry.run("승인 요청",
-			() -> prepare(memberId, paymentNumber, pgPaymentKey, windowAmount));
+			() -> prepare(memberId, paymentNumber, pgPaymentKey, windowAmount),
+			PaymentContention::isLoss, PaymentContention::exhausted);
 		if (prepared.calling() != null) {
 			callAndReflect(prepared.calling(), prepared.permit(), windowAmount);
 		}
@@ -181,7 +183,7 @@ public class ApprovePaymentUseCase {
 	 */
 	private void afterCall(String flow, Payment calling, Supplier<Boolean> reflection) {
 		try {
-			contentionRetry.run(flow, reflection);
+			contentionRetry.run(flow, reflection, PaymentContention::isLoss, PaymentContention::exhausted);
 		} catch (RuntimeException ex) {
 			log.error("결제사 답을 반영하지 못해 확인 중으로 둔다 flow={} paymentId={}", flow, calling.getId(), ex);
 		}
