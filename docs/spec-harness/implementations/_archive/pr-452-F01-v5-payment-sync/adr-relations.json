@@ -1,0 +1,179 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260529-pr166-explicit-persistence-call.md",
+    "20260601-pr180-order-idempotency-inflight-guard.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-notify-after-send-and-repeat.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-replay-by-refund-existence.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20260907-pr342-close-pre-payment-cancel.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261022-pr344-payment-answers-closeability.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261118-pr357-git-flow-release.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261125-pr394-order-stock-decrease-at-commit.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-attempt-request-reconcile-vocabulary.md",
+    "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+    "20261203-pr437-cancel-response-accepted-basis.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+    "20261203-pr437-order-expiry-closes-payment.md",
+    "20261203-pr437-order-query-contract-status-names.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-contention-redecide.md",
+    "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+    "20261203-pr437-pg-call-log-allowed-fields.md",
+    "20261203-pr437-pg-call-source-from-caller.md",
+    "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+    "20261203-pr437-postprocess-policy-split-by-domain.md",
+    "20261203-pr437-reconcile-dedicated-thread-pool.md",
+    "20261203-pr437-reconcile-timestamps-from-approval-request.md",
+    "20261203-pr437-refund-independent-aggregate.md",
+    "20261203-pr437-refund-intake-only.md",
+    "20261203-pr437-refund-intent-single-tx.md",
+    "20261203-pr437-refund-no-automatic-failure-terminal.md",
+    "20261203-pr437-refund-reason-enumerated.md",
+    "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+    "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+    "20261203-pr437-remove-payment-age-expiry-batch.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-approval-three-outcomes.md",
+    "20261203-pr437-toss-approve-read-timeout-10s.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261203-pr437-transaction-service-domain-boundary.md",
+    "20261203-pr437-unbounded-result-recovery-by-key-lookup.md",
+    "20261203-pr437-unknown-approval-resolved-by-key-lookup.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-login-store-unavailable-503.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr439-unique-violation-find-first-member-email.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md",
+    "20261205-pr446-exception-type-split-with-slack-exception.md",
+    "20261205-pr446-ops-alert-slack-sync-send.md",
+    "20261205-pr446-slack-webhook-required-in-prod.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261203-pr437-reconcile-timestamps-from-approval-request.md",
+      "quote": "1시간 안 확정은 승인을 요청한 때부터 재는 약속이다. 재는 시작점이 같아야 알림이 약속을 어긴 시도만 가리킨다.",
+      "code": "PaymentPostProcessPolicy.requestedBeforeForNotify (1시간을 확정 기한이 아니라 알리는 기준으로 바꿨다)",
+      "by": "20261211-pr452-reconcile-timestamps-notify-threshold.md"
+    }
+  ],
+  "decisions": {
+    "20261203-pr437-reconcile-timestamps-from-approval-request.md": [
+      {
+        "quote": "**대사가 쓰는 시각을 셋으로 둔다** — 승인을 요청한 시각(`approval_requested_at`, 한 번만 찍는다), 마지막으로 집은 시각(`last_reconcile_at`), 마지막으로 알린 시각(`last_notify_at`). 대사의 `IN_PROGRESS` 유예와 10분 규칙이 승인 요청 시각을 읽는다. `UNKNOWN`은 유예 없이 집는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 통지는 승인 요청 시각부터 1시간이 넘은 확인 중 시도를 알린다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**셋 다 NULL은 \"아직 안 했다\"는 뜻이고 그 뜻이 조회에 그대로 쓰인다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**대사 대상을 상태별로 나눠 조회한다.** 유예가 상태마다 다른데 상태를 묶어 조회하면 임계값을 하나만 줄 수 있다. 결과를 모르는 건에는 유예를 두지 않는다 — 빨리 읽어 확정해야 하고 \"아직 안 읽었다\"가 곧 대상이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**대사 유예는 결제사 호출 제한 시간보다 길어야 한다.** 짧으면 아직 응답을 기다리는 건을 집는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**정책이 정한 유예를 컬럼에 미리 계산해 넣지 않는다.** 그러면 값을 바꿔도 이미 저장된 행이 옛 값을 들고 남는다. 사실만 담고 판정은 쿼리가 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "대사가 집은 횟수는 `reconcile_count` 하나다. 승인을 다시 보내지 않아 시도 번호를 따로 둘 일이 없다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**집었다는 기록(집은 시각·회차)을 결제사를 부르기 전에 따로 커밋한다. 건마다 커밋한다.** 결과 반영과 한 트랜잭션으로 묶으면 호출이 실패했을 때 집은 사실까지 함께 롤백되고, **회차가 안 올라 다시 집는 간격이 첫 값에 머물러 결제사 장애가 길어질수록 우리가 더 세게 두드린다.** 여러 건을 한 트랜잭션에 묶어 집으면 하나가 실패할 때 전부 롤백되고 낙관 락이 건별로 걸리지 않는다.",
+        "state": "alive",
+        "rewritten": "**집었다는 기록(집은 시각·회차)을 결제사를 부르기 전에 따로 커밋한다. 건마다 커밋한다.** 결과 반영과 한 트랜잭션으로 묶으면 호출이 실패했을 때 집은 사실까지 함께 롤백되고, **회차가 안 올라 다시 집는 간격이 첫 값에 머물러 결제사 장애가 길어질수록 우리가 결제사를 더 자주 부른다.** 여러 건을 한 트랜잭션에 묶어 집으면 하나가 실패할 때 전부 롤백되고 낙관 락이 건별로 걸리지 않는다."
+      },
+      {
+        "quote": "**집는 자리에서 낙관 락이 걸린다.** 두 주기가 같은 건을 동시에 집으면 진 쪽이 결제사를 부르기 전에 물러난다.",
+        "state": "alive"
+      },
+      {
+        "quote": "1시간 안 확정은 승인을 요청한 때부터 재는 약속이다. 재는 시작점이 같아야 알림이 약속을 어긴 시도만 가리킨다.",
+        "state": "gone"
+      },
+      {
+        "quote": "승인을 요청하지 않은 결제 대기는 결제 통지 대상이 아니다. 결제 대기는 주문을 결제할 수 없게 만드는 길이 끝낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**정책 값을 바꾸면 즉시 반영된다.** 이미 저장된 행이 옛 유예를 들고 남지 않는다.",
+        "state": "note"
+      }
+    ]
+  }
+}

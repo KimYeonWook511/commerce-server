@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,13 +15,20 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -39,6 +47,7 @@ import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
@@ -218,6 +227,73 @@ class NotifyPaymentUseCaseIntegrationTest {
 		then(notificationPort).shouldHaveNoInteractions();
 	}
 
+	@DisplayName("확인 중인 상태마다 승인을 요청한 지 1시간이 넘은 시도를 알리고 1시간인 시도는 알리지 않는다")
+	@ParameterizedTest
+	@MethodSource("pendingStatuses")
+	void notifyStalled_whenPendingAttemptRequestedOverAnHourAgo_notifies(PaymentStatus status) {
+		LocalDateTime requestedAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+		Payment payment = attemptIn(status, requestedAt);
+
+		now.set(requestedAt.plusHours(1));
+		notifyPaymentUseCase.notifyStalled();
+		then(notificationPort).shouldHaveNoInteractions();
+
+		now.set(requestedAt.plusHours(1).plusSeconds(1));
+		notifyPaymentUseCase.notifyStalled();
+		then(notificationPort).should()
+			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentNumber()), any(String.class));
+		assertThat(reload(payment).getLastNotifyAt()).isEqualTo(requestedAt.plusHours(1).plusSeconds(1));
+	}
+
+	@DisplayName("승인을 요청한 지 1시간이 넘었어도 확인 중이 아닌 시도는 알리지 않는다")
+	@ParameterizedTest
+	@MethodSource("notPendingStatuses")
+	void notifyStalled_whenAttemptIsNotPending_doesNotNotify(PaymentStatus status) {
+		Payment payment = attemptIn(status, LocalDateTime.now().minusHours(2));
+
+		notifyPaymentUseCase.notifyStalled();
+
+		then(notificationPort).shouldHaveNoInteractions();
+		assertThat(reload(payment).getLastNotifyAt()).isNull();
+	}
+
+	@DisplayName("대상이 한 주기에 집는 수보다 많아도 알린 적 없는 시도를 먼저 알린다")
+	@Test
+	void notifyStalled_whenTargetsExceedBatch_notifiesNeverNotifiedFirst() {
+		LocalDateTime requestedAt = LocalDateTime.now().minusHours(5);
+		// 결제 식별자가 클수록 마지막으로 알린 시각이 이르다. 식별자 순으로 집으면 이 100건이 한 주기를 다 채운다.
+		List<Payment> notified = new ArrayList<>();
+		for (int i = 0; i < NotifyPaymentUseCase.BATCH_SIZE; i++) {
+			notified.add(notifiedAttempt(requestedAt, requestedAt.plusHours(2).minusMinutes(i)));
+		}
+		Payment neverNotified = attemptIn(PaymentStatus.UNKNOWN, requestedAt);
+
+		notifyPaymentUseCase.notifyStalled();
+
+		ArgumentCaptor<String> paymentNumbers = ArgumentCaptor.forClass(String.class);
+		then(notificationPort).should(times(NotifyPaymentUseCase.BATCH_SIZE))
+			.notifyManualReviewRequired(any(Long.class), paymentNumbers.capture(), any(String.class));
+		// 알린 적 있는 시도 중에서는 마지막으로 알린 시각이 가장 늦은 것, 곧 식별자가 가장 작은 것이 밀린다.
+		assertThat(paymentNumbers.getAllValues())
+			.contains(neverNotified.getPaymentNumber())
+			.doesNotContain(notified.get(0).getPaymentNumber());
+		assertThat(reload(neverNotified).getLastNotifyAt()).isNotNull();
+	}
+
+	private static Stream<PaymentStatus> pendingStatuses() {
+		return Arrays.stream(PaymentStatus.values()).filter(PaymentStatus::isPending);
+	}
+
+	private static Stream<PaymentStatus> notPendingStatuses() {
+		return Arrays.stream(PaymentStatus.values()).filter(status -> !status.isPending());
+	}
+
+	private Payment notifiedAttempt(LocalDateTime approvalRequestedAt, LocalDateTime notifiedAt) {
+		Payment payment = attemptIn(PaymentStatus.UNKNOWN, approvalRequestedAt);
+		payment.recordNotified(notifiedAt);
+		return paymentPersistence.save(payment);
+	}
+
 	private Payment reload(Payment payment) {
 		return paymentPersistence.findById(payment.getId()).orElseThrow();
 	}
@@ -228,6 +304,43 @@ class NotifyPaymentUseCaseIntegrationTest {
 	}
 
 	private Payment unknownPayment(LocalDateTime approvalRequestedAt) {
+		return attemptIn(PaymentStatus.UNKNOWN, approvalRequestedAt);
+	}
+
+	/** 결제 대기와 만료는 승인을 요청하지 않아 승인 요청 시각이 없다 */
+	private Payment attemptIn(PaymentStatus status, LocalDateTime approvalRequestedAt) {
+		// 받아들이지 않는 전이가 환불을 열 때 결제 식별자가 있어야 해 먼저 저장한다.
+		Payment payment = paymentPersistence.save(readyPayment());
+		Runnable transition = switch (status) {
+			case READY -> () -> {
+			};
+			case EXPIRED -> () -> payment.expire(PaymentCloseCode.SUPERSEDED);
+			case IN_PROGRESS -> () -> payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
+			case UNKNOWN -> () -> {
+				payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
+				payment.markUnknown(false, null);
+			};
+			case SUCCEEDED -> () -> {
+				payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
+				payment.succeed(approvalOf(payment, payment.getAmount(), "pg-tx-" + payment.getPaymentNumber()));
+			};
+			case FAILED -> () -> {
+				payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
+				payment.decline("카드 한도 초과");
+			};
+			case REJECTED -> () -> {
+				payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
+				payment.reject(PaymentCloseCode.AMOUNT_MISMATCH,
+					approvalOf(payment, payment.getAmount() + 1_000, "pg-tx-" + payment.getPaymentNumber()));
+			};
+		};
+		transition.run();
+		Payment saved = paymentPersistence.save(payment);
+		assertThat(saved.getStatus()).isEqualTo(status);
+		return saved;
+	}
+
+	private Payment readyPayment() {
 		Member member = memberPersistence.save(
 			Member.createUser(MemberEmail.from("notify-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("notify-user")));
 		Product product = productPersistence.save(
@@ -236,10 +349,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
 		Order saved = orderPersistence.saveAndFlush(order);
 
-		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
+		return Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + uniqueSuffix, "idem-" + uniqueSuffix, saved.getTotalPrice());
-		payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
-		payment.markUnknown(false, null);
-		return paymentPersistence.save(payment);
 	}
 }

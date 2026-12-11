@@ -33,7 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class NotifyPaymentUseCase {
 
-	private static final int BATCH_SIZE = 100;
+	static final int BATCH_SIZE = 100;
 
 	private static final String REASON = "승인 결과를 확정하지 못한 채 통지 기준 시간을 넘겼다";
 

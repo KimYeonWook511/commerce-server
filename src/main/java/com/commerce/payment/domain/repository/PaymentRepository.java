@@ -81,7 +81,12 @@ public interface PaymentRepository {
 		LocalDateTime reconciledBefore
 	);
 
-	/** 통지 대상. 승급 기준이 승인 요청 시각 하나라 상태를 묶어 고른다 */
+	/**
+	 * 통지 대상. 승급 기준이 승인 요청 시각 하나라 상태를 묶어 고른다.
+	 *
+	 * <p>알린 적 없는 시도를 먼저, 그다음 마지막으로 알린 시각이 이른 순(같으면 결제 식별자 순)으로 돌려준다.
+	 * 대상이 한 주기에 집는 수를 넘게 쌓여도 알린 적 없는 시도가 밀리지 않게 하려는 것이다.
+	 */
 	List<Payment> findNotifyTargets(
 		LocalDateTime requestedBefore,
 		LocalDateTime notifiedBefore,

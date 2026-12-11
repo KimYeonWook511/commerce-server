@@ -1,0 +1,840 @@
+{
+  "generated_at": "2026-12-05T20:27:09+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "step·AC가 아직 없어 step 쪽 사슬은 이 회차 범위 밖이다",
+      "F01-FR-019·020·022, F01-SC-011, F01-SCN-056~060·062~064는 spec.md '다른 구현 spec이 맡는 것'에 소유처가 있다",
+      "확인할 수 없어 제외한 완료 기준은 없다"
+    ],
+    "domain": [
+      "운영 코드 변경은 findNotifyTargets 정렬뿐이고 엔티티·속성·전이를 바꾸지 않는다",
+      "확인 중에서 나가는 길이 결제사 답마다 닫혀 있다(값이 같은 아직 답은 토스 만료 뒤 끝남 답, 없는 결제 키는 10분 뒤 그런 결제 없음, 무응답은 기능 spec이 허용하고 통지가 덮는다)",
+      "ADR-L1~L3이 PgLookupVerdict·TossResponseClassifier·Payment와 일치한다. ADR-L4는 이번에 바꿀 정렬이다"
+    ],
+    "concurrency": [
+      "요청 경로를 바꾸지 않아 요청 값 규칙을 어긴 요청의 거동은 기준 버전 그대로다",
+      "Slack 전송 뒤 통지 시각 커밋이 실패하면 다음 주기에 다시 알린다. 알림이 빠지지 않고 중복될 뿐이다",
+      "통지 주기 겹침은 이미 받아들인 중복 알림이고, 통지 기록과 대사 확정은 @Version이 하나만 통과시킨다",
+      "Slack 전송은 recordNotified 트랜잭션 밖에서 끝난다"
+    ],
+    "access": [
+      "세 엔드포인트의 호출 주체는 계약대로 로그인한 회원의 자기 것이고 설계가 API를 바꾸지 않는다",
+      "통지 순서는 서버 안 배치라 밖에서 부르는 경로가 없다",
+      "ADR-L3은 다른 결제 번호 답의 문구를 지워 남의 정보가 보이는 경로를 막는다"
+    ],
+    "rules": [
+      "통지 순서는 조회문에, 순서 약속은 domain repository port 주석에 두어 package-structure.md와 루트 ADR PR#437에 맞다",
+      "ADR-L1~L3이 exception.md와 어긋나지 않고 common-handling-checks.md가 있다",
+      "ADR-L4와 ADR-L1~L3에 대안과 근거가 있어 금전 안전 원칙을 지킨다",
+      "루트 ADR PR#437은 근거 문장만 달라져 대체 대상이 아니다",
+      "엔티티·스키마 변경이 없다",
+      "새 P-FR이 없고 기준 버전 P-FR이 F01-v5 요구를 약하게 하지 않는다"
+    ],
+    "clarity": [
+      "중복·충돌하는 요구가 없고 측정 값(10분, 1시간, 100건, 10분 주기)이 문서마다 같다",
+      "미해소 표시가 없다",
+      "ADR-L2·L3이 경우를 닫힌 목록으로 적어 두 구현자가 다르게 만들 여지가 없다"
+    ],
+    "domain-expert": [
+      "aggregate 참조·생성 경로를 바꾸지 않는다",
+      "상태 변경은 Payment의 전이 메서드가 맡고 새 setter가 없다",
+      "시간 규칙은 PgLookupVerdict·PaymentPostProcessPolicy에 있고, 통지 순서는 자르기 전에 정해야 해서 조회문에 두고 port 주석에 계약으로 적는다",
+      "새 의존이 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F01-FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-079"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-002",
+      "scenarios": [
+        "SCN-002",
+        "SCN-003"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-003",
+      "scenarios": [
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-087"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-004",
+      "scenarios": [
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-071"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-005",
+      "scenarios": [
+        "SCN-013",
+        "SCN-014",
+        "SCN-015",
+        "SCN-016",
+        "SCN-052",
+        "SCN-083",
+        "SCN-089"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-006",
+      "scenarios": [
+        "SCN-017",
+        "SCN-018",
+        "SCN-019",
+        "SCN-020",
+        "SCN-021",
+        "SCN-086"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-007",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049",
+        "SCN-071"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-008",
+      "scenarios": [
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050",
+        "SCN-051",
+        "P-SCN-025"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-009",
+      "scenarios": [
+        "SCN-028",
+        "SCN-029",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-010",
+      "scenarios": [
+        "SCN-005",
+        "SCN-030",
+        "SCN-082"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-011",
+      "scenarios": [
+        "SCN-031",
+        "SCN-032",
+        "SCN-033",
+        "SCN-052",
+        "SCN-053",
+        "SCN-088"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-012",
+      "scenarios": [
+        "SCN-035",
+        "SCN-053",
+        "SCN-066",
+        "SCN-071",
+        "SCN-085"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-013",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-014",
+      "scenarios": [
+        "SCN-027",
+        "SCN-040",
+        "SCN-051",
+        "SCN-054"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-015",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-016",
+      "scenarios": [
+        "SCN-003",
+        "SCN-016",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-044",
+        "SCN-054",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-017",
+      "scenarios": [
+        "SCN-045",
+        "SCN-077"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-018",
+      "scenarios": [
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-019",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-FR-020",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-FR-021",
+      "scenarios": [
+        "SCN-023",
+        "SCN-065",
+        "SCN-066",
+        "SCN-071",
+        "SCN-073",
+        "SCN-075"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-FR-022",
+      "scenarios": [
+        "SCN-072",
+        "SCN-073",
+        "SCN-075",
+        "SCN-076",
+        "SCN-077",
+        "SCN-078"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-005",
+        "SCN-006"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-002",
+      "scenarios": [
+        "SCN-023",
+        "SCN-024",
+        "SCN-025",
+        "SCN-026",
+        "SCN-050"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-003",
+      "scenarios": [
+        "SCN-015",
+        "SCN-016",
+        "SCN-089"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-004",
+      "scenarios": [
+        "SCN-017"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-005",
+      "scenarios": [
+        "SCN-022",
+        "SCN-049"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-006",
+      "scenarios": [
+        "SCN-007",
+        "SCN-038",
+        "SCN-039",
+        "SCN-061"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-007",
+      "scenarios": [
+        "SCN-030",
+        "SCN-031",
+        "SCN-032",
+        "SCN-035",
+        "SCN-053"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-008",
+      "scenarios": [
+        "SCN-045",
+        "SCN-046",
+        "SCN-047",
+        "SCN-048",
+        "SCN-080",
+        "SCN-081"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-009",
+      "scenarios": [
+        "SCN-041"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-010",
+      "scenarios": [
+        "SCN-003",
+        "SCN-027",
+        "SCN-042",
+        "SCN-043",
+        "SCN-054",
+        "SCN-055"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    },
+    {
+      "key": "F01-SC-011",
+      "scenarios": [],
+      "steps": [],
+      "note": "다른 구현 spec이 맡는다"
+    },
+    {
+      "key": "F01-SC-012",
+      "scenarios": [
+        "SCN-065",
+        "SCN-066",
+        "SCN-073",
+        "SCN-075",
+        "SCN-076",
+        "SCN-077"
+      ],
+      "steps": [],
+      "note": "step 없음"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "A",
+          "category": "설계 표기 오류",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정",
+          "summary": "설정 키를 payment.post-process…로 적었지만 실제는 payment.postprocess…",
+          "scenario": "이 키로 테스트 속성을 덮어쓰면 먹지 않아 기본값으로 돈다",
+          "recommendation": "실제 키로 고친다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 철자를 바로잡는다"
+          }
+        },
+        {
+          "id": "B",
+          "category": "추적성/검증 방법 불명확",
+          "severity": "MEDIUM",
+          "location": "verification.md F01-SCN-024·025·026",
+          "summary": "확인하는 테스트 이름이 없다",
+          "scenario": "그 테스트가 사라져도 어느 시나리오가 빈 줄 모른다",
+          "recommendation": "테스트 클래스·메서드 이름을 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 행마다 테스트 이름을 적는다"
+          }
+        },
+        {
+          "id": "C",
+          "category": "용어·표기 불일치",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정",
+          "summary": "계약의 PENDING과 서버의 IN_PROGRESS·UNKNOWN이 같은 집합이라는 문장이 없다",
+          "scenario": "알림 대상 집합을 서로 다르게 읽는다",
+          "recommendation": "대응을 한 줄 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 도메인 검사가 코드(isPending, findNotifyTargets)로 같은 집합임을 확인했다"
+          }
+        },
+        {
+          "id": "D",
+          "category": "예외 처리 규약",
+          "severity": "MEDIUM",
+          "location": "spec 폴더, spec.md Clarifications",
+          "summary": "common-handling-checks.md가 없고 공통 처리 답이 흐리다",
+          "scenario": "공통 처리로 둔 예외를 적을 곳이 없어 확인 없이 지나간다",
+          "recommendation": "빈 목록으로 만든다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 기준 버전처럼 빈 목록으로 만든다"
+          }
+        },
+        {
+          "id": "E",
+          "category": "상태 전이 진입 조건",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1",
+          "summary": "실측 사실을 인용하지 않고, 잘못 실패한 시도를 아무도 다시 확인하지 않는 위험을 적지 않았다",
+          "scenario": "승인된 결제가 10분 넘게 없다고 답하면 실패로 끝나고 다시 확인되지 않는다",
+          "recommendation": "toss-sandbox.md를 인용하고 결과에 위험을 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다"
+          }
+        },
+        {
+          "id": "F",
+          "category": "ddd/ubiquitous-language",
+          "severity": "MEDIUM",
+          "location": "PaymentPostProcessPolicy 주석, docs/api-spec.md PENDING",
+          "summary": "1시간을 확정 기한으로 읽게 하는 문장이 남아 있다",
+          "scenario": "이를 믿고 1시간 넘은 확인 중을 실패로 닫으면 승인된 결제가 실패로 보여 두 번 결제된다",
+          "recommendation": "알림 기준으로 고친다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다. 주석은 실행에서, api-spec.md는 Root Sync에서 고친다"
+          }
+        },
+        {
+          "id": "G",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "plan.md#Phase 구성",
+          "summary": "확인 중 상태 묶음이 두 곳에 있는데 새 테스트가 IN_PROGRESS 하나만 본다",
+          "scenario": "isPending만 고치고 조회를 빠뜨려도 드러나지 않는다",
+          "recommendation": "isPending인 상태마다 알리는지 본다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고치기로 했다"
+          }
+        },
+        {
+          "id": "H",
+          "category": "반영 지연 약속/통지 처리량",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정 (코드: JpaPaymentRepository.findNotifyTargets)",
+          "summary": "쌓인 시도가 한 주기 처리량을 넘으면 나중에 멈춘 시도가 한 번도 알려지지 않는다",
+          "scenario": "시간당 약 600건을 넘게 쌓이면 번호가 작은 옛 건이 매시간 다시 자리를 차지한다",
+          "recommendation": "알린 적 없는 시도가 밀리지 않는 규칙을 정하거나 위험으로 받아들인다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 운영 코드를 고치기로 했다. 알린 적 없는 시도 먼저, 그다음 알린 시각이 이른 순으로 집고 P-SCN-025로 확인한다"
+          }
+        },
+        {
+          "id": "I",
+          "category": "서버에 맡긴 결정의 근거 문서",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, spec.md, verification.md",
+          "summary": "서버에 맡겨진 판정 셋의 근거가 규칙 문서·ADR에 없는데 있다고 적었다",
+          "scenario": "승인 재전송을 넣거나 규칙을 줄이는 사람을 막을 문서가 없어 승인될 수 있는 시도가 실패로 끝난다",
+          "recommendation": "staging ADR로 남기고 Root Sync에서 exception.md에 반영한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 ADR-L2·L3으로 남기고 Root Sync에서 exception.md에 반영하기로 했다. 잘못 가리킨 문장을 고친다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "P1",
+          "category": "추적성/검증 판별력",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오 P-SCN-025",
+          "summary": "확인 방법이 알린 적 있는 시도끼리의 순서를 보지 않고, 데이터 넣는 순서에 따라 옛 정렬로도 통과한다",
+          "scenario": "알린 적 없는 시도를 먼저 넣으면 결제 식별자가 작아 id 순 정렬로도 첫 100건에 들어 테스트가 통과한다",
+          "recommendation": "결제 식별자 순으로는 결과가 달라지게 데이터를 두고, 알린 적 있는 시도끼리의 순서도 본다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P2",
+          "category": "문서 간 불일치",
+          "severity": "LOW",
+          "location": "spec.md#기준 버전 뒤로 바뀐 것 F01-SCN-024·025·026",
+          "summary": "spec.md는 기존 테스트만 말하고 verification.md·plan.md는 새 통지 테스트를 요구한다",
+          "scenario": "spec.md만 읽은 구현자가 새 통지 테스트를 빼먹는다",
+          "recommendation": "행을 기존 테스트와 새 통지 테스트로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P3",
+          "category": "충돌·모호",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, spec.md#Clarifications",
+          "summary": "findNotifyTargets를 그대로라 하면서 정렬을 바꾸고, '둘 다 바꾸지 않는다'의 대상이 모호하다",
+          "scenario": "'둘'을 대상 조회 전체로 읽으면 정렬 변경이 금지로 읽힌다",
+          "recommendation": "그대로인 것(대상 조건·기준 시각·알림 통로)과 바꾸는 것(정렬)을 나눠 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P4",
+          "category": "측정 기준 없는 표현",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "'시간당 약 600건'의 전제인 통지 주기가 없다",
+          "scenario": "주기를 바꿔도 문장이 갱신되지 않는다",
+          "recommendation": "주기를 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P5",
+          "category": "ADR과 코드 불일치/근거",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2",
+          "summary": "실패로 끝내는 경우를 둘로 닫고 '승인됨 답은 실패로 보지 않는다'고 적었지만 코드는 다른 결제 번호의 승인이 드러나면 실패로 끝낸다. 근거 '그 결제는 더는 승인되지 않는다'는 결제 번호가 다른 경우 틀리고 spec 내부 ID를 가리킨다",
+          "scenario": "문서에 맞춰 PgLookupVerdict를 고치면 다른 결제 키를 실은 시도가 확인 중에 머물러 그 주문을 결제할 수 없다. 또는 같은 결제 키의 정상 시도를 끝내는 코드가 더해진다",
+          "recommendation": "실패로 끝내는 네 경우를 모두 적고, 근거를 결제 번호가 다른 경우와 금액이 다른 경우로 나누며 내부 ID를 PR 번호로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P6",
+          "category": "ADR과 코드 불일치",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3",
+          "summary": "'판단할 수 없는 답이어도 문구가 있으면 담아 둔다'고 적었지만 코드는 FORBIDDEN_REQUEST·결제 세션 상태·우리 요청과 키 오류·5xx 문구를 버린다",
+          "scenario": "문서에 맞춰 분류기를 고치면 키 오류 문구가 구매자에게 거절 사유로 보인다",
+          "recommendation": "문구를 담는 답과 버리는 답을 나눠 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P7",
+          "category": "금전 안전 원칙의 ADR",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, adr.md",
+          "summary": "결제 통지라는 안전장치의 대상 순서를 바꾸면서 대안과 비교를 담은 ADR이 없고 port 주석에 순서가 없다",
+          "scenario": "나중에 BATCH_SIZE만 올리고 정렬을 id로 되돌려도 막을 근거가 없다",
+          "recommendation": "ADR-L4를 더하고 PaymentRepository.findNotifyTargets 주석에 순서를 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        },
+        {
+          "id": "P8",
+          "category": "근거 문서 표시",
+          "severity": "LOW",
+          "location": "verification.md#없어진 시나리오",
+          "summary": "F01-SCN-012·074의 근거는 승인 답 분류 규칙인데 ADR-L1·L2라고 적었다",
+          "scenario": "근거를 ADR-L1·L2에서 찾다가 없다고 오해한다",
+          "recommendation": "exception.md '결제사 호출 결과'와 루트 ADR을 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "메인이 검사관 권고대로 먼저 고쳤고, 사용자가 확인한 뒤 그대로 두기로 했다"
+          }
+        }
+      ],
+      "resolved": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I"
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전 회차",
+      "findings": []
+    }
+  ],
+  "resolved_in_last_round": [],
+  "closed_at": "2026-12-05T20:37:38.142094+09:00",
+  "fingerprint": {
+    "spec.md": "77f78954bfe3",
+    "verification.md": "a62fe40104f2",
+    "plan.md": "35a20f7c2076",
+    "adr.md": "e36ee6db37f2",
+    "upstream/contract.md": "7bb52fb1af4a",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "5ec556db76c1",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "58df67bf540e",
+    "upstream/spec.md": "97dad1cc0522"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기: 사용자가 고른 다섯 줄(spec.md 네 곳, verification.md 한 곳)과 정렬 기준을 결제 번호에서 결제 식별자로 바로잡은 두 곳(spec.md Clarifications, adr.md ADR-L4 배경)",
+    "at": "2026-12-05T20:37:38.141441+09:00"
+  }
+}

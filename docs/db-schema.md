@@ -218,7 +218,7 @@ COLUMNS:
 - `close_detail VARCHAR(1000) NULL` — 종결 근거. 드러난 결제 번호·결제 키, 결제사 오류 코드와 문구를 자르지 않고 담는다. 조사용이며 분기에 쓰지 않는다
 - `failure_reason VARCHAR(510) NULL` — 구매자에게 보이는 거절 사유. 결제사 문구의 최대 길이가 510자다
 - `rejected_without_reason BOOLEAN NOT NULL DEFAULT FALSE` — 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 답의 번호·금액이 다를 때 실패로 끝내는 근거다
-- `approval_requested_at DATETIME(6) NULL` — 승인 요청으로 `IN_PROGRESS`가 된 시각. 한 번만 찍고, 다시 확인의 유예와 결과를 정할 1시간을 이 시각부터 잰다
+- `approval_requested_at DATETIME(6) NULL` — 승인 요청으로 `IN_PROGRESS`가 된 시각. 한 번만 찍고, 다시 확인의 유예와 운영자에게 알리는 1시간을 이 시각부터 잰다
 - `last_reconcile_at DATETIME(6) NULL` — 마지막으로 대사가 이 건을 집은 시각. 확정 여부와 무관하게 남긴다
 - `last_notify_at DATETIME(6) NULL` — 마지막으로 운영자에게 알린 시각. 통지를 보낸 뒤에 찍는다
 - `reconcile_count INT NOT NULL DEFAULT 0` — 대사가 이 건을 몇 번 집었나. 다시 집는 간격을 고르는 값
@@ -231,7 +231,7 @@ INDEX:
 - `uk_payment_member_idempotency (member_id, idempotency_key) UNIQUE` — 같은 결제 시작 요청이 두 번 오는 것을 차단. 유일 범위가 회원인 것은 주문 생성과 같다
 - `uk_payment_active_order_key (active_order_key) UNIQUE` — **한 주문에 활성 결제 하나**. 같은 주문에 결제가 동시에 둘 살아 있는 것을 막아 이중결제를 차단한다 (NULL 트릭)
 - `idx_payment_order (order_id)` — 주문별 시도 조회
-- `idx_payment_status_reconcile (status, reconcile_count, last_reconcile_at)` — 대사·통지 대상 조회. 선두 `status` 로 크게 좁히고, 회차별로 나뉘는 `reconcile_count` 가 둘째, 임계 시각이 셋째로 범위를 좁힌다
+- `idx_payment_status_reconcile (status, reconcile_count, last_reconcile_at)` — 대사·통지 대상 조회. 대사는 선두 `status` 로 크게 좁히고, 회차별로 나뉘는 `reconcile_count` 가 둘째, 임계 시각이 셋째로 범위를 좁힌다. 통지는 선두 `status` 로만 좁히고, `last_notify_at`·`id` 순 정렬은 인덱스를 타지 못해 걸러진 행을 따로 정렬한다
 
 비고:
 - **NULL 트릭 캡슐화**: `active_order_key` 값 set/해제는 상태 전이와 *같은 UPDATE* 안에서 도메인 메서드를 통해서만 일어난다. 따로 두면 상태와 슬롯이 어긋난다. 직접 UPDATE 금지

@@ -68,8 +68,9 @@ public class PaymentPostProcessPolicy {
 	}
 
 	/**
-	 * 승인을 요청한 지 통지 승급 시간이 지난 건을 가르는 임계 시각. 결과를 승인 요청부터 이 시간 안에 확정한다는
-	 * 약속을 어긴 시도만 가리키도록 결제창을 연 시각이 아니라 승인 요청 시각에 댄다.
+	 * 승인을 요청한 지 통지 승급 시간이 지난 건을 가르는 임계 시각. 승인 요청부터 이 시간이 지나도록 확인 중인
+	 * 시도를 운영자에게 알리는 기준이다. 확인 중은 승인을 요청한 때부터이므로 결제창을 연 시각이 아니라 승인 요청
+	 * 시각에 댄다.
 	 */
 	public LocalDateTime requestedBeforeForNotify(LocalDateTime at) {
 		return at.minus(notifyEscalation);

@@ -106,7 +106,7 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		WHERE p.status IN ('IN_PROGRESS', 'UNKNOWN')
 		  AND p.approvalRequestedAt < :requestedBefore
 		  AND (p.lastNotifyAt IS NULL OR p.lastNotifyAt < :notifiedBefore)
-		ORDER BY p.id ASC
+		ORDER BY p.lastNotifyAt ASC NULLS FIRST, p.id ASC
 		""")
 	List<Payment> findNotifyTargets(
 		@Param("requestedBefore") LocalDateTime requestedBefore,
