@@ -286,6 +286,41 @@ class PaymentRepositoryAdapterIntegrationTest {
 		assertThat(dueAgain).contains(payment);
 	}
 
+	@DisplayName("통지 대상은 알린 적 없는 시도 먼저, 그다음 마지막으로 알린 시각이 이른 순, 같으면 결제 식별자 순으로 온다")
+	@Test
+	void findNotifyTargets_ordersNeverNotifiedFirstThenByEarliestNotified() {
+		// 만든 순서(결제 식별자 순)가 기대하는 순서와 엇갈리게 둔다.
+		Payment notifiedLatest = notifiedAttempt("order-latest", NOW.minusHours(1));
+		Payment notifiedEarliestFirst = notifiedAttempt("order-earliest-1", NOW.minusHours(3));
+		Payment notifiedEarliestSecond = notifiedAttempt("order-earliest-2", NOW.minusHours(3));
+		Payment notifiedMiddle = notifiedAttempt("order-middle", NOW.minusHours(2));
+		Payment neverNotified = paymentRepository.save(pendingAttempt("order-never"));
+
+		List<Payment> targets = paymentRepository.findNotifyTargets(NOW, NOW, PageRequest.of(0, 10));
+
+		assertThat(targets).extracting(Payment::getId).containsExactly(
+			neverNotified.getId(),
+			notifiedEarliestFirst.getId(),
+			notifiedEarliestSecond.getId(),
+			notifiedMiddle.getId(),
+			notifiedLatest.getId()
+		);
+	}
+
+	/** 승인을 요청한 지 오래된 확인 중 시도 */
+	private Payment pendingAttempt(String suffix) {
+		Payment payment = startedPayment(++nextOrderId, suffix);
+		payment.markInProgress("pg-" + suffix, NOW.minusHours(5));
+		payment.markUnknown(false, null);
+		return payment;
+	}
+
+	private Payment notifiedAttempt(String suffix, LocalDateTime notifiedAt) {
+		Payment payment = pendingAttempt(suffix);
+		payment.recordNotified(notifiedAt);
+		return paymentRepository.save(payment);
+	}
+
 	private static List<Long> idsOf(List<ReconcileTarget> targets) {
 		return targets.stream().map(ReconcileTarget::id).toList();
 	}
