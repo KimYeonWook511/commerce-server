@@ -1,7 +1,9 @@
 package com.commerce.payment.application.usecase;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -21,13 +23,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 회원 돈이 아직 안 돌아간 환불을 운영자에게 알린다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
+ * 운영자가 손대야 할 환불을 알린다. 사람이 처리하는 환불과, 결제사 취소로 완료됐지만 운영자가 돌려받을 몫이 있을 수
+ * 있는 환불이다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
  *
- * <p>접수한 환불을 결제사로 보내는 코드가 없으므로, 접수된 지 승급 시간이 넘도록 접수 상태인 환불도 알린다.
- * 알리지 않으면 돌려줘야 할 돈이 쌓여도 아무도 모른다.
- *
- * <p>상태가 이어지는 동안 반복한다. 사람이 처리하면 상태가 바뀌어 저절로 멈추고, 알림이 계속 온다는 것이
- * 곧 아직 아무도 처리하지 않았다는 사실이다.
+ * <p>사람이 처리하는 환불은 그 상태가 이어지는 동안 간격마다 다시 알린다. 알림이 계속 온다는 것이 곧 아직 아무도
+ * 처리하지 않았다는 사실이다. 완료 알림은 보내는 데 성공할 때까지 차례마다 다시 보낸다.
  */
 @Slf4j
 @Component
@@ -36,22 +36,16 @@ public class NotifyRefundUseCase {
 
 	private static final int BATCH_SIZE = 100;
 
-	private static final String NOT_SENT_REASON = "접수한 환불을 결제사로 보내지 않은 채 통지 기준 시간을 넘겼다";
-
-	private static final String UNSETTLED_REASON = "환불 결과를 확정하지 못한 채 통지 기준 시간을 넘겼다";
-
-	private static final String REVIEW_REASON = "환불을 자동으로 더 진행할 수 없어 사람이 돌려줘야 한다";
-
 	private final RefundRepository refundRepository;
 	private final PaymentRepository paymentRepository;
 	private final RefundService refundService;
 	private final NotificationPort notificationPort;
 	private final RefundPostProcessPolicy policy;
+	private final Clock clock;
 
 	public void notifyStalled() {
-		LocalDateTime now = LocalDateTime.now();
 		List<Refund> targets = refundRepository.findNotifyTargets(
-			policy.createdBeforeForNotify(now), policy.notifiedBefore(now), PageRequest.of(0, BATCH_SIZE));
+			policy.notifiedBefore(LocalDateTime.now(clock)), PageRequest.of(0, BATCH_SIZE));
 		if (targets.isEmpty()) {
 			return;
 		}
@@ -67,27 +61,47 @@ public class NotifyRefundUseCase {
 	}
 
 	/**
-	 * 보낸 뒤에 시각을 남긴다. 먼저 남기고 보내다 실패하면 통지가 한 번도 안 나갔는데 다시 대상이 되지
-	 * 않는다. 대가로 동시에 도는 주기 둘이 각자 보낼 수 있지만, 돈이 얽힌 건은 알림이 안 가는 것보다
-	 * 두 번 가는 것이 낫다.
+	 * 보내기 직전에 환불을 다시 읽어 고를 때와 달라졌으면 보내지 않는다. 넘긴 뒤 조회가 그사이 완료로 바꾼 환불에
+	 * 돌려줘야 한다는 알림이 늦게 나가지 않게 한다.
 	 *
-	 * <p>알림이 가리키는 주문과 결제 키는 결제 행에 있다. 읽기만 하므로 결제 버전이 오르지 않는다.
+	 * <p>보낸 뒤에 시각을 남긴다. 먼저 남기고 보내다 실패하면 알림이 한 번도 안 나갔는데 다시 대상이 되지 않는다.
+	 * 대가로 동시에 도는 차례 둘이 각자 보낼 수 있지만, 돈이 얽힌 건은 알림이 안 가는 것보다 두 번 가는 것이 낫다.
 	 */
-	private void notifyOne(Refund target) {
-		Payment payment = paymentRepository.findById(target.getPaymentId())
+	private void notifyOne(Refund selected) {
+		boolean completion = selected.needsCompletionNotice();
+		Optional<Refund> reloaded = refundRepository.findById(selected.getId());
+		if (reloaded.isEmpty() || !stillDue(selected, reloaded.get(), completion)) {
+			log.info("고른 뒤 환불이 바뀌어 이번 차례에는 알리지 않는다 refundId={} selectedStatus={}",
+				selected.getId(), selected.getStatus());
+			return;
+		}
+		Refund refund = reloaded.get();
+		Payment payment = paymentRepository.findById(refund.getPaymentId())
 			.orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 
+		if (completion) {
+			notificationPort.notifyRefundCompleted(payment.getOrderId(), payment.getPaymentNumber(),
+				refund.getRefundKey(), refund.getReviewCode(), refund.isPgDuplicateCancel());
+			refundService.recordCompletionNotified(refund.getId(), LocalDateTime.now(clock));
+			return;
+		}
 		notificationPort.notifyManualReviewRequired(
-			payment.getOrderId(), payment.getPaymentNumber(), reason(target));
-		refundService.recordNotified(target.getId(), LocalDateTime.now());
+			payment.getOrderId(), payment.getPaymentNumber(), manualReviewReason(refund));
+		refundService.recordNotified(refund.getId(), LocalDateTime.now(clock));
 	}
 
-	/** 운영자가 할 일이 갈린다 — 돌려줄 건인지, 결과를 기다릴 건인지, 다른 수단으로 돌려줄 건인지 */
-	private String reason(Refund target) {
-		return switch (target.getStatus()) {
-			case READY -> NOT_SENT_REASON;
-			case MANUAL_REVIEW -> REVIEW_REASON;
-			default -> UNSETTLED_REASON;
-		};
+	private static boolean stillDue(Refund selected, Refund current, boolean completion) {
+		if (completion) {
+			return current.needsCompletionNotice();
+		}
+		return selected.getStatus() == RefundStatus.MANUAL_REVIEW && current.getStatus() == RefundStatus.MANUAL_REVIEW;
+	}
+
+	/** 결제사 상점관리자를 먼저 보게 한다. 넘긴 뒤에도 서버가 보낸 취소가 결제사에서 성립했을 수 있다 */
+	private static String manualReviewReason(Refund refund) {
+		return "환불을 자동으로 더 진행할 수 없어 사람이 돌려줘야 한다"
+			+ "\n환불 키: " + refund.getRefundKey()
+			+ "\n까닭: " + refund.getReviewCode()
+			+ "\n돌려주기 전에 결제사 상점관리자에서 이 결제의 취소 내역을 확인해야 한다";
 	}
 }

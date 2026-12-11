@@ -49,10 +49,7 @@ public class RefundPostProcessPolicy {
 	/** 결과를 모르는 환불을 다시 집는 간격표. 결제 대사와 같은 표다 */
 	private final ReconcileSchedule reconcileSchedule;
 
-	/** 접수된 지 이만큼 지나도록 돈이 돌아가지 않으면 운영자에게 알린다 */
-	private final Duration notifyEscalation;
-
-	/** 알린 뒤 다시 알리기까지의 간격 */
+	/** 사람이 처리하는 환불을 알린 뒤 다시 알리기까지의 간격 */
 	private final Duration notifyInterval;
 
 	/** 한 차례 대상 수가 이 수를 넘으면 밀린 것으로 보고 알린다. 자르는 값이 아니라 알리는 값이다 */
@@ -60,7 +57,6 @@ public class RefundPostProcessPolicy {
 
 	public RefundPostProcessPolicy(
 		List<Duration> reconcileIntervals,
-		Duration notifyEscalation,
 		Duration notifyInterval,
 		int backlogThreshold
 	) {
@@ -69,7 +65,6 @@ public class RefundPostProcessPolicy {
 			throw new IllegalArgumentException("밀림 기준은 1 이상이어야 한다");
 		}
 		this.reconcileSchedule = new ReconcileSchedule(reconcileIntervals);
-		this.notifyEscalation = notifyEscalation;
 		this.notifyInterval = notifyInterval;
 		this.backlogThreshold = backlogThreshold;
 	}
@@ -163,12 +158,7 @@ public class RefundPostProcessPolicy {
 		return backlogThreshold;
 	}
 
-	/** 접수된 지 통지 승급 시간이 지난 건을 가르는 임계 시각 */
-	public LocalDateTime createdBeforeForNotify(LocalDateTime at) {
-		return at.minus(notifyEscalation);
-	}
-
-	/** 다시 알릴 때가 된 건을 가르는 임계 시각. 아직 알린 적이 없으면 그것만으로 대상이다 */
+	/** 사람이 처리하는 환불을 다시 알릴 때가 된 건을 가르는 임계 시각. 아직 알린 적이 없으면 그것만으로 대상이다 */
 	public LocalDateTime notifiedBefore(LocalDateTime at) {
 		return at.minus(notifyInterval);
 	}

@@ -87,12 +87,8 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	}
 
 	@Override
-	public List<Refund> findNotifyTargets(
-		LocalDateTime createdBefore,
-		LocalDateTime notifiedBefore,
-		Pageable pageable
-	) {
-		return jpaRefundRepository.findNotifyTargets(createdBefore, notifiedBefore, pageable);
+	public List<Refund> findNotifyTargets(LocalDateTime notifiedBefore, Pageable pageable) {
+		return jpaRefundRepository.findNotifyTargets(notifiedBefore, pageable);
 	}
 
 	@Override
@@ -120,5 +116,15 @@ public class RefundRepositoryAdapter implements RefundRepository {
 		LocalDateTime handOverOpenedAtOrBefore
 	) {
 		return jpaRefundRepository.findInProgressReconcileTargets(requestedBefore, handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore) {
+		return jpaRefundRepository.findHandOverTargets(handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore) {
+		return jpaRefundRepository.findRecheckTargets(basedBefore);
 	}
 }

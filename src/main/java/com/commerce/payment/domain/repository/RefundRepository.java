@@ -32,15 +32,16 @@ public interface RefundRepository {
 	Optional<Refund> findSystemRefundByPaymentId(Long paymentId);
 
 	/**
-	 * 통지 대상. 접수된 뒤 결제사로 보내지 않은 채 승급 시간을 넘긴 건도 대상이다. 사람이 처리해야 하는
-	 * 건은 승급을 기다리지 않고 바로 대상이 된다 — 조치할 것이 남은 건이고, 알림이 계속 온다는 것이 곧
-	 * 아직 아무도 처리하지 않았다는 사실이다.
+	 * 환불 통지 대상. 완료 알림이 남은 환불({@link Refund#needsCompletionNotice()})과, 알린 적 없거나 다시 알릴 때가
+	 * 된 사람이 처리하는 환불이다.
+	 *
+	 * <p>고르는 순서는 완료 알림이 남은 환불, 알린 적 없는 사람이 처리하는 환불, 마지막으로 알린 시각이 이른 사람이
+	 * 처리하는 환불 차례이고, 같은 단계 안에서는 마지막으로 알린 시각과 식별자 순이다. 한 차례에 집는 수를 자르므로,
+	 * 다시 알릴 환불이 쌓여도 새로 넘어간 환불과 완료 알림이 밀리지 않게 하는 순서다.
+	 *
+	 * @param notifiedBefore 사람이 처리하는 환불은 마지막으로 알린 시각이 이보다 앞서야 다시 알린다
 	 */
-	List<Refund> findNotifyTargets(
-		LocalDateTime createdBefore,
-		LocalDateTime notifiedBefore,
-		Pageable pageable
-	);
+	List<Refund> findNotifyTargets(LocalDateTime notifiedBefore, Pageable pageable);
 
 	/**
 	 * 발송 배치 대상. 열린 시각이 발송 틈 경계보다 앞서고 보내기 멈춤 경계보다 뒤인 접수 상태 환불이다.
@@ -74,4 +75,19 @@ public interface RefundRepository {
 		LocalDateTime requestedBefore,
 		LocalDateTime handOverOpenedAtOrBefore
 	);
+
+	/**
+	 * 1시간 넘기기 대상. 열린 지 1시간이 된 완료되지 않은 환불이다.
+	 *
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서야 한다
+	 */
+	List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore);
+
+	/**
+	 * 넘긴 뒤 조회 대상. 결제사에 보낸 적 있는 사람이 처리하는 환불 중 기준 시각(마지막으로 집은 때, 없으면 마지막으로
+	 * 보낸 때)이 경계보다 앞선 것이다.
+	 *
+	 * @param basedBefore 기준 시각이 이보다 앞서야 한다
+	 */
+	List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore);
 }

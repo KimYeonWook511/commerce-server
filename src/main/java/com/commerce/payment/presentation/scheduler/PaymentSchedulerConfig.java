@@ -36,6 +36,23 @@ public class PaymentSchedulerConfig {
 	/** 대사 진입점이 가리키는 풀. 오래 잡는 쪽을 여기 몰아 나머지 후처리가 굶지 않게 한다 */
 	public static final String RECONCILE_SCHEDULER_BEAN = "paymentReconcileTaskScheduler";
 
+	/**
+	 * 결제사를 부르는 환불 배치(발송·대사·넘긴 뒤 조회)의 풀. 결제사가 느리면 이 배치들이 스레드를 오래 잡으므로
+	 * 통지 풀과 결제 대사 풀에서 떼어 낸다.
+	 */
+	public static final String REFUND_SCHEDULER_BEAN = "refundTaskScheduler";
+
+	/**
+	 * 1시간 넘기기만 도는 스레드. 결제사가 답하지 않아 환불 풀이 모두 잡혀도 1시간 약속을 지키도록 그 풀과도 뗀다.
+	 */
+	public static final String REFUND_HAND_OVER_SCHEDULER_BEAN = "refundHandOverScheduler";
+
+	/**
+	 * 환불 풀의 크기. 배치가 결제사에 동시에 낼 수 있는 호출 수가 여기에 걸린다 — 결제 대사 풀과 합쳐 결제사에 동시에
+	 * 나가는 배치 호출은 많아야 결제 대사 1, 환불 2다.
+	 */
+	static final int REFUND_POOL_SIZE = 2;
+
 	@Bean(SCHEDULER_BEAN)
 	public TaskScheduler paymentPostProcessTaskScheduler(
 		ThreadPoolTaskSchedulerBuilder builder,
@@ -51,5 +68,15 @@ public class PaymentSchedulerConfig {
 		@Value("${payment.postprocess.scheduler.reconcile-pool-size}") int poolSize
 	) {
 		return builder.poolSize(poolSize).threadNamePrefix("payment-reconcile-").build();
+	}
+
+	@Bean(REFUND_SCHEDULER_BEAN)
+	public TaskScheduler refundTaskScheduler(ThreadPoolTaskSchedulerBuilder builder) {
+		return builder.poolSize(REFUND_POOL_SIZE).threadNamePrefix("refund-batch-").build();
+	}
+
+	@Bean(REFUND_HAND_OVER_SCHEDULER_BEAN)
+	public TaskScheduler refundHandOverScheduler(ThreadPoolTaskSchedulerBuilder builder) {
+		return builder.poolSize(1).threadNamePrefix("refund-hand-over-").build();
 	}
 }

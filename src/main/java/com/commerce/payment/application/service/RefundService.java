@@ -147,6 +147,69 @@ public class RefundService {
 	}
 
 	/**
+	 * 열린 지 1시간이 된 환불을 결제사를 부르지 않고 사람이 처리로 넘긴다. 고를 때 본 값이 그대로이고 지금 시각으로도
+	 * 1시간이 됐을 때만 바꾼다.
+	 *
+	 * @param observed 고를 때 본 근거 값
+	 * @return 바꿨으면 true
+	 */
+	@Transactional
+	public boolean handOver(Long id, RefundBasis observed, LocalDateTime now) {
+		Refund refund = load(id);
+		if (!refund.handOver(observed, now, refundPostProcessPolicy)) {
+			return false;
+		}
+		refundRepository.saveChecked(refund);
+		log.info("환불 사람이 처리로 넘김 refundId={} reviewCode={}", id, refund.getReviewCode());
+		return true;
+	}
+
+	/**
+	 * 넘긴 뒤 조회가 조회하기 전에 집어 커밋한다. 고를 때 본 값이 그대로일 때만 집는다.
+	 *
+	 * @param observed 고를 때 본 근거 값
+	 * @return 집었으면 집은 환불. 조회 뒤의 완료는 그 {@link Refund#basis()}로 대조한다
+	 */
+	@Transactional
+	public Optional<Refund> claimForRecheck(Long id, RefundBasis observed, LocalDateTime now) {
+		Refund refund = load(id);
+		if (refund.claimForRecheck(observed, now).isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(refundRepository.saveChecked(refund));
+	}
+
+	/**
+	 * 넘긴 뒤 조회의 결과를 반영한다. 이 환불의 결제사 취소가 있으면 완료하고, 그 밖에는 그대로 둔다. 그 조회 앞의 집기
+	 * 근거가 지금 행과 같을 때만 바꾼다.
+	 *
+	 * @param basis 조회하기 전에 집기가 남긴 근거 값
+	 * @return 완료했으면 true
+	 */
+	@Transactional
+	public boolean applyRecheck(Long id, RefundBasis basis, PgRefundLookup lookup) {
+		Refund refund = load(id);
+		// 사람이 처리하는 환불로는 새 취소를 보내지 않으므로 보내기 멈춤이 지난 것으로 넘긴다.
+		RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(refund.getStatus(),
+			refund.getPendingAnswer(), refund.getAmount(), lookup, true);
+		if (decision.action() != RefundRecheckDecision.Action.SUCCEED) {
+			return false;
+		}
+		return confirm(refund, decision.cancels(), basis, RefundStatus.MANUAL_REVIEW);
+	}
+
+	/**
+	 * 완료 알림을 보내는 데 성공한 뒤 남긴다. 먼저 남기면 전송이 실패했을 때 다시 보내지 않는다.
+	 */
+	@Transactional
+	public void recordCompletionNotified(Long id, LocalDateTime notifiedAt) {
+		Refund refund = load(id);
+		if (refund.recordCompletionNotified(notifiedAt)) {
+			refundRepository.saveChecked(refund);
+		}
+	}
+
+	/**
 	 * 결제사 취소로 완료하고 결제 행의 돌려준 금액을 함께 올린다. 결제가 완료와 금액을 한 번에 다뤄 따로 놀지 않는다.
 	 * 금액 기록이 어긋났거나 결제사에서 두 번 취소됐으면 도메인이 돌려준 값을 보고 에러 로그를 남긴다.
 	 */
