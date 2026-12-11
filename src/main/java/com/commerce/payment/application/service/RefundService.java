@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PgCancelAnswer;
 import com.commerce.payment.domain.PgRefundCancel;
+import com.commerce.payment.domain.PgRefundLookup;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundBasis;
 import com.commerce.payment.domain.RefundConfirmation;
@@ -96,6 +97,53 @@ public class RefundService {
 				id, refund.getStatus(), refund.getReviewCode(), refund.getPendingAnswer());
 		}
 		return true;
+	}
+
+	/**
+	 * 환불 대사가 조회하기 전에 집어 커밋한다. 고를 때 본 값이 그대로일 때만 집는다.
+	 *
+	 * @param observed 고를 때 본 근거 값
+	 * @return 집었으면 집은 환불. 조회 뒤의 전이는 그 {@link Refund#basis()}로 대조한다
+	 */
+	@Transactional
+	public Optional<Refund> claimForReconcile(Long id, RefundBasis observed, LocalDateTime now) {
+		Refund refund = load(id);
+		if (refund.claimForReconcile(observed, now, refundPostProcessPolicy).isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(refundRepository.saveChecked(refund));
+	}
+
+	/**
+	 * 환불 대사가 결제 키로 조회한 결과를 반영한다. 다음 행동은 판정이 정하고, 그 조회 앞의 집기 근거가 지금 행과
+	 * 같을 때만 바꾼다. 다시 보내는 일은 하지 않고 쓸 키만 돌려준다.
+	 *
+	 * @param basis 조회하기 전에 집기가 남긴 근거 값
+	 * @param now   보내기 멈춤을 볼 지금 시각
+	 * @return 다시 보내야 하면 그 키
+	 */
+	@Transactional
+	public Optional<RefundSendKey> applyLookup(Long id, RefundBasis basis, PgRefundLookup lookup, LocalDateTime now) {
+		Refund refund = load(id);
+		RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(refund.getStatus(),
+			refund.getPendingAnswer(), refund.getAmount(), lookup,
+			refundPostProcessPolicy.isSendStopped(refund.getCreatedAt(), now));
+		boolean changed = switch (decision.action()) {
+			case SUCCEED -> confirm(refund, decision.cancels(), basis, RefundStatus.UNKNOWN);
+			case MANUAL_REVIEW -> refund.reviewByLookup(basis, decision.reviewCode());
+			case HOLD -> refund.holdAnswerMismatch(basis);
+			case LEAVE, RESEND_SAME_KEY, RESEND_NEW_KEY -> false;
+		};
+		if (decision.errorLog()) {
+			log.error("결제사 조회의 이 환불 표시 취소가 이 환불의 취소와 맞지 않는다 refundId={} outcome={} applied={}",
+				id, lookup.outcome(), changed);
+		}
+		if (changed && decision.action() != RefundRecheckDecision.Action.SUCCEED) {
+			refundRepository.saveChecked(refund);
+			log.info("환불 조회 결과 반영 refundId={} status={} reviewCode={} pendingAnswer={}",
+				id, refund.getStatus(), refund.getReviewCode(), refund.getPendingAnswer());
+		}
+		return decision.sendKey();
 	}
 
 	/**

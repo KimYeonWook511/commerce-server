@@ -16,6 +16,7 @@ import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.RefundRepository;
+import com.commerce.payment.domain.repository.RefundTarget;
 
 import lombok.RequiredArgsConstructor;
 
@@ -92,5 +93,32 @@ public class RefundRepositoryAdapter implements RefundRepository {
 		Pageable pageable
 	) {
 		return jpaRefundRepository.findNotifyTargets(createdBefore, notifiedBefore, pageable);
+	}
+
+	@Override
+	public List<RefundTarget> findDispatchTargets(
+		LocalDateTime openedBefore,
+		LocalDateTime sendStopOpenedAtOrBefore
+	) {
+		return jpaRefundRepository.findDispatchTargets(openedBefore, sendStopOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findUnknownReconcileTargets(
+		int minReconcileCount,
+		int maxReconcileCount,
+		LocalDateTime reconciledBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	) {
+		return jpaRefundRepository.findUnknownReconcileTargets(
+			minReconcileCount, maxReconcileCount, reconciledBefore, handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findInProgressReconcileTargets(
+		LocalDateTime requestedBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	) {
+		return jpaRefundRepository.findInProgressReconcileTargets(requestedBefore, handOverOpenedAtOrBefore);
 	}
 }

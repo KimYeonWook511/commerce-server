@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundRequester;
+import com.commerce.payment.domain.repository.RefundTarget;
 
 public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 
@@ -34,5 +35,54 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 		@Param("createdBefore") LocalDateTime createdBefore,
 		@Param("notifiedBefore") LocalDateTime notifiedBefore,
 		Pageable pageable
+	);
+
+	// 한 차례 대상 수를 자르지 않아 정렬은 처리 순서만 정한다.
+	@Query("""
+		SELECT new com.commerce.payment.domain.repository.RefundTarget(
+		    r.id, r.status, r.attemptSeq, r.reconcileCount, r.lastRequestedAt)
+		FROM Refund r
+		WHERE r.status = 'READY'
+		  AND r.createdAt < :openedBefore
+		  AND r.createdAt > :sendStopOpenedAtOrBefore
+		ORDER BY r.id ASC
+		""")
+	List<RefundTarget> findDispatchTargets(
+		@Param("openedBefore") LocalDateTime openedBefore,
+		@Param("sendStopOpenedAtOrBefore") LocalDateTime sendStopOpenedAtOrBefore
+	);
+
+	@Query("""
+		SELECT new com.commerce.payment.domain.repository.RefundTarget(
+		    r.id, r.status, r.attemptSeq, r.reconcileCount, r.lastRequestedAt)
+		FROM Refund r
+		WHERE r.status = 'UNKNOWN'
+		  AND r.reconcileCount >= :minReconcileCount
+		  AND r.reconcileCount <= :maxReconcileCount
+		  AND (r.lastReconcileAt < :reconciledBefore
+		    OR (r.lastReconcileAt IS NULL
+		      AND (r.lastRequestedAt IS NULL OR r.lastRequestedAt < :reconciledBefore)))
+		  AND r.createdAt > :handOverOpenedAtOrBefore
+		ORDER BY r.id ASC
+		""")
+	List<RefundTarget> findUnknownReconcileTargets(
+		@Param("minReconcileCount") int minReconcileCount,
+		@Param("maxReconcileCount") int maxReconcileCount,
+		@Param("reconciledBefore") LocalDateTime reconciledBefore,
+		@Param("handOverOpenedAtOrBefore") LocalDateTime handOverOpenedAtOrBefore
+	);
+
+	@Query("""
+		SELECT new com.commerce.payment.domain.repository.RefundTarget(
+		    r.id, r.status, r.attemptSeq, r.reconcileCount, r.lastRequestedAt)
+		FROM Refund r
+		WHERE r.status = 'IN_PROGRESS'
+		  AND (r.lastRequestedAt IS NULL OR r.lastRequestedAt < :requestedBefore)
+		  AND r.createdAt > :handOverOpenedAtOrBefore
+		ORDER BY r.id ASC
+		""")
+	List<RefundTarget> findInProgressReconcileTargets(
+		@Param("requestedBefore") LocalDateTime requestedBefore,
+		@Param("handOverOpenedAtOrBefore") LocalDateTime handOverOpenedAtOrBefore
 	);
 }

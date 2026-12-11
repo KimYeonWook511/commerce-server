@@ -41,4 +41,37 @@ public interface RefundRepository {
 		LocalDateTime notifiedBefore,
 		Pageable pageable
 	);
+
+	/**
+	 * 발송 배치 대상. 열린 시각이 발송 틈 경계보다 앞서고 보내기 멈춤 경계보다 뒤인 접수 상태 환불이다.
+	 *
+	 * @param openedBefore            열린 시각이 이보다 앞서야 한다
+	 * @param sendStopOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 빠진다
+	 */
+	List<RefundTarget> findDispatchTargets(LocalDateTime openedBefore, LocalDateTime sendStopOpenedAtOrBefore);
+
+	/**
+	 * 환불 대사가 대사 횟수 창 하나에서 고르는 결과를 모르는 환불. 기준 시각은 마지막으로 집은 때, 없으면 마지막으로
+	 * 보낸 때다.
+	 *
+	 * @param reconciledBefore         기준 시각이 이보다 앞서야 한다
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 1시간 넘기기의 몫이라 빠진다
+	 */
+	List<RefundTarget> findUnknownReconcileTargets(
+		int minReconcileCount,
+		int maxReconcileCount,
+		LocalDateTime reconciledBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	);
+
+	/**
+	 * 환불 대사가 고르는 답을 기다리는 환불. 보낸 지 유예가 지나야 한다.
+	 *
+	 * @param requestedBefore          마지막으로 보낸 시각이 이보다 앞서야 한다
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 1시간 넘기기의 몫이라 빠진다
+	 */
+	List<RefundTarget> findInProgressReconcileTargets(
+		LocalDateTime requestedBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	);
 }
