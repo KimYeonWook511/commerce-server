@@ -37,6 +37,7 @@ import org.hibernate.type.SqlTypes;
 		@UniqueConstraint(name = "uk_refund_refund_key", columnNames = {"refund_key"}),
 		@UniqueConstraint(name = "uk_refund_payment_idempotency",
 			columnNames = {"payment_id", "requester", "idempotency_key"}),
+		@UniqueConstraint(name = "uk_refund_member_idempotency", columnNames = {"member_id", "idempotency_key"}),
 		@UniqueConstraint(name = "uk_refund_pg_idempotency_key", columnNames = {"pg_idempotency_key"})
 	},
 	indexes = {
@@ -55,6 +56,14 @@ public class Refund extends BaseTimeEntity {
 	 */
 	private static final String FIRST_CALL_SUFFIX = "-0";
 
+	private static final String REFUND_KEY_PREFIX = "RF-";
+
+	/**
+	 * 환불 키는 모두 이 길이다. 결제사 취소 내역에서 이 환불의 취소를 환불 키 앞부분으로 가르므로, 길이가
+	 * 다르면 한 환불 키가 다른 환불 키의 앞부분이 될 수 있다.
+	 */
+	private static final int REFUND_KEY_LENGTH = REFUND_KEY_PREFIX.length() + 32;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -66,6 +75,13 @@ public class Refund extends BaseTimeEntity {
 	/** 어느 결제의 환불인가. 독립 aggregate라 식별자 참조이며, 소유 확인이 이 값을 타고 들어온다 */
 	@Column(name = "payment_id", nullable = false)
 	private Long paymentId;
+
+	/**
+	 * 회원 취소의 회원 번호. 취소 멱등 키를 같은 회원 안에서 하나로 묶는다. 시스템 환불은 사유 값을 키로
+	 * 써서 회원 단위로 묶으면 같은 회원의 다른 결제끼리 겹치므로 비워 그 제약에서 뺀다.
+	 */
+	@Column(name = "member_id")
+	private Long memberId;
 
 	/** 환불 사건 키 */
 	@Column(name = "refund_key", nullable = false, length = 40)
@@ -127,6 +143,7 @@ public class Refund extends BaseTimeEntity {
 
 	private Refund(
 		Long paymentId,
+		Long memberId,
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
@@ -134,6 +151,7 @@ public class Refund extends BaseTimeEntity {
 		RefundReason reason
 	) {
 		this.paymentId = paymentId;
+		this.memberId = memberId;
 		this.refundKey = refundKey;
 		this.requester = requester;
 		this.idempotencyKey = idempotencyKey;
@@ -146,10 +164,13 @@ public class Refund extends BaseTimeEntity {
 
 	/**
 	 * 환불 사건을 연다. 생성 불변식이 사는 유일한 관문이다 — 금액이 0보다 큰지, 요청자를 가리지 않고
-	 * 요청 키가 있는지를 여기서 지킨다.
+	 * 요청 키가 있는지, 환불 키의 형식, 회원 취소에만 회원 번호가 있는지를 여기서 지킨다.
+	 *
+	 * @throws IllegalArgumentException 환불 키 형식이나 요청자별 회원 번호가 어긋날 때. 부르는 쪽의 결함이다
 	 */
 	public static Refund open(
 		Long paymentId,
+		Long memberId,
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
@@ -162,7 +183,15 @@ public class Refund extends BaseTimeEntity {
 		if (idempotencyKey == null || idempotencyKey.isBlank()) {
 			throw new PaymentException(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_REQUIRED);
 		}
-		return new Refund(paymentId, refundKey, requester, idempotencyKey, amount, reason);
+		if (refundKey == null || refundKey.length() != REFUND_KEY_LENGTH
+			|| !refundKey.startsWith(REFUND_KEY_PREFIX)) {
+			throw new IllegalArgumentException("환불 키가 형식에 맞지 않는다 refundKey=" + refundKey);
+		}
+		if ((requester == RefundRequester.MEMBER) != (memberId != null)) {
+			throw new IllegalArgumentException(
+				"회원 번호는 회원 취소 환불에만 있어야 한다 requester=" + requester + " memberId=" + memberId);
+		}
+		return new Refund(paymentId, memberId, refundKey, requester, idempotencyKey, amount, reason);
 	}
 
 	/**

@@ -101,9 +101,9 @@ public class OrderItem extends BaseTimeEntity {
 	 * 취소수량을 올리고 그 내역을 남긴다. 둘을 한 자리에서만 움직여야 내역 수량의 합과 취소수량이
 	 * 갈라지지 않는다.
 	 */
-	void cancel(int requestedQuantity, Long refundId) {
+	void cancel(int requestedQuantity, Long refundId, boolean itemsSelected) {
 		checkCancellable(requestedQuantity);
 		this.cancelledQuantity += requestedQuantity;
-		this.cancellations.add(OrderItemCancellation.of(this, refundId, requestedQuantity));
+		this.cancellations.add(OrderItemCancellation.of(this, refundId, requestedQuantity, itemsSelected));
 	}
 }

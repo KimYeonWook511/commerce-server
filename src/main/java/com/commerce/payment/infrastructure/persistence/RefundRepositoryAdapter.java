@@ -26,6 +26,9 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	/** 결제·요청자·요청 키 셋으로 걸린 유일 제약. 같은 요청이 두 번 들어온 것을 이 이름으로 가른다. */
 	private static final String UK_REFUND_PAYMENT_IDEMPOTENCY = "uk_refund_payment_idempotency";
 
+	/** 회원·요청 키로 걸린 유일 제약. 같은 회원이 다른 결제에 같은 키를 쓴 것도 이 이름으로 가른다. */
+	private static final String UK_REFUND_MEMBER_IDEMPOTENCY = "uk_refund_member_idempotency";
+
 	private final JpaRefundRepository jpaRefundRepository;
 
 	/**
@@ -41,7 +44,7 @@ public class RefundRepositoryAdapter implements RefundRepository {
 		try {
 			return jpaRefundRepository.saveAndFlush(refund);
 		} catch (DataIntegrityViolationException ex) {
-			if (violates(ex, UK_REFUND_PAYMENT_IDEMPOTENCY)) {
+			if (violates(ex, UK_REFUND_PAYMENT_IDEMPOTENCY) || violates(ex, UK_REFUND_MEMBER_IDEMPOTENCY)) {
 				throw new DuplicateRefundRequestException();
 			}
 			throw ex;

@@ -7,6 +7,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.common.exception.CommonErrorCode;
@@ -210,6 +212,39 @@ class OrderCancellationTest {
 		assertThat(cancellations.get(0).getRefundId()).isEqualTo(REFUND_ID);
 		assertThat(cancellations.get(0).getQuantity()).isEqualTo(2);
 		assertThat(cancellations.get(0).getOrderItem()).isEqualTo(appleItem(order));
+	}
+
+	@DisplayName("품목을 고른 요청은 모든 취소 내역 줄에 고른 요청으로 남는다")
+	@Test
+	void applyCancellation_whenItemsSelected_recordSelectedOnEveryLine() {
+		Order order = paidOrder();
+
+		OrderCancelPlan plan = order.planCancellation(
+			List.of(new OrderCancelLine(APPLE_ITEM_ID, 3), new OrderCancelLine(PEAR_ITEM_ID, 1)));
+		order.applyCancellation(plan, REFUND_ID);
+
+		assertThat(plan.itemsSelected()).isTrue();
+		assertThat(appleItem(order).getCancellations()).singleElement()
+			.extracting(OrderItemCancellation::isItemsSelected).isEqualTo(true);
+		assertThat(pearItem(order).getCancellations()).singleElement()
+			.extracting(OrderItemCancellation::isItemsSelected).isEqualTo(true);
+	}
+
+	@DisplayName("품목 목록이 없거나 비어 있으면 남은 품목을 모두 취소해도 고르지 않은 요청으로 남는다")
+	@ParameterizedTest
+	@NullAndEmptySource
+	void applyCancellation_whenItemsNotSelected_recordNotSelectedOnEveryLine(List<OrderCancelLine> notSelected) {
+		// 같은 품목을 모두 고른 요청과 줄이 같아지므로, 고르지 않았다는 사실은 줄과 따로 남아야 한다.
+		Order order = paidOrder();
+
+		OrderCancelPlan plan = order.planCancellation(notSelected);
+		order.applyCancellation(plan, REFUND_ID);
+
+		assertThat(plan.itemsSelected()).isFalse();
+		assertThat(appleItem(order).getCancellations()).singleElement()
+			.extracting(OrderItemCancellation::isItemsSelected).isEqualTo(false);
+		assertThat(pearItem(order).getCancellations()).singleElement()
+			.extracting(OrderItemCancellation::isItemsSelected).isEqualTo(false);
 	}
 
 	@DisplayName("같은 품목을 나눠 취소하면 취소수량이 누적되고 내역이 요청마다 남는다")

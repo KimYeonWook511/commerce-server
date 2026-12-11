@@ -311,7 +311,7 @@ class CancelPaidOrderServiceTest {
 	// ── 헬퍼 ──
 
 	private void givenExistingRefund(Order order, Payment payment) {
-		Refund existing = Refund.open(payment.getId(), "RF-existing", RefundRequester.MEMBER,
+		Refund existing = Refund.open(payment.getId(), MEMBER_ID, "RF-%032d".formatted(1), RefundRequester.MEMBER,
 			IDEMPOTENCY_KEY, APPROVED_AMOUNT, RefundReason.ORDER_CANCELED);
 		ReflectionTestUtils.setField(existing, "id", SAVED_REFUND_ID);
 		ReflectionTestUtils.setField(payment, "refundOpenedAmount", APPROVED_AMOUNT);

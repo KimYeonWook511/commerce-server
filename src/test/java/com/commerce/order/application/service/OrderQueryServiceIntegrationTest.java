@@ -272,7 +272,8 @@ class OrderQueryServiceIntegrationTest {
 		long memberId = ++nextMemberId;
 		Order order = saveOrder(memberId, product("상품"));
 		Payment payment = succeededPayment(order);
-		payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "refund-" + order.getId());
+		payment.openRefund(
+			Optional.empty(), memberId, 4_000, RefundReason.ORDER_CANCELED, "refund-" + order.getId());
 		// 환불을 결제사로 보내는 코드가 없어 돌아간 금액은 직접 담는다.
 		ReflectionTestUtils.setField(payment, "refundSucceededAmount", 4_000);
 		paymentRepository.save(payment);
@@ -316,7 +317,8 @@ class OrderQueryServiceIntegrationTest {
 		Order order = saveOrder(memberId, product("상품"));
 		saveAbandonedPayment(order);
 		Payment payment = succeededPayment(order);
-		payment.openRefund(Optional.empty(), order.getTotalPrice(), RefundReason.ORDER_CANCELED, "refund-" + order.getId());
+		payment.openRefund(
+			Optional.empty(), memberId, order.getTotalPrice(), RefundReason.ORDER_CANCELED, "refund-" + order.getId());
 		paymentRepository.save(payment);
 		order.completePayment();
 		// 환불 행은 이 조회와 상관없어 저장하지 않고, 취소 내역에는 가상의 환불 식별자를 남긴다.

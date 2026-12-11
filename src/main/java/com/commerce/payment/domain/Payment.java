@@ -380,7 +380,8 @@ public class Payment extends BaseTimeEntity {
 		close(closeCode, null);
 		// 요청 멱등키에 사유 값을 담는다. 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못한다.
 		RefundReason reason = RefundReason.ofRejection(closeCode);
-		return Optional.of(addRefund(RefundRequester.SYSTEM, reason.name(), approval.approvedAmount(), reason));
+		return Optional.of(
+			addRefund(RefundRequester.SYSTEM, null, reason.name(), approval.approvedAmount(), reason));
 	}
 
 	/**
@@ -389,14 +390,22 @@ public class Payment extends BaseTimeEntity {
 	 *
 	 * <p>넘겨받은 사건이 이 결제의 것인지 먼저 대조한다 — 조회를 한 번 잘못 좁히면 남의 환불이 이번
 	 * 요청의 결과로 돌아간다.
+	 *
+	 * <p>회원 번호는 취소 멱등 키를 같은 회원 안에서 하나로 묶는 범위라 환불에 함께 남긴다.
 	 */
-	public Refund openRefund(Optional<Refund> existing, int amount, RefundReason reason, String idempotencyKey) {
+	public Refund openRefund(
+		Optional<Refund> existing,
+		Long memberId,
+		int amount,
+		RefundReason reason,
+		String idempotencyKey
+	) {
 		if (existing.isPresent()) {
 			Refund found = requireOwnRefund(existing.get());
 			found.requireSameRequest(amount, reason);
 			return found;
 		}
-		return addRefund(RefundRequester.MEMBER, idempotencyKey, amount, reason);
+		return addRefund(RefundRequester.MEMBER, memberId, idempotencyKey, amount, reason);
 	}
 
 	/**
@@ -474,13 +483,20 @@ public class Payment extends BaseTimeEntity {
 	 * 버전이 오르며, 각자 한도를 통과한 두 요청 중 진 쪽이 그 버전에서 충돌해 자기 환불까지 함께
 	 * 롤백된다. 이 한 줄이 빠지면 겉보기에는 잘 돌다가 경합에서만 한도를 넘는다.
 	 */
-	private Refund addRefund(RefundRequester requester, String idempotencyKey, int amount, RefundReason reason) {
+	private Refund addRefund(
+		RefundRequester requester,
+		Long memberId,
+		String idempotencyKey,
+		int amount,
+		RefundReason reason
+	) {
 		if (amount > remainingRefundableAmount()) {
 			throw new PaymentException(PaymentErrorCode.REFUND_LIMIT_EXCEEDED);
 		}
-		// 금액이 0보다 큰지와 요청 키가 있는지는 환불의 생성 관문이 지킨다. 여기서 값을 조립해 만들면
+		// 금액·요청 키·환불 키 형식·회원 번호는 환불의 생성 관문이 지킨다. 여기서 값을 조립해 만들면
 		// 관문이 둘로 갈린다.
-		Refund refund = Refund.open(this.id, generateRefundKey(), requester, idempotencyKey, amount, reason);
+		Refund refund = Refund.open(
+			this.id, memberId, generateRefundKey(), requester, idempotencyKey, amount, reason);
 		this.refundOpenedAmount += amount;
 		return refund;
 	}

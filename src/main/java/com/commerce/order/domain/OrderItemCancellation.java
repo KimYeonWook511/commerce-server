@@ -60,22 +60,30 @@ public class OrderItemCancellation extends BaseTimeEntity {
 	@Column(nullable = false)
 	private int quantity;
 
-	private OrderItemCancellation(OrderItem orderItem, Long refundId, int quantity) {
+	/**
+	 * 그 취소 요청이 품목을 골랐는지. 같은 취소 멱등 키로 다시 온 요청을 대조할 때, 고르지 않은 요청과
+	 * 같은 품목을 모두 고른 요청은 줄이 같아도 다른 요청이다. 한 환불의 줄은 모두 같은 값이다.
+	 */
+	@Column(name = "items_selected", nullable = false)
+	private boolean itemsSelected;
+
+	private OrderItemCancellation(OrderItem orderItem, Long refundId, int quantity, boolean itemsSelected) {
 		this.orderItem = orderItem;
 		this.refundId = refundId;
 		this.quantity = quantity;
+		this.itemsSelected = itemsSelected;
 	}
 
 	/**
 	 * 생성 관문. 취소수량을 올리는 자리에서만 부르도록 주문 도메인 안에 가둔다 — 두 값이 다른 자리에서
 	 * 움직이면 내역 수량의 합과 취소수량이 갈라진다.
 	 */
-	static OrderItemCancellation of(OrderItem orderItem, Long refundId, int quantity) {
+	static OrderItemCancellation of(OrderItem orderItem, Long refundId, int quantity, boolean itemsSelected) {
 		Objects.requireNonNull(orderItem, "orderItem must not be null");
 		Objects.requireNonNull(refundId, "refundId must not be null");
 		if (quantity < 1) {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
-		return new OrderItemCancellation(orderItem, refundId, quantity);
+		return new OrderItemCancellation(orderItem, refundId, quantity, itemsSelected);
 	}
 }

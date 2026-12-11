@@ -204,7 +204,7 @@ class NotifyRefundUseCaseIntegrationTest {
 	/** 구매자 주문 취소로 접수된 환불. 접수 시각을 주어진 시각으로 옮긴다 */
 	private Refund receivedRefund(Payment payment, LocalDateTime receivedAt) {
 		Refund refund = payment.openRefund(
-			Optional.empty(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
+			Optional.empty(), payment.getMemberId(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
 		Refund saved = refundPersistence.save(refund);
 		paymentPersistence.save(payment);
 		refundPersistence.moveCreatedAt(saved.getId(), receivedAt);

@@ -186,7 +186,7 @@ class OrderCancelUseCaseTest {
 
 	/** 트랜잭션이 커밋해 돌려주는 것은 이미 취소된 주문이다 */
 	private CancelPaidOrderResult canceledResult() {
-		Refund refund = Refund.open(7L, "RF-1", RefundRequester.MEMBER, IDEMPOTENCY_KEY,
+		Refund refund = Refund.open(7L, MEMBER_ID, "RF-%032d".formatted(1), RefundRequester.MEMBER, IDEMPOTENCY_KEY,
 			APPROVED_AMOUNT, RefundReason.ORDER_CANCELED);
 		ReflectionTestUtils.setField(refund, "id", 9L);
 

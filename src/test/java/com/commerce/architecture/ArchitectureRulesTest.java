@@ -239,7 +239,7 @@ class ArchitectureRulesTest {
                 .that().resideOutsideOfPackage("com.commerce.payment.domain")
                 .should().callMethod(
                         "com.commerce.payment.domain.Refund", "open",
-                        "java.lang.Long", "java.lang.String",
+                        "java.lang.Long", "java.lang.Long", "java.lang.String",
                         "com.commerce.payment.domain.RefundRequester", "java.lang.String",
                         "int", "com.commerce.payment.domain.RefundReason");
         check(rule);

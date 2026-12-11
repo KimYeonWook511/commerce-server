@@ -157,7 +157,7 @@ class RefundPostProcessConcurrencyTest {
 	/** 접수된 지 통지 승급 시간이 지나도록 보내지 않은 환불 */
 	private Refund staleRefund(Payment payment) {
 		Refund refund = payment.openRefund(
-			Optional.empty(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
+			Optional.empty(), payment.getMemberId(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
 		Refund saved = refundPersistence.save(refund);
 		paymentPersistence.save(payment);
 		refundPersistence.moveCreatedAt(saved.getId(), LocalDateTime.now().minusHours(2));

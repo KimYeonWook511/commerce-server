@@ -49,8 +49,9 @@ class RefundRepositoryAdapterIntegrationTest {
 	@Autowired
 	private RefundRepository refundRepository;
 
-	// 결제는 식별자로만 참조하고 외래 키가 없으므로 실제 행 없이 가상 식별자를 쓴다.
+	// 결제·회원은 식별자로만 참조하고 외래 키가 없으므로 실제 행 없이 가상 식별자를 쓴다.
 	private static long nextPaymentId = 9000L;
+	private static long nextMemberId = 9000L;
 	private static int nextRefundKeySeq = 0;
 
 	private String newRefundKey() {
@@ -58,13 +59,24 @@ class RefundRepositoryAdapterIntegrationTest {
 	}
 
 	private Refund openedRefund(long paymentId, RefundRequester requester, String idempotencyKey) {
-		return Refund.open(paymentId, newRefundKey(), requester, idempotencyKey, 10_000,
-			requester == RefundRequester.MEMBER ? RefundReason.ORDER_CANCELED : RefundReason.ORDER_NOT_INIT);
+		return requester == RefundRequester.MEMBER
+			? memberRefund(paymentId, ++nextMemberId, idempotencyKey)
+			: systemRefund(paymentId, RefundReason.ORDER_NOT_INIT);
 	}
 
-	@DisplayName("다른 결제에 같은 환불 요청 멱등키가 오면 각각 만들어진다")
+	private Refund memberRefund(long paymentId, long memberId, String idempotencyKey) {
+		return Refund.open(paymentId, memberId, newRefundKey(), RefundRequester.MEMBER, idempotencyKey, 10_000,
+			RefundReason.ORDER_CANCELED);
+	}
+
+	/** 시스템 환불은 요청 키 자리에 사유 값을 담는다 */
+	private Refund systemRefund(long paymentId, RefundReason reason) {
+		return Refund.open(paymentId, null, newRefundKey(), RefundRequester.SYSTEM, reason.name(), 10_000, reason);
+	}
+
+	@DisplayName("다른 회원이 다른 결제에 같은 취소 멱등 키를 쓰면 각각 만들어진다")
 	@Test
-	void save_whenSameIdempotencyKeyOnDifferentPayments_createsBoth() {
+	void save_whenSameIdempotencyKeyOnDifferentMembers_createsBoth() {
 		long firstPaymentId = ++nextPaymentId;
 		long secondPaymentId = ++nextPaymentId;
 
@@ -78,15 +90,54 @@ class RefundRepositoryAdapterIntegrationTest {
 			secondPaymentId, RefundRequester.MEMBER, "IDEM-shared")).contains(second);
 	}
 
+	@DisplayName("같은 회원이 다른 결제에 같은 취소 멱등 키로 회원 취소를 열면 DB 제약이 막고 도메인 예외로 옮겨진다")
+	@Test
+	void save_whenSameMemberReusesIdempotencyKeyOnAnotherPayment_translatesToDomainException() {
+		long memberId = ++nextMemberId;
+		refundRepository.save(memberRefund(++nextPaymentId, memberId, "IDEM-member"));
+
+		// 결제 단위 제약은 결제가 달라 걸리지 않으므로, 막는 것은 회원 단위 제약이다.
+		assertThatThrownBy(() -> refundRepository.save(memberRefund(++nextPaymentId, memberId, "IDEM-member")))
+			.isInstanceOf(DuplicateRefundRequestException.class);
+	}
+
+	@DisplayName("같은 회원의 두 결제에 같은 사유의 시스템 환불이 생겨도 둘 다 접수된다")
+	@Test
+	void save_whenSameMembersPaymentsGetSystemRefundsWithSameReason_createsBoth() {
+		// 시스템 환불은 회원 번호를 비우므로 어느 회원의 결제인지와 상관없이 결제 단위 제약만 받는다.
+		long firstPaymentId = ++nextPaymentId;
+		long secondPaymentId = ++nextPaymentId;
+
+		Refund first = refundRepository.save(systemRefund(firstPaymentId, RefundReason.ORDER_NOT_INIT));
+		Refund second = refundRepository.save(systemRefund(secondPaymentId, RefundReason.ORDER_NOT_INIT));
+
+		assertThat(first.getId()).isNotEqualTo(second.getId());
+		assertThat(first.getMemberId()).isNull();
+		assertThat(second.getMemberId()).isNull();
+		assertThat(refundRepository.findSystemRefundByPaymentId(firstPaymentId)).contains(first);
+		assertThat(refundRepository.findSystemRefundByPaymentId(secondPaymentId)).contains(second);
+	}
+
+	@DisplayName("한 결제에 같은 사유의 시스템 환불이 두 번 들어오면 결제 단위 제약이 막고 도메인 예외로 옮겨진다")
+	@Test
+	void save_whenSystemRefundRepeatsOnSamePayment_translatesToDomainException() {
+		long paymentId = ++nextPaymentId;
+		refundRepository.save(systemRefund(paymentId, RefundReason.ORDER_NOT_INIT));
+
+		assertThatThrownBy(() -> refundRepository.save(systemRefund(paymentId, RefundReason.ORDER_NOT_INIT)))
+			.isInstanceOf(DuplicateRefundRequestException.class);
+	}
+
 	@DisplayName("같은 결제에 같은 요청자가 같은 환불 요청 멱등키를 다시 보내면 사건이 하나만 서고 도메인 예외로 옮겨진다")
 	@Test
 	void save_whenSameIdempotencyKeyOnSamePaymentAndRequester_translatesToDomainException() {
 		long paymentId = ++nextPaymentId;
-		refundRepository.save(openedRefund(paymentId, RefundRequester.MEMBER, "IDEM-dup"));
+		long memberId = ++nextMemberId;
+		refundRepository.save(memberRefund(paymentId, memberId, "IDEM-dup"));
 
 		// 같은 요청이 두 번 들어온 것만 도메인 언어로 옮긴다. 회원에게 "잠시 후 다시"라고 답할 수 있는
 		// 유일한 위반이라 여기서 갈라야 위쪽이 그 뜻을 알 수 있다.
-		assertThatThrownBy(() -> refundRepository.save(openedRefund(paymentId, RefundRequester.MEMBER, "IDEM-dup")))
+		assertThatThrownBy(() -> refundRepository.save(memberRefund(paymentId, memberId, "IDEM-dup")))
 			.isInstanceOf(DuplicateRefundRequestException.class);
 	}
 
@@ -107,11 +158,11 @@ class RefundRepositoryAdapterIntegrationTest {
 	@Test
 	void save_whenTwoRefundsShareTheRefundKey_violatesUniqueConstraint() {
 		String duplicatedRefundKey = newRefundKey();
-		refundRepository.save(Refund.open(++nextPaymentId, duplicatedRefundKey, RefundRequester.MEMBER,
-			"IDEM-key-1", 10_000, RefundReason.ORDER_CANCELED));
+		refundRepository.save(Refund.open(++nextPaymentId, ++nextMemberId, duplicatedRefundKey,
+			RefundRequester.MEMBER, "IDEM-key-1", 10_000, RefundReason.ORDER_CANCELED));
 
-		assertThatThrownBy(() -> refundRepository.save(Refund.open(++nextPaymentId, duplicatedRefundKey,
-			RefundRequester.MEMBER, "IDEM-key-2", 10_000, RefundReason.ORDER_CANCELED)))
+		assertThatThrownBy(() -> refundRepository.save(Refund.open(++nextPaymentId, ++nextMemberId,
+			duplicatedRefundKey, RefundRequester.MEMBER, "IDEM-key-2", 10_000, RefundReason.ORDER_CANCELED)))
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 

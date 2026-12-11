@@ -197,22 +197,26 @@ class CancelOrderUseCaseIntegrationTest {
 		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("한 회원의 두 주문에 같은 요청 키를 써도 각자 취소되고 결과가 섞이지 않는다")
+	@DisplayName("한 회원이 다른 주문의 환불에 묶인 취소 멱등 키로 취소하면 거절되고 그 주문은 바뀌지 않는다")
 	@Test
-	void cancel_whenSameKeyUsedOnTwoOrders_keepsThemIndependent() {
+	void cancel_whenSameKeyUsedOnTwoOrders_rejectsSecond() {
 		Fixture first = paidOrder();
 		Fixture second = paidOrderFor(first.memberId());
 
 		OrderCancelResult firstResult = cancelOrderUseCase.cancel(
 			first.memberId(), first.orderId(), "shared-cancel-key", List.of());
-		OrderCancelResult secondResult = cancelOrderUseCase.cancel(
-			second.memberId(), second.orderId(), "shared-cancel-key", List.of());
+
+		// 취소 멱등 키는 같은 회원 안에서 하나의 취소를 가리키므로, 다른 주문에 쓰면 새 취소로 받지 않는다.
+		assertThatThrownBy(() -> cancelOrderUseCase.cancel(
+			second.memberId(), second.orderId(), "shared-cancel-key", List.of()))
+			.isInstanceOf(OrderException.class);
 
 		assertThat(firstResult.getOrderId()).isEqualTo(first.orderId());
-		assertThat(secondResult.getOrderId()).isEqualTo(second.orderId());
-		assertThat(refundPersistence.findAll()).hasSize(2);
+		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getOrderStatusById(first.orderId())).isEqualTo(OrderStatus.CANCELED);
-		assertThat(orderPersistence.getOrderStatusById(second.orderId())).isEqualTo(OrderStatus.CANCELED);
+		assertThat(orderPersistence.getOrderStatusById(second.orderId())).isEqualTo(OrderStatus.PAID);
+		assertThat(stockPersistence.findByProductId(second.productId()).orElseThrow().getQuantity())
+			.isZero();
 	}
 
 	@DisplayName("남의 주문 번호로는 취소할 수 없고 환불도 생기지 않는다")
@@ -296,7 +300,7 @@ class CancelOrderUseCaseIntegrationTest {
 			RefundReason.ORDER_NOT_INIT.name(), List.of());
 
 		Payment payment = paymentPersistence.findById(fixture.paymentId()).orElseThrow();
-		Refund systemRefund = Refund.open(payment.getId(), "RF-system-" + uniqueSuffix,
+		Refund systemRefund = Refund.open(payment.getId(), null, "RF-%032d".formatted(++uniqueSuffix),
 			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_INIT.name(), 1, RefundReason.ORDER_NOT_INIT);
 		refundPersistence.save(systemRefund);
 
@@ -593,8 +597,8 @@ class CancelOrderUseCaseIntegrationTest {
 		BaseOrder base = baseOrder(1);
 		// 취소 품목 내역을 남기기 전에 열린 환불이라 무엇을 취소했는지 알 수 없다.
 		Payment payment = paymentPersistence.findById(base.paymentId()).orElseThrow();
-		refundPersistence.save(Refund.open(payment.getId(), "RF-legacy-" + (++uniqueSuffix),
-			RefundRequester.MEMBER, "legacy-key", APPLE_UNIT_PRICE, RefundReason.ORDER_CANCELED));
+		refundPersistence.save(Refund.open(payment.getId(), base.memberId(),
+			"RF-%032d".formatted(++uniqueSuffix), RefundRequester.MEMBER, "legacy-key", APPLE_UNIT_PRICE, RefundReason.ORDER_CANCELED));
 
 		assertThatThrownBy(() ->
 			cancel(base, "legacy-key", List.of(new OrderCancelLine(base.appleItemId(), 1))))

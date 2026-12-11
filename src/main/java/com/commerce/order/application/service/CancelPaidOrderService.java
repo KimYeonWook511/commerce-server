@@ -103,7 +103,7 @@ public class CancelPaidOrderService {
 		// 승인 금액이 아니라 주문이 계산한 값어치로 환불을 연다. 찾아 둔 기존 사건을 그대로 넘기는 것은
 		// 결제 쪽 내용 대조를 안전망으로 남기기 위해서다.
 		Refund refund = payment.openRefund(
-			existing, plan.cancelAmount(), RefundReason.ORDER_CANCELED, idempotencyKey);
+			existing, memberId, plan.cancelAmount(), RefundReason.ORDER_CANCELED, idempotencyKey);
 		// 취소 품목 내역이 환불 식별자를 적으므로 환불을 먼저 저장해 그 값을 얻는다.
 		Refund savedRefund = refundRepository.save(refund);
 

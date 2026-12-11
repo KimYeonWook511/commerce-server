@@ -154,9 +154,10 @@ public class Order extends BaseTimeEntity {
 	 * 있는지 확인할 수 없게 된다.
 	 */
 	public OrderCancelPlan planCancellation(List<OrderCancelLine> requestedLines) {
-		List<OrderCancelLine> targetLines = (requestedLines == null || requestedLines.isEmpty())
-			? remainingLines()
-			: verifiedLines(requestedLines);
+		boolean itemsSelected = requestedLines != null && !requestedLines.isEmpty();
+		List<OrderCancelLine> targetLines = itemsSelected
+			? verifiedLines(requestedLines)
+			: remainingLines();
 
 		if (targetLines.isEmpty()) {
 			throw new OrderException(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
@@ -166,12 +167,12 @@ public class Order extends BaseTimeEntity {
 		for (OrderCancelLine line : targetLines) {
 			cancelAmount += findOrderItem(line.orderItemId()).cancellationValue(line.quantity());
 		}
-		return OrderCancelPlan.of(targetLines, cancelAmount);
+		return OrderCancelPlan.of(targetLines, cancelAmount, itemsSelected);
 	}
 
 	/**
-	 * 검증·계산이 확정한 줄대로 취소수량을 올리고 내역을 남긴다. 모든 잔여가 0이 되면 그때만 취소로
-	 * 전이한다.
+	 * 검증·계산이 확정한 줄대로 취소수량을 올리고 내역을 남긴다. 요청이 품목을 골랐는지는 모든 내역 줄에
+	 * 같은 값으로 남긴다. 모든 잔여가 0이 되면 그때만 취소로 전이한다.
 	 *
 	 * <p>여기서도 모든 줄을 먼저 훑어 확인한 뒤에 반영한다. 트랜잭션 롤백이 결과적으로 같은 것을
 	 * 보장하지만 그것은 인프라이고, 한 줄이라도 걸리면 전부 거부하는 것은 주문의 규칙이라 aggregate
@@ -185,7 +186,7 @@ public class Order extends BaseTimeEntity {
 			findOrderItem(line.orderItemId()).checkCancellable(line.quantity());
 		}
 		for (OrderCancelLine line : plan.lines()) {
-			findOrderItem(line.orderItemId()).cancel(line.quantity(), refundId);
+			findOrderItem(line.orderItemId()).cancel(line.quantity(), refundId, plan.itemsSelected());
 		}
 
 		if (isFullyCancelled()) {

@@ -502,6 +502,8 @@ class PaymentTest {
 			assertThat(refund.get().getPaymentId()).isEqualTo(PAYMENT_ID);
 			assertThat(refund.get().getAmount()).isEqualTo(12_000);
 			assertThat(refund.get().getRequester()).isEqualTo(RefundRequester.SYSTEM);
+			// 시스템 환불은 사유 값을 키로 써서, 회원 번호를 남기면 같은 회원의 다른 결제끼리 겹친다.
+			assertThat(refund.get().getMemberId()).isNull();
 			assertThat(refund.get().getReason()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING);
 			assertThat(refund.get().getIdempotencyKey()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING.name());
 			assertThat(payment.getRefundOpenedAmount()).isEqualTo(12_000);
@@ -802,11 +804,13 @@ class PaymentTest {
 	void openRefund_whenNoExistingRefund_createsRefundAndRaisesTotal() {
 		Payment payment = approvedPayment(10_000);
 
-		Refund refund = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-refund");
+		Refund refund = payment.openRefund(
+			Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-refund");
 
 		assertThat(refund.getPaymentId()).isEqualTo(PAYMENT_ID);
 		assertThat(refund.getAmount()).isEqualTo(3_000);
 		assertThat(refund.getRequester()).isEqualTo(RefundRequester.MEMBER);
+		assertThat(refund.getMemberId()).isEqualTo(MEMBER_ID);
 		assertThat(refund.getIdempotencyKey()).isEqualTo("IDEM-refund");
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
 		// 시도 번호를 붙여도 결제사 한도 안에 들도록 길이를 고정한다.
@@ -820,8 +824,8 @@ class PaymentTest {
 	void openRefund_whenCalledTwice_stacksRefundsWithDistinctKeys() {
 		Payment payment = approvedPayment(10_000);
 
-		Refund first = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		Refund second = payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "IDEM-2");
+		Refund first = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund second = payment.openRefund(Optional.empty(), MEMBER_ID, 4_000, RefundReason.ORDER_CANCELED, "IDEM-2");
 
 		assertThat(first.getRefundKey()).isNotEqualTo(second.getRefundKey());
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(7_000);
@@ -831,10 +835,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenAmountExceedsRemainingLimit_throws() {
 		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
 
@@ -846,10 +850,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenFullyRefunded_throws() {
 		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 10_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		payment.openRefund(Optional.empty(), MEMBER_ID, 10_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 1, RefundReason.ORDER_CANCELED, "IDEM-2"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 1, RefundReason.ORDER_CANCELED, "IDEM-2"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
 	}
@@ -860,7 +864,7 @@ class PaymentTest {
 		Payment payment = approvedPayment(10_000);
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 0, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 0, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_AMOUNT_INVALID.getMessage());
 
@@ -874,7 +878,7 @@ class PaymentTest {
 
 		// 얼마를 돌려줘야 하는지가 정해지지 않았다.
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 1_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 1_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_APPROVED_AMOUNT_MISSING.getMessage());
 	}
@@ -883,10 +887,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenSameRequestRepeats_returnsExistingWithoutRaisingTotal() {
 		Payment payment = approvedPayment(10_000);
-		Refund existing = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund existing = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		Refund again = payment.openRefund(
-			Optional.of(existing), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+			Optional.of(existing), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThat(again).isSameAs(existing);
 		// 돌려주는 것뿐이라 돌려주기로 한 금액을 다시 더하지 않는다.
@@ -897,11 +901,11 @@ class PaymentTest {
 	@Test
 	void openRefund_whenSameKeyCarriesDifferentAmount_throws() {
 		Payment payment = approvedPayment(10_000);
-		Refund existing = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund existing = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		// 돌려주면 요청한 5,000원 환불이 실행되지 않았는데 성공 응답이 나간다.
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.of(existing), 5_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.of(existing), MEMBER_ID, 5_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT.getMessage());
 	}
@@ -911,10 +915,10 @@ class PaymentTest {
 	void openRefund_whenExistingBelongsToAnotherPayment_throws() {
 		Payment payment = approvedPayment(10_000);
 		Payment other = identified(approvedPayment(10_000), PAYMENT_ID + 1);
-		Refund foreign = other.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund foreign = other.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.of(foreign), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.of(foreign), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_NOT_OWNED_BY_PAYMENT.getMessage());
 	}
