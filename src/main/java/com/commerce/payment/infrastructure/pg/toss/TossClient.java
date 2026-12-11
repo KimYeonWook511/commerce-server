@@ -33,12 +33,14 @@ public class TossClient {
 
 	private static final String CONFIRM_PATH = "/v1/payments/confirm";
 	private static final String LOOKUP_PATH = "/v1/payments/{paymentKey}";
+	private static final String CANCEL_PATH = "/v1/payments/{paymentKey}/cancel";
 	private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private final RestClient memberRequestClient;
 	private final RestClient batchClient;
+	private final RestClient refundBatchClient;
 	private final String authorization;
 
 	public TossClient(TossProperties properties) {
@@ -48,6 +50,7 @@ public class TossClient {
 			.build();
 		this.memberRequestClient = restClient(httpClient, properties.baseUrl(), properties.timeout().read());
 		this.batchClient = restClient(httpClient, properties.baseUrl(), properties.timeout().batchRead());
+		this.refundBatchClient = restClient(httpClient, properties.baseUrl(), properties.timeout().refundBatchRead());
 		this.authorization = basicAuthorization(properties.secretKey());
 	}
 
@@ -79,6 +82,41 @@ public class TossClient {
 			.exchange((request, response) -> TossExchange.responded(
 				response.getStatusCode().value(),
 				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	/**
+	 * 환불 하나를 취소한다. 남은 금액({@code refundableAmount})은 싣지 않는다. 실으면 결과를 모르는 환불 하나가 같은
+	 * 결제의 다른 환불을 모두 거절당하게 한다.
+	 */
+	TossExchange cancel(String pgPaymentKey, String pgIdempotencyKey, String cancelReason, long cancelAmount,
+		PgCallSource source) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("cancelReason", cancelReason);
+		body.put("cancelAmount", cancelAmount);
+
+		return call(() -> refundClient(source).post()
+			.uri(CANCEL_PATH, pgPaymentKey)
+			.header(HttpHeaders.AUTHORIZATION, authorization)
+			.header(IDEMPOTENCY_KEY_HEADER, pgIdempotencyKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(toJson(body))
+			.exchange((request, response) -> TossExchange.responded(
+				response.getStatusCode().value(),
+				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	/** 환불 취소 내역을 보려고 결제를 조회한다. 결제 대사의 조회와 읽기 제한 시간만 다르다 */
+	TossExchange lookupForRefund(String pgPaymentKey, PgCallSource source) {
+		return call(() -> refundClient(source).get()
+			.uri(LOOKUP_PATH, pgPaymentKey)
+			.header(HttpHeaders.AUTHORIZATION, authorization)
+			.exchange((request, response) -> TossExchange.responded(
+				response.getStatusCode().value(),
+				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	private RestClient refundClient(PgCallSource source) {
+		return source == PgCallSource.BATCH ? refundBatchClient : memberRequestClient;
 	}
 
 	private TossExchange call(Exchange exchange) {
@@ -124,7 +162,7 @@ public class TossClient {
 		try {
 			return JSON.writeValueAsString(body);
 		} catch (JsonProcessingException ex) {
-			throw new IllegalStateException("승인 요청 본문을 만들지 못했다", ex);
+			throw new IllegalStateException("요청 본문을 만들지 못했다", ex);
 		}
 	}
 

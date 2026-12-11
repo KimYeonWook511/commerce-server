@@ -13,6 +13,12 @@ public enum RefundReviewCode {
 	CANCEL_DEADLINE_EXPIRED,
 	/** 할인 정책 등으로 이 결제는 취소할 수 없다. 돈은 안 나갔다 */
 	CANCEL_NOT_ALLOWED,
+	/** 결제사가 환불을 거절했으니 결제사에 문의하라고 답했다 */
+	PG_REFUND_REJECTED,
+	/** 이 환불의 표시가 붙은 끝난 결제사 취소의 금액이 환불 금액과 다르다. 결제사 상점관리자와 대조해야 한다 */
+	PG_CANCEL_AMOUNT_MISMATCH,
+	/** 열린 때부터 1시간 안에 완료되지 않았다 */
+	UNSETTLED_TOO_LONG,
 	/** 결제사 잔액이 우리 기록보다 적다. 돈이 나갔는지 모른다 */
 	REFUNDABLE_AMOUNT_EXCEEDED,
 	/** 우리가 보낸 값이 결제사 기준에 맞지 않는다. 돈은 안 나갔다 */
