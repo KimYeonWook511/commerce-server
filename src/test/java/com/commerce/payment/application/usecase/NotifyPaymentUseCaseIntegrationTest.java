@@ -307,10 +307,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 		return attemptIn(PaymentStatus.UNKNOWN, approvalRequestedAt);
 	}
 
-	/**
-	 * 그 상태의 시도를 도메인 전이로 만든다. 승인을 요청하는 상태는 주어진 시각에 요청한 것으로 찍고, 결제 대기와
-	 * 만료는 승인을 요청하지 않으므로 그 시각이 없다. 상태가 더해지면 이 식이 컴파일되지 않아 만드는 법을 정하게 된다.
-	 */
+	/** 결제 대기와 만료는 승인을 요청하지 않아 승인 요청 시각이 없다 */
 	private Payment attemptIn(PaymentStatus status, LocalDateTime approvalRequestedAt) {
 		// 받아들이지 않는 전이가 환불을 열 때 결제 식별자가 있어야 해 먼저 저장한다.
 		Payment payment = paymentPersistence.save(readyPayment());
