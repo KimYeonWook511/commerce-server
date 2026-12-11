@@ -25,7 +25,7 @@ class RefundPostProcessPolicyTest {
 	private static final int BACKLOG_THRESHOLD = 500;
 
 	private final RefundPostProcessPolicy policy =
-		new RefundPostProcessPolicy(INTERVALS, Duration.ofHours(1), Duration.ofHours(2), BACKLOG_THRESHOLD);
+		new RefundPostProcessPolicy(INTERVALS, Duration.ofHours(2), BACKLOG_THRESHOLD);
 
 	@Nested
 	@DisplayName("기다렸다 집는 규칙은 기준 시각이 경계보다 앞서야 지난 것이다")
@@ -169,15 +169,14 @@ class RefundPostProcessPolicyTest {
 		@DisplayName("밀림 기준이 1보다 작으면 정책을 만들 수 없다")
 		@Test
 		void construct_whenBacklogThresholdIsNotPositive_isRejected() {
-			assertThatThrownBy(() -> new RefundPostProcessPolicy(INTERVALS, Duration.ofHours(1), Duration.ofHours(1), 0))
+			assertThatThrownBy(() -> new RefundPostProcessPolicy(INTERVALS, Duration.ofHours(1), 0))
 				.isInstanceOf(IllegalArgumentException.class);
 		}
 	}
 
-	@DisplayName("통지 승급과 간격을 시각으로 바꿔 준다")
+	@DisplayName("사람이 처리하는 환불을 다시 알리는 간격을 시각으로 바꿔 준다")
 	@Test
-	void thresholds_whenAsked_areDerivedFromTheGivenTime() {
-		assertThat(policy.createdBeforeForNotify(NOW)).isEqualTo(NOW.minusHours(1));
+	void notifiedBefore_whenAsked_isDerivedFromTheGivenTime() {
 		assertThat(policy.notifiedBefore(NOW)).isEqualTo(NOW.minusHours(2));
 	}
 }

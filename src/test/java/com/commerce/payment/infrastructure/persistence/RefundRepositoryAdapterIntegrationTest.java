@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,9 +25,11 @@ import com.commerce.common.jpa.JpaConfig;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
+import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 import com.commerce.payment.domain.repository.RefundRepository;
+import com.commerce.payment.domain.repository.RefundTarget;
 import com.commerce.support.TestcontainersSupport;
 
 /**
@@ -187,31 +190,111 @@ class RefundRepositoryAdapterIntegrationTest {
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
-	@DisplayName("보내지 않은 환불은 승급 시각보다 먼저 접수됐을 때만 통지 대상이 된다")
+	@DisplayName("통지 대상은 사람이 처리하는 환불과 완료 알림이 남은 환불이고, 끝나지 않은 다른 환불은 오래돼도 아니다")
 	@Test
-	void findNotifyTargets_includesReadyRefundOnlyAfterEscalation() {
+	void findNotifyTargets_includesManualReviewAndPendingCompletionOnly() {
 		Refund ready = refundRepository.save(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-ready"));
+		Refund manualReview = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-review"), RefundStatus.MANUAL_REVIEW,
+			RefundReviewCode.UNSETTLED_TOO_LONG, null, false));
+		Refund pendingCompletion = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-completed"), RefundStatus.SUCCEEDED,
+			RefundReviewCode.UNSETTLED_TOO_LONG, "cancel-tx-1", false));
+		Refund duplicateCompletion = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-duplicate"), RefundStatus.SUCCEEDED,
+			null, "cancel-tx-2", true));
+		Refund plainSucceeded = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-plain"), RefundStatus.SUCCEEDED,
+			null, "cancel-tx-3", false));
+		Refund completionSent = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-sent"),
+			RefundStatus.SUCCEEDED, RefundReviewCode.UNSETTLED_TOO_LONG, "cancel-tx-4", false);
+		completionSent.recordCompletionNotified(LocalDateTime.now());
+		refundRepository.save(completionSent);
 
-		List<Refund> escalated = refundRepository.findNotifyTargets(
-			LocalDateTime.now().plusMinutes(1), LocalDateTime.now(), PageRequest.of(0, 10));
-		List<Refund> notYet = refundRepository.findNotifyTargets(
-			LocalDateTime.now().minusDays(1), LocalDateTime.now(), PageRequest.of(0, 10));
+		List<Refund> targets = refundRepository.findNotifyTargets(LocalDateTime.now(), PageRequest.of(0, 100));
 
-		assertThat(escalated).contains(ready);
-		assertThat(notYet).doesNotContain(ready);
+		assertThat(targets).contains(manualReview, pendingCompletion, duplicateCompletion)
+			.doesNotContain(ready, plainSucceeded, completionSent);
 	}
 
-	@DisplayName("사람이 처리해야 하는 환불은 승급을 기다리지 않고 통지 대상이 된다")
+	@DisplayName("사람이 처리하는 환불은 마지막으로 알린 시각이 경계보다 앞서야 다시 대상이 되고, 완료 알림은 그 시각을 보지 않는다")
 	@Test
-	void findNotifyTargets_includesManualReviewWithoutEscalationDelay() {
-		Refund manualReview = openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-notify");
-		// 접수 뒤로 옮기는 전이가 없어 사람이 처리한 상태를 직접 담는다.
-		ReflectionTestUtils.setField(manualReview, "status", RefundStatus.MANUAL_REVIEW);
+	void findNotifyTargets_appliesIntervalToManualReviewOnly() {
+		LocalDateTime notifiedAt = LocalDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.SECONDS);
+		Refund manualReview = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-again"),
+			RefundStatus.MANUAL_REVIEW, RefundReviewCode.UNSETTLED_TOO_LONG, null, false);
+		manualReview.recordNotified(notifiedAt);
 		refundRepository.save(manualReview);
+		Refund pendingCompletion = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-done"),
+			RefundStatus.SUCCEEDED, RefundReviewCode.UNSETTLED_TOO_LONG, "cancel-tx-5", false);
+		pendingCompletion.recordNotified(notifiedAt);
+		refundRepository.save(pendingCompletion);
 
-		List<Refund> targets = refundRepository.findNotifyTargets(
-			LocalDateTime.now().minusDays(1), LocalDateTime.now(), PageRequest.of(0, 10));
+		List<Refund> tooSoon = refundRepository.findNotifyTargets(notifiedAt, PageRequest.of(0, 100));
+		List<Refund> dueAgain = refundRepository.findNotifyTargets(notifiedAt.plusSeconds(1), PageRequest.of(0, 100));
 
-		assertThat(targets).contains(manualReview);
+		assertThat(tooSoon).contains(pendingCompletion).doesNotContain(manualReview);
+		assertThat(dueAgain).contains(manualReview, pendingCompletion);
+	}
+
+	@DisplayName("1시간 넘기기는 열린 시각이 경계보다 앞선 끝나지 않은 환불만 고르고 사람이 처리하는 환불은 고르지 않는다")
+	@Test
+	void findHandOverTargets_selectsUnsettledOpenedBeforeBoundary() {
+		Refund ready = refundRepository.save(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-h1"));
+		Refund unknown = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-h2"), RefundStatus.UNKNOWN, null, null, false));
+		Refund manualReview = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-h3"), RefundStatus.MANUAL_REVIEW,
+			RefundReviewCode.CANCEL_NOT_ALLOWED, null, false));
+
+		// 경계와 같은 시각은 정책 단위 테스트가 본다. 여기서는 DB가 시각을 반올림해 저장해도 흔들리지 않게 1초 띄운다.
+		List<Long> after = targetIds(refundRepository.findHandOverTargets(ready.getCreatedAt().plusSeconds(1)));
+		List<Long> before = targetIds(refundRepository.findHandOverTargets(ready.getCreatedAt().minusSeconds(1)));
+
+		assertThat(after).contains(ready.getId(), unknown.getId()).doesNotContain(manualReview.getId());
+		assertThat(before).doesNotContain(ready.getId());
+	}
+
+	@DisplayName("넘긴 뒤 조회는 보낸 적 있는 사람이 처리하는 환불을 마지막으로 집은 때, 없으면 마지막으로 보낸 때로 고른다")
+	@Test
+	void findRecheckTargets_selectsSentManualReviewByBaseTime() {
+		LocalDateTime base = LocalDateTime.of(2026, 12, 1, 10, 0);
+		Refund sentOnly = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r1"),
+			RefundStatus.MANUAL_REVIEW, RefundReviewCode.UNSETTLED_TOO_LONG, null, false);
+		ReflectionTestUtils.setField(sentOnly, "lastRequestedAt", base);
+		refundRepository.save(sentOnly);
+		Refund rechecked = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r2"),
+			RefundStatus.MANUAL_REVIEW, RefundReviewCode.UNSETTLED_TOO_LONG, null, false);
+		ReflectionTestUtils.setField(rechecked, "lastRequestedAt", base.minusHours(1));
+		ReflectionTestUtils.setField(rechecked, "lastReconcileAt", base);
+		refundRepository.save(rechecked);
+		Refund neverSent = refundRepository.save(withState(
+			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r3"), RefundStatus.MANUAL_REVIEW,
+			RefundReviewCode.UNSETTLED_TOO_LONG, null, false));
+
+		List<Long> atBase = targetIds(refundRepository.findRecheckTargets(base));
+		List<Long> afterBase = targetIds(refundRepository.findRecheckTargets(base.plusNanos(1_000)));
+
+		assertThat(atBase).doesNotContain(sentOnly.getId(), rechecked.getId());
+		assertThat(afterBase).contains(sentOnly.getId(), rechecked.getId()).doesNotContain(neverSent.getId());
+	}
+
+	/** 상태를 바꾸는 전이가 근거 값을 요구해 원하는 상태를 직접 담는다 */
+	private static Refund withState(
+		Refund refund,
+		RefundStatus status,
+		RefundReviewCode reviewCode,
+		String pgTransactionId,
+		boolean pgDuplicateCancel
+	) {
+		ReflectionTestUtils.setField(refund, "status", status);
+		ReflectionTestUtils.setField(refund, "reviewCode", reviewCode);
+		ReflectionTestUtils.setField(refund, "pgTransactionId", pgTransactionId);
+		ReflectionTestUtils.setField(refund, "pgDuplicateCancel", pgDuplicateCancel);
+		return refund;
+	}
+
+	private static List<Long> targetIds(List<RefundTarget> targets) {
+		return targets.stream().map(RefundTarget::id).toList();
 	}
 }

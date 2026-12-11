@@ -968,7 +968,7 @@ class PaymentTest {
 
 		private static final int REFUND_AMOUNT = 4_000;
 		private static final RefundPostProcessPolicy POLICY = new RefundPostProcessPolicy(
-			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), Duration.ofHours(1), 500);
+			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), 500);
 		private static final OffsetDateTime CANCELED_AT = OffsetDateTime.parse("2026-01-01T12:00:01+09:00");
 
 		private Payment payment;

@@ -86,7 +86,7 @@ class ReconcileRefundUseCaseTest {
 	void setUp() {
 		clock = new MovableClock(NOW);
 		RefundPostProcessPolicy policy = new RefundPostProcessPolicy(
-			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), Duration.ofHours(1), THRESHOLD);
+			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), THRESHOLD);
 		useCase = new ReconcileRefundUseCase(refundRepository, paymentRepository, refundService, paymentGatewayPort,
 			sendRefundUseCase, pgAuthFailureAlert, notificationPort, policy, new ContentionRetry(), clock);
 	}

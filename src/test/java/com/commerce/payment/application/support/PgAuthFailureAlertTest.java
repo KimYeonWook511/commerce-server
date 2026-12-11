@@ -40,7 +40,7 @@ class PgAuthFailureAlertTest {
 	@BeforeEach
 	void setUp() {
 		RefundPostProcessPolicy policy = new RefundPostProcessPolicy(
-			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), Duration.ofHours(1), 100);
+			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), 100);
 		alert = new PgAuthFailureAlert(notificationPort, policy, clock);
 		lenient().when(clock.getZone()).thenReturn(ZoneOffset.UTC);
 		at(START);

@@ -32,7 +32,7 @@ class RefundTest {
 	private static final RefundPostProcessPolicy POLICY = new RefundPostProcessPolicy(
 		List.of(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofMinutes(5),
 			Duration.ofMinutes(10)),
-		Duration.ofHours(1), Duration.ofHours(1), 500);
+		Duration.ofHours(1), 500);
 
 	private Refund readyRefund() {
 		return Refund.open(PAYMENT_ID, MEMBER_ID, REFUND_KEY, RefundRequester.MEMBER, "IDEM-1", 10_000,
