@@ -16,10 +16,6 @@ public enum OrderErrorCode implements ErrorCode {
 	CANCEL_IDEMPOTENCY_KEY_CONFLICT(ErrorCategory.CONFLICT, "CANCEL_IDEMPOTENCY_KEY_CONFLICT",
 		"같은 취소 멱등키로 다른 취소 요청이 왔습니다"),
 	CANCEL_ITEMS_INVALID(ErrorCategory.INVALID, "CANCEL_ITEMS_INVALID", "취소할 품목이 올바르지 않습니다"),
-	// 같은 취소 요청이 겹쳤다. 서버 오류로 내보내면 회원이 진짜 장애와 구분하지 못하고, 돈은 돌아가는
-	// 중인데 취소가 안 된 줄 알고 다시 요청한다.
-	ORDER_CANCEL_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-3",
-		"같은 취소 요청이 이미 처리 중입니다. 잠시 후 다시 시도해 주세요."),
 	ORDER_ALREADY_PAID(ErrorCategory.CONFLICT, "ORDER-409-6", "주문이 이미 결제 완료 상태입니다"),
 	ORDER_CANCELED_FOR_PAYMENT(ErrorCategory.CONFLICT, "ORDER-409-7", "취소된 주문은 결제를 완료할 수 없습니다"),
 	ORDER_INVALID_STATE_FOR_PAYMENT(ErrorCategory.CONFLICT, "ORDER-409-8", "현재 주문 상태에서는 결제를 완료할 수 없습니다"),
@@ -28,7 +24,12 @@ public enum OrderErrorCode implements ErrorCode {
 	CANCEL_QUANTITY_EXCEEDED(ErrorCategory.CONFLICT, "CANCEL_QUANTITY_EXCEEDED", "취소 수량이 남은 수량을 넘었습니다"),
 	// 결제 완료 주문에 승인 결과를 모르는 결제가 함께 걸렸다. 지금은 생기지 않는 조합이라 서버 오류로 답한다.
 	ORDER_REFUND_NOT_AVAILABLE(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "환불 금액을 정할 수 없는 주문입니다"),
-	ORDER_REFUND_TARGET_NOT_FOUND(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "환불 대상 결제를 찾을 수 없습니다");
+	ORDER_REFUND_TARGET_NOT_FOUND(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "환불 대상 결제를 찾을 수 없습니다"),
+	// 취소를 다시 판정할 때마다 경합에 졌다. 원인은 마지막에 진 경합으로 가른다.
+	CANCEL_IDEMPOTENCY_KEY_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR",
+		"같은 취소 멱등 키의 환불 경합에 모두 졌습니다"),
+	CANCEL_PAYMENT_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR",
+		"결제 행 경합에 모두 졌습니다");
 
 	private final ErrorCategory category;
 	private final String code;

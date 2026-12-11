@@ -87,7 +87,8 @@ PgRefundLookupResult findRefundCancel(String pgPaymentKey, String refundKey, lon
        이 주문의 환불, 같은 요청 → 그 결과(replay)
      주문이 결제 완료가 아님 → ORDER_NOT_CANCELLABLE
      품목 검사 → CANCEL_ITEMS_INVALID / CANCEL_QUANTITY_EXCEEDED
-     환불 열기(회원 번호 포함) · 취소 내역(품목을 골랐는지 포함) · 재고 복구 · 결제 저장
+     환불 열기(회원 번호 포함) · 결제 저장 · 취소 내역(품목을 골랐는지 포함) · 재고 복구
+     (결제를 환불보다 먼저 저장해야 결제 행 충돌이 환불 저장의 flush에 섞이지 않고 결제 행 경합으로 드러난다)
    다시 판정하는 경우: DuplicateRefundRequestException, 결제 행 낙관 락 충돌. 세 번 다 지면 INTERNAL_ERROR
 3. replay가 아니면 SendRefundUseCase.sendNow(refundId, MEMBER_REQUEST)
 4. 환불·주문·결제를 다시 읽어 응답. 환불 상태는 PENDING·SUCCEEDED

@@ -88,6 +88,10 @@ public class CancelPaidOrderService {
 		// 승인 금액이 아니라 주문이 계산한 값어치로 환불을 연다.
 		Refund refund = payment.openRefund(
 			Optional.empty(), memberId, plan.cancelAmount(), RefundReason.ORDER_CANCELED, idempotencyKey);
+		// 돌려주기로 한 금액이 올라 결제 버전이 바뀐다. 같은 결제 행을 그사이 다른 흐름이 고쳤으면 여기서
+		// 충돌하고, 부른 쪽이 처음부터 다시 판정한다. 환불 저장의 flush가 결제를 함께 밀어내기 전에 저장해야
+		// 충돌이 결제 행의 것으로 드러난다.
+		paymentRepository.saveChecked(payment);
 		// 취소 품목 내역이 환불 식별자를 적으므로 환불을 먼저 저장해 그 값을 얻는다.
 		Refund savedRefund = refundRepository.save(refund);
 
@@ -97,9 +101,6 @@ public class CancelPaidOrderService {
 		restoreStock(order, plan);
 
 		orderRepository.save(order);
-		// 돌려주기로 한 금액이 올라 결제 버전이 바뀐다. 동시에 온 두 요청 중 진 쪽은 그 버전에서 충돌해
-		// 자기 환불까지 함께 롤백된다.
-		paymentRepository.save(payment);
 
 		log.info("결제된 주문 취소 접수 orderId={} memberId={} paymentId={} refundId={} refundAmount={} lineCount={}",
 			orderId, memberId, payment.getId(), savedRefund.getId(), savedRefund.getAmount(), plan.lines().size());

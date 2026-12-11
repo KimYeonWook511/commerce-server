@@ -8,4 +8,8 @@ public class OrderException extends CustomException {
 	public OrderException(ErrorCode errorCode) {
 		super(errorCode);
 	}
+
+	public OrderException(ErrorCode errorCode, Throwable cause) {
+		super(errorCode, cause);
+	}
 }
