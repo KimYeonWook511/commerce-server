@@ -1,0 +1,45 @@
+{
+  "spec": "F01-v5-payment-sync",
+  "exported_at": "2026-12-11T18:27:20.848801+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-11T17:21:34.360819+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "notify-never-notified-first",
+          "status": "completed",
+          "summary": "결제 통지 대상 조회가 알린 적 없는 시도를 먼저, 그다음 마지막으로 알린 시각이 이른 순, 같으면 결제 식별자 순으로 집고(JpaPaymentRepository.findNotifyTargets의 ORDER BY p.lastNotifyAt ASC NULLS FIRST, p.id ASC), PaymentRepository 주석에 이 순서를 계약으로 적고, PaymentPostProcessPolicy.requestedBeforeForNotify 주석을 알림 기준으로 고치며, 확인 중인 상태마다 1시간 경계로 알리는 테스트·확인 중이 아닌 상태는 알리지 않는 테스트·한 주기를 넘게 쌓여도 알린 적 없는 시도를 먼저 알리는 테스트(usecase 통합)와 대상 조회 순서 테스트(adapter 통합)를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-11T17:21:26.449173+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "null을 먼저 두는 정렬은 JPQL의 NULLS FIRST로 조회문에 드러나게 썼다. MySQL은 NULLS FIRST를 직접 지원하지 않지만 Hibernate 6이 CASE 식으로 바꿔 내보내고, 실제 MySQL(Testcontainers)에서 순서 테스트가 통과했다. 정렬을 예전 식(p.id ASC)으로 잠시 되돌려 새 순서 테스트 두 개가 실패하는 것도 확인한 뒤 원래대로 돌렸다. 통지 usecase 통합 테스트의 생성 도우미는 attemptIn(status, approvalRequestedAt) 하나로 모았다. defaul…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
