@@ -1,6 +1,6 @@
 # 대사와 통지는 승인 요청·집은·알린 시각 셋으로 재고, 집었다는 기록을 결제사 호출 전에 따로 커밋한다
 
-- Status: accepted
+- Status: superseded by [20261211-pr452-reconcile-timestamps-notify-threshold](20261211-pr452-reconcile-timestamps-notify-threshold.md)
 - Date: 2026-12-03
 
 ## Context
