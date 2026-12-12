@@ -337,6 +337,20 @@ class OrderCancellationTest {
 		))).isFalse();
 	}
 
+	@DisplayName("같은 품목이 두 줄인 요청은 줄 수와 수량이 맞아 보여도 다른 요청으로 본다")
+	@Test
+	void matchesCancellation_whenRequestRepeatsItem_returnFalse() {
+		// Given
+		Order order = paidOrder();
+		cancel(order, List.of(new OrderCancelLine(APPLE_ITEM_ID, 1), new OrderCancelLine(PEAR_ITEM_ID, 1)), REFUND_ID);
+
+		// When & Then
+		assertThat(order.matchesCancellation(REFUND_ID, List.of(
+			new OrderCancelLine(APPLE_ITEM_ID, 1),
+			new OrderCancelLine(APPLE_ITEM_ID, 1)
+		))).isFalse();
+	}
+
 	@DisplayName("품목을 고르지 않은 앞 요청에 다시 고르지 않은 요청이 오면 같은 요청으로 본다")
 	@Test
 	void matchesCancellation_whenBothNotSelected_returnTrue() {

@@ -201,7 +201,7 @@ public class Order extends BaseTimeEntity {
 	 * 거절할지를 이 판정이 가른다.
 	 *
 	 * <p>품목을 골랐는지부터 본다. 고르지 않은 요청과 같은 품목을 모두 고른 요청은 줄이 같아도 다른 요청이다.
-	 * 둘 다 골랐으면 품목별 수량을 줄 순서와 상관없이 대조한다.
+	 * 둘 다 골랐으면 품목별 수량을 줄 순서와 상관없이 대조한다. 같은 품목이 두 줄인 요청은 앞 요청과 같을 수 없다.
 	 *
 	 * <p>그 환불의 내역이 하나도 없으면 고르지 않은 요청으로 본다. 취소 품목 내역을 남기기 전에 열린
 	 * 환불이 그런 모습인데, 무엇을 취소했는지 알 수 없으므로 품목을 고른 요청과 같다고 판정하지 않는다.
@@ -223,11 +223,13 @@ public class Order extends BaseTimeEntity {
 		for (OrderItemCancellation cancellation : recorded) {
 			recordedQuantities.merge(cancellation.getOrderItem().getId(), cancellation.getQuantity(), Integer::sum);
 		}
-		if (recordedQuantities.size() != requestedLines.size()) {
-			return false;
+		Map<Long, Integer> requestedQuantities = new HashMap<>();
+		for (OrderCancelLine line : requestedLines) {
+			if (requestedQuantities.put(line.orderItemId(), line.quantity()) != null) {
+				return false;
+			}
 		}
-		return requestedLines.stream()
-			.allMatch(line -> Integer.valueOf(line.quantity()).equals(recordedQuantities.get(line.orderItemId())));
+		return requestedQuantities.equals(recordedQuantities);
 	}
 
 	private List<OrderCancelLine> remainingLines() {
