@@ -1,7 +1,8 @@
 # 환불 중복 차단을 결제·요청자·요청 멱등키 세 컬럼의 유일 제약에 맡긴다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-key-unique](20261212-pr454-member-cancel-key-unique.md)
 - Date: 2026-12-03
+- 대체 설명: 회원 취소 환불은 회원 번호와 취소 멱등 키의 유일 제약으로 중복을 막고 그 둘로 기존 환불을 찾으며, 세 컬럼 제약은 시스템 환불에 남는다.
 
 ## Context
 

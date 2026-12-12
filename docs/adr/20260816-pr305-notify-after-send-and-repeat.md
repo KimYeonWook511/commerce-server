@@ -1,7 +1,8 @@
 # 통지를 보낸 뒤에 시각을 남기고, 상태가 이어지는 동안 반복해서 알린다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-manual-review-exit-paths](20261212-pr454-manual-review-exit-paths.md)
 - Date: 2026-08-16
+- 대체 설명: 환불이 `SUCCEEDED`가 된 뒤에도 보내는 데 성공할 때까지 보내는 완료 알림을 더했다.
 
 ## Context
 

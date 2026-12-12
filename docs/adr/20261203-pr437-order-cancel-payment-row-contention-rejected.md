@@ -1,7 +1,8 @@
 # 주문 취소의 결제 행 경합은 거절로 답하고 재시도를 붙이지 않는다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-03
+- 대체 설명: 결제 행 경합에 진 주문 취소를 거절하지 않고 처음부터 다시 판정한다.
 
 ## Context
 

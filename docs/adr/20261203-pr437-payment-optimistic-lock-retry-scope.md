@@ -1,7 +1,8 @@
 # 결제 행은 낙관 락으로 지키고 자동 재시도는 주문 만료 배치와 결제 API의 다시 판정에 둔다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-03
+- 대체 설명: 주문 취소와 환불의 결제사 답·조회 결과 반영에도 자동 재시도를 둔다.
 
 ## Context
 

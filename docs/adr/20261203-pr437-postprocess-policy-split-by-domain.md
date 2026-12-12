@@ -1,7 +1,8 @@
 # 후처리 판정 정책을 결제용과 환불용으로 나눈다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-policy-split](20261212-pr454-refund-policy-split.md)
 - Date: 2026-12-03
+- 대체 설명: 환불 정책이 알릴 때만이 아니라 환불의 시간 규칙을 모두 정하고, 다음 행동 판정은 `RefundRecheckPolicy`가 한다.
 
 ## Context
 

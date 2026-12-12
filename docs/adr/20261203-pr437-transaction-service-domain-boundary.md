@@ -1,7 +1,8 @@
 # 트랜잭션 서비스는 다른 도메인까지 바꿀 때만 클래스를 가른다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-manual-review-exit-paths](20261212-pr454-manual-review-exit-paths.md)
 - Date: 2026-12-03
+- 대체 설명: 환불 통지가 `MANUAL_REVIEW`와 완료 알림이 남은 환불을 고른다.
 
 ## Context
 

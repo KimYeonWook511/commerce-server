@@ -1,7 +1,8 @@
 # 결제사 호출 멱등키는 사건에서 파생하고, 다시 시도할 수 있는 실패라는 것을 알았을 때만 새 키를 만든다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-hand-over-at-one-hour](20261212-pr454-refund-hand-over-at-one-hour.md)
 - Date: 2026-12-03
+- 대체 설명: 환불은 열린 지 55분이 지나면 새 취소를 보내지 않는다.
 
 ## Context
 
