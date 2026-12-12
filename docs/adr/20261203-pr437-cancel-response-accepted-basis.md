@@ -1,7 +1,8 @@
 # 취소 응답은 취소 접수 시점에서 끊고 환불은 접수된 상태로 담는다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-sends-after-commit](20261212-pr454-member-cancel-sends-after-commit.md)
 - Date: 2026-12-03
+- 대체 설명: 회원 취소의 환불을 커밋 뒤 바로 토스로 보내고 그 결과를 취소 응답에 담는다.
 
 ## Context
 

@@ -1,7 +1,8 @@
 # 대사는 나머지 결제 후처리와 다른 스레드 풀에서 돈다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-batch-thread-pool](20261212-pr454-refund-batch-thread-pool.md)
 - Date: 2026-12-03
+- 대체 설명: 환불을 토스로 보내는 배치는 결제 대사 풀이 아니라 따로 둔 환불 전용 풀에서 돌고, 결제 대사 풀은 하나 그대로다.
 
 ## Context
 

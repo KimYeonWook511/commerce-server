@@ -1,7 +1,8 @@
 # 실제로 돌아간 금액을 결제 행에 저장하고 환불 행이나 결제사 금액과 맞춰 보지 않는다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-confirm-raises-payment-amount](20261212-pr454-refund-confirm-raises-payment-amount.md)
 - Date: 2026-12-03
+- 대체 설명: 환불이 결제사 취소로 성립할 때 이 금액을 올리고, 결제사 취소 금액이 환불 금액과 같은지 본다.
 
 ## Context
 

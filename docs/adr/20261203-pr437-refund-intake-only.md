@@ -1,7 +1,8 @@
 # 환불은 접수만 하고 결제사로 보내는 코드를 지운다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-sends-after-commit](20261212-pr454-member-cancel-sends-after-commit.md)
 - Date: 2026-12-03
+- 대체 설명: 환불을 토스 취소로 보내는 코드와 발송 배치·환불 대사를 새로 만들었다.
 
 ## Context
 

@@ -36,6 +36,18 @@ public class PgCallLogService {
 		return pgCallLogRepository.save(PgCallLog.startApproveCall(paymentId, pgIdempotencyKey, requestedAt));
 	}
 
+	/** 환불 취소 호출 직전에 행을 만든다. 승인 호출과 같은 까닭으로 응답을 받기 전에 남긴다 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public PgCallLog startRefundCall(
+		Long paymentId,
+		Long refundId,
+		String pgIdempotencyKey,
+		LocalDateTime requestedAt
+	) {
+		return pgCallLogRepository.save(
+			PgCallLog.startRefundCall(paymentId, refundId, pgIdempotencyKey, requestedAt));
+	}
+
 	/**
 	 * 그 호출의 결과를 한 번 채운다. 판정의 정본이 먼저 커밋된 뒤에 온다.
 	 *

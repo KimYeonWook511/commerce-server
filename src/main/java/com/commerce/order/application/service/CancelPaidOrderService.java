@@ -19,9 +19,6 @@ import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
-import com.commerce.payment.domain.RefundRequester;
-import com.commerce.payment.domain.exception.PaymentErrorCode;
-import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
@@ -53,34 +50,22 @@ public class CancelPaidOrderService {
 	private final IncreaseStockService increaseStockService;
 
 	/**
-	 * 결제된 주문을 취소하고 되돌릴 환불을 연다.
+	 * 결제된 주문을 취소하고 되돌릴 환불을 연다. 거부 조건이 겹치면 주문 확인, 취소 멱등 키, 주문 상태, 취소
+	 * 줄 순서로 먼저 걸리는 것이 답한다.
 	 *
-	 * <p>같은 요청 키의 환불이 이미 있으면 앞선 결과를 그대로 돌려주고 주문·재고·결제 어느 것도 건드리지
-	 * 않는다. 그 판정을 이 트랜잭션 안에서, 주문 행을 잠근 뒤에 한다 — 앞단의 선점 표시에는 유효 시간과
-	 * 저장소 장애 시 물러나는 경로가 있어 두 요청이 함께 들어오는 창이 그것만으로는 닫히지 않는다.
+	 * <p>같은 취소 멱등 키의 회원 환불이 이미 있으면 주문·재고·결제 어느 것도 건드리지 않고 앞선 결과를
+	 * 돌려주거나 거절한다. 그 판정을 주문 행을 잠근 뒤에 해야 같은 주문의 두 요청이 함께 지나가지 않는다.
 	 */
 	@Transactional
 	public CancelPaidOrderResult cancelPaidOrder(
 		Long memberId, Long orderId, String idempotencyKey, List<OrderCancelLine> requestedLines) {
-		// 주문 행만 잠근다. 남의 주문 번호를 실으면 그 주문이 있는지조차 드러나지 않는다.
+		// 남의 주문 번호를 실으면 그 주문이 있는지조차 드러나지 않는다.
 		Order order = orderRepository.findByIdAndMemberIdForUpdate(orderId, memberId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
 
-		Optional<Payment> refundTarget = paymentRepository.findSucceededByMemberIdAndOrderId(memberId, orderId);
-		Optional<Refund> existing = findExistingRefund(refundTarget, idempotencyKey);
+		Optional<Refund> existing = refundRepository.findMemberRefund(memberId, idempotencyKey);
 		if (existing.isPresent()) {
-			// 주문 상태를 보지 않고 판정한다. 일부만 취소돼 주문이 결제완료로 남아 있어도 같은 키의
-			// 재요청이면 앞 결과를 받아야 하고, 그러지 않으면 취소가 한 번 더 반영된다.
-			Payment refunded = refundTarget.orElseThrow();
-			Refund previous = existing.get();
-			// 금액이 같아도 품목 조합이 다를 수 있어 주문이 자기 내역으로 대조한다. 결제 쪽 금액·사유
-			// 대조는 그대로 두어, 주문을 거치지 않는 경로가 생겼을 때의 안전망으로 남긴다.
-			if (!order.matchesCancellation(previous.getId(), requestedLines)) {
-				throw new PaymentException(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT);
-			}
-			log.info("같은 요청 키의 환불이 이미 있어 앞선 취소 결과를 돌려준다 orderId={} refundId={}",
-				orderId, previous.getId());
-			return CancelPaidOrderResult.replayed(order, previous, refunded.remainingRefundableAmount());
+			return replay(order, existing.get(), requestedLines);
 		}
 
 		order.checkCancellable();
@@ -91,7 +76,7 @@ public class CancelPaidOrderService {
 			throw new OrderException(OrderErrorCode.ORDER_REFUND_NOT_AVAILABLE);
 		}
 
-		Payment payment = refundTarget
+		Payment payment = paymentRepository.findSucceededByMemberIdAndOrderId(memberId, orderId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_REFUND_TARGET_NOT_FOUND));
 		if (payment.getApprovedAmount() == null) {
 			throw new OrderException(OrderErrorCode.ORDER_REFUND_NOT_AVAILABLE);
@@ -100,10 +85,13 @@ public class CancelPaidOrderService {
 		// 무엇을 얼마나 취소할지는 주문이 정한다. 잔여수량이 저장되지 않는 파생값이라, 계산이 이 흐름으로
 		// 나오면 도메인이 자기 불변식을 잃는다.
 		OrderCancelPlan plan = order.planCancellation(requestedLines);
-		// 승인 금액이 아니라 주문이 계산한 값어치로 환불을 연다. 찾아 둔 기존 사건을 그대로 넘기는 것은
-		// 결제 쪽 내용 대조를 안전망으로 남기기 위해서다.
+		// 승인 금액이 아니라 주문이 계산한 값어치로 환불을 연다.
 		Refund refund = payment.openRefund(
-			existing, plan.cancelAmount(), RefundReason.ORDER_CANCELED, idempotencyKey);
+			Optional.empty(), memberId, plan.cancelAmount(), RefundReason.ORDER_CANCELED, idempotencyKey);
+		// 돌려주기로 한 금액이 올라 결제 버전이 바뀐다. 같은 결제 행을 그사이 다른 흐름이 고쳤으면 여기서
+		// 충돌하고, 부른 쪽이 처음부터 다시 판정한다. 환불 저장의 flush가 결제를 함께 밀어내기 전에 저장해야
+		// 충돌이 결제 행의 것으로 드러난다.
+		paymentRepository.saveChecked(payment);
 		// 취소 품목 내역이 환불 식별자를 적으므로 환불을 먼저 저장해 그 값을 얻는다.
 		Refund savedRefund = refundRepository.save(refund);
 
@@ -113,9 +101,6 @@ public class CancelPaidOrderService {
 		restoreStock(order, plan);
 
 		orderRepository.save(order);
-		// 돌려주기로 한 금액이 올라 결제 버전이 바뀐다. 동시에 온 두 요청 중 진 쪽은 그 버전에서 충돌해
-		// 자기 환불까지 함께 롤백된다.
-		paymentRepository.save(payment);
 
 		log.info("결제된 주문 취소 접수 orderId={} memberId={} paymentId={} refundId={} refundAmount={} lineCount={}",
 			orderId, memberId, payment.getId(), savedRefund.getId(), savedRefund.getAmount(), plan.lines().size());
@@ -124,17 +109,21 @@ public class CancelPaidOrderService {
 	}
 
 	/**
-	 * 같은 요청 키로 이미 만들어진 환불을 찾는다. 응답이 유실되어 회원이 다시 보낸 경우이며, 그 키로
-	 * 만들어진 환불이 곧 이 요청의 결과다.
+	 * 같은 취소 멱등 키로 다시 온 요청에 앞선 결과를 돌려준다. 그 환불이 다른 주문의 것이거나 다른 품목·수량의
+	 * 것이면 거절한다. 주문 상태를 보지 않으므로 모두 취소된 주문이어도 같은 요청이면 결과를 받는다.
 	 *
-	 * <p>유일 제약이 결제·요청자·요청 키 셋이라 조회도 같은 범위로 좁힌다. 범위가 어긋나면 조회가
-	 * 못 찾은 것을 제약이 잡아, 안전망으로만 쓰기로 한 위반이 정상 흐름에서 터진다.
+	 * <p>환불 금액은 받아들일 때의 값이고, 더 취소할 수 있는 금액은 그 결제의 지금 값이다.
 	 */
-	private Optional<Refund> findExistingRefund(Optional<Payment> refundTarget, String idempotencyKey) {
-		return refundTarget
-			.filter(payment -> payment.getApprovedAmount() != null)
-			.flatMap(payment -> refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-				payment.getId(), RefundRequester.MEMBER, idempotencyKey));
+	private CancelPaidOrderResult replay(Order order, Refund previous, List<OrderCancelLine> requestedLines) {
+		Payment refunded = paymentRepository.findById(previous.getPaymentId())
+			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_REFUND_TARGET_NOT_FOUND));
+		if (!order.getId().equals(refunded.getOrderId())
+			|| !order.matchesCancellation(previous.getId(), requestedLines)) {
+			throw new OrderException(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT);
+		}
+		log.info("같은 취소 멱등 키의 환불이 이미 있어 앞선 취소 결과를 돌려준다 orderId={} refundId={}",
+			order.getId(), previous.getId());
+		return CancelPaidOrderResult.replayed(order, previous, refunded.remainingRefundableAmount());
 	}
 
 	/**

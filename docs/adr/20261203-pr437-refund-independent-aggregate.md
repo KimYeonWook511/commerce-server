@@ -1,7 +1,8 @@
 # 환불을 독립 aggregate로 두고 결제 행의 누적 환불액으로 한도를 판정한다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-confirm-raises-payment-amount](20261212-pr454-refund-confirm-raises-payment-amount.md)
 - Date: 2026-12-03
+- 대체 설명: 결제사 취소로 환불이 성립하는 전이는 결제 행의 돌려준 금액을 함께 올린다.
 
 ## Context
 

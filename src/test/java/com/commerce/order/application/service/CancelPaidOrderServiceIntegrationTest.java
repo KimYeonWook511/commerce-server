@@ -195,7 +195,7 @@ class CancelPaidOrderServiceIntegrationTest {
 			cancelPaidOrderService.cancelPaidOrder(member.getId(), order.getId(), "another-key", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(stockPersistence.findByProductId(product.getId()).orElseThrow().getQuantity())

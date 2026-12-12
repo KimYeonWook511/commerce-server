@@ -1,7 +1,8 @@
 # PAID 주문 취소의 환불 의도를 주문 취소와 단일 tx로 영속화한다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-sends-after-commit](20261212-pr454-member-cancel-sends-after-commit.md)
 - Date: 2026-12-03
+- 대체 설명: 커밋 뒤 그 흐름에서 환불을 토스로 바로 보낸다.
 
 ## Context
 

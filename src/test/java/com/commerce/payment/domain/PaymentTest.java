@@ -3,7 +3,10 @@ package com.commerce.payment.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.policy.RefundPostProcessPolicy;
 
 class PaymentTest {
 
@@ -502,6 +506,8 @@ class PaymentTest {
 			assertThat(refund.get().getPaymentId()).isEqualTo(PAYMENT_ID);
 			assertThat(refund.get().getAmount()).isEqualTo(12_000);
 			assertThat(refund.get().getRequester()).isEqualTo(RefundRequester.SYSTEM);
+			// 시스템 환불은 사유 값을 키로 써서, 회원 번호를 남기면 같은 회원의 다른 결제끼리 겹친다.
+			assertThat(refund.get().getMemberId()).isNull();
 			assertThat(refund.get().getReason()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING);
 			assertThat(refund.get().getIdempotencyKey()).isEqualTo(RefundReason.ATTEMPT_NOT_PENDING.name());
 			assertThat(payment.getRefundOpenedAmount()).isEqualTo(12_000);
@@ -802,11 +808,13 @@ class PaymentTest {
 	void openRefund_whenNoExistingRefund_createsRefundAndRaisesTotal() {
 		Payment payment = approvedPayment(10_000);
 
-		Refund refund = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-refund");
+		Refund refund = payment.openRefund(
+			Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-refund");
 
 		assertThat(refund.getPaymentId()).isEqualTo(PAYMENT_ID);
 		assertThat(refund.getAmount()).isEqualTo(3_000);
 		assertThat(refund.getRequester()).isEqualTo(RefundRequester.MEMBER);
+		assertThat(refund.getMemberId()).isEqualTo(MEMBER_ID);
 		assertThat(refund.getIdempotencyKey()).isEqualTo("IDEM-refund");
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
 		// 시도 번호를 붙여도 결제사 한도 안에 들도록 길이를 고정한다.
@@ -820,8 +828,8 @@ class PaymentTest {
 	void openRefund_whenCalledTwice_stacksRefundsWithDistinctKeys() {
 		Payment payment = approvedPayment(10_000);
 
-		Refund first = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
-		Refund second = payment.openRefund(Optional.empty(), 4_000, RefundReason.ORDER_CANCELED, "IDEM-2");
+		Refund first = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund second = payment.openRefund(Optional.empty(), MEMBER_ID, 4_000, RefundReason.ORDER_CANCELED, "IDEM-2");
 
 		assertThat(first.getRefundKey()).isNotEqualTo(second.getRefundKey());
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(7_000);
@@ -831,10 +839,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenAmountExceedsRemainingLimit_throws() {
 		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 8_000, RefundReason.ORDER_CANCELED, "IDEM-2"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
 
@@ -846,10 +854,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenFullyRefunded_throws() {
 		Payment payment = approvedPayment(10_000);
-		payment.openRefund(Optional.empty(), 10_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		payment.openRefund(Optional.empty(), MEMBER_ID, 10_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 1, RefundReason.ORDER_CANCELED, "IDEM-2"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 1, RefundReason.ORDER_CANCELED, "IDEM-2"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
 	}
@@ -860,7 +868,7 @@ class PaymentTest {
 		Payment payment = approvedPayment(10_000);
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 0, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 0, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_AMOUNT_INVALID.getMessage());
 
@@ -874,7 +882,7 @@ class PaymentTest {
 
 		// 얼마를 돌려줘야 하는지가 정해지지 않았다.
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.empty(), 1_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.empty(), MEMBER_ID, 1_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_APPROVED_AMOUNT_MISSING.getMessage());
 	}
@@ -883,10 +891,10 @@ class PaymentTest {
 	@Test
 	void openRefund_whenSameRequestRepeats_returnsExistingWithoutRaisingTotal() {
 		Payment payment = approvedPayment(10_000);
-		Refund existing = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund existing = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		Refund again = payment.openRefund(
-			Optional.of(existing), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+			Optional.of(existing), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThat(again).isSameAs(existing);
 		// 돌려주는 것뿐이라 돌려주기로 한 금액을 다시 더하지 않는다.
@@ -897,11 +905,11 @@ class PaymentTest {
 	@Test
 	void openRefund_whenSameKeyCarriesDifferentAmount_throws() {
 		Payment payment = approvedPayment(10_000);
-		Refund existing = payment.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund existing = payment.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		// 돌려주면 요청한 5,000원 환불이 실행되지 않았는데 성공 응답이 나간다.
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.of(existing), 5_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.of(existing), MEMBER_ID, 5_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT.getMessage());
 	}
@@ -911,10 +919,10 @@ class PaymentTest {
 	void openRefund_whenExistingBelongsToAnotherPayment_throws() {
 		Payment payment = approvedPayment(10_000);
 		Payment other = identified(approvedPayment(10_000), PAYMENT_ID + 1);
-		Refund foreign = other.openRefund(Optional.empty(), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
+		Refund foreign = other.openRefund(Optional.empty(), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1");
 
 		assertThatThrownBy(() ->
-			payment.openRefund(Optional.of(foreign), 3_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
+			payment.openRefund(Optional.of(foreign), MEMBER_ID, 3_000, RefundReason.ORDER_CANCELED, "IDEM-1"))
 			.isInstanceOf(PaymentException.class)
 			.hasMessage(PaymentErrorCode.REFUND_NOT_OWNED_BY_PAYMENT.getMessage());
 	}
@@ -951,6 +959,166 @@ class PaymentTest {
 			assertThat(payment.getActiveOrderKey())
 				.as("%s 는 활성 슬롯을 반납한다", payment.getStatus())
 				.isNull();
+		}
+	}
+
+	@Nested
+	@DisplayName("결제사 취소로 환불 완료")
+	class ConfirmRefundByPg {
+
+		private static final int REFUND_AMOUNT = 4_000;
+		private static final RefundPostProcessPolicy POLICY = new RefundPostProcessPolicy(
+			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), 500);
+		private static final OffsetDateTime CANCELED_AT = OffsetDateTime.parse("2026-01-01T12:00:01+09:00");
+
+		private Payment payment;
+		private Refund refund;
+		private RefundBasis basis;
+
+		private void sentRefund() {
+			payment = approvedPayment(AMOUNT);
+			refund = payment.openRefund(Optional.empty(), MEMBER_ID, REFUND_AMOUNT, RefundReason.ORDER_CANCELED,
+				"IDEM-1");
+			ReflectionTestUtils.setField(refund, "createdAt", NOW);
+			basis = refund.claimForSend(refund.basis(), RefundSendKey.SAME, NOW.plusSeconds(1), POLICY).orElseThrow();
+		}
+
+		private PgRefundCancel cancelOf(Refund target, String transactionKey) {
+			return new PgRefundCancel(target.getRefundKey(), true, target.getAmount(), transactionKey, CANCELED_AT);
+		}
+
+		@DisplayName("이 환불의 결제사 취소면 환불을 완료하고 결제 행의 돌려준 금액을 그만큼 올린다")
+		@Test
+		void confirmRefundByPg_whenOwnCancel_confirmsAndRaisesSucceededAmount() {
+			sentRefund();
+
+			RefundConfirmation result = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.CONFIRMED);
+			assertThat(result.needsErrorLog()).isFalse();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.getPgTransactionId()).isEqualTo("tx-1");
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+		}
+
+		@DisplayName("다른 결제의 환불은 반영하지 않는다")
+		@Test
+		void confirmRefundByPg_whenOtherPaymentsRefund_changesNothing() {
+			sentRefund();
+			Payment other = identified(inProgressPayment(), PAYMENT_ID + 1);
+			other.succeed(approval(PAYMENT_NUMBER, AMOUNT));
+
+			RefundConfirmation result = other.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.NOT_OWNED);
+			assertThat(result.isConfirmed()).isFalse();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
+			assertThat(other.getRefundSucceededAmount()).isZero();
+		}
+
+		@DisplayName("이미 완료된 환불은 다시 반영하지 않아 돌려준 금액이 환불 하나당 한 번만 오른다")
+		@Test
+		void confirmRefundByPg_whenAlreadySucceeded_doesNotRaiseAgain() {
+			sentRefund();
+			payment.confirmRefundByPg(refund, List.of(cancelOf(refund, "tx-1")), basis, RefundStatus.IN_PROGRESS);
+
+			RefundConfirmation again = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), refund.basis(), RefundStatus.SUCCEEDED);
+			RefundConfirmation replayed = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(again.outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
+			assertThat(replayed.outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+		}
+
+		@DisplayName("근거를 만든 뒤 환불이 바뀌었거나 기대 상태가 아니면 반영하지 않는다")
+		@Test
+		void confirmRefundByPg_whenBasisIsStaleOrStatusUnexpected_changesNothing() {
+			sentRefund();
+			RefundBasis stale = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, NOW);
+
+			assertThat(payment.confirmRefundByPg(refund, List.of(cancelOf(refund, "tx-1")), stale,
+				RefundStatus.IN_PROGRESS).outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
+			assertThat(payment.confirmRefundByPg(refund, List.of(cancelOf(refund, "tx-1")), basis,
+				RefundStatus.UNKNOWN).outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
+			assertThat(payment.getRefundSucceededAmount()).isZero();
+		}
+
+		@DisplayName("항목이 비었거나 다른 환불 키·끝나지 않음·다른 금액·거래 키 없음이 섞이면 반영하지 않는다")
+		@Test
+		void confirmRefundByPg_whenCancelIsNotThisRefunds_changesNothing() {
+			sentRefund();
+			String otherKey = "RF-ffffffffffffffffffffffffffffffff";
+			List<List<PgRefundCancel>> mismatches = List.of(
+				List.of(),
+				List.of(new PgRefundCancel(otherKey, true, REFUND_AMOUNT, "tx-1", CANCELED_AT)),
+				List.of(new PgRefundCancel(refund.getRefundKey(), false, REFUND_AMOUNT, "tx-1", CANCELED_AT)),
+				List.of(new PgRefundCancel(refund.getRefundKey(), true, REFUND_AMOUNT + 1, "tx-1", CANCELED_AT)),
+				List.of(new PgRefundCancel(refund.getRefundKey(), true, REFUND_AMOUNT, " ", CANCELED_AT)),
+				List.of(new PgRefundCancel(refund.getRefundKey(), true, REFUND_AMOUNT, null, CANCELED_AT)),
+				List.of(cancelOf(refund, "tx-1"),
+					new PgRefundCancel(otherKey, true, REFUND_AMOUNT, "tx-2", CANCELED_AT)));
+
+			for (List<PgRefundCancel> cancels : mismatches) {
+				assertThat(payment.confirmRefundByPg(refund, cancels, basis, RefundStatus.IN_PROGRESS).outcome())
+					.as("%s", cancels)
+					.isEqualTo(RefundConfirmation.Outcome.CANCELS_MISMATCH);
+			}
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
+			assertThat(payment.getRefundSucceededAmount()).isZero();
+		}
+
+		@DisplayName("반영하면 돌려준 금액이 환불 금액 합을 넘게 되면 금액은 올리지 않되 환불은 완료이고 에러 로그 대상이다")
+		@Test
+		void confirmRefundByPg_whenSucceededAmountWouldExceedOpened_confirmsWithoutRaising() {
+			sentRefund();
+			// 결제 행 금액 기록이 이미 어긋난 상태를 만든다.
+			ReflectionTestUtils.setField(payment, "refundSucceededAmount", REFUND_AMOUNT);
+
+			RefundConfirmation result = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.CONFIRMED_AMOUNT_NOT_RECORDED);
+			assertThat(result.isConfirmed()).isTrue();
+			assertThat(result.needsErrorLog()).isTrue();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+		}
+
+		@DisplayName("결제사 취소가 둘 이상이면 완료와 이중 취소 표시를 남기고 금액은 한 번만 올리며 에러 로그 대상이다")
+		@Test
+		void confirmRefundByPg_whenDuplicateCancels_confirmsOnceAndFlags() {
+			sentRefund();
+
+			RefundConfirmation result = payment.confirmRefundByPg(refund,
+				List.of(cancelOf(refund, "tx-1"), cancelOf(refund, "tx-2")), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.CONFIRMED);
+			assertThat(result.duplicateCancel()).isTrue();
+			assertThat(result.needsErrorLog()).isTrue();
+			assertThat(refund.isPgDuplicateCancel()).isTrue();
+			assertThat(refund.getPgDuplicateDetail()).contains("tx-1", "tx-2");
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+		}
+
+		@DisplayName("사람이 처리로 넘긴 환불도 넘긴 뒤 조회의 근거로 완료하고 금액을 올린다")
+		@Test
+		void confirmRefundByPg_whenManualReviewWithRecheckBasis_confirms() {
+			sentRefund();
+			refund.handOver(basis, NOW.plusHours(1), POLICY);
+			RefundBasis recheck = refund.claimForRecheck(refund.basis(), NOW.plusHours(2)).orElseThrow();
+
+			RefundConfirmation result = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), recheck, RefundStatus.MANUAL_REVIEW);
+
+			assertThat(result.isConfirmed()).isTrue();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
 		}
 	}
 }

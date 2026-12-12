@@ -1,7 +1,8 @@
 # 결과를 모르는 승인은 결제 키 조회로만 확정하고, 토스 멱등키는 결제 번호로 둔다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-unknown-refund-lookup-first](20261212-pr454-unknown-refund-lookup-first.md)
 - Date: 2026-12-03
+- 대체 설명: 결제사 port에 환불 취소와 그 취소의 조회가 더해져 승인·결제 키 조회 둘만이 아니다.
 
 ## Context
 

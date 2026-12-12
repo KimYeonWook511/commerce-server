@@ -7,7 +7,6 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 
 import com.commerce.payment.domain.Refund;
-import com.commerce.payment.domain.RefundRequester;
 
 /**
  * 합계 조회를 두지 않는다. 한도 판정은 결제 행의 승인 금액과 돌려주기로 한 금액만 읽으므로 결제를 로드하는
@@ -24,26 +23,71 @@ public interface RefundRepository {
 	Optional<Refund> findById(Long id);
 
 	/**
-	 * 그 결제에서 요청자와 요청 키로 기존 사건을 찾는다. 유일 제약이 그 셋으로 묶여 있어 인덱스가
-	 * 그대로 먹고, 회원 요청이 시스템 환불을 집어 오는 일도 없다.
+	 * 회원 취소 환불을 회원 번호와 취소 멱등 키로 찾는다. 유일 제약과 같은 범위라 같은 회원이 다른 주문에 쓴
+	 * 키도 찾히고, 시스템 환불은 회원 번호가 비어 걸리지 않는다.
 	 */
-	Optional<Refund> findByPaymentIdAndRequesterAndIdempotencyKey(
-		Long paymentId,
-		RefundRequester requester,
-		String idempotencyKey
-	);
+	Optional<Refund> findMemberRefund(Long memberId, String idempotencyKey);
 
 	/** 그 결제의 시스템 환불. 승인 반려는 결제당 한 건이라 이미 있으면 그것을 돌려준다 */
 	Optional<Refund> findSystemRefundByPaymentId(Long paymentId);
 
 	/**
-	 * 통지 대상. 접수된 뒤 결제사로 보내지 않은 채 승급 시간을 넘긴 건도 대상이다. 사람이 처리해야 하는
-	 * 건은 승급을 기다리지 않고 바로 대상이 된다 — 조치할 것이 남은 건이고, 알림이 계속 온다는 것이 곧
-	 * 아직 아무도 처리하지 않았다는 사실이다.
+	 * 환불 통지 대상. 완료 알림이 남은 환불({@link Refund#needsCompletionNotice()})과, 알린 적 없거나 다시 알릴 때가
+	 * 된 사람이 처리하는 환불이다.
+	 *
+	 * <p>고르는 순서는 완료 알림이 남은 환불, 알린 적 없는 사람이 처리하는 환불, 마지막으로 알린 시각이 이른 사람이
+	 * 처리하는 환불 차례이고, 같은 단계 안에서는 마지막으로 알린 시각과 식별자 순이다. 한 차례에 집는 수를 자르므로,
+	 * 다시 알릴 환불이 쌓여도 새로 넘어간 환불과 완료 알림이 밀리지 않게 하는 순서다.
+	 *
+	 * @param notifiedBefore 사람이 처리하는 환불은 마지막으로 알린 시각이 이보다 앞서야 다시 알린다
 	 */
-	List<Refund> findNotifyTargets(
-		LocalDateTime createdBefore,
-		LocalDateTime notifiedBefore,
-		Pageable pageable
+	List<Refund> findNotifyTargets(LocalDateTime notifiedBefore, Pageable pageable);
+
+	/**
+	 * 발송 배치 대상. 열린 시각이 발송 틈 경계보다 앞서고 보내기 멈춤 경계보다 뒤인 접수 상태 환불이다.
+	 *
+	 * @param openedBefore            열린 시각이 이보다 앞서야 한다
+	 * @param sendStopOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 빠진다
+	 */
+	List<RefundTarget> findDispatchTargets(LocalDateTime openedBefore, LocalDateTime sendStopOpenedAtOrBefore);
+
+	/**
+	 * 환불 대사가 대사 횟수 창 하나에서 고르는 결과를 모르는 환불. 기준 시각은 마지막으로 집은 때, 없으면 마지막으로
+	 * 보낸 때다.
+	 *
+	 * @param reconciledBefore         기준 시각이 이보다 앞서야 한다
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 1시간 넘기기의 몫이라 빠진다
+	 */
+	List<RefundTarget> findUnknownReconcileTargets(
+		int minReconcileCount,
+		int maxReconcileCount,
+		LocalDateTime reconciledBefore,
+		LocalDateTime handOverOpenedAtOrBefore
 	);
+
+	/**
+	 * 환불 대사가 고르는 답을 기다리는 환불. 보낸 지 유예가 지나야 한다.
+	 *
+	 * @param requestedBefore          마지막으로 보낸 시각이 이보다 앞서야 한다
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서면 1시간 넘기기의 몫이라 빠진다
+	 */
+	List<RefundTarget> findInProgressReconcileTargets(
+		LocalDateTime requestedBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	);
+
+	/**
+	 * 1시간 넘기기 대상. 열린 지 1시간이 된 완료되지 않은 환불이다.
+	 *
+	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서야 한다
+	 */
+	List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore);
+
+	/**
+	 * 넘긴 뒤 조회 대상. 결제사에 보낸 적 있는 사람이 처리하는 환불 중 기준 시각(마지막으로 집은 때, 없으면 마지막으로
+	 * 보낸 때)이 경계보다 앞선 것이다.
+	 *
+	 * @param basedBefore 기준 시각이 이보다 앞서야 한다
+	 */
+	List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore);
 }

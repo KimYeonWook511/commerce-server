@@ -33,6 +33,7 @@ import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
+import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -154,13 +155,13 @@ class RefundPostProcessConcurrencyTest {
 		return paymentPersistence.save(payment);
 	}
 
-	/** 접수된 지 통지 승급 시간이 지나도록 보내지 않은 환불 */
+	/** 사람이 처리로 넘어가 아직 알리지 않은 환불 */
 	private Refund staleRefund(Payment payment) {
 		Refund refund = payment.openRefund(
-			Optional.empty(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
+			Optional.empty(), payment.getMemberId(), AMOUNT, RefundReason.ORDER_CANCELED, "IDEM-" + uniqueSuffix);
 		Refund saved = refundPersistence.save(refund);
 		paymentPersistence.save(payment);
-		refundPersistence.moveCreatedAt(saved.getId(), LocalDateTime.now().minusHours(2));
+		refundPersistence.overrideManualReview(saved.getId(), RefundReviewCode.UNSETTLED_TOO_LONG);
 		return saved;
 	}
 }

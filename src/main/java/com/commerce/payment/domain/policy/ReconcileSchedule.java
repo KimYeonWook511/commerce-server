@@ -24,6 +24,11 @@ public class ReconcileSchedule {
 		this.intervals = List.copyOf(intervals);
 	}
 
+	/** 그만큼 집은 건을 다시 집기까지의 간격. 표를 다 쓴 뒤에는 마지막 값이다 */
+	public Duration intervalFor(int reconcileCount) {
+		return intervals.get(Math.min(reconcileCount, intervals.size() - 1));
+	}
+
 	/**
 	 * 회차별 대사 대상 조건. 회차마다 간격이 벌어지므로 하나의 임계 시각으로는 고를 수 없고, 표의 항목
 	 * 수만큼 창이 나온다.

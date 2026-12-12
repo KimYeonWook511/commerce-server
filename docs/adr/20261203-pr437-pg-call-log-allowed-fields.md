@@ -1,7 +1,8 @@
 # 결제사 승인 호출을 한 테이블에 기록하고 응답에서 허용한 필드만 남긴다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-cancel-call-log](20261212-pr454-cancel-call-log.md)
 - Date: 2026-12-03
+- 대체 설명: 토스 취소 호출도 호출 기록에 남기고 취소 내역의 허용 필드를 더했다.
 
 ## Context
 

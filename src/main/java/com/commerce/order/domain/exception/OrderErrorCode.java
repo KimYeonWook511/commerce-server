@@ -5,21 +5,31 @@ import com.commerce.common.exception.ErrorCode;
 
 public enum OrderErrorCode implements ErrorCode {
 	ORDER_ITEMS_EMPTY(ErrorCategory.INVALID, "ORDER-400-1", "주문 상품이 없습니다"),
-	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER-404", "주문을 찾을 수 없습니다"),
+	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
+	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
 	ORDER_IDEMPOTENCY_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-1", "주문 생성이 이미 처리 중입니다. 잠시 후 다시 시도해주세요."),
 	ORDER_CANCEL_NOT_ALLOWED(ErrorCategory.CONFLICT, "ORDER-409-2", "주문을 취소할 수 없습니다"),
-	// 같은 취소 요청이 겹쳤다. 서버 오류로 내보내면 회원이 진짜 장애와 구분하지 못하고, 돈은 돌아가는
-	// 중인데 취소가 안 된 줄 알고 다시 요청한다.
-	ORDER_CANCEL_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-3",
-		"같은 취소 요청이 이미 처리 중입니다. 잠시 후 다시 시도해 주세요."),
+	// 결제 완료가 아닌 주문의 회원 취소. 이미 모두 취소됐거나 결제 전이다.
+	ORDER_NOT_CANCELLABLE(ErrorCategory.CONFLICT, "ORDER_NOT_CANCELLABLE", "이미 취소됐거나 취소할 수 없는 주문입니다"),
+	// 취소 멱등 키가 이미 다른 주문이나 다른 품목·수량의 환불에 묶였다. 앞 결과를 돌려주면 요청한 취소가
+	// 실행되지 않았는데 성공 응답이 나간다.
+	CANCEL_IDEMPOTENCY_KEY_CONFLICT(ErrorCategory.CONFLICT, "CANCEL_IDEMPOTENCY_KEY_CONFLICT",
+		"같은 취소 멱등키로 다른 취소 요청이 왔습니다"),
+	CANCEL_ITEMS_INVALID(ErrorCategory.INVALID, "CANCEL_ITEMS_INVALID", "취소할 품목이 올바르지 않습니다"),
 	ORDER_ALREADY_PAID(ErrorCategory.CONFLICT, "ORDER-409-6", "주문이 이미 결제 완료 상태입니다"),
 	ORDER_CANCELED_FOR_PAYMENT(ErrorCategory.CONFLICT, "ORDER-409-7", "취소된 주문은 결제를 완료할 수 없습니다"),
 	ORDER_INVALID_STATE_FOR_PAYMENT(ErrorCategory.CONFLICT, "ORDER-409-8", "현재 주문 상태에서는 결제를 완료할 수 없습니다"),
 	// 요청 자체는 올바르고 그 사이 다른 요청이 먼저 취소했을 수 있다. 회원이 할 일이 "요청을 고쳐
 	// 다시 보낸다"가 아니라 "현재 잔여를 다시 확인한다"라 잘못된 요청과 코드를 가른다.
-	ORDER_CANCEL_QUANTITY_EXCEEDED(ErrorCategory.CONFLICT, "ORDER-409-9", "취소 수량이 잔여수량을 초과했습니다"),
-	ORDER_REFUND_NOT_AVAILABLE(ErrorCategory.CONFLICT, "ORDER-409-5", "결제 확인 중인 주문은 지금 취소할 수 없습니다. 잠시 후 다시 시도해 주세요."),
-	ORDER_REFUND_TARGET_NOT_FOUND(ErrorCategory.INTERNAL, "ORDER-500-1", "환불 대상 결제를 찾을 수 없습니다");
+	CANCEL_QUANTITY_EXCEEDED(ErrorCategory.CONFLICT, "CANCEL_QUANTITY_EXCEEDED", "취소 수량이 남은 수량을 넘었습니다"),
+	// 결제 완료 주문에 승인 결과를 모르는 결제가 함께 걸렸다. 지금은 생기지 않는 조합이라 서버 오류로 답한다.
+	ORDER_REFUND_NOT_AVAILABLE(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "환불 금액을 정할 수 없는 주문입니다"),
+	ORDER_REFUND_TARGET_NOT_FOUND(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "환불 대상 결제를 찾을 수 없습니다"),
+	// 취소를 다시 판정할 때마다 경합에 졌다. 원인은 마지막에 진 경합으로 가른다.
+	CANCEL_IDEMPOTENCY_KEY_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR",
+		"같은 취소 멱등 키의 환불 경합에 모두 졌습니다"),
+	CANCEL_PAYMENT_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR",
+		"결제 행 경합에 모두 졌습니다");
 
 	private final ErrorCategory category;
 	private final String code;

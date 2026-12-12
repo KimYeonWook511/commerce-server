@@ -239,9 +239,23 @@ class ArchitectureRulesTest {
                 .that().resideOutsideOfPackage("com.commerce.payment.domain")
                 .should().callMethod(
                         "com.commerce.payment.domain.Refund", "open",
-                        "java.lang.Long", "java.lang.String",
+                        "java.lang.Long", "java.lang.Long", "java.lang.String",
                         "com.commerce.payment.domain.RefundRequester", "java.lang.String",
                         "int", "com.commerce.payment.domain.RefundReason");
+        check(rule);
+    }
+
+    @Test
+    @DisplayName("환불의 결제사 취소 성립 전이는 결제의 도메인 메서드에서만 부른다")
+    void refundPgCancelIsConfirmedOnlyByPayment() {
+        // 결제사 취소로 완료하는 전이와 결제 행의 돌려준 금액 반영이 한 메서드에 있어야 둘이 따로 놀지 않고
+        // 환불 하나당 한 번만 반영된다. 결제 밖에서 이 전이를 부르면 금액을 올리지 않은 완료가 생긴다.
+        ArchRule rule = noClasses()
+                .that().doNotHaveFullyQualifiedName("com.commerce.payment.domain.Payment")
+                .should().callMethodWhere(DescribedPredicate.describe(
+                        "Refund.confirmPgCancel",
+                        target -> target.getOwner().getFullName().equals("com.commerce.payment.domain.Refund")
+                                && target.getName().equals("confirmPgCancel")));
         check(rule);
     }
 

@@ -1,0 +1,1143 @@
+{
+  "generated_at": "2026-12-07T01:10:52+09:00",
+  "closed_at": "2026-12-11T18:40:24.449266+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "서버 몫 가져온 시나리오 33개와 P-SCN 26개 모두 step 검증 대상에 있다. 웹 몫 5개는 verification.md가 밝혔다",
+      "bdd requires_in_steps 충족, ddd에는 없음"
+    ],
+    "domain": [
+      "상태 기계가 닫혔다. MANUAL_REVIEW의 운영자 기록은 #438",
+      "위험영역 유동 표시(P-SCN-011·019)는 근거가 선다"
+    ],
+    "concurrency": [
+      "중간 상태 배포 없음(한 PR, main push만 배포)",
+      "외부 호출이 tx 밖, 외부 성공 뒤 로컬 실패는 대사·넘긴 뒤 조회가 회수",
+      "닫은 뒤 #451 반영 이어 보기: C1 풀림(AN43), 새 CRITICAL·HIGH 없음"
+    ],
+    "access": [
+      "엔드포인트는 취소 하나, 주문 주인 확인이 키 조회보다 앞, 회원 단위 키가 step 1-1~1-3에 옮겨짐"
+    ],
+    "rules": [
+      "common-handling-checks 안내가 모든 step에 있다",
+      "step이 가리키는 파일은 모두 spec·plan·코드에 있다",
+      "닫기 전 회차 이어 보기: R11 풀림(AN41), 고친 문장에서 새 CRITICAL·HIGH 없음",
+      "닫은 뒤 #451 반영 이어 보기: 발견 없음"
+    ],
+    "clarity": [
+      "미해소 표시·측정 기준 없는 형용사 없음",
+      "용어 불일치 없음"
+    ],
+    "domain-expert": [
+      "aggregate는 식별자로 참조, Refund.open 한 관문",
+      "닫기 전 회차 이어 보기: DE9 풀림(AN40), 고친 문장에서 새 CRITICAL·HIGH 없음"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "8d61423550c5",
+    "verification.md": "06ef5ff437a3",
+    "plan.md": "a5522fc51d6c",
+    "architecture.md": "1d2936f263e9",
+    "data-model.md": "143a91ddd728",
+    "db-schema.md": "87bc01be52ce",
+    "adr.md": "9f1ff40e03e4",
+    "phases/1-cancel-contract/step1.md": "586e00396195",
+    "phases/1-cancel-contract/step2.md": "4e0ebd22af79",
+    "phases/1-cancel-contract/step3.md": "9ac8c5b488c1",
+    "phases/2-toss-cancel/step1.md": "15dd3b42e1a0",
+    "phases/2-toss-cancel/step2.md": "e7d6aec0a381",
+    "phases/3-send-and-recover/step1.md": "6f81aa09804f",
+    "phases/3-send-and-recover/step2.md": "8e981afc2264",
+    "phases/3-send-and-recover/step3.md": "837c615d490a",
+    "phases/3-send-and-recover/step4.md": "240b16364fea",
+    "upstream/contract.md": "8e939f9803f3",
+    "upstream/glossary.md": "fb4afaa57e07",
+    "upstream/interview.md": "b674ad59c35e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "25f0b2655209",
+    "upstream/spec.md": "68989d220d57"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "AN1",
+          "category": "로깅 레이어",
+          "severity": "CRITICAL",
+          "location": "phases/3-send-and-recover/step1.md 검증 대상·지시 4·6",
+          "summary": "도메인만 만드는 step이 '에러 로그가 남는다'를 확인하게 해 도메인에 로그를 넣게 만든다",
+          "scenario": "도메인 단위 테스트로 로그를 맞추려 Payment에 log.error를 넣음 → logging.md의 도메인 무로그 규칙이 깨진 채 통과",
+          "recommendation": "도메인은 로그 대상 결과를 값으로 돌려주고 서비스가 로그를 남긴다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R1",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "도메인 메서드·정책은 에러 로그 대상인 결과를 값으로 돌려주고 단위 테스트는 그 값을 본다. 로그는 RefundService·usecase가 남기고 phase 3 step 2~4에서 확인한다. data-model.md에 규칙 한 줄 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN2",
+          "category": "트랜잭션 경계",
+          "severity": "CRITICAL",
+          "location": "phases/3-send-and-recover/step2.md 지시 2, architecture.md '환불 하나를 보내는 흐름', data-model.md '근거가 낡았으면 바꾸지 않는다'",
+          "summary": "답 반영의 '낙관 락에 지면 다시 읽어 3번까지'가 트랜잭션 서비스 안 다시 시도로 읽힌다",
+          "scenario": "applyCancelAnswer 안에서 다시 시도 → rollback-only로 세 번 모두 실패 → 성립한 취소가 90초 뒤 대사까지 반영 안 됨",
+          "recommendation": "RefundService는 충돌을 전파하고 usecase가 tx 밖에서 서비스를 새로 불러 3번까지",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R2",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "CC2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "RefundService는 충돌을 전파만 하고 SendRefundUseCase·넘긴 뒤 조회 usecase가 트랜잭션 밖에서 서비스를 새로 불러 3번까지 한다. 설계 문서 두 곳도 같은 문장으로 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN3",
+          "category": "AC가 돌지 않는 확인",
+          "severity": "HIGH",
+          "location": "phases/2-toss-cancel/step2.md, plan.md",
+          "summary": "sandbox 확인(P-SCN-001·002)을 어떤 AC도 돌리지 않고 실행 책임이 없다",
+          "scenario": "테스트용 결제사가 토스와 달라도 모든 AC 통과 → phase 3 불변 시나리오가 실제 토스에서 틀린 채 끝남",
+          "recommendation": "PR 전 사용자 확인 뒤 sandboxTest를 돌려 결과를 남기는 절차를 적는다",
+          "external": "확인됨",
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T1",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "id": "CL6",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "PR을 올리기 전에 메인이 사용자 확인을 받아 .env.sandbox를 옮기고 sandboxTest를 돌려 결과를 toss-sandbox.md에 더한다고 plan.md와 phase 2 step 2에 적는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN4",
+          "category": "테스트 규칙(sandbox)",
+          "severity": "HIGH",
+          "location": "phases/2-toss-cancel/step2.md",
+          "summary": "결제 키를 쓰는 sandbox 테스트에 testing.md의 건너뛰기·환경변수 스위치 규칙이 없다",
+          "scenario": "결제 키 없으면 sandboxTest 전체 실패, 또는 돌릴 때마다 승인·취소가 나감",
+          "recommendation": "결제 키는 assumeTrue로 건너뛰고 승인·취소는 기본 꺼진 환경변수 스위치 뒤에",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R4",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step에 결제 키 assumeTrue 건너뛰기와 기본 꺼진 환경변수 스위치를 적고 관련 문서를 testing.md 'task와 CI' 절로 넓힌다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN5",
+          "category": "step 순서 모순",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step2·3·4.md",
+          "summary": "인증 실패 알림 메서드가 step 4에 생기는데 step 2가 만들고 step 3이 확인한다",
+          "scenario": "step 2가 부를 메서드가 없어 멈추거나 사람마다 다른 시그니처",
+          "recommendation": "인증 실패 알림 메서드를 step 2로 당긴다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL1",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "NotificationPort·SlackNotificationAdapter의 인증 실패 알림 메서드를 phase 3 step 2로 옮기고 step 4는 완료 알림 메서드만 더한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN6",
+          "category": "식별 규칙의 자리",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step1.md 지시 6, phases/2-toss-cancel/step1.md, data-model.md 'Aggregate', architecture.md '결제사 port'",
+          "summary": "완료 관문이 '이 환불의 표시'를 확인하라는데 결제사 취소 항목 필드가 없어 cancelReason 형식이 도메인으로 새거나 구현이 갈린다",
+          "scenario": "Payment가 cancelReason 접두어를 직접 읽음 → 한쪽만 바뀌면 성립한 취소를 거부해 사람이 처리로",
+          "recommendation": "어댑터가 읽은 환불 키를 항목에 실어 도메인이 값으로 대조한다(도메인 검사관 안). 어댑터만 가르는 안(ddd 도메인 전문가 안)과 권고가 달랐다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE1",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "domain",
+              "id": "D2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "도메인 검사관 안: 항목 타입 PgRefundCancel(어댑터가 읽은 환불 키·상태·금액·거래 키·취소 시각)을 data-model.md에 정하고, confirmRefundByPg는 cancelReason 문자열 없이 그 값으로 환불 키·DONE·금액·거래 키와 집기의 근거를 대조한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN7",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step1.md 지시 4, step2.md, step4.md",
+          "summary": "RefundRecheckPolicy가 '조회로 정하기' 표만 맡아 '취소 답'·'넘긴 뒤 조회' 판정이 서비스로 흩어진다",
+          "scenario": "applyCancelAnswer와 넘긴 뒤 조회 usecase에 분기를 직접 씀 → 두 표가 단위 테스트에서 빠짐",
+          "recommendation": "정책이 세 표를 모두 맡고 단위 테스트가 모든 줄을 본다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE2",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "domain",
+              "id": "D3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "정책이 '취소 답' 갈래 열·'조회로 정하기'·'넘긴 뒤 조회' 세 표를 모두 판정하고 단위 테스트가 모든 줄을 본다. 서비스·usecase는 정책 출력대로만 전이한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN8",
+          "category": "상태 전이 누락(step)",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step1·3·4.md, architecture.md '환불 대사'",
+          "summary": "대사가 보낸 지 90초 지난 IN_PROGRESS를 집을 때 UNKNOWN으로 바꾸는 전이와, 전이 표 밖의 행 변경을 하는 Refund 메서드가 step에 없다",
+          "scenario": "토스 호출 전 서버가 죽은 IN_PROGRESS → 대사가 횟수만 올림 → 다시 보낼 수 없어 1시간 뒤 사람 손으로",
+          "recommendation": "대사 집기(90초 IN_PROGRESS→UNKNOWN 포함)·넘긴 뒤 조회 집기·답 보류·완료 알림 기록을 Refund 메서드로",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D1",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "domain-expert",
+              "id": "DE3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step 3-1에 대사 집기(90초 IN_PROGRESS를 UNKNOWN NO_ANSWER로)·넘긴 뒤 조회 집기·ANSWER_MISMATCH 보류·완료 알림 기록(SUCCEEDED만)을 Refund 메서드로 적고 3-3·3-4가 부른다. P-SCN-018 통합 테스트에 IN_PROGRESS 시작 상태를 넣는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN9",
+          "category": "의존 방향",
+          "severity": "HIGH",
+          "location": "phases/2-toss-cancel/step1.md 지시 6, phases/3-send-and-recover/step2.md, architecture.md '결제사 port'",
+          "summary": "취소 호출 기록을 어댑터에서 PgCallLogService로 남기라 해 infrastructure가 application 서비스를 부르거나 기록이 빠진다",
+          "scenario": "어댑터가 트랜잭션 서비스를 직접 부름, 또는 phase 3에 연결 지시가 없어 기록 누락",
+          "recommendation": "PgCancelResult에 기록 값을 싣고 SendRefundUseCase가 기록한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R3",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "승인과 같게 PgCancelResult에 호출 기록 값을 싣고, 기록 행을 만들고 채우는 일은 SendRefundUseCase가 PgCallLogService로 한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN10",
+          "category": "경합 재현 위치",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step2·3·4.md",
+          "summary": "경합 테스트(P-SCN-006)가 그 코드를 만드는 step이 아니라 step 4에만 있고 step 3이 근거 대조 규칙을 가리키지 않는다",
+          "scenario": "두 서버 대사의 늦은 조회가 새 시도와 엮여 REFUNDABLE_AMOUNT_EXCEEDED로 넘김 → 운영자가 직접 돌려줘 이중 환불. step 4에서야 드러나 막힘",
+          "recommendation": "경합 쌍을 코드를 만드는 step으로 나누고 근거 대조 규칙을 가리킨다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC1",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "늦은 답 두 쌍과 같은 결제 두 환불은 step 2, 회원 흐름과 발송·두 서버 대사는 step 3, 대사와 넘기기·넘기기와 늦은 답·두 서버 넘긴 뒤 조회는 step 4. 각 step 관련 문서에 '근거가 낡았으면 바꾸지 않는다'·'동시성 정리' (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN11",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "회원 요청 흐름의 인증 실패 알림이 step 검증 대상에 없다",
+          "scenario": "",
+          "recommendation": "phase 3 step 2 검증 대상에 더한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 3 step 2 검증 대상에 더한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN12",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "F02-SCN-018의 받아들이지 않음 환불·대사 반복 중 진행 중 확인이 줄에서 빠짐",
+          "scenario": "",
+          "recommendation": "step 4 줄에 더하고 확인 방법은 verification.md를 가리킨다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step 4 줄에 더하고 확인 방법은 verification.md를 가리킨다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN13",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "넘기는 전이의 1시간 경계 단위 검증이 없다",
+          "scenario": "",
+          "recommendation": "phase 3 step 1 검증 대상에 더한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T4",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 3 step 1 검증 대상에 더한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN14",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "알림 금지 값의 출처를 logging.md로 가리킨다",
+          "scenario": "",
+          "recommendation": "architecture.md '알림'을 가리킨다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "id": "A1",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "architecture.md '알림'을 가리킨다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN15",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "남의 주문 취소의 결제사 호출 없음을 phase 3에서 다시 보지 않는다",
+          "scenario": "",
+          "recommendation": "phase 3 step 2 검증 대상에 테스트용 결제사 취소 0건 단언을 더한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "id": "A2",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 3 step 2 검증 대상에 테스트용 결제사 취소 0건 단언을 더한다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN16",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "phase 2가 쓰는 보류한 답 enum과 새 reviewCode 값을 phase 3에서야 만든다",
+          "scenario": "",
+          "recommendation": "추가는 phase 2 step 1, 옛 값 제거와 매핑은 phase 3 step 1",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "추가는 phase 2 step 1, 옛 값 제거와 매핑은 phase 3 step 1 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN17",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "수량 1 미만 검사가 입력 검사와 planCancellation 두 곳으로 읽힌다",
+          "scenario": "",
+          "recommendation": "입력 검사는 순서 2 조건만, 수량 1 미만은 planCancellation에서만",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "입력 검사는 순서 2 조건만, 수량 1 미만은 planCancellation에서만 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN18",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "'전체 에러 목록' 143개가 저장소에 없다",
+          "scenario": "",
+          "recommendation": "spec 폴더에 사본 파일을 두고 어댑터 상수와 테스트 자원이 그 사본과 같은지 테스트가 본다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec 폴더에 사본 파일을 두고 어댑터 상수와 테스트 자원이 그 사본과 같은지 테스트가 본다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN19",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "네 배치의 주기와 간격 종류가 정해지지 않았다",
+          "scenario": "",
+          "recommendation": "네 배치 모두 앞 차례가 끝난 뒤 10초(fixed delay)",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "네 배치 모두 앞 차례가 끝난 뒤 10초(fixed delay) (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN20",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "배치 경계와 재알림 간격을 정책에서 받으라는 지시가 없다",
+          "scenario": "",
+          "recommendation": "step 2·3·4에 정책에서 받는다고 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE4",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "id": "R9",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step 2·3·4에 정책에서 받는다고 적는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN21",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "'품목을 골랐는지'를 OrderCancelPlan으로 넣는 경로가 step에 없다",
+          "scenario": "",
+          "recommendation": "planCancellation이 정해 OrderCancelPlan에 싣고 OrderItemCancellation.of가 그 값만 받는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "planCancellation이 정해 OrderCancelPlan에 싣고 OrderItemCancellation.of가 그 값만 받는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN22",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "완료 알림 조건이 usecase와 쿼리에만 있다",
+          "scenario": "",
+          "recommendation": "Refund 판정 메서드 하나로",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE6",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "Refund 판정 메서드 하나로 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN23",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "배치가 건마다 실패를 격리하라는 지시가 없다",
+          "scenario": "",
+          "recommendation": "건마다 격리, 인증 실패만 그 차례를 멈춤",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "건마다 격리, 인증 실패만 그 차례를 멈춤 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN24",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "바로 보내기 실패 로그 수준이 없다",
+          "scenario": "",
+          "recommendation": "ERROR와 stack, refundId·orderId",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R6",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "ERROR와 stack, refundId·orderId (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN25",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "common의 ContentionRetry가 원인별 상수를 어디서 받는지 없다",
+          "scenario": "",
+          "recommendation": "지는 판정과 다 졌을 때 던질 예외를 부르는 흐름이 넘기고 상수는 주문 오류 코드에",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R7",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "지는 판정과 다 졌을 때 던질 예외를 부르는 흐름이 넘기고 상수는 주문 오류 코드에 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN26",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "알림 파일 수정 전 사용자 안내가 step에 없다",
+          "scenario": "",
+          "recommendation": "사용자에게 미리 알린 수정이라고 step에 적고, phase 3 실행 전에 메인이 다시 알린다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R8",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자에게 미리 알린 수정이라고 step에 적고, phase 3 실행 전에 메인이 다시 알린다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN27",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "같은 주문 테스트로는 유일 제약 경로를 밟지 않는다",
+          "scenario": "",
+          "recommendation": "같은 회원 다른 주문 같은 키, 결제 행 다른 흐름 겹침, 세 번 패배 주입, 키 조회는 주문 락 뒤 첫 읽기",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "같은 회원 다른 주문 같은 키, 결제 행 다른 흐름 겹침, 세 번 패배 주입, 키 조회는 주문 락 뒤 첫 읽기 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN28",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "테스트용 결제사의 동시 요청 동작이 정해지지 않았다",
+          "scenario": "",
+          "recommendation": "thread-safe, 처리 중 같은 키와 같은 결제 다른 키 답을 흉내 내고 가정이라고 밝힌다",
+          "external": "가정",
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "thread-safe, 처리 중 같은 키와 같은 결제 다른 키 답을 흉내 내고 가정이라고 밝힌다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN29",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "기존 경합·배치 테스트가 덮는 코드를 바꾸는 step이 그 테스트를 안 돌린다",
+          "scenario": "",
+          "recommendation": "phase 1 step 1·2, phase 2 step 1 AC에 batchTest·concurrencyTest",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 1 step 1·2, phase 2 step 1 AC에 batchTest·concurrencyTest (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN30",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "배포 전 옛 코드가 만든 회원 환불은 회원 번호가 비어 같은 키 재요청이 이전 결과를 못 받는다",
+          "scenario": "",
+          "recommendation": "'배포 때 할 일'에 V19 직전 회원 환불 행 확인",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC6",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'배포 때 할 일'에 V19 직전 회원 환불 행 확인 (사용자 확인 2026-12-07)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "AN31",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "sandbox 확인이 결제 키·스위치 없이 돌아 모두 건너뛴 채 확인으로 기록될 수 있다",
+          "scenario": "",
+          "recommendation": "plan.md와 phase 2 step 2 목표에 새 결제 키를 넣고 스위치를 켜서 돌리며 건너뛴 테스트가 0개일 때만 기록한다고 적는다",
+          "external": "확인됨",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T5",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "id": "CL8",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "plan.md와 phase 2 step 2 목표에 새 결제 키를 넣고 스위치를 켜서 돌리며 건너뛴 테스트가 0개일 때만 기록한다고 적는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN32",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "'집기의 값'이 집기 전 값인지 집기가 써 넣은 값인지, 근거에 기대 상태가 있는지 정해지지 않았다",
+          "scenario": "",
+          "recommendation": "집기 메서드가 커밋할 값을 근거 값으로 돌려주고 뒤의 전이와 confirmRefundByPg는 근거 값과 기대 상태(답 반영 IN_PROGRESS, 대사 UNKNOWN, 넘긴 뒤 조회 MANUAL_REVIEW)로 대조한다. data-model.md와 phase 3 step 1·4",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE7",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "집기 메서드가 커밋할 값을 근거 값으로 돌려주고 뒤의 전이와 confirmRefundByPg는 근거 값과 기대 상태(답 반영 IN_PROGRESS, 대사 UNKNOWN, 넘긴 뒤 조회 MANUAL_REVIEW)로 대조한다. data-model.md와 phase 3 step 1·4 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN33",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "호출 결과 기록을 답 반영보다 먼저 하라고 적어 기록 실패가 반영을 막는다",
+          "scenario": "",
+          "recommendation": "승인 흐름과 같게 반영 뒤 결과 기록, 기록 실패는 ERROR 로그만, 기록 행을 못 만들면 부르지 않는다. architecture.md 흐름과 phase 3 step 2",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R10",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "CC9",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "승인 흐름과 같게 반영 뒤 결과 기록, 기록 실패는 ERROR 로그만, 기록 행을 못 만들면 부르지 않는다. architecture.md 흐름과 phase 3 step 2 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN34",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "",
+          "summary": "phase 1 step 2에서 '품목을 골랐는지' 대조 지시가 빠졌다",
+          "scenario": "",
+          "recommendation": "같은 요청인지는 data-model '주문 취소 요청 대조' 표로 가린다고 적고 관련 문서에 되살린다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL7",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "같은 요청인지는 data-model '주문 취소 요청 대조' 표로 가린다고 적고 관련 문서에 되살린다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN35",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "넘긴 뒤 조회가 세 번 지면 '대사가 맡는다'고 적었지만 대사는 MANUAL_REVIEW를 집지 않는다",
+          "scenario": "",
+          "recommendation": "'다음 넘긴 뒤 조회 차례가 다시 집는다'로 고친다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D4",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "CC7",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain-expert",
+              "id": "DE8",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'다음 넘긴 뒤 조회 차례가 다시 집는다'로 고친다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN36",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "테스트용 결제사가 바로 답해 '처리 중' 경로를 밟지 않는다",
+          "scenario": "",
+          "recommendation": "테스트용 결제사에 호출 붙잡기 장치를 두고 phase 3 step 2의 겹치는 쌍은 실제로 겹친 상태를 만든다",
+          "external": "가정",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC8",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "테스트용 결제사에 호출 붙잡기 장치를 두고 phase 3 step 2의 겹치는 쌍은 실제로 겹친 상태를 만든다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN37",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "어댑터 상수와 테스트 자원만 서로 대조해 사본 파일과 이어지지 않는다",
+          "scenario": "",
+          "recommendation": "toss-error-codes.md를 그대로 복사해 테스트 자원으로 두고 143개와 상수를 대조한다. spec 폴더는 Root Sync에서 _archive로 옮겨지므로 테스트가 spec 파일을 직접 읽지 않는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL9",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "toss-error-codes.md를 그대로 복사해 테스트 자원으로 두고 143개와 상수를 대조한다. spec 폴더는 Root Sync에서 _archive로 옮겨지므로 테스트가 spec 파일을 직접 읽지 않는다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN38",
+          "category": "",
+          "severity": "LOW",
+          "location": "",
+          "summary": "step이 '사용자에게 미리 알린 수정'이라 적어 이미 허락받은 것으로 읽힌다",
+          "scenario": "",
+          "recommendation": "'고치기 전에 메인이 사용자에게 알린다'로 바꾸고 phase 3 step 2에서 고치지 않는 NotifyRefundUseCase를 뺀다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "CL10",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'고치기 전에 메인이 사용자에게 알린다'로 바꾸고 phase 3 step 2에서 고치지 않는 NotifyRefundUseCase를 뺀다 (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN39",
+          "category": "근거 대조 정밀도",
+          "severity": "MEDIUM",
+          "location": "data-model.md#근거가 낡았으면 바꾸지 않는다, phases/3-send-and-recover/step1.md",
+          "summary": "근거로 돌려주는 lastRequestedAt을 DB 정밀도로 맞추라는 규칙이 없어 운영에서 답 반영 대조가 늘 실패할 수 있다",
+          "scenario": "운영 Linux에서 집기가 나노초 시각을 근거로 돌려주고 DB는 마이크로초로 반올림해 저장 → 답 반영 대조가 늘 달라 답을 버림 → 정상 취소도 90초 뒤 대사까지 진행 중, 거절 환불은 1시간 뒤 사람이 처리로",
+          "recommendation": "Refund가 찍는 시각을 DB 컬럼과 같은 마이크로초로 잘라 찍고 나노초 자리 시계로 근거 대조를 보는 단위 테스트를 둔다. data-model.md와 phase 3 step 1",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "CC10",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "Refund가 찍는 시각을 DB 컬럼과 같은 마이크로초로 잘라 찍고 나노초 자리 시계로 근거 대조를 보는 단위 테스트를 둔다. data-model.md와 phase 3 step 1 (사용자 확인 2026-12-07)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": [
+        {
+          "id": "AN40",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "HIGH",
+          "location": "",
+          "summary": "RefundRecheckPolicy 출력에 '판단할 수 없음으로 보류' 갈래가 없어 '취소 답'의 판단할 수 없음 줄과 ANSWER_MISMATCH 보류를 낼 출력이 없다",
+          "scenario": "ALREADY_REFUNDING_PAYMENT(REJECTED)를 '그대로 둠'으로 옮기면 pendingAnswer 없이 IN_PROGRESS → 대사가 NO_ANSWER로 → 같은 키 반복 → 1시간 뒤 사람 손. 서비스에 분기를 쓰면 정책 단위 테스트에서 빠짐",
+          "recommendation": "정책 출력에 보류(pendingAnswer)를 더하고 Refund의 이름 있는 메서드로만 반영한다. data-model.md·adr.md·phase 3 step 1, 정책 단위 테스트가 해당 줄마다 보류와 pendingAnswer 값을 본다. 함께 phase 3 step 3에 트랜잭션 밖 다시 시도 지시를 더한다(동시성 검사관 참고 의견)",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "id": "DE9",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "정책 출력에 보류(pendingAnswer)를 더하고 Refund의 이름 있는 메서드로만 반영한다. data-model.md·adr.md·phase 3 step 1, 정책 단위 테스트가 해당 줄마다 보류와 pendingAnswer 값을 본다. 함께 phase 3 step 3에 트랜잭션 밖 다시 시도 지시를 더한다(동시성 검사관 참고 의견) (사용자 확인 2026-12-07)"
+          }
+        },
+        {
+          "id": "AN41",
+          "category": "PG 경계 규칙과 설계 충돌",
+          "severity": "HIGH",
+          "location": "",
+          "summary": "토스 코드를 어댑터 밖으로 내보내지 말라면서 reviewDetail과 인증 실패 알림에 토스 코드를 실으라 해, 조회 결과에는 코드를 실을 자리가 없다",
+          "scenario": "대사 첫 조회에서 401 UNAUTHORIZED_KEY → 조회 결과에 인증 실패 여부만 있어 코드를 실은 알림을 만들 수 없음 → 필드 추가(금지 위반), 코드 없이 알림(알림 규칙 위반), blocked 중 하나로 갈림",
+          "recommendation": "경계 규칙을 '어댑터 밖에서 토스 코드로 분기하지 않는다'로 좁히고 승인의 reason처럼 취소·조회 결과에 기록·알림용 문자열로 싣는다. reviewDetail은 토스 취소 답으로 사람이 처리가 될 때만 채우고 조회·1시간 넘기기면 비운다. plan.md·data-model.md·architecture.md·phase 2 step 1",
+          "external": null,
+          "origin": "unchanged",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R11",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "경계 규칙을 '어댑터 밖에서 토스 코드로 분기하지 않는다'로 좁히고 승인의 reason처럼 취소·조회 결과에 기록·알림용 문자열로 싣는다. reviewDetail은 토스 취소 답으로 사람이 처리가 될 때만 채우고 조회·1시간 넘기기면 비운다. plan.md·data-model.md·architecture.md·phase 2 step 1 (사용자 확인 2026-12-07)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "AN42",
+          "category": "알림 대상 순서",
+          "severity": "HIGH",
+          "location": "architecture.md '알림', phases/3-send-and-recover/step4.md 구현 지시 7",
+          "summary": "환불 통지가 식별자 순으로 100건만 집어, 다시 알리는 MANUAL_REVIEW가 쌓이면 새로 넘어간 환불과 완료 알림이 한 번도 나가지 않을 수 있다(#451)",
+          "scenario": "알린 적 있는 MANUAL_REVIEW가 식별자 작은 쪽에 100건 넘게 쌓인 상태에서 넘긴 뒤 조회가 환불을 완료로 바꾼다 → 완료 알림 대상이 100자리 밖이라 '직접 돌려주지 말라'가 나가지 않는다 → 운영자가 사람이 처리 알림만 보고 직접 돌려줘 이중 환불",
+          "recommendation": "완료 알림 → 알린 적 없는 MANUAL_REVIEW → 알린 시각이 이른 순(같으면 식별자 순)으로 집는다",
+          "external": "issue #451",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "main",
+              "id": "#451",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "이번 PR에 넣어 #451을 함께 닫는다. 고르는 순서는 완료 알림 → 알린 적 없는 MANUAL_REVIEW → 마지막으로 알린 시각이 이른 순(같으면 식별자 순), 한 차례 100건은 그대로. architecture.md '알림'과 phase 3 step 4 구현 지시 7, 통합 테스트로 본다 (사용자 확인 2026-12-11)"
+          }
+        },
+        {
+          "id": "AN43",
+          "category": "알림 대상 순서의 굶김 검증",
+          "severity": "HIGH",
+          "location": "phases/3-send-and-recover/step4.md 구현 지시 7",
+          "summary": "예정된 통합 테스트가 완료 대상의 lastNotifyAt을 정하지 않아, issue #451 본문의 정렬로 구현해도 통과하고 '완료 알림 먼저'가 검증되지 않는다",
+          "scenario": "다시 알릴 MANUAL_REVIEW 150건이 쌓인 상태에서 20분 전에 사람이 처리 알림을 받은 환불 X가 넘긴 뒤 조회로 완료된다 → issue 순서로 구현하면 X가 매 차례 100자리 밖에 머물러 완료 알림이 나가지 않는다 → 운영자가 직접 돌려줘 이중 환불. AC는 통과한다",
+          "recommendation": "완료 대상의 lastNotifyAt이 다시 알릴 MANUAL_REVIEW 100건보다 최근이어도 그 차례에 나가는지 본다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "C1",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "phase 3 step 4 구현 지시 7의 통합 테스트가 순서의 단계마다 앞 단계가 뒤 단계의 정렬 키와 상관없이 앞서는지 데이터를 갈라 보게 하고, 최근에 알림을 받은 완료 대상이 다시 알릴 100건보다 앞서는 경우를 더한다 (사용자 확인 2026-12-11)"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "phases/3-send-and-recover/step4.md"
+    ],
+    "reason": "동시성 검사관 지적(AN43)으로 step 4 통합 테스트 조건 보강, 같은 검사관이 이어 보기로 확인",
+    "at": "2026-12-11T18:40:24.440540+09:00"
+  }
+}

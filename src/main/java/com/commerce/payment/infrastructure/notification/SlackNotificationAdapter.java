@@ -1,8 +1,11 @@
 package com.commerce.payment.infrastructure.notification;
 
+import java.time.LocalDateTime;
+
 import org.springframework.stereotype.Component;
 
 import com.commerce.payment.application.port.NotificationPort;
+import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.infrastructure.notification.SlackNotificationProperties.AlertKind;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,40 @@ public class SlackNotificationAdapter implements NotificationPort {
 		if (send(AlertKind.RECONCILE_BACKLOG, text)) {
 			log.info("Slack 알림 전송 key={} subject={} targetCount={}",
 				AlertKind.RECONCILE_BACKLOG.key(), subject, targetCount);
+		}
+	}
+
+	@Override
+	public void notifyPgAuthFailure(String pgCode, LocalDateTime firstFailedAt) {
+		String text = "결제사 인증 실패가 이어진다\n결제사 코드: " + pgCode + "\n처음 받은 시각: " + firstFailedAt
+			+ "\n결제사 시크릿 키 설정을 확인해야 한다";
+		if (send(AlertKind.MANUAL_REVIEW, text)) {
+			log.info("Slack 알림 전송 key={} pgCode={}", AlertKind.MANUAL_REVIEW.key(), pgCode);
+		}
+	}
+
+	@Override
+	public void notifyRefundCompleted(
+		Long orderId,
+		String paymentNumber,
+		String refundKey,
+		RefundReviewCode reviewCode,
+		boolean duplicateCancel
+	) {
+		StringBuilder text = new StringBuilder("환불이 결제사 취소로 완료됐다")
+			.append("\n주문 식별자: ").append(orderId)
+			.append("\n결제 번호: ").append(paymentNumber)
+			.append("\n환불 키: ").append(refundKey);
+		if (reviewCode != null) {
+			text.append("\n까닭: ").append(reviewCode)
+				.append("\n결제사 취소가 확인돼 완료됐다. 직접 돌려주지 말고, 이미 돌려줬으면 구매자에게서 돌려받아야 한다");
+		}
+		if (duplicateCancel) {
+			text.append("\n결제사에서 두 번 취소됐다. 구매자에게서 한 번 몫을 돌려받아야 한다");
+		}
+		if (send(AlertKind.MANUAL_REVIEW, text.toString())) {
+			log.info("Slack 알림 전송 key={} orderId={} paymentNumber={} refundKey={}",
+				AlertKind.MANUAL_REVIEW.key(), orderId, paymentNumber, refundKey);
 		}
 	}
 

@@ -1,7 +1,8 @@
 # 운영자 알림을 Slack webhook으로, 알림을 부른 스레드에서 동기로 보낸다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-sends-after-commit](20261212-pr454-member-cancel-sends-after-commit.md)
 - Date: 2026-12-05
+- 대체 설명: 환불 발송 배치와 토스 인증 실패 알림도 운영자 알림을 부른다.
 
 ## Context
 

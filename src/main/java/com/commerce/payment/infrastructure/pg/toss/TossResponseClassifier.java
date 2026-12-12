@@ -1,18 +1,15 @@
 package com.commerce.payment.infrastructure.pg.toss;
 
-import java.nio.charset.StandardCharsets;
-import java.util.List;
+import static com.commerce.payment.infrastructure.pg.toss.TossCallRecords.text;
+
 import java.util.Set;
 
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallRecord;
 import com.commerce.payment.application.port.dto.PgLookupResult;
 import com.commerce.payment.application.port.dto.PgPaymentSnapshot;
-import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.domain.PgMethod;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * 토스 답을 승인·다시 확인의 갈래로 나누고 호출 기록에 담을 값을 만든다.
@@ -51,38 +48,27 @@ class TossResponseClassifier {
 	private static final Set<String> NOT_APPROVABLE_STATUSES = Set.of("ABORTED", "EXPIRED");
 	private static final Set<String> NOT_FINISHED_STATUSES = Set.of("READY", "IN_PROGRESS", "WAITING_FOR_DEPOSIT");
 
-	/** 호출 기록에 남기는 응답 필드. 구매자 휴대폰 번호·계좌번호·예금주·영수증 링크는 여기 없다 */
-	private static final List<String> ALLOWED_FIELDS = List.of(
-		"status", "orderId", "paymentKey", "totalAmount", "balanceAmount", "method", "lastTransactionKey",
-		"approvedAt", "code", "message"
-	);
-	private static final List<String> ALLOWED_FAILURE_FIELDS = List.of("code", "message");
-
-	private static final String CONNECT_FAILURE = "CONNECT_FAILURE";
-	private static final String READ_TIMEOUT = "READ_TIMEOUT";
-
-	private static final int TOO_MANY_REQUESTS = 429;
 	private static final int NOT_FOUND = 404;
 
-	private final ObjectMapper objectMapper;
+	private final TossCallRecords records;
 
-	TossResponseClassifier(ObjectMapper objectMapper) {
-		this.objectMapper = objectMapper;
+	TossResponseClassifier(TossCallRecords records) {
+		this.records = records;
 	}
 
 	PgApproveResult approve(TossExchange exchange) {
 		if (!exchange.responded()) {
-			return PgApproveResult.undetermined(false, false, null, true, transportRecord(exchange));
+			return PgApproveResult.undetermined(false, false, null, true, TossCallRecords.notResponded(exchange));
 		}
 
 		int status = exchange.httpStatus();
-		JsonNode body = readObject(exchange.body());
-		PgCallRecord callRecord = callRecord(exchange, body);
+		JsonNode body = records.readObject(exchange.body());
+		PgCallRecord callRecord = records.responded(exchange, body);
 
-		if (isGatewayFault(status)) {
+		if (exchange.gatewayFault()) {
 			return PgApproveResult.undetermined(true, false, null, true, callRecord);
 		}
-		if (isSuccessful(status)) {
+		if (exchange.successful()) {
 			PgPaymentSnapshot approved = body != null && DONE.equals(text(body, "status")) ? approved(body) : null;
 			return approved != null
 				? PgApproveResult.approved(approved, callRecord)
@@ -113,18 +99,18 @@ class TossResponseClassifier {
 		}
 
 		int status = exchange.httpStatus();
-		if (isGatewayFault(status)) {
+		if (exchange.gatewayFault()) {
 			return PgLookupResult.unanswered(true);
 		}
 
-		JsonNode body = readObject(exchange.body());
+		JsonNode body = records.readObject(exchange.body());
 		if (body == null) {
 			return PgLookupResult.unanswered(false);
 		}
 		if (status == NOT_FOUND && NOT_FOUND_PAYMENT.equals(text(body, "code"))) {
 			return PgLookupResult.notFound();
 		}
-		if (!isSuccessful(status)) {
+		if (!exchange.successful()) {
 			return PgLookupResult.unanswered(false);
 		}
 
@@ -186,78 +172,5 @@ class TossResponseClassifier {
 			return PgMethod.EASY_PAY;
 		}
 		return PgMethod.OTHER;
-	}
-
-	private PgCallRecord callRecord(TossExchange exchange, JsonNode body) {
-		int status = exchange.httpStatus();
-		if (body == null) {
-			PgErrorType errorType = isSuccessful(status) ? PgErrorType.PARSE : PgErrorType.HTTP;
-			return new PgCallRecord(errorType, null, status, unreadableResponse(exchange));
-		}
-		String resultCode = isSuccessful(status) ? text(body, "status") : text(body, "code");
-		return new PgCallRecord(exchange.errorType(), resultCode, status, allowedFields(body, exchange));
-	}
-
-	private static PgCallRecord transportRecord(TossExchange exchange) {
-		String marker = exchange.errorType() == PgErrorType.CONNECT ? CONNECT_FAILURE : READ_TIMEOUT;
-		return new PgCallRecord(exchange.errorType(), null, null, marker);
-	}
-
-	private String allowedFields(JsonNode body, TossExchange exchange) {
-		ObjectNode allowed = objectMapper.createObjectNode();
-		copyValues(body, allowed, ALLOWED_FIELDS);
-		JsonNode failure = body.get("failure");
-		if (failure != null && failure.isObject()) {
-			copyValues(failure, allowed.putObject("failure"), ALLOWED_FAILURE_FIELDS);
-		}
-		try {
-			return objectMapper.writeValueAsString(allowed);
-		} catch (Exception ex) {
-			return unreadableResponse(exchange);
-		}
-	}
-
-	private static void copyValues(JsonNode from, ObjectNode to, List<String> fields) {
-		for (String field : fields) {
-			JsonNode value = from.get(field);
-			if (value != null && value.isValueNode()) {
-				to.set(field, value);
-			}
-		}
-	}
-
-	private String unreadableResponse(TossExchange exchange) {
-		ObjectNode summary = objectMapper.createObjectNode();
-		summary.put("httpStatus", exchange.httpStatus());
-		summary.put("bodyLength", exchange.body() == null ? 0 : exchange.body().getBytes(StandardCharsets.UTF_8).length);
-		return summary.toString();
-	}
-
-	private JsonNode readObject(String body) {
-		if (body == null || body.isBlank()) {
-			return null;
-		}
-		try {
-			JsonNode node = objectMapper.readTree(body);
-			return node != null && node.isObject() ? node : null;
-		} catch (Exception ex) {
-			return null;
-		}
-	}
-
-	private static String text(JsonNode node, String field) {
-		JsonNode value = node.get(field);
-		if (value == null || !value.isTextual() || value.asText().isBlank()) {
-			return null;
-		}
-		return value.asText();
-	}
-
-	private static boolean isSuccessful(int status) {
-		return status / 100 == 2;
-	}
-
-	private static boolean isGatewayFault(int status) {
-		return status == TOO_MANY_REQUESTS || status >= 500;
 	}
 }

@@ -135,6 +135,9 @@ class ApprovePaymentUseCaseIntegrationTest {
 	private ReconcilePaymentUseCase reconcilePaymentUseCase;
 
 	@Autowired
+	private DispatchRefundUseCase dispatchRefundUseCase;
+
+	@Autowired
 	private OrderPaymentDeadline orderPaymentDeadline;
 
 	@MockitoBean
@@ -269,9 +272,35 @@ class ApprovePaymentUseCaseIntegrationTest {
 			assertThat(refund.getAmount()).isEqualTo(UNIT_PRICE);
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
 		});
-		// 환불을 보내는 통로가 port에 없다. 결제사에 나간 것은 승인 한 번뿐이다.
+		// 승인 흐름은 환불을 결제사로 보내지 않는다. 결제사에 나간 것은 승인 한 번뿐이다.
 		assertThat(gateway.approveCalls()).isEqualTo(1);
 		assertThat(gateway.lookupCalls()).isZero();
+		assertThat(gateway.cancelCalls()).isZero();
+		assertThat(orderPersistence.getOrderStatusById(fixture.order().getId())).isEqualTo(OrderStatus.INIT);
+	}
+
+	@DisplayName("받아들이지 않은 결제 시도의 환불은 열린 지 10초 뒤 발송 배치가 보내 결제사에서 승인 금액 전부 취소되고 주문은 그대로다")
+	@Test
+	void approve_whenRejected_dispatchBatchSendsRefundAfterGap() {
+		Fixture fixture = readyAttempt();
+		String key = key();
+		gateway.answerApproval((payment, amount) ->
+			approved(payment.getPaymentNumber(), payment.getPgPaymentKey(), amount, PgMethod.OTHER));
+		approve(fixture, key, UNIT_PRICE);
+
+		dispatchRefundUseCase.dispatch();
+		assertThat(gateway.cancelCalls()).isZero();
+
+		willAnswer(invocation -> Instant.now().plusSeconds(11)).given(clock).instant();
+		dispatchRefundUseCase.dispatch();
+
+		assertThat(refundsOf(reload(fixture))).singleElement()
+			.extracting(Refund::getStatus).isEqualTo(RefundStatus.SUCCEEDED);
+		assertThat(gateway.pgCancels(key)).singleElement().satisfies(cancel -> {
+			assertThat(cancel.done()).isTrue();
+			assertThat(cancel.amount()).isEqualTo(UNIT_PRICE);
+		});
+		assertThat(gateway.cancelSources()).containsExactly(PgCallSource.BATCH);
 		assertThat(orderPersistence.getOrderStatusById(fixture.order().getId())).isEqualTo(OrderStatus.INIT);
 	}
 

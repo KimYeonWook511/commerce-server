@@ -2,6 +2,7 @@ package com.commerce.payment.domain;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -115,8 +116,8 @@ public class Payment extends BaseTimeEntity {
 	private int refundOpenedAmount;
 
 	/**
-	 * 실제로 돌아간 금액. 위 금액 중 결제사 응답으로 성공이 확정된 몫의 합이다. 환불을 결제사로 보내지
-	 * 않으므로 이 값을 올리는 곳이 없다.
+	 * 실제로 돌아간 금액. 위 금액 중 결제사 취소로 완료된 환불 금액의 합이며 {@link #confirmRefundByPg}만
+	 * 올린다.
 	 */
 	@Column(name = "refund_succeeded_amount", nullable = false)
 	private int refundSucceededAmount;
@@ -380,7 +381,8 @@ public class Payment extends BaseTimeEntity {
 		close(closeCode, null);
 		// 요청 멱등키에 사유 값을 담는다. 비워 두면 유일 검사에서 빠져 DB가 중복을 막지 못한다.
 		RefundReason reason = RefundReason.ofRejection(closeCode);
-		return Optional.of(addRefund(RefundRequester.SYSTEM, reason.name(), approval.approvedAmount(), reason));
+		return Optional.of(
+			addRefund(RefundRequester.SYSTEM, null, reason.name(), approval.approvedAmount(), reason));
 	}
 
 	/**
@@ -389,14 +391,57 @@ public class Payment extends BaseTimeEntity {
 	 *
 	 * <p>넘겨받은 사건이 이 결제의 것인지 먼저 대조한다 — 조회를 한 번 잘못 좁히면 남의 환불이 이번
 	 * 요청의 결과로 돌아간다.
+	 *
+	 * <p>회원 번호는 취소 멱등 키를 같은 회원 안에서 하나로 묶는 범위라 환불에 함께 남긴다.
 	 */
-	public Refund openRefund(Optional<Refund> existing, int amount, RefundReason reason, String idempotencyKey) {
+	public Refund openRefund(
+		Optional<Refund> existing,
+		Long memberId,
+		int amount,
+		RefundReason reason,
+		String idempotencyKey
+	) {
 		if (existing.isPresent()) {
 			Refund found = requireOwnRefund(existing.get());
 			found.requireSameRequest(amount, reason);
 			return found;
 		}
-		return addRefund(RefundRequester.MEMBER, idempotencyKey, amount, reason);
+		return addRefund(RefundRequester.MEMBER, memberId, idempotencyKey, amount, reason);
+	}
+
+	/**
+	 * 결제사 취소로 환불을 완료한다. 결제사 취소로 완료하는 유일한 길이라, 완료와 돌려준 금액 반영이 따로 놀지
+	 * 않고 환불 하나당 한 번만 반영된다.
+	 *
+	 * <p>이 결제의 환불이고, 근거가 지금 환불 행과 같으며, 항목마다 이 환불의 키·끝남·같은 금액·거래 키가 맞을
+	 * 때만 완료한다. 완료한 뒤 돌려준 금액이 환불 금액 합을 넘게 되면 결제 행 금액은 올리지 않는다 — 결제사에서
+	 * 돈이 나갔으므로 환불은 그래도 완료이고, 어긋난 기록은 결과 값으로 알린다.
+	 *
+	 * @param cancels        이 환불의 결제사 취소. 둘 이상이면 결제사에서 두 번 취소된 것이다
+	 * @param basis          그 취소를 찾기 전에 집기가 돌려준 근거 값
+	 * @param expectedStatus 그 흐름이 기대하는 환불 상태
+	 */
+	public RefundConfirmation confirmRefundByPg(
+		Refund refund,
+		List<PgRefundCancel> cancels,
+		RefundBasis basis,
+		RefundStatus expectedStatus
+	) {
+		if (!refund.getPaymentId().equals(this.id)) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.NOT_OWNED);
+		}
+		if (cancels == null || cancels.isEmpty() || !cancels.stream().allMatch(cancel -> isCancelOf(refund, cancel))) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.CANCELS_MISMATCH);
+		}
+		if (!refund.confirmPgCancel(cancels, basis, expectedStatus)) {
+			return RefundConfirmation.notApplied(RefundConfirmation.Outcome.STALE);
+		}
+		boolean duplicateCancel = cancels.size() > 1;
+		if (refundSucceededAmount + refund.getAmount() > refundOpenedAmount) {
+			return RefundConfirmation.confirmed(false, duplicateCancel);
+		}
+		this.refundSucceededAmount += refund.getAmount();
+		return RefundConfirmation.confirmed(true, duplicateCancel);
 	}
 
 	/**
@@ -474,13 +519,20 @@ public class Payment extends BaseTimeEntity {
 	 * 버전이 오르며, 각자 한도를 통과한 두 요청 중 진 쪽이 그 버전에서 충돌해 자기 환불까지 함께
 	 * 롤백된다. 이 한 줄이 빠지면 겉보기에는 잘 돌다가 경합에서만 한도를 넘는다.
 	 */
-	private Refund addRefund(RefundRequester requester, String idempotencyKey, int amount, RefundReason reason) {
+	private Refund addRefund(
+		RefundRequester requester,
+		Long memberId,
+		String idempotencyKey,
+		int amount,
+		RefundReason reason
+	) {
 		if (amount > remainingRefundableAmount()) {
 			throw new PaymentException(PaymentErrorCode.REFUND_LIMIT_EXCEEDED);
 		}
-		// 금액이 0보다 큰지와 요청 키가 있는지는 환불의 생성 관문이 지킨다. 여기서 값을 조립해 만들면
+		// 금액·요청 키·환불 키 형식·회원 번호는 환불의 생성 관문이 지킨다. 여기서 값을 조립해 만들면
 		// 관문이 둘로 갈린다.
-		Refund refund = Refund.open(this.id, generateRefundKey(), requester, idempotencyKey, amount, reason);
+		Refund refund = Refund.open(
+			this.id, memberId, generateRefundKey(), requester, idempotencyKey, amount, reason);
 		this.refundOpenedAmount += amount;
 		return refund;
 	}
@@ -498,6 +550,14 @@ public class Payment extends BaseTimeEntity {
 			throw new PaymentException(PaymentErrorCode.REFUND_APPROVED_AMOUNT_MISSING);
 		}
 		return approvedAmount - refundOpenedAmount;
+	}
+
+	private static boolean isCancelOf(Refund refund, PgRefundCancel cancel) {
+		return refund.getRefundKey().equals(cancel.refundKey())
+			&& cancel.done()
+			&& cancel.amount() == refund.getAmount()
+			&& cancel.transactionKey() != null
+			&& !cancel.transactionKey().isBlank();
 	}
 
 	private Refund requireOwnRefund(Refund refund) {

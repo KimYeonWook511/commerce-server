@@ -4,30 +4,54 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.willAnswer;
 
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallRecord;
 import com.commerce.payment.application.port.dto.PgCallSource;
+import com.commerce.payment.application.port.dto.PgCancelRequest;
+import com.commerce.payment.application.port.dto.PgCancelResult;
 import com.commerce.payment.application.port.dto.PgLookupResult;
 import com.commerce.payment.application.port.dto.PgPaymentSnapshot;
+import com.commerce.payment.application.port.dto.PgRefundLookupResult;
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PgCancelAnswer;
 import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.domain.PgMethod;
+import com.commerce.payment.domain.PgRefundCancel;
+import com.commerce.payment.domain.PgRefundLookup;
+import com.commerce.payment.domain.RefundPendingAnswer;
 
 /**
  * 테스트가 답을 정하는 결제사. 받은 승인 호출 수와 결제사가 승인한 결제 번호를 모아, 결제사 쪽에 승인이 생겼는지를
  * 이 기록으로 대조한다. 승인 답을 붙잡아 둘 수 있어 그 사이에 다른 요청을 끼울 수 있다.
  *
  * <p>기본 답은 보낸 결제 번호·결제 키·결제창 금액 그대로의 카드 승인이고, 다시 확인에는 답하지 않는다.
+ *
+ * <p>환불 취소는 토스처럼 결제마다 취소 내역을 쌓는다. 같은 결제사 멱등 키에는 첫 답을 그대로 돌려주고, 환불 취소
+ * 조회에는 쌓인 취소 내역에서 이 환불의 결제사 취소를 가려 돌려준다. 결제 금액을 알아야 잔액을 따지므로, 승인한
+ * 결제나 {@link #registerPayment}로 알린 결제만 취소하고 그 밖의 결제 키는 토스처럼 그런 결제가 없다고 답한다.
+ * 여러 thread가 함께 불러도 된다.
+ *
+ * <p>같은 키의 앞 요청이 처리 중이면 처리 중이라고, 같은 결제의 다른 키 취소가 처리 중이면 이미 환불 중이라고
+ * 답하는 것은 토스 문서로 확인하지 않은 가정이다.
  */
 public class FakePaymentGateway implements PaymentGatewayPort {
 
@@ -44,6 +68,25 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	private volatile CountDownLatch holdApproval;
 	private final CountDownLatch approvalHeld = new CountDownLatch(1);
 
+	// 결제사 쪽 취소 상태. 모두 cancelLock 아래에서만 읽고 쓴다.
+	private final Object cancelLock = new Object();
+	private final Map<String, Long> paymentAmounts = new HashMap<>();
+	private final Map<String, List<FakePgCancel>> pgCancels = new HashMap<>();
+	private final Map<String, PgCancelResult> firstAnswers = new HashMap<>();
+	private final Set<String> keysInFlight = new HashSet<>();
+	private final Set<String> paymentsInFlight = new HashSet<>();
+
+	private final AtomicLong transactionSeq = new AtomicLong();
+	private final List<PgCancelRequest> cancelRequests = new CopyOnWriteArrayList<>();
+	private final List<PgCallSource> cancelSources = new CopyOnWriteArrayList<>();
+	private final List<PgCallSource> refundLookupSources = new CopyOnWriteArrayList<>();
+
+	private volatile Function<PgCancelRequest, CancelReply> cancelReply = request -> CancelReply.process();
+	private volatile Function<String, PgRefundLookupResult> refundLookupAnswer;
+
+	private volatile CountDownLatch holdCancel;
+	private volatile CountDownLatch cancelHeld = new CountDownLatch(1);
+
 	/** mock으로 바꿔 끼운 port가 이 가짜에 물어 답하게 한다 */
 	public static FakePaymentGateway delegatedFrom(PaymentGatewayPort port) {
 		FakePaymentGateway fake = new FakePaymentGateway();
@@ -51,6 +94,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 			.given(port).approve(any(), anyInt());
 		willAnswer(invocation -> fake.lookup(invocation.getArgument(0), invocation.getArgument(1)))
 			.given(port).lookup(any(), any());
+		willAnswer(invocation -> fake.cancel(invocation.getArgument(0), invocation.getArgument(1)))
+			.given(port).cancel(any(), any());
+		willAnswer(invocation -> fake.findRefundCancel(invocation.getArgument(0), invocation.getArgument(1),
+			invocation.getArgument(2), invocation.getArgument(3)))
+			.given(port).findRefundCancel(anyString(), anyString(), anyLong(), any());
 		return fake;
 	}
 
@@ -65,6 +113,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		PgApproveResult result = approveAnswer.apply(payment, amount);
 		if (result.outcome() == PgApproveResult.Outcome.APPROVED) {
 			approvedPaymentNumbers.add(result.payment().paymentNumber());
+			registerPayment(result.payment().pgPaymentKey(), result.payment().amount());
 		}
 		return result;
 	}
@@ -130,6 +179,268 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		return Set.copyOf(approvedPaymentNumbers);
 	}
 
+	// ── 환불 취소 ────────────────────────────────────────────────
+
+	@Override
+	public PgCancelResult cancel(PgCancelRequest request, PgCallSource source) {
+		cancelRequests.add(request);
+		cancelSources.add(source);
+		CancelReply reply = cancelReply.apply(request);
+		if (reply.kind() == CancelReply.Kind.LOST_BEFORE_ARRIVAL) {
+			return cancelNoAnswer();
+		}
+		if (reply.kind() == CancelReply.Kind.TRANSIENT_ANSWER) {
+			return reply.answer();
+		}
+
+		String key = request.pgIdempotencyKey();
+		synchronized (cancelLock) {
+			PgCancelResult first = firstAnswers.get(key);
+			if (first != null) {
+				return reply.kind() == CancelReply.Kind.PROCESS_THEN_LOSE_ANSWER ? cancelNoAnswer() : first;
+			}
+			if (keysInFlight.contains(key)) {
+				return cancelError("IDEMPOTENT_REQUEST_PROCESSING",
+					PgCancelAnswer.undetermined(RefundPendingAnswer.IN_FLIGHT), false);
+			}
+			if (paymentsInFlight.contains(request.pgPaymentKey())) {
+				PgCancelResult refunding = cancelError("ALREADY_REFUNDING_PAYMENT",
+					PgCancelAnswer.undetermined(RefundPendingAnswer.REJECTED), false);
+				firstAnswers.put(key, refunding);
+				return refunding;
+			}
+			keysInFlight.add(key);
+			paymentsInFlight.add(request.pgPaymentKey());
+		}
+
+		try {
+			CountDownLatch hold = holdCancel;
+			if (hold != null) {
+				cancelHeld.countDown();
+				await(hold);
+			}
+			synchronized (cancelLock) {
+				PgCancelResult answer = reply.kind() == CancelReply.Kind.ANSWER ? reply.answer() : process(request);
+				firstAnswers.put(key, answer);
+				return reply.kind() == CancelReply.Kind.PROCESS_THEN_LOSE_ANSWER ? cancelNoAnswer() : answer;
+			}
+		} finally {
+			synchronized (cancelLock) {
+				keysInFlight.remove(key);
+				paymentsInFlight.remove(request.pgPaymentKey());
+			}
+		}
+	}
+
+	@Override
+	public PgRefundLookupResult findRefundCancel(
+		String pgPaymentKey,
+		String refundKey,
+		long refundAmount,
+		PgCallSource source
+	) {
+		refundLookupSources.add(source);
+		Function<String, PgRefundLookupResult> answer = refundLookupAnswer;
+		if (answer != null) {
+			return answer.apply(pgPaymentKey);
+		}
+		synchronized (cancelLock) {
+			Long total = paymentAmounts.get(pgPaymentKey);
+			if (total == null) {
+				return new PgRefundLookupResult(PgRefundLookup.unanswered(), "NOT_FOUND_PAYMENT", false, false);
+			}
+			return new PgRefundLookupResult(lookupOf(pgPaymentKey, refundKey, refundAmount), null, false, false);
+		}
+	}
+
+	/** 결제사에 결제가 있다고 알린다. 승인 답을 준 결제는 저절로 알려진다 */
+	public void registerPayment(String pgPaymentKey, long totalAmount) {
+		synchronized (cancelLock) {
+			paymentAmounts.put(pgPaymentKey, totalAmount);
+		}
+	}
+
+	/**
+	 * 서버가 보내지 않은 취소를 결제사 취소 내역에 넣는다. 상점관리자에서 직접 취소한 것은 환불 키를 비운다.
+	 *
+	 * @return 그 취소의 거래 키
+	 */
+	public String addPgCancel(String pgPaymentKey, String refundKey, boolean done, long amount) {
+		synchronized (cancelLock) {
+			FakePgCancel cancel = newCancel(refundKey, done, amount);
+			pgCancels.computeIfAbsent(pgPaymentKey, ignored -> new ArrayList<>()).add(cancel);
+			return cancel.transactionKey();
+		}
+	}
+
+	/** 취소 호출마다 결제사 쪽에서 무슨 일이 있는지 정한다. 기본은 토스처럼 처리하고 답한다 */
+	public void answerCancel(Function<PgCancelRequest, CancelReply> reply) {
+		this.cancelReply = reply;
+	}
+
+	public void answerCancel(CancelReply reply) {
+		this.cancelReply = request -> reply;
+	}
+
+	/** 환불 취소 조회의 답을 정한다. 비우면 쌓인 취소 내역으로 답한다 */
+	public void answerRefundLookup(Function<String, PgRefundLookupResult> answer) {
+		this.refundLookupAnswer = answer;
+	}
+
+	public void answerRefundLookup(PgRefundLookupResult answer) {
+		this.refundLookupAnswer = answer == null ? null : pgPaymentKey -> answer;
+	}
+
+	/** 다음 취소 호출부터 결제사가 처리하기 전에 붙잡아 둔다. {@link #releaseCancel}까지 답하지 않는다 */
+	public void holdCancel() {
+		this.cancelHeld = new CountDownLatch(1);
+		this.holdCancel = new CountDownLatch(1);
+	}
+
+	/** 붙잡힌 취소 호출이 들어올 때까지 기다린다 */
+	public boolean awaitCancelHeld() throws InterruptedException {
+		return cancelHeld.await(HOLD_SECONDS, TimeUnit.SECONDS);
+	}
+
+	public void releaseCancel() {
+		CountDownLatch hold = holdCancel;
+		holdCancel = null;
+		if (hold != null) {
+			hold.countDown();
+		}
+	}
+
+	/** 결제사 취소 내역. 상점관리자에서 보는 것과 같다 */
+	public List<FakePgCancel> pgCancels(String pgPaymentKey) {
+		synchronized (cancelLock) {
+			return List.copyOf(pgCancels.getOrDefault(pgPaymentKey, List.of()));
+		}
+	}
+
+	public int cancelCalls() {
+		return cancelRequests.size();
+	}
+
+	public List<PgCancelRequest> cancelRequests() {
+		return List.copyOf(cancelRequests);
+	}
+
+	public List<PgCallSource> cancelSources() {
+		return List.copyOf(cancelSources);
+	}
+
+	public int refundLookupCalls() {
+		return refundLookupSources.size();
+	}
+
+	public List<PgCallSource> refundLookupSources() {
+		return List.copyOf(refundLookupSources);
+	}
+
+	/** 토스처럼 잔액을 따져 취소를 쌓고, 답에는 이 환불의 결제사 취소를 싣는다 */
+	private PgCancelResult process(PgCancelRequest request) {
+		Long total = paymentAmounts.get(request.pgPaymentKey());
+		if (total == null) {
+			return cancelError("NOT_FOUND_PAYMENT", PgCancelAnswer.undetermined(RefundPendingAnswer.REJECTED), false);
+		}
+		List<FakePgCancel> cancels = pgCancels.computeIfAbsent(request.pgPaymentKey(), ignored -> new ArrayList<>());
+		if (request.amount() > balance(total, cancels)) {
+			return cancelError("NOT_CANCELABLE_AMOUNT",
+				PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED), false);
+		}
+		cancels.add(newCancel(request.refundKey(), true, request.amount()));
+		PgRefundLookup lookup = lookupOf(request.pgPaymentKey(), request.refundKey(), request.amount());
+		return cancelAnswered(PgCancelAnswer.succeeded(lookup.cancels()));
+	}
+
+	private PgRefundLookup lookupOf(String pgPaymentKey, String refundKey, long refundAmount) {
+		List<FakePgCancel> cancels = pgCancels.getOrDefault(pgPaymentKey, List.of());
+		List<PgRefundCancel> matched = new ArrayList<>();
+		boolean otherAmount = false;
+		boolean notDone = false;
+		for (FakePgCancel cancel : cancels) {
+			if (!refundKey.equals(cancel.refundKey())) {
+				continue;
+			}
+			if (!cancel.done()) {
+				notDone = true;
+			} else if (cancel.amount() != refundAmount) {
+				otherAmount = true;
+			} else {
+				matched.add(new PgRefundCancel(
+					refundKey, true, cancel.amount(), cancel.transactionKey(), cancel.canceledAt()));
+			}
+		}
+		long balance = balance(paymentAmounts.get(pgPaymentKey), cancels);
+		if (!matched.isEmpty()) {
+			return PgRefundLookup.found(matched, balance);
+		}
+		if (otherAmount) {
+			return PgRefundLookup.amountMismatch(balance);
+		}
+		return notDone ? PgRefundLookup.notDone(balance) : PgRefundLookup.none(balance);
+	}
+
+	private static long balance(long total, List<FakePgCancel> cancels) {
+		return total - cancels.stream().filter(FakePgCancel::done).mapToLong(FakePgCancel::amount).sum();
+	}
+
+	private FakePgCancel newCancel(String refundKey, boolean done, long amount) {
+		return new FakePgCancel(refundKey, done, amount, "cancel-tx-" + transactionSeq.incrementAndGet(),
+			OffsetDateTime.now());
+	}
+
+	/**
+	 * 결제사 취소 내역의 항목 하나.
+	 *
+	 * @param refundKey 취소 사유의 표시에 실린 환불 키. 상점관리자에서 직접 취소한 것은 없다
+	 */
+	public record FakePgCancel(
+		String refundKey,
+		boolean done,
+		long amount,
+		String transactionKey,
+		OffsetDateTime canceledAt
+	) {
+	}
+
+	/** 취소 호출 하나에 결제사 쪽에서 일어나는 일 */
+	public record CancelReply(Kind kind, PgCancelResult answer) {
+
+		public enum Kind {
+			/** 토스처럼 처리하고 그 답을 이 키의 답으로 남긴다 */
+			PROCESS,
+			/** 처리하고 답을 남기지만 응답이 닿지 않는다 */
+			PROCESS_THEN_LOSE_ANSWER,
+			/** 요청이 결제사에 닿지 않는다 */
+			LOST_BEFORE_ARRIVAL,
+			/** 처리하지 않고 이 답을 이 키의 답으로 남긴다. 결제사가 오류 코드로 답한 경우다 */
+			ANSWER,
+			/** 처리하지도 남기지도 않고 이 답만 준다. 결제사 앞단이 막은 429·5xx 같은 경우다 */
+			TRANSIENT_ANSWER
+		}
+
+		public static CancelReply process() {
+			return new CancelReply(Kind.PROCESS, null);
+		}
+
+		public static CancelReply processThenLoseAnswer() {
+			return new CancelReply(Kind.PROCESS_THEN_LOSE_ANSWER, null);
+		}
+
+		public static CancelReply lostBeforeArrival() {
+			return new CancelReply(Kind.LOST_BEFORE_ARRIVAL, null);
+		}
+
+		public static CancelReply answer(PgCancelResult answer) {
+			return new CancelReply(Kind.ANSWER, answer);
+		}
+
+		public static CancelReply transientAnswer(PgCancelResult answer) {
+			return new CancelReply(Kind.TRANSIENT_ANSWER, answer);
+		}
+	}
+
 	// ── 답 만들기 ────────────────────────────────────────────────
 
 	public static PgApproveResult approved(String paymentNumber, String pgPaymentKey, int amount, PgMethod method) {
@@ -166,6 +477,23 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	public static PgLookupResult lookupNotFinished(String paymentNumber, Integer amount) {
 		return PgLookupResult.found(PgLookupResult.Status.NOT_FINISHED,
 			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), null, false);
+	}
+
+	/** 결제사가 받아 답한 취소 */
+	public static PgCancelResult cancelAnswered(PgCancelAnswer answer) {
+		return new PgCancelResult(answer, null, false, false, record());
+	}
+
+	/** 결제사가 오류 코드로 답한 취소 */
+	public static PgCancelResult cancelError(String pgCode, PgCancelAnswer answer, boolean authFailure) {
+		return new PgCancelResult(answer, pgCode, authFailure, false,
+			new PgCallRecord(PgErrorType.HTTP, pgCode, 400, "{}"));
+	}
+
+	/** 읽기 시간이 초과돼 답을 받지 못한 취소 */
+	public static PgCancelResult cancelNoAnswer() {
+		return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, false, true,
+			new PgCallRecord(PgErrorType.TIMEOUT, null, null, "READ_TIMEOUT"));
 	}
 
 	private static PgCallRecord record() {

@@ -1,7 +1,8 @@
 # 유일 제약 위반은 먼저 찾아 거르고, 회원 이메일을 포함한 정해진 위반만 persistence adapter가 도메인 예외로 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-05
+- 대체 설명: 환불 요청 멱등키 위반을 409로 답하지 않고 회원 취소가 잡아 다시 판정한다.
 
 ## Context
 

@@ -188,7 +188,7 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 		assertThat(paused).isTrue();
 		assertThat(cancelFailure.get()).isInstanceOf(OrderException.class);
 		assertThat(((OrderException)cancelFailure.get()).getErrorCode())
-			.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+			.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 		assertThat(approveFailure.get()).isNull();
 		assertThat(approved.get().status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		assertThat(orderPersistence.getOrderStatusById(fixture.orderId())).isEqualTo(OrderStatus.PAID);

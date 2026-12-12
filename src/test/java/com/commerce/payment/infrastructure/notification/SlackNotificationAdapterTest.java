@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.infrastructure.notification.FakeSlackWebhook.ReceivedRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -106,6 +108,58 @@ class SlackNotificationAdapterTest {
 		assertThat(received).hasSize(1);
 		assertThat(onlyText(received.get(0).body())).contains("결제 대사", "501", "500");
 		assertNoLogContainsSecret();
+	}
+
+	@DisplayName("결제사 인증 실패 알림은 수동 검토 키의 주소로 결제사 코드와 처음 받은 시각을 담아 나간다")
+	@Test
+	void notifyPgAuthFailure_sendsCodeAndFirstFailedAtToManualReviewWebhook() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyPgAuthFailure("UNAUTHORIZED_KEY", LocalDateTime.of(2026, 12, 11, 9, 30));
+
+		assertThat(reconcileBacklog.received()).isEmpty();
+		List<ReceivedRequest> received = manualReview.received();
+		assertThat(received).hasSize(1);
+		assertThat(onlyText(received.get(0).body())).contains("UNAUTHORIZED_KEY", "2026-12-11T09:30");
+		assertNoLogContainsSecret();
+	}
+
+	@DisplayName("사람이 처리를 거쳐 두 번 취소된 채 완료된 환불의 완료 알림은 수동 검토 키의 주소로 두 안내를 함께 담아 나간다")
+	@Test
+	void notifyRefundCompleted_whenReviewedAndDuplicated_sendsBothGuidances() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyRefundCompleted(10L, "P-1", "RF-key", RefundReviewCode.UNSETTLED_TOO_LONG, true);
+
+		assertThat(reconcileBacklog.received()).isEmpty();
+		List<ReceivedRequest> received = manualReview.received();
+		assertThat(received).hasSize(1);
+		assertThat(onlyText(received.get(0).body())).contains("10", "P-1", "RF-key", "UNSETTLED_TOO_LONG",
+			"직접 돌려주지 말고", "한 번 몫을 돌려받아야 한다");
+		assertThat(adapterLogs(Level.INFO)).singleElement().asString().contains("manual-review", "RF-key");
+		assertNoLogContainsSecret();
+	}
+
+	@DisplayName("사람이 처리를 거치지 않고 두 번 취소된 환불의 완료 알림은 두 번 취소 안내만 싣는다")
+	@Test
+	void notifyRefundCompleted_whenOnlyDuplicated_sendsDuplicateGuidanceOnly() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyRefundCompleted(10L, "P-1", "RF-key", null, true);
+
+		String text = onlyText(manualReview.received().get(0).body());
+		assertThat(text).contains("한 번 몫을 돌려받아야 한다").doesNotContain("직접 돌려주지 말고");
+	}
+
+	@DisplayName("사람이 처리를 거친 한 번 취소의 완료 알림은 직접 돌려주지 말라는 안내만 싣는다")
+	@Test
+	void notifyRefundCompleted_whenOnlyReviewed_sendsReviewGuidanceOnly() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyRefundCompleted(10L, "P-1", "RF-key", RefundReviewCode.UNSETTLED_TOO_LONG, false);
+
+		String text = onlyText(manualReview.received().get(0).body());
+		assertThat(text).contains("직접 돌려주지 말고").doesNotContain("한 번 몫을 돌려받아야 한다");
 	}
 
 	@DisplayName("알림 값에 Slack 제어 문자 & < >가 있으면 그대로 보이게 바꿔 보낸다")

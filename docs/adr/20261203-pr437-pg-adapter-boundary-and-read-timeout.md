@@ -1,7 +1,8 @@
 # 결제사 전용 타입을 인프라에 가두고 나가는 호출을 어댑터 하나와 읽기 제한 시간 아래 둔다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-refund-batch-read-timeout](20261212-pr454-refund-batch-read-timeout.md)
 - Date: 2026-12-03
+- 대체 설명: 환불 배치의 토스 취소·조회는 회원 요청보다 긴 65초 읽기 제한 시간을 쓴다.
 
 ## Context
 

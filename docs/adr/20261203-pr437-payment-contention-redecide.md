@@ -1,7 +1,8 @@
 # 회원 결제 요청이 경합에 지면 처음부터 다시 판정해 계약의 코드로 답한다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-03
+- 대체 설명: 주문 취소·환불 흐름과 함께 쓰려고 `ContentionRetry`를 `common/retry/`로 옮겼다.
 
 ## Context
 

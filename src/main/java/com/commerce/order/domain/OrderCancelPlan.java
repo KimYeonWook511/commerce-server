@@ -13,13 +13,17 @@ public final class OrderCancelPlan {
 	private final List<OrderCancelLine> lines;
 	private final int cancelAmount;
 
-	private OrderCancelPlan(List<OrderCancelLine> lines, int cancelAmount) {
+	/** 요청이 품목을 골랐는지. 줄은 고르지 않은 요청에서도 남은 품목으로 채워지므로 줄로는 알 수 없다 */
+	private final boolean itemsSelected;
+
+	private OrderCancelPlan(List<OrderCancelLine> lines, int cancelAmount, boolean itemsSelected) {
 		this.lines = lines;
 		this.cancelAmount = cancelAmount;
+		this.itemsSelected = itemsSelected;
 	}
 
-	static OrderCancelPlan of(List<OrderCancelLine> lines, int cancelAmount) {
-		return new OrderCancelPlan(List.copyOf(lines), cancelAmount);
+	static OrderCancelPlan of(List<OrderCancelLine> lines, int cancelAmount, boolean itemsSelected) {
+		return new OrderCancelPlan(List.copyOf(lines), cancelAmount, itemsSelected);
 	}
 
 	public List<OrderCancelLine> lines() {
@@ -28,5 +32,9 @@ public final class OrderCancelPlan {
 
 	public int cancelAmount() {
 		return cancelAmount;
+	}
+
+	public boolean itemsSelected() {
+		return itemsSelected;
 	}
 }

@@ -1,7 +1,8 @@
 # 환불에는 자동으로 도달하는 실패 종착을 두지 않는다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-manual-review-exit-paths](20261212-pr454-manual-review-exit-paths.md)
 - Date: 2026-12-03
+- 대체 설명: 사람이 처리하는 환불을 `READY`로 되돌리는 길을 없애고, 결제사 취소 확인으로도 완료되게 하고, 검토 코드를 바꿨다.
 
 ## Context
 

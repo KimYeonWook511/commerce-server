@@ -1,0 +1,18 @@
+{
+  "feature": "F02",
+  "version": "F02-v6",
+  "folder": "features/F02-card-refund",
+  "source": {
+    "commit": "26badbb880aa9c3f225fcee9391e6392d3e8d63f",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "8e939f9803f3",
+    "glossary.md": "fb4afaa57e07",
+    "interview.md": "b674ad59c35e",
+    "openapi.yaml": "0149a6348dca",
+    "scenarios.md": "25f0b2655209",
+    "spec.md": "68989d220d57"
+  },
+  "imported_at": "2026-12-05T15:33:40.828733+09:00"
+}

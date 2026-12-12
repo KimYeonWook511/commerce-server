@@ -34,12 +34,13 @@ public class PaymentPolicyConfig {
 			reconcileGrace, reconcileIntervals, notifyEscalation, notifyInterval, reconcileBacklogThreshold);
 	}
 
-	/** 통지 시간은 결제와 같은 키를 읽어 한 표를 쓴다 */
+	/** 간격표·통지 간격·밀림 기준은 결제와 같은 키를 읽어 한 표를 쓴다 */
 	@Bean
 	public RefundPostProcessPolicy refundPostProcessPolicy(
-		@Value("${payment.postprocess.notify.escalation}") Duration notifyEscalation,
-		@Value("${payment.postprocess.notify.interval}") Duration notifyInterval
+		@Value("${payment.postprocess.reconcile.intervals}") List<Duration> reconcileIntervals,
+		@Value("${payment.postprocess.notify.interval}") Duration notifyInterval,
+		@Value("${payment.postprocess.reconcile.backlog-threshold}") int backlogThreshold
 	) {
-		return new RefundPostProcessPolicy(notifyEscalation, notifyInterval);
+		return new RefundPostProcessPolicy(reconcileIntervals, notifyInterval, backlogThreshold);
 	}
 }

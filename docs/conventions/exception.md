@@ -2,7 +2,7 @@
 
 ## 공통 처리를 먼저 고른다
 
-이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API는 다시 판정), Redis 캐시 장애의 다른 경로와 503(계약이 다른 응답을 정한 경로는 그 응답), 보상 catch 안의 2차 작업, 결제사 호출 결과의 세 갈래, 결제 결과 UNKNOWN이다.
+이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API와 주문 취소는 다시 판정), Redis 캐시 장애의 다른 경로와 503(계약이 다른 응답을 정한 경로는 그 응답), 보상 catch 안의 2차 작업, 결제사 호출 결과의 갈래, 결제 결과 UNKNOWN이다.
 
 예외 상황을 사용자에게 물을 때(spec-harness 플러그인의 `implement`·`run` skill에서 묻거나 설계·문서 검사 결과를 처리할 때 포함) 공통 처리로 둘 수 있으면 선택지에 넣는다. 서버나 호출한 쪽이 다르게 움직여야 하거나 돈·데이터·권한에 피해가 남을 때만 예외를 따로 나눈다.
 
@@ -18,7 +18,7 @@
 ## 예외의 노출 범위
 
 - **예외를 어디까지 노출할지는 예외의 추상 수준으로 정한다.** application·domain·presentation은 특정 구현(JPA·Hibernate)에 묶인 예외(`org.springframework.orm.*`, `org.hibernate.*`, `jakarta.persistence` 예외)를 참조하지 않는다. 구현에 묶이지 않은 Spring DAO 추상 예외(`org.springframework.dao.*`, 예: `OptimisticLockingFailureException`)는 application이 다뤄도 된다. Spring은 바꿀 대상이 아니고 이 예외들은 JDBC·JPA를 가리지 않는 추상이다. 추상 상위 타입을 잡으면 그 아래 구현 타입이 함께 걸리므로 상위 계층이 구현 타입 이름을 부를 일이 없다. 다만 무결성 위반(`DataIntegrityViolationException`과 그 하위 타입)은 application과 domain이 참조하지 않고 persistence adapter가 제약 이름으로 가른다. domain은 추상이든 구현이든 어떤 영속성 예외도 모른다.
-- **DB 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "같은 요청이 먼저 들어왔다"), 둘 중 하나면 persistence adapter가 바꾼다. 정해 둔 것은 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"의 표가 정본이다. 정해 둔 유일 제약 위반이 아니고 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
+- **DB 예외를 도메인 예외로 바꾸는 일은 필요할 때만 한다.** application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "이미 가입된 이메일이다"), 둘 중 하나면 persistence adapter가 바꾼다. 정해 둔 것은 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"의 표가 정본이다. 정해 둔 유일 제약 위반이 아니고 그대로 다시 시도하거나 그대로 올려 보내면 되는 경우는 바꾸지 않는다.
 - **도메인 예외는 HTTP를 모른다.** 도메인 예외의 `ErrorCode`는 HTTP 상태 대신 의미 분류 `ErrorCategory`(`INVALID`·`UNAUTHORIZED`·`FORBIDDEN`·`NOT_FOUND`·`CONFLICT`·`UPSTREAM_ERROR`·`UNAVAILABLE`·`INTERNAL`)만 갖는다. 분류를 HTTP 상태로 바꾸는 일은 HTTP를 아는 경계(`GlobalExceptionHandler`·인증 필터·인가 인터셉터)가 `ErrorCategoryHttpStatus`로 한다. 나중에 모듈을 나눌 때 domain에 web 의존이 새지 않게 하려는 것이고 ArchUnit이 domain의 `org.springframework.http`·`web` 의존을 막는다.
 
 ---
@@ -48,15 +48,17 @@ DB find → 없으면 insert → 부딪히면 안전망 500
 
 application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회원에게 답할 사실로 정해 둔 유일 제약 위반일 때(예: "이미 가입된 이메일이다", "같은 자리를 다른 요청이 먼저 잡았다"), 둘 중 하나면 `infrastructure/persistence/` adapter가 제약 이름을 보고 도메인 예외로 바꾼다. 정해 둔 것은 아래 표가 정본이다. adapter는 DAO 추상 상위(`DataIntegrityViolationException`)를 잡고 제약 이름은 그 원인(Hibernate `ConstraintViolationException`)에서 adapter 안에서만 읽는다.
 
-제약 이름으로 가르는 이유는 무결성 위반이 하나의 기술 예외로 뭉쳐 오기 때문이다. 유일 제약 위반만 회원에게 "잠시 후 다시"라고 답할 수 있고 필수값 누락·외래 키 위반은 회원이 할 수 있는 일이 없는 결함이라 안전망으로 보내야 한다. 그 둘을 가를 수 있는 자리는 제약 이름을 볼 수 있는 adapter뿐이다.
+제약 이름으로 가르는 이유는 무결성 위반이 하나의 기술 예외로 뭉쳐 오기 때문이다. 유일 제약 위반만 다시 판정하거나 회원에게 사실로 답할 수 있고 필수값 누락·외래 키 위반은 회원이 할 수 있는 일이 없는 결함이라 안전망으로 보내야 한다. 그 둘을 가를 수 있는 자리는 제약 이름을 볼 수 있는 adapter뿐이다.
 
 지금 바꾸는 곳은 세 곳이다.
 
 | adapter | 보는 제약 | 바꾸는 예외 | 그다음 |
 | --- | --- | --- | --- |
 | 회원 저장 | 같은 이메일(`uk_member_email`) | `MemberException(DUPLICATE_EMAIL)` | 가입 usecase는 잡지 않아 `EMAIL_ALREADY_REGISTERED`(409)로 답한다. 같은 이메일의 동시 가입도 먼저 찾은 가입과 같은 답을 받는다 |
-| 환불 저장 | 같은 요청 키의 환불 | `DuplicateRefundRequestException` | 주문 취소 usecase가 잡아 `ORDER_CANCEL_IN_PROGRESS`(409)로 바꾼다 |
+| 환불 저장 | 같은 요청 키의 환불(`uk_refund_payment_idempotency`·`uk_refund_member_idempotency`) | `DuplicateRefundRequestException` | 주문 취소 usecase가 잡아 처음부터 다시 판정한다. 세 번 다 지면 `INTERNAL_ERROR`로 답한다 |
 | 결제 저장 | 결제 테이블의 유일 제약 전부(활성 자리·회원 멱등키·결제 번호) | `DuplicatePaymentAttemptException` | 결제 시작 usecase가 잡아 처음부터 다시 판정하고, 이긴 쪽이 커밋한 상태로 계약의 답을 낸다 |
+
+환불의 이 위반을 잡는 곳은 주문 취소뿐이다. 시스템 환불은 결제 행의 낙관 락에 이긴 트랜잭션만 저장하고, 이미 받아들이지 않은 결제에는 다시 만들지 않는다. 그래서 이 위반이 나지 않는다. 나면 결함이라 잡지 않는다.
 
 결제의 유일 제약 셋은 무엇에 부딪혔든 "같은 자리를 다른 요청이 먼저 잡았다"는 뜻이 같아서 이름을 하나하나 가리지 않고 접두어(`uk_payment_`)로 묶는다.
 
@@ -77,13 +79,13 @@ DataAccessException (부모 핸들러, DATA_ACCESS_ERROR)
 - Spring `@ExceptionHandler`는 가장 구체적인 타입부터 맞춘다. 세 구체 핸들러가 먼저 걸리고 부모 `DataAccessException` 핸들러는 그 밖의 DAO 예외(`BadSqlGrammarException`, `DataAccessResourceFailureException` 등)만 받는다. 부모 핸들러가 따로 있어 운영 모니터링에서 일반 `Exception` fallback과 구분된다.
 - 500으로 응답하는 핸들러는 stack trace를 남긴다. `PessimisticLockingFailureException` 핸들러에는 하위의 `CannotAcquireLockException`(락 대기 타임아웃)과 `DeadlockLoserDataAccessException`(데드락)도 걸린다. 예외를 삼키지 않으므로 롤백과 회원 응답 코드는 그대로다.
 
-**도메인 예외로 바꾸지 않은 유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 바꾸지 않은 유일 제약의 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다. 결제 API는 이 409에 닿지 않는다. 경합에 지면 처음부터 다시 판정하고, 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200으로 답한다([optimistic-lock.md](optimistic-lock.md)의 "retry — skip과 같은 기준").
+**도메인 예외로 바꾸지 않은 유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 바꾸지 않은 유일 제약의 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다. 결제 API와 주문 취소는 이 409에 닿지 않는다. 경합에 지면 처음부터 다시 판정하고, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200으로 답한다([optimistic-lock.md](optimistic-lock.md)의 "retry — skip과 같은 기준").
 
 ---
 
 ## 낙관 락(@Version) 충돌
 
-충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 예외를 바꾸지 않는 단순 재시도가 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다. 결제 API는 409로 끝내지 않는다. 결제사를 부르기 전의 판정이 횟수를 넘기면 `INTERNAL_ERROR`, 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200이다. 다시 하는 실패(낙관 락 충돌, 결제 시작의 유일 제약 위반, 새로 읽은 행에서 할 수 없는 전이)와 다시 하지 않는 실패(데드락, 락 대기 시간 초과, 그 밖의 커밋 실패)의 구분은 [optimistic-lock.md](optimistic-lock.md)가 정본이다.
+충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 예외를 바꾸지 않는 단순 재시도가 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다. 결제 API와 주문 취소는 409로 끝내지 않는다. 결제사를 부르기 전의 판정이 횟수를 넘기면 `INTERNAL_ERROR`, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200이다. 다시 하는 실패(낙관 락 충돌, 결제 시작과 주문 취소의 유일 제약 위반, 새로 읽은 행에서 할 수 없는 전이)와 다시 하지 않는 실패(데드락, 락 대기 시간 초과, 그 밖의 커밋 실패)의 구분은 [optimistic-lock.md](optimistic-lock.md)가 정본이다.
 
 이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md)의 "규칙을 강제하는 곳"에 있다.
 
@@ -101,8 +103,8 @@ DataAccessException (부모 핸들러, DATA_ACCESS_ERROR)
 
 | 새어 나갔을 때 | 상속 | 예 |
 | --- | --- | --- |
-| 분류에 따른 자동 응답이 맞는 답이다 | `CustomException` 계열(도메인 공통 예외) | 유일 제약용 전용 예외 `DuplicateRefundRequestException`은 잡히지 않으면 409가 된다. 낙관 락 충돌(409), 인프라 일시 장애(503)도 그렇다 |
-| 반드시 잡아서 처리해야 하고 새어 나가 자동 응답이 되면 안 된다 | `RuntimeException` 직접 | Redis 멱등 저장소 장애 예외는 usecase가 잡아 DB 경로로 물러나야 한다. `DuplicatePaymentAttemptException`은 결제 시작 usecase가 잡아 다시 판정한다. 새어 나가면 409가 아니라 안전망 500이 되고, 같은 요청을 다시 보내면 다시 판정해 계약의 답을 받는다 |
+| 분류에 따른 자동 응답이 맞는 답이다 | `CustomException` 계열(도메인 공통 예외) | 낙관 락 충돌(409), 인프라 일시 장애(503) |
+| 반드시 잡아서 처리해야 하고 새어 나가 자동 응답이 되면 안 된다 | `RuntimeException` 직접 | Redis 멱등 저장소 장애 예외는 usecase가 잡아 DB 경로로 물러나야 한다. `DuplicatePaymentAttemptException`과 `DuplicateRefundRequestException`은 결제 시작·주문 취소 usecase가 잡아 다시 판정한다. 새어 나가면 409가 아니라 안전망 500이 되고, 같은 요청을 다시 보내면 다시 판정해 계약의 답을 받는다 |
 
 전용 타입이 필요하다고 해서 `RuntimeException`을 직접 상속하는 것은 아니다. 새어 나가도 그 분류가 맞는 답이면 `CustomException` 계열로 둔다.
 
@@ -159,7 +161,7 @@ catch 안에서 부르는 메서드는 되도록 예외를 던지지 않게 설�
 
 adapter는 예외를 던지지 않는다. 타임아웃도, 서버 오류도, 읽지 못한 응답도 모두 결과 갈래로 접어 돌려준다. 그래서 부르는 쪽은 예외를 놓쳤을 때의 일을 따지지 않고 갈래만 보고 분기한다.
 
-승인 결과 갈래는 셋이다. 승인됨 / 바로 실패 / 판단할 수 없음. 결제 키 조회 결과는 찾음 / 없음 / 답 없음이다.
+승인 결과 갈래는 셋이다. 승인됨 / 바로 실패 / 판단할 수 없음. 결제 키 조회 결과는 찾음 / 없음 / 답 없음이다. 환불 취소 답은 성립 / 취소될 수 없음 / 금액이 다름 / 판단할 수 없음이고, 결제 키로 조회해 이 환불의 결제사 취소를 찾은 결과는 찾음 / 금액이 다름 / 끝나지 않음 / 없음 / 답 없음이다.
 
 - **바로 실패는 정해 둔 거절 목록에 든 답뿐이다.** 그 밖의 거절, 읽기 타임아웃, 5xx, 읽지 못한 응답은 모두 판단할 수 없음이다. 요청이 처리됐을 수 있어서 실패로 단정하면 나간 돈을 안 나간 것으로 다루게 된다. 어느 응답 코드가 어느 갈래인지는 결제사마다 달라서 adapter가 정한다.
 - **승인을 다시 보내지 않는다.** 판단할 수 없으면 결제 키로 조회해 결과를 정한다. 답을 받았는지가 함께 실려 오고, 그 값으로 그 자리에서 조회할지는 아래 "결제 결과 UNKNOWN"의 표시 절이 정한다.
@@ -185,10 +187,10 @@ adapter는 예외를 던지지 않는다. 타임아웃도, 서버 오류도, 읽
 
 - 확인 중(`IN_PROGRESS`·`UNKNOWN`)인 결제 시도로 승인이 다시 오면 막지 않고 그 시도의 지금 상태를 200으로 답한다. 결제사를 다시 부르지 않는다.
 - 그 주문에 확인 중인 시도가 있으면 새 결제 시작을 `PAYMENT_RESULT_PENDING`(409)으로 막는다.
-- 그 주문에 UNKNOWN인 결제가 있으면 주문 취소를 `ORDER_REFUND_NOT_AVAILABLE`(409)로 막는다. 판단 근거는 `existsUnknownByOrderId(orderId)`이고 얼마를 돌려줘야 할지 아직 정해지지 않았기 때문이다.
+- 그 주문에 UNKNOWN인 결제가 있으면 주문 취소를 `INTERNAL_ERROR`로 막고 원인을 `ORDER_REFUND_NOT_AVAILABLE`로 남긴다. 판단 근거는 `existsUnknownByOrderId(orderId)`이고 얼마를 돌려줘야 할지 아직 정해지지 않았기 때문이다.
   - 정상 경로에서는 이 차단에 닿지 않는다. 취소는 결제완료 주문만 통과시키는데, 성공한 결제가 주문 자리를 놓지 않아 결제완료 주문에는 UNKNOWN 결제가 함께 있을 수 없다. 결제 전 주문의 취소는 회원에게 열려 있지 않아 상태 판정에서 먼저 막힌다.
   - 그래도 이 차단은 남긴다. 위 성질이 상태 값·자리의 유일 제약·전이 경로에 흩어져 있어서 한쪽이 바뀌면 그 조합이 되살아난다. 그때 이 차단이 없으면 돌려줄 금액이 정해지지 않은 주문에 환불이 열린다.
-- 회원에게는 "결제 결과 확인 중입니다"로 안내한다.
+- 새 결제 시작을 막을 때는 회원에게 "결제 결과 확인 중입니다"로 안내한다.
 
 ### 해소
 

@@ -1,10 +1,17 @@
 package com.commerce.payment.domain;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 import com.commerce.common.jpa.BaseTimeEntity;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.policy.RefundPostProcessPolicy;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,9 +33,13 @@ import org.hibernate.type.SqlTypes;
 /**
  * "얼마를 왜 돌려준다"는 의도 하나. 판정과 한도 계산이 기대는 금액의 정본이다.
  *
- * <p>결제와 각자 aggregate 루트라 결제를 식별자로 참조한다. 접수까지만 하고 결제사로 보내지 않으므로
- * 접수 상태에서 다른 상태로 옮기는 전이가 없다. 결제사 호출에 쓰는 컬럼은 접수할 때 채워 두고, 결제사로
- * 보낼 때만 쓰는 시도 번호와 호출 시각은 매핑하지 않아 테이블 기본값(0과 NULL)으로 남는다.
+ * <p>결제와 각자 aggregate 루트라 결제를 식별자로 참조한다. 상태를 바꾸는 일과 상태를 바꾸지 않는 행 변경
+ * (집기, 보류한 답 바꾸기, 완료 알림 기록)은 모두 이 클래스의 메서드로 한다. 받을 수 없는 상태이거나 근거가
+ * 지금 행과 다르면 던지지 않고 바꾸지 않았다는 값을 돌려준다 — 여러 흐름이 같은 환불을 다루므로 진 쪽이
+ * 물러나는 것은 정상 흐름이다.
+ *
+ * <p>찍는 시각은 DB 컬럼과 같은 마이크로초로 자른다. 집기가 돌려준 근거 값이 저장했다 다시 읽은 행과 같아야
+ * 뒤의 전이가 그 근거로 대조할 수 있다.
  */
 @Entity
 @Table(
@@ -37,6 +48,7 @@ import org.hibernate.type.SqlTypes;
 		@UniqueConstraint(name = "uk_refund_refund_key", columnNames = {"refund_key"}),
 		@UniqueConstraint(name = "uk_refund_payment_idempotency",
 			columnNames = {"payment_id", "requester", "idempotency_key"}),
+		@UniqueConstraint(name = "uk_refund_member_idempotency", columnNames = {"member_id", "idempotency_key"}),
 		@UniqueConstraint(name = "uk_refund_pg_idempotency_key", columnNames = {"pg_idempotency_key"})
 	},
 	indexes = {
@@ -49,11 +61,16 @@ import org.hibernate.type.SqlTypes;
 @Getter
 public class Refund extends BaseTimeEntity {
 
+	/** 결제사 취소 둘 이상의 거래 키를 남기는 컬럼 길이 */
+	private static final int PG_DUPLICATE_DETAIL_LENGTH = 500;
+
+	private static final String REFUND_KEY_PREFIX = "RF-";
+
 	/**
-	 * 결제사 호출 멱등키를 사건 키에서 파생할 때 붙이는 첫 호출 표시. 결제사로 보내지 않는 동안에는 이
-	 * 값 하나다
+	 * 환불 키는 모두 이 길이다. 결제사 취소 내역에서 이 환불의 취소를 환불 키 앞부분으로 가르므로, 길이가
+	 * 다르면 한 환불 키가 다른 환불 키의 앞부분이 될 수 있다.
 	 */
-	private static final String FIRST_CALL_SUFFIX = "-0";
+	private static final int REFUND_KEY_LENGTH = REFUND_KEY_PREFIX.length() + 32;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -66,6 +83,13 @@ public class Refund extends BaseTimeEntity {
 	/** 어느 결제의 환불인가. 독립 aggregate라 식별자 참조이며, 소유 확인이 이 값을 타고 들어온다 */
 	@Column(name = "payment_id", nullable = false)
 	private Long paymentId;
+
+	/**
+	 * 회원 취소의 회원 번호. 취소 멱등 키를 같은 회원 안에서 하나로 묶는다. 시스템 환불은 사유 값을 키로
+	 * 써서 회원 단위로 묶으면 같은 회원의 다른 결제끼리 겹치므로 비워 그 제약에서 뺀다.
+	 */
+	@Column(name = "member_id")
+	private Long memberId;
 
 	/** 환불 사건 키 */
 	@Column(name = "refund_key", nullable = false, length = 40)
@@ -92,7 +116,11 @@ public class Refund extends BaseTimeEntity {
 	@Column(nullable = false)
 	private RefundReason reason;
 
-	/** 결제사 호출 멱등키. 접수할 때 사건 키에서 파생해 채운다 */
+	/** 이 환불로 결제사에 새 멱등키를 낸 횟수. 0부터다 */
+	@Column(name = "attempt_seq", nullable = false)
+	private int attemptSeq;
+
+	/** 결제사 호출 멱등키. 환불 키와 시도 번호로 만든다 */
 	@Column(name = "pg_idempotency_key", nullable = false, length = 64)
 	private String pgIdempotencyKey;
 
@@ -101,19 +129,39 @@ public class Refund extends BaseTimeEntity {
 	@Column(nullable = false)
 	private RefundStatus status;
 
-	/** 결제사가 발급한 취소 거래 번호. 결제사로 보내지 않는 동안 비어 있다 */
+	/** 이 환불의 결제사 취소의 거래 키. 둘 이상이었으면 가장 먼저 취소된 것이다. 결제사 취소로 완료할 때 채운다 */
 	@Column(name = "pg_transaction_id", length = 64)
 	private String pgTransactionId;
 
+	/** 이 환불의 결제사 취소가 둘 이상이었나. 결제사에서 두 번 취소돼 운영자가 한 번 몫을 돌려받아야 한다 */
+	@Column(name = "pg_duplicate_cancel", nullable = false)
+	private boolean pgDuplicateCancel;
+
+	/** 결제사 취소가 둘 이상이었을 때 그 모든 거래 키 */
+	@Column(name = "pg_duplicate_detail", length = PG_DUPLICATE_DETAIL_LENGTH)
+	private String pgDuplicateDetail;
+
+	/** 사람이 처리로 간 까닭. 완료돼도 지우지 않는다 */
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "review_code")
 	private RefundReviewCode reviewCode;
 
+	/** 결제사 취소 답으로 사람이 처리로 갔을 때 그 결제사 코드. 조회나 1시간 넘기기로 갔으면 비어 있다 */
 	@Column(name = "review_detail")
 	private String reviewDetail;
 
-	/** 마지막으로 대사가 이 건을 집은 시각. 결제사로 보내지 않는 동안 비어 있다 */
+	/** 결과를 모르게 된 까닭인 결제사 답의 뜻. 결과를 모르는 동안만 있다 */
+	@Enumerated(EnumType.STRING)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@Column(name = "pending_answer")
+	private RefundPendingAnswer pendingAnswer;
+
+	/** 결제사 취소를 마지막으로 보낸 시각. 보낸 적이 없으면 비어 있다 */
+	@Column(name = "last_requested_at")
+	private LocalDateTime lastRequestedAt;
+
+	/** 마지막으로 대사나 넘긴 뒤 조회가 이 건을 집은 시각 */
 	@Column(name = "last_reconcile_at")
 	private LocalDateTime lastReconcileAt;
 
@@ -121,12 +169,17 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "last_notify_at")
 	private LocalDateTime lastNotifyAt;
 
-	/** 대사가 이 건을 몇 번 집었나 */
+	/** 완료 알림을 보낸 시각. 보내는 데 성공한 뒤에 찍는다 */
+	@Column(name = "completion_notify_at")
+	private LocalDateTime completionNotifyAt;
+
+	/** 대사나 넘긴 뒤 조회가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓰고 되돌리지 않는다 */
 	@Column(name = "reconcile_count", nullable = false)
 	private int reconcileCount;
 
 	private Refund(
 		Long paymentId,
+		Long memberId,
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
@@ -134,6 +187,7 @@ public class Refund extends BaseTimeEntity {
 		RefundReason reason
 	) {
 		this.paymentId = paymentId;
+		this.memberId = memberId;
 		this.refundKey = refundKey;
 		this.requester = requester;
 		this.idempotencyKey = idempotencyKey;
@@ -141,15 +195,19 @@ public class Refund extends BaseTimeEntity {
 		this.reason = reason;
 		this.status = RefundStatus.READY;
 		this.reconcileCount = 0;
-		this.pgIdempotencyKey = refundKey + FIRST_CALL_SUFFIX;
+		this.attemptSeq = 0;
+		this.pgIdempotencyKey = pgIdempotencyKeyOf(refundKey, 0);
 	}
 
 	/**
 	 * 환불 사건을 연다. 생성 불변식이 사는 유일한 관문이다 — 금액이 0보다 큰지, 요청자를 가리지 않고
-	 * 요청 키가 있는지를 여기서 지킨다.
+	 * 요청 키가 있는지, 환불 키의 형식, 회원 취소에만 회원 번호가 있는지를 여기서 지킨다.
+	 *
+	 * @throws IllegalArgumentException 환불 키 형식이나 요청자별 회원 번호가 어긋날 때. 부르는 쪽의 결함이다
 	 */
 	public static Refund open(
 		Long paymentId,
+		Long memberId,
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
@@ -162,7 +220,15 @@ public class Refund extends BaseTimeEntity {
 		if (idempotencyKey == null || idempotencyKey.isBlank()) {
 			throw new PaymentException(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_REQUIRED);
 		}
-		return new Refund(paymentId, refundKey, requester, idempotencyKey, amount, reason);
+		if (refundKey == null || refundKey.length() != REFUND_KEY_LENGTH
+			|| !refundKey.startsWith(REFUND_KEY_PREFIX)) {
+			throw new IllegalArgumentException("환불 키가 형식에 맞지 않는다 refundKey=" + refundKey);
+		}
+		if ((requester == RefundRequester.MEMBER) != (memberId != null)) {
+			throw new IllegalArgumentException(
+				"회원 번호는 회원 취소 환불에만 있어야 한다 requester=" + requester + " memberId=" + memberId);
+		}
+		return new Refund(paymentId, memberId, refundKey, requester, idempotencyKey, amount, reason);
 	}
 
 	/**
@@ -181,5 +247,242 @@ public class Refund extends BaseTimeEntity {
 	/** 통지를 보낸 뒤에 남긴다 */
 	public void recordNotified(LocalDateTime notifiedAt) {
 		this.lastNotifyAt = notifiedAt;
+	}
+
+	/** 지금 행의 근거 값. 대상을 고를 때 본 값으로 집기에 넘긴다 */
+	public RefundBasis basis() {
+		return new RefundBasis(status, attemptSeq, reconcileCount, lastRequestedAt);
+	}
+
+	/**
+	 * 결제사로 보내기 직전에 집는다. 부르기 전에 따로 커밋해 다른 흐름이 같은 환불을 부르지 않게 한다.
+	 *
+	 * <p>고를 때 본 값이 그대로이고, 지금 시각에 열린 지 55분이 안 됐을 때만 집는다. 고른 뒤 늦게 집어도
+	 * 보내기 멈춤을 넘지 않게 하기 위해서다. 접수 상태는 같은 키로만, 결과를 모르는 환불은 판정이 정한 키로
+	 * 보낸다.
+	 *
+	 * @return 집었으면 뒤의 답 반영이 대조할 근거 값, 집지 않았으면 비어 있다
+	 */
+	public Optional<RefundBasis> claimForSend(
+		RefundBasis observed,
+		RefundSendKey key,
+		LocalDateTime now,
+		RefundPostProcessPolicy policy
+	) {
+		boolean claimable = (status == RefundStatus.READY && key == RefundSendKey.SAME)
+			|| status == RefundStatus.UNKNOWN;
+		if (!claimable || !matches(observed, status) || policy.isSendStopped(getCreatedAt(), now)) {
+			return Optional.empty();
+		}
+		if (key == RefundSendKey.NEW) {
+			this.attemptSeq++;
+			this.pgIdempotencyKey = pgIdempotencyKeyOf(refundKey, attemptSeq);
+		}
+		this.lastRequestedAt = toColumnPrecision(now);
+		this.pendingAnswer = null;
+		this.status = RefundStatus.IN_PROGRESS;
+		return Optional.of(basis());
+	}
+
+	/**
+	 * 보낸 취소의 결제사 답으로 결과를 판단할 수 없다. 그 답을 받은 집기의 근거가 그대로일 때만 바꾼다 — 같은 키로
+	 * 다시 집었으면 마지막으로 보낸 시각이 달라 앞 집기의 늦은 답은 반영되지 않는다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean markUnknown(RefundBasis basis, RefundPendingAnswer pendingAnswer) {
+		Objects.requireNonNull(pendingAnswer);
+		if (!matches(basis, RefundStatus.IN_PROGRESS)) {
+			return false;
+		}
+		this.pendingAnswer = pendingAnswer;
+		this.status = RefundStatus.UNKNOWN;
+		return true;
+	}
+
+	/**
+	 * 조회에 이 환불의 표시가 붙은 끝나지 않은 취소가 있다. 결과를 모르는 채로 두고 보류한 답만 바꿔, 다음 차례에
+	 * 다시 보내지 않게 한다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean holdAnswerMismatch(RefundBasis basis) {
+		if (!matches(basis, RefundStatus.UNKNOWN)) {
+			return false;
+		}
+		this.pendingAnswer = RefundPendingAnswer.ANSWER_MISMATCH;
+		return true;
+	}
+
+	/**
+	 * 보낸 취소의 결제사 답이 취소될 수 없음이거나 금액이 다름이라 사람이 처리로 넘긴다.
+	 *
+	 * @param pgCode 결제사 코드. 기록용이고 분기에 쓰지 않는다
+	 * @return 바꿨으면 true
+	 */
+	public boolean reviewByAnswer(RefundBasis basis, RefundReviewCode reviewCode, String pgCode) {
+		if (!matches(basis, RefundStatus.IN_PROGRESS)) {
+			return false;
+		}
+		toManualReview(reviewCode, pgCode);
+		return true;
+	}
+
+	/**
+	 * 결과를 모르는 환불을 조회한 결과로 사람이 처리로 넘긴다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean reviewByLookup(RefundBasis basis, RefundReviewCode reviewCode) {
+		if (!matches(basis, RefundStatus.UNKNOWN)) {
+			return false;
+		}
+		toManualReview(reviewCode, null);
+		return true;
+	}
+
+	/**
+	 * 열린 지 1시간이 되도록 완료되지 않아 결제사를 부르지 않고 사람이 처리로 넘긴다. 고를 때 본 값이 그대로이고
+	 * 지금 시각으로도 1시간이 됐을 때만 바꾼다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean handOver(RefundBasis observed, LocalDateTime now, RefundPostProcessPolicy policy) {
+		boolean unsettled = status == RefundStatus.READY
+			|| status == RefundStatus.IN_PROGRESS
+			|| status == RefundStatus.UNKNOWN;
+		if (!unsettled || !matches(observed, status) || !policy.isHandOverDue(getCreatedAt(), now)) {
+			return false;
+		}
+		toManualReview(RefundReviewCode.UNSETTLED_TOO_LONG, null);
+		return true;
+	}
+
+	/**
+	 * 환불 대사가 조회하기 전에 집는다. 보낸 지 유예가 지난 {@code IN_PROGRESS}는 답을 받지 못한 것으로 보고 결과를
+	 * 모름으로 바꾼다. 지금 시각으로 1시간이 됐으면 1시간 넘기기의 몫이라 집지 않는다.
+	 *
+	 * @return 집었으면 조회 뒤의 전이가 대조할 근거 값, 집지 않았으면 비어 있다
+	 */
+	public Optional<RefundBasis> claimForReconcile(
+		RefundBasis observed,
+		LocalDateTime now,
+		RefundPostProcessPolicy policy
+	) {
+		if (status != RefundStatus.UNKNOWN && status != RefundStatus.IN_PROGRESS) {
+			return Optional.empty();
+		}
+		if (!matches(observed, status) || policy.isHandOverDue(getCreatedAt(), now)) {
+			return Optional.empty();
+		}
+		if (status == RefundStatus.IN_PROGRESS) {
+			if (!policy.isPastSendGrace(lastRequestedAt, now)) {
+				return Optional.empty();
+			}
+			this.pendingAnswer = RefundPendingAnswer.NO_ANSWER;
+			this.status = RefundStatus.UNKNOWN;
+		}
+		recordPicked(now);
+		return Optional.of(basis());
+	}
+
+	/**
+	 * 넘긴 뒤 조회가 조회하기 전에 집는다. 결제사에 보낸 적 없는 환불은 결제사 취소가 생길 수 없어 집지 않는다.
+	 *
+	 * @return 집었으면 조회 뒤의 완료가 대조할 근거 값, 집지 않았으면 비어 있다
+	 */
+	public Optional<RefundBasis> claimForRecheck(RefundBasis observed, LocalDateTime now) {
+		if (lastRequestedAt == null || !matches(observed, RefundStatus.MANUAL_REVIEW)) {
+			return Optional.empty();
+		}
+		recordPicked(now);
+		return Optional.of(basis());
+	}
+
+	/**
+	 * 결제사 취소로 완료한다. 결제 행의 돌려준 금액과 따로 놀지 않도록 결제만 부른다.
+	 *
+	 * @param cancels 이 환불의 결제사 취소. 결제가 하나하나 대조한 뒤 넘긴다
+	 * @return 바꿨으면 true, 기대 상태가 아니거나 근거가 낡았으면 false
+	 */
+	boolean confirmPgCancel(List<PgRefundCancel> cancels, RefundBasis basis, RefundStatus expectedStatus) {
+		boolean acceptable = expectedStatus == RefundStatus.IN_PROGRESS
+			|| expectedStatus == RefundStatus.UNKNOWN
+			|| expectedStatus == RefundStatus.MANUAL_REVIEW;
+		if (!acceptable || !matches(basis, expectedStatus)) {
+			return false;
+		}
+		// 두 번 취소됐으면 먼저 성립한 쪽을 이 환불의 취소로 남긴다. 취소 시각을 못 읽은 항목은 뒤로 미룬다.
+		PgRefundCancel earliest = cancels.stream()
+			.min(Comparator.comparing(PgRefundCancel::canceledAt, Comparator.nullsLast(Comparator.naturalOrder())))
+			.orElseThrow();
+		this.pgTransactionId = earliest.transactionKey();
+		if (cancels.size() > 1) {
+			this.pgDuplicateCancel = true;
+			this.pgDuplicateDetail = truncate(
+				cancels.stream().map(PgRefundCancel::transactionKey).collect(Collectors.joining(",")),
+				PG_DUPLICATE_DETAIL_LENGTH);
+		}
+		this.pendingAnswer = null;
+		this.status = RefundStatus.SUCCEEDED;
+		return true;
+	}
+
+	/**
+	 * 운영자에게 완료 알림을 보내야 하나. 사람이 처리를 거쳤거나 결제사에서 두 번 취소된 채 결제사 취소로 완료돼,
+	 * 운영자가 직접 돌려준 몫이나 한 번 몫을 돌려받아야 할 수 있는 환불이다. 대상을 고를 때와 보내기 직전에 이
+	 * 판정 하나로 본다.
+	 */
+	public boolean needsCompletionNotice() {
+		return status == RefundStatus.SUCCEEDED
+			&& pgTransactionId != null
+			&& completionNotifyAt == null
+			&& (reviewCode != null || pgDuplicateCancel);
+	}
+
+	/**
+	 * 완료 알림을 보내는 데 성공한 뒤 남긴다. 먼저 남기면 전송이 실패했을 때 다시 보내지 않는다.
+	 *
+	 * @return 남겼으면 true, 완료가 아니라 남기지 않았으면 false
+	 */
+	public boolean recordCompletionNotified(LocalDateTime notifiedAt) {
+		if (status != RefundStatus.SUCCEEDED) {
+			return false;
+		}
+		this.completionNotifyAt = toColumnPrecision(notifiedAt);
+		return true;
+	}
+
+	/** 근거가 지금 행과 같고 둘 다 기대 상태인가 */
+	private boolean matches(RefundBasis basis, RefundStatus expectedStatus) {
+		return status == expectedStatus
+			&& basis.status() == expectedStatus
+			&& basis.attemptSeq() == attemptSeq
+			&& basis.reconcileCount() == reconcileCount
+			&& Objects.equals(basis.lastRequestedAt(), lastRequestedAt);
+	}
+
+	private void recordPicked(LocalDateTime now) {
+		this.reconcileCount++;
+		this.lastReconcileAt = toColumnPrecision(now);
+	}
+
+	private void toManualReview(RefundReviewCode reviewCode, String reviewDetail) {
+		this.reviewCode = Objects.requireNonNull(reviewCode);
+		this.reviewDetail = reviewDetail;
+		this.pendingAnswer = null;
+		this.status = RefundStatus.MANUAL_REVIEW;
+	}
+
+	private static String pgIdempotencyKeyOf(String refundKey, int attemptSeq) {
+		return refundKey + "-" + attemptSeq;
+	}
+
+	private static LocalDateTime toColumnPrecision(LocalDateTime at) {
+		return at.truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private static String truncate(String value, int maxLength) {
+		return value.length() <= maxLength ? value : value.substring(0, maxLength);
 	}
 }

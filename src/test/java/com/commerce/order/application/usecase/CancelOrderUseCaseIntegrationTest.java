@@ -6,13 +6,13 @@ import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.then;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,14 +30,16 @@ import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
-import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderCancelLine;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.PaymentGatewayPort;
+import com.commerce.payment.application.port.dto.PgCallSource;
+import com.commerce.payment.domain.PgCallType;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
@@ -46,8 +48,6 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.RefundStatus;
-import com.commerce.payment.domain.exception.PaymentErrorCode;
-import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -60,7 +60,7 @@ import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 주문 취소가 환불 사건을 만들어 결제사로 잇는 흐름을 실제 DB·실제 선점 저장소 위에서 확인한다.
+ * 주문 취소가 환불 사건을 만들어 결제사로 잇는 흐름을 실제 DB 위에서 확인한다.
  * 멱등 흡수와 응답 값 접기는 커밋 경계를 지나야 드러나므로 대역으로 대체할 수 없다.
  */
 @SpringBootTest
@@ -85,9 +85,6 @@ class CancelOrderUseCaseIntegrationTest {
 
 	@Autowired
 	private CancelOrderUseCase cancelOrderUseCase;
-
-	@Autowired
-	private OrderIdempotencyStore orderIdempotencyStore;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -116,12 +113,19 @@ class CancelOrderUseCaseIntegrationTest {
 	@Autowired
 	private StockPersistenceTestSupport stockPersistence;
 
+	private FakePaymentGateway pg;
+
 	private static int uniqueSuffix = 0;
 
 	@DynamicPropertySource
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
 		TestcontainersSupport.registerRedis(registry);
+	}
+
+	@BeforeEach
+	void setUpPg() {
+		pg = FakePaymentGateway.delegatedFrom(paymentGatewayPort);
 	}
 
 	@AfterEach
@@ -132,24 +136,34 @@ class CancelOrderUseCaseIntegrationTest {
 		);
 	}
 
-	@DisplayName("결제된 주문을 취소하면 우리가 발급한 사건 키를 가진 환불이 보내지 않은 채 접수되고 응답에 금액 둘이 담긴다")
+	@DisplayName("결제된 주문을 취소하면 우리가 발급한 사건 키를 가진 환불을 접수한 뒤 바로 결제사로 보내 완료하고 응답에 금액 둘이 담긴다")
 	@Test
-	void cancel_whenPaidOrder_opensRefundAndAnswersAmounts() {
+	void cancel_whenPaidOrder_opensRefundSendsItAndAnswersAmounts() {
 		Fixture fixture = paidOrder();
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(
 			fixture.memberId(), fixture.orderId(), "cancel-key-1", List.of());
 
 		assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELED);
-		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.IN_PROGRESS);
+		assertThat(result.getRefundStatus()).isEqualTo(OrderCancelRefundStatus.SUCCEEDED);
 		assertThat(result.getRefundedAmount()).isEqualTo(UNIT_PRICE);
 		assertThat(result.getRemainingAmount()).isZero();
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		Refund refund = refundPersistence.findAll().get(0);
-		// 환불은 접수까지만 하고 결제사로 보내지 않는다.
-		assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+		assertThat(pg.cancelRequests()).singleElement().satisfies(request -> {
+			assertThat(request.pgIdempotencyKey()).isEqualTo(refund.getRefundKey() + "-0");
+			assertThat(request.amount()).isEqualTo(UNIT_PRICE);
+		});
+		assertThat(pg.cancelSources()).containsExactly(PgCallSource.MEMBER_REQUEST);
+		assertThat(pgCallLogPersistence.findAll()).singleElement().satisfies(callLog -> {
+			assertThat(callLog.getCallType()).isEqualTo(PgCallType.REFUND);
+			assertThat(callLog.getRefundId()).isEqualTo(refund.getId());
+			assertThat(callLog.getRespondedAt()).isNotNull();
+		});
+		assertThat(paymentPersistence.findById(fixture.paymentId()).orElseThrow().getRefundSucceededAmount())
+			.isEqualTo(UNIT_PRICE);
 		assertThat(refund.getRefundKey()).isNotBlank();
 		assertThat(refund.getRequester()).isEqualTo(RefundRequester.MEMBER);
 		assertThat(refund.getReason()).isEqualTo(RefundReason.ORDER_CANCELED);
@@ -176,7 +190,7 @@ class CancelOrderUseCaseIntegrationTest {
 		// 재고 복구가 한 번 더 타면 없는 재고가 생긴다. 재생 판정이 지키는 것이 바로 이 값이다.
 		assertThat(stockPersistence.findByProductId(fixture.productId()).orElseThrow().getQuantity())
 			.isEqualTo(1);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 
 	@DisplayName("취소로 종착한 주문에 새 요청 키로 다시 오면 거절되고 아무 상태도 바뀌지 않는다")
@@ -189,30 +203,36 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(fixture.memberId(), fixture.orderId(), "another-cancel-key", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(stockPersistence.findByProductId(fixture.productId()).orElseThrow().getQuantity())
 			.isEqualTo(1);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 
-	@DisplayName("한 회원의 두 주문에 같은 요청 키를 써도 각자 취소되고 결과가 섞이지 않는다")
+	@DisplayName("한 회원이 다른 주문의 환불에 묶인 취소 멱등 키로 취소하면 거절되고 그 주문은 바뀌지 않는다")
 	@Test
-	void cancel_whenSameKeyUsedOnTwoOrders_keepsThemIndependent() {
+	void cancel_whenSameKeyUsedOnTwoOrders_rejectsSecond() {
 		Fixture first = paidOrder();
 		Fixture second = paidOrderFor(first.memberId());
 
 		OrderCancelResult firstResult = cancelOrderUseCase.cancel(
 			first.memberId(), first.orderId(), "shared-cancel-key", List.of());
-		OrderCancelResult secondResult = cancelOrderUseCase.cancel(
-			second.memberId(), second.orderId(), "shared-cancel-key", List.of());
+
+		// 취소 멱등 키는 같은 회원 안에서 하나의 취소를 가리키므로, 다른 주문에 쓰면 새 취소로 받지 않는다.
+		assertThatThrownBy(() -> cancelOrderUseCase.cancel(
+			second.memberId(), second.orderId(), "shared-cancel-key", List.of()))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(firstResult.getOrderId()).isEqualTo(first.orderId());
-		assertThat(secondResult.getOrderId()).isEqualTo(second.orderId());
-		assertThat(refundPersistence.findAll()).hasSize(2);
+		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getOrderStatusById(first.orderId())).isEqualTo(OrderStatus.CANCELED);
-		assertThat(orderPersistence.getOrderStatusById(second.orderId())).isEqualTo(OrderStatus.CANCELED);
+		assertThat(orderPersistence.getOrderStatusById(second.orderId())).isEqualTo(OrderStatus.PAID);
+		assertThat(stockPersistence.findByProductId(second.productId()).orElseThrow().getQuantity())
+			.isZero();
 	}
 
 	@DisplayName("남의 주문 번호로는 취소할 수 없고 환불도 생기지 않는다")
@@ -231,9 +251,9 @@ class CancelOrderUseCaseIntegrationTest {
 		then(paymentGatewayPort).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("남의 결제 전 주문 번호로는 취소할 수 없고 그 주문이 있는지도, 취소 선점 자원도 드러나지 않는다")
+	@DisplayName("남의 결제 전 주문 번호로는 취소할 수 없고 그 주문이 있는지도 드러나지 않는다")
 	@Test
-	void cancel_whenInitOrderBelongsToAnotherMember_rejectsWithoutLeakingReservation() {
+	void cancel_whenInitOrderBelongsToAnotherMember_rejectsWithoutLeakingOrder() {
 		Member owner = memberPersistence.save(member("init-owner"));
 		Product product = productPersistence.save(product());
 		Order order = Order.create(owner.getId());
@@ -251,10 +271,6 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThat(refundPersistence.findAll()).isEmpty();
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
-		// 실패한 요청도 끝에서 선점을 풀어, 요청 전후로 같은 키를 다시 선점할 수 있다.
-		boolean reservedAgain = orderIdempotencyStore.reserveCancel(saved.getId(), idempotencyKey, Duration.ofSeconds(60));
-		assertThat(reservedAgain).isTrue();
-		orderIdempotencyStore.clearCancel(saved.getId(), idempotencyKey);
 	}
 
 	@DisplayName("결제 결과를 모르는 결제가 걸린 주문은 취소할 수 없고 환불도 생기지 않는다")
@@ -296,7 +312,7 @@ class CancelOrderUseCaseIntegrationTest {
 			RefundReason.ORDER_NOT_INIT.name(), List.of());
 
 		Payment payment = paymentPersistence.findById(fixture.paymentId()).orElseThrow();
-		Refund systemRefund = Refund.open(payment.getId(), "RF-system-" + uniqueSuffix,
+		Refund systemRefund = Refund.open(payment.getId(), null, "RF-%032d".formatted(++uniqueSuffix),
 			RefundRequester.SYSTEM, RefundReason.ORDER_NOT_INIT.name(), 1, RefundReason.ORDER_NOT_INIT);
 		refundPersistence.save(systemRefund);
 
@@ -317,7 +333,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-7", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(stockPersistence.findByProductId(product.getId()).orElseThrow().getQuantity()).isZero();
@@ -344,7 +360,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-inprogress", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(paymentPersistence.findById(savedPayment.getId()).orElseThrow().getStatus())
@@ -373,7 +389,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-closed", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(refundPersistence.findAll()).isEmpty();
@@ -402,7 +418,7 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), "cancel-key-unknown-init", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(refundPersistence.findAll()).isEmpty();
@@ -423,13 +439,13 @@ class CancelOrderUseCaseIntegrationTest {
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), idempotencyKey, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
-		// 첫 요청이 끝에서 선점을 풀어 두므로 두 번째 요청도 "처리 중"이 아니라 같은 거부를 받는다.
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
+		// 거부된 요청은 아무것도 남기지 않아 두 번째 요청도 같은 거부를 받는다.
 		assertThatThrownBy(() ->
 			cancelOrderUseCase.cancel(member.getId(), saved.getId(), idempotencyKey, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 
 		assertThat(orderPersistence.getOrderStatusById(saved.getId())).isEqualTo(OrderStatus.INIT);
 		assertThat(stockPersistence.findByProductId(product.getId()).orElseThrow().getQuantity()).isZero();
@@ -532,7 +548,7 @@ class CancelOrderUseCaseIntegrationTest {
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(1);
 		assertThat(stockPersistence.findByProductId(base.appleProductId()).orElseThrow().getQuantity()).isEqualTo(1);
-		then(paymentGatewayPort).shouldHaveNoInteractions();
+		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 
 	@DisplayName("품목 순서만 다른 재시도는 같은 요청으로 보아 앞 결과를 돌려준다")
@@ -561,9 +577,9 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThatThrownBy(() ->
 			cancel(base, "partial-key-8", List.of(new OrderCancelLine(base.pearItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isZero();
@@ -579,9 +595,9 @@ class CancelOrderUseCaseIntegrationTest {
 
 		assertThatThrownBy(() ->
 			cancel(base, "partial-key-9", List.of(new OrderCancelLine(base.pearItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		assertThat(refundPersistence.findAll()).hasSize(1);
 		assertThat(orderPersistence.getCancelledQuantity(base.pearItemId())).isZero();
@@ -593,14 +609,14 @@ class CancelOrderUseCaseIntegrationTest {
 		BaseOrder base = baseOrder(1);
 		// 취소 품목 내역을 남기기 전에 열린 환불이라 무엇을 취소했는지 알 수 없다.
 		Payment payment = paymentPersistence.findById(base.paymentId()).orElseThrow();
-		refundPersistence.save(Refund.open(payment.getId(), "RF-legacy-" + (++uniqueSuffix),
-			RefundRequester.MEMBER, "legacy-key", APPLE_UNIT_PRICE, RefundReason.ORDER_CANCELED));
+		refundPersistence.save(Refund.open(payment.getId(), base.memberId(),
+			"RF-%032d".formatted(++uniqueSuffix), RefundRequester.MEMBER, "legacy-key", APPLE_UNIT_PRICE, RefundReason.ORDER_CANCELED));
 
 		assertThatThrownBy(() ->
 			cancel(base, "legacy-key", List.of(new OrderCancelLine(base.appleItemId(), 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 
 		OrderCancelResult replayed = cancel(base, "legacy-key", List.of());
 
@@ -646,6 +662,7 @@ class CancelOrderUseCaseIntegrationTest {
 		payment.markInProgress("pg-payment-" + suffix, LocalDateTime.now());
 		payment.succeed(approvalOf(payment, UNIT_PRICE, "pg-tx-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
+		pg.registerPayment("pg-payment-" + suffix, UNIT_PRICE);
 
 		return new Fixture(memberId, savedOrder.getId(), savedPayment.getId(), product.getId());
 	}
@@ -693,6 +710,7 @@ class CancelOrderUseCaseIntegrationTest {
 		payment.markInProgress("pg-payment-base-" + suffix, LocalDateTime.now());
 		payment.succeed(approvalOf(payment, totalPrice, "pg-tx-base-" + suffix));
 		Payment savedPayment = paymentPersistence.save(payment);
+		pg.registerPayment("pg-payment-base-" + suffix, totalPrice);
 
 		return new BaseOrder(member.getId(), savedOrder.getId(), savedPayment.getId(),
 			apple.getId(), pear.getId(),

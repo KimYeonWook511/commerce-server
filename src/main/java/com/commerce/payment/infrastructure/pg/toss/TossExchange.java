@@ -17,6 +17,8 @@ record TossExchange(
 	String exceptionType
 ) {
 
+	private static final int TOO_MANY_REQUESTS = 429;
+
 	static TossExchange responded(int httpStatus, String body) {
 		PgErrorType errorType = httpStatus / 100 == 2 ? PgErrorType.NONE : PgErrorType.HTTP;
 		return new TossExchange(errorType, httpStatus, body, null);
@@ -28,5 +30,14 @@ record TossExchange(
 
 	boolean responded() {
 		return httpStatus != null;
+	}
+
+	boolean successful() {
+		return responded() && httpStatus / 100 == 2;
+	}
+
+	/** 서킷이 실패로 셀 답인가. 토스가 멈춘 신호인 연결 실패, 읽기 시간 초과, 429, 5xx다 */
+	boolean gatewayFault() {
+		return !responded() || httpStatus == TOO_MANY_REQUESTS || httpStatus >= 500;
 	}
 }

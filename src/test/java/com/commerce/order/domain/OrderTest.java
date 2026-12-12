@@ -231,7 +231,7 @@ class OrderTest {
 			.isInstanceOf(OrderException.class)
 			.satisfies(exception -> {
 				OrderException orderException = (OrderException) exception;
-				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 			});
 	}
 
@@ -247,7 +247,7 @@ class OrderTest {
 			.isInstanceOf(OrderException.class)
 			.satisfies(exception -> {
 				OrderException orderException = (OrderException) exception;
-				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED);
+				assertThat(orderException.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 			});
 	}
 

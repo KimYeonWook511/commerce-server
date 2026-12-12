@@ -73,6 +73,7 @@ class TossPaymentGatewayAdapterTest {
 	private static final Duration CONNECT_TIMEOUT = Duration.ofMillis(500);
 	private static final Duration READ_TIMEOUT = Duration.ofMillis(400);
 	private static final Duration BATCH_READ_TIMEOUT = Duration.ofMillis(150);
+	private static final Duration REFUND_BATCH_READ_TIMEOUT = Duration.ofMillis(800);
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -624,7 +625,7 @@ class TossPaymentGatewayAdapterTest {
 
 	private TossPaymentGatewayAdapter adapterFor(String baseUrl) {
 		TossProperties properties = new TossProperties(FAKE_SECRET_KEY, baseUrl,
-			new TossProperties.Timeout(CONNECT_TIMEOUT, READ_TIMEOUT, BATCH_READ_TIMEOUT));
+			new TossProperties.Timeout(CONNECT_TIMEOUT, READ_TIMEOUT, BATCH_READ_TIMEOUT, REFUND_BATCH_READ_TIMEOUT));
 		return new TossPaymentGatewayAdapter(new TossClient(properties), objectMapper);
 	}
 

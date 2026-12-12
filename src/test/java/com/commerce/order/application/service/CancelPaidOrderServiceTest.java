@@ -35,8 +35,6 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.RefundStatus;
-import com.commerce.payment.domain.exception.PaymentErrorCode;
-import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
@@ -101,7 +99,7 @@ class CancelPaidOrderServiceTest {
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(APPROVED_AMOUNT);
 	}
 
-	@DisplayName("같은 요청 키의 환불이 이미 있으면 앞 결과를 돌려주고 주문·재고·결제 어느 것도 건드리지 않는다")
+	@DisplayName("같은 취소 멱등 키의 환불이 이미 있으면 앞 결과를 돌려주고 주문·재고·결제 어느 것도 건드리지 않는다")
 	@Test
 	void cancelPaidOrder_whenRefundForSameKeyExists_returnsPreviousResultWithoutTouchingAnything() {
 		Order order = paidOrder();
@@ -118,10 +116,10 @@ class CancelPaidOrderServiceTest {
 		then(increaseStockService).shouldHaveNoInteractions();
 		then(orderRepository).should(never()).save(any());
 		then(refundRepository).should(never()).save(any());
-		then(paymentRepository).should(never()).save(any());
+		then(paymentRepository).should(never()).saveChecked(any());
 	}
 
-	@DisplayName("주문이 취소로 종착했어도 같은 요청 키의 환불이 있으면 앞 결과를 돌려준다")
+	@DisplayName("주문이 취소로 종착했어도 같은 취소 멱등 키의 환불이 있으면 앞 결과를 돌려준다")
 	@Test
 	void cancelPaidOrder_whenOrderAlreadyTerminalAndRefundForSameKeyExists_returnsPreviousResult() {
 		Order order = paidOrder();
@@ -136,22 +134,18 @@ class CancelPaidOrderServiceTest {
 		assertThat(result.order().getStatus()).isEqualTo(OrderStatus.CANCELED);
 	}
 
-	@DisplayName("주문이 취소로 종착한 뒤 다른 요청 키로 오면 취소 불가로 거부한다")
+	@DisplayName("주문이 취소로 종착한 뒤 다른 취소 멱등 키로 오면 취소할 수 없는 주문으로 거부한다")
 	@Test
 	void cancelPaidOrder_whenOrderAlreadyTerminalAndNoRefundForKey_throws() {
 		Order order = paidOrder();
 		ReflectionTestUtils.setField(order, "status", OrderStatus.CANCELED);
-		Payment payment = succeededPayment();
 		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
-		given(paymentRepository.findSucceededByMemberIdAndOrderId(MEMBER_ID, ORDER_ID))
-			.willReturn(Optional.of(payment));
-		given(refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			payment.getId(), RefundRequester.MEMBER, "another-key")).willReturn(Optional.empty());
+		given(refundRepository.findMemberRefund(MEMBER_ID, "another-key")).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, "another-key", List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 		then(refundRepository).should(never()).save(any());
 	}
 
@@ -172,7 +166,7 @@ class CancelPaidOrderServiceTest {
 
 		// 재고 행 락을 쥐는 시간을 줄이려고 이 묶음의 맨 뒤에 둔다.
 		InOrder inOrder = Mockito.inOrder(refundRepository, increaseStockService, orderRepository);
-		inOrder.verify(refundRepository).findByPaymentIdAndRequesterAndIdempotencyKey(any(), any(), any());
+		inOrder.verify(refundRepository).findMemberRefund(MEMBER_ID, IDEMPOTENCY_KEY);
 		inOrder.verify(increaseStockService).increase(2L, 3);
 		inOrder.verify(increaseStockService).increase(5L, 2);
 		inOrder.verify(orderRepository).save(order);
@@ -199,10 +193,10 @@ class CancelPaidOrderServiceTest {
 		assertThatThrownBy(() -> cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 	}
 
-	@DisplayName("결제완료가 아닌 주문은 승인 결과를 모르는 결제가 걸려 있어도 취소 가능 판정에서 먼저 거부된다")
+	@DisplayName("결제완료가 아닌 주문은 승인 결과를 모르는 결제를 보기 전에 취소할 수 없는 주문으로 거부된다")
 	@Test
 	void cancelPaidOrder_whenNotPaidAndUnknownPaymentExists_rejectsBeforeCheckingUnknownPayment() {
 		Order order = Order.create(MEMBER_ID);
@@ -212,8 +206,7 @@ class CancelPaidOrderServiceTest {
 		assertThatThrownBy(() -> cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_CANCEL_NOT_ALLOWED));
-		// 결제 전 주문에는 "결제 확인 중" 안내가 실현될 길이 없다 — 그 검사에 닿기도 전에 거부된다.
+				.isEqualTo(OrderErrorCode.ORDER_NOT_CANCELLABLE));
 		then(paymentRepository).should(never()).existsUnknownByOrderId(any());
 	}
 
@@ -292,7 +285,7 @@ class CancelPaidOrderServiceTest {
 		then(increaseStockService).shouldHaveNoMoreInteractions();
 	}
 
-	@DisplayName("같은 요청 키에 앞서 취소한 것과 다른 품목 목록이 실려 오면 거부한다")
+	@DisplayName("같은 취소 멱등 키에 앞서 취소한 것과 다른 품목 목록이 실려 오면 거부한다")
 	@Test
 	void cancelPaidOrder_whenSameKeyCarriesDifferentItems_throws() {
 		Order order = paidOrder();
@@ -301,26 +294,46 @@ class CancelPaidOrderServiceTest {
 
 		assertThatThrownBy(() -> cancelPaidOrderService.cancelPaidOrder(
 			MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of(new OrderCancelLine(ORDER_ITEM_ID, 1))))
-			.isInstanceOf(PaymentException.class)
-			.satisfies(ex -> assertThat(((PaymentException) ex).getErrorCode())
-				.isEqualTo(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
 		then(increaseStockService).shouldHaveNoInteractions();
 		then(refundRepository).should(never()).save(any());
+	}
+
+	@DisplayName("같은 회원의 다른 주문 환불에 묶인 취소 멱등 키로 오면 주문 상태를 보기 전에 거부한다")
+	@Test
+	void cancelPaidOrder_whenKeyBoundToAnotherOrdersRefund_throwsBeforeCheckingOrder() {
+		Order order = paidOrder();
+		Payment anotherOrdersPayment = Payment.start(
+			ORDER_ID + 1, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-2", "idem-2", APPROVED_AMOUNT);
+		ReflectionTestUtils.setField(anotherOrdersPayment, "id", 8L);
+		Refund boundRefund = Refund.open(8L, MEMBER_ID, "RF-%032d".formatted(2), RefundRequester.MEMBER,
+			IDEMPOTENCY_KEY, APPROVED_AMOUNT, RefundReason.ORDER_CANCELED);
+		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
+		given(refundRepository.findMemberRefund(MEMBER_ID, IDEMPOTENCY_KEY)).willReturn(Optional.of(boundRefund));
+		given(paymentRepository.findById(8L)).willReturn(Optional.of(anotherOrdersPayment));
+
+		assertThatThrownBy(() -> cancelPaidOrderService.cancelPaidOrder(MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of()))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.CANCEL_IDEMPOTENCY_KEY_CONFLICT));
+		then(paymentRepository).should(never()).existsUnknownByOrderId(any());
+		then(refundRepository).should(never()).save(any());
+		then(increaseStockService).shouldHaveNoInteractions();
 	}
 
 	// ── 헬퍼 ──
 
 	private void givenExistingRefund(Order order, Payment payment) {
-		Refund existing = Refund.open(payment.getId(), "RF-existing", RefundRequester.MEMBER,
+		Refund existing = Refund.open(payment.getId(), MEMBER_ID, "RF-%032d".formatted(1), RefundRequester.MEMBER,
 			IDEMPOTENCY_KEY, APPROVED_AMOUNT, RefundReason.ORDER_CANCELED);
 		ReflectionTestUtils.setField(existing, "id", SAVED_REFUND_ID);
 		ReflectionTestUtils.setField(payment, "refundOpenedAmount", APPROVED_AMOUNT);
 
 		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
-		given(paymentRepository.findSucceededByMemberIdAndOrderId(MEMBER_ID, ORDER_ID))
-			.willReturn(Optional.of(payment));
-		given(refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			payment.getId(), RefundRequester.MEMBER, IDEMPOTENCY_KEY)).willReturn(Optional.of(existing));
+		given(refundRepository.findMemberRefund(MEMBER_ID, IDEMPOTENCY_KEY)).willReturn(Optional.of(existing));
+		given(paymentRepository.findById(payment.getId())).willReturn(Optional.of(payment));
 	}
 
 	private void givenCancelable(Order order, Payment payment) {
@@ -328,8 +341,7 @@ class CancelPaidOrderServiceTest {
 		given(paymentRepository.existsUnknownByOrderId(ORDER_ID)).willReturn(false);
 		given(paymentRepository.findSucceededByMemberIdAndOrderId(MEMBER_ID, ORDER_ID))
 			.willReturn(Optional.of(payment));
-		given(refundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			payment.getId(), RefundRequester.MEMBER, IDEMPOTENCY_KEY)).willReturn(Optional.empty());
+		given(refundRepository.findMemberRefund(MEMBER_ID, IDEMPOTENCY_KEY)).willReturn(Optional.empty());
 		// 취소 품목 내역이 환불 식별자를 적으므로 저장된 환불은 식별자를 들고 돌아온다.
 		given(refundRepository.save(any())).willAnswer(invocation -> {
 			Refund saved = invocation.getArgument(0);

@@ -1,7 +1,8 @@
 # 주문 취소 요청은 멱등키를 헤더로 받고 동시 도착은 선점 층이 받는다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-03
+- 대체 설명: 주문 취소의 동시 도착을 Redis 선점 대신 유일 제약과 다시 판정으로 받는다.
 
 ## Context
 

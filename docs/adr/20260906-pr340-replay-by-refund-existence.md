@@ -1,7 +1,8 @@
 # 같은 키 재요청의 재생 판정을 환불 존재 여부로 하고 트랜잭션 안에서 한다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-key-unique](20261212-pr454-member-cancel-key-unique.md)
 - Date: 2026-09-06
+- 대체 설명: 재생 판정의 기준을 그 회원·취소 멱등 키의 환불이 있는가로 바꿨다.
 
 ## Context
 

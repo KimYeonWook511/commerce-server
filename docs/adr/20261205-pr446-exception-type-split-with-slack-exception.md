@@ -1,7 +1,8 @@
 # 전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정하고, Slack 전송 실패만 기준 밖에서 전용 타입으로 던진다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-order-cancel-contention-redecide](20261212-pr454-order-cancel-contention-redecide.md)
 - Date: 2026-12-05
+- 대체 설명: 환불 요청 멱등키의 유일 제약 예외가 `RuntimeException`을 직접 상속한다.
 
 ## Context
 

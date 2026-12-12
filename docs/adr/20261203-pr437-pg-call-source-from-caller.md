@@ -1,7 +1,8 @@
 # 결제사 호출의 출처는 부른 쪽이 넘기고, 회원 요청에서 부른 호출만 서킷을 거친다
 
-- Status: accepted
+- Status: superseded by [20261212-pr454-member-cancel-sends-after-commit](20261212-pr454-member-cancel-sends-after-commit.md)
 - Date: 2026-12-03
+- 대체 설명: 회원 취소 흐름의 토스 취소도 승인 서킷을 함께 쓴다.
 
 ## Context
 

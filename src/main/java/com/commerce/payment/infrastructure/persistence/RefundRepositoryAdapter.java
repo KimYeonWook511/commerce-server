@@ -16,6 +16,7 @@ import com.commerce.payment.domain.exception.DuplicateRefundRequestException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.RefundRepository;
+import com.commerce.payment.domain.repository.RefundTarget;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +26,9 @@ public class RefundRepositoryAdapter implements RefundRepository {
 
 	/** 결제·요청자·요청 키 셋으로 걸린 유일 제약. 같은 요청이 두 번 들어온 것을 이 이름으로 가른다. */
 	private static final String UK_REFUND_PAYMENT_IDEMPOTENCY = "uk_refund_payment_idempotency";
+
+	/** 회원·요청 키로 걸린 유일 제약. 같은 회원이 다른 결제에 같은 키를 쓴 것도 이 이름으로 가른다. */
+	private static final String UK_REFUND_MEMBER_IDEMPOTENCY = "uk_refund_member_idempotency";
 
 	private final JpaRefundRepository jpaRefundRepository;
 
@@ -41,7 +45,7 @@ public class RefundRepositoryAdapter implements RefundRepository {
 		try {
 			return jpaRefundRepository.saveAndFlush(refund);
 		} catch (DataIntegrityViolationException ex) {
-			if (violates(ex, UK_REFUND_PAYMENT_IDEMPOTENCY)) {
+			if (violates(ex, UK_REFUND_PAYMENT_IDEMPOTENCY) || violates(ex, UK_REFUND_MEMBER_IDEMPOTENCY)) {
 				throw new DuplicateRefundRequestException();
 			}
 			throw ex;
@@ -73,13 +77,8 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	}
 
 	@Override
-	public Optional<Refund> findByPaymentIdAndRequesterAndIdempotencyKey(
-		Long paymentId,
-		RefundRequester requester,
-		String idempotencyKey
-	) {
-		return jpaRefundRepository.findByPaymentIdAndRequesterAndIdempotencyKey(
-			paymentId, requester, idempotencyKey);
+	public Optional<Refund> findMemberRefund(Long memberId, String idempotencyKey) {
+		return jpaRefundRepository.findByMemberIdAndIdempotencyKey(memberId, idempotencyKey);
 	}
 
 	@Override
@@ -88,11 +87,44 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	}
 
 	@Override
-	public List<Refund> findNotifyTargets(
-		LocalDateTime createdBefore,
-		LocalDateTime notifiedBefore,
-		Pageable pageable
+	public List<Refund> findNotifyTargets(LocalDateTime notifiedBefore, Pageable pageable) {
+		return jpaRefundRepository.findNotifyTargets(notifiedBefore, pageable);
+	}
+
+	@Override
+	public List<RefundTarget> findDispatchTargets(
+		LocalDateTime openedBefore,
+		LocalDateTime sendStopOpenedAtOrBefore
 	) {
-		return jpaRefundRepository.findNotifyTargets(createdBefore, notifiedBefore, pageable);
+		return jpaRefundRepository.findDispatchTargets(openedBefore, sendStopOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findUnknownReconcileTargets(
+		int minReconcileCount,
+		int maxReconcileCount,
+		LocalDateTime reconciledBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	) {
+		return jpaRefundRepository.findUnknownReconcileTargets(
+			minReconcileCount, maxReconcileCount, reconciledBefore, handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findInProgressReconcileTargets(
+		LocalDateTime requestedBefore,
+		LocalDateTime handOverOpenedAtOrBefore
+	) {
+		return jpaRefundRepository.findInProgressReconcileTargets(requestedBefore, handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore) {
+		return jpaRefundRepository.findHandOverTargets(handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore) {
+		return jpaRefundRepository.findRecheckTargets(basedBefore);
 	}
 }
