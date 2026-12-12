@@ -19,10 +19,10 @@ payment/application/
 │   └── ReconcilePaymentUseCase         # skip은 이 안의 private 메서드로
 ├── service/        # tx 단위작업. @Transactional. 충돌은 잡지 않고 전파
 │   ├── PaymentService                  # 결제 안에서 끝나는 전이
-│   ├── RefundService                   # 접수된 환불 하나를 고친다. 결제를 갱신하지 않는다
+│   ├── RefundService                   # 접수된 환불 하나를 고친다. 결제사 취소로 완료할 때만 결제도 고친다
 │   └── PaymentApprovalService          # complete: order와 payment를 한 tx로
 ├── support/        # 한 도메인 안 여러 usecase가 함께 쓰는 헬퍼. tx 없음
-│   └── ContentionRetry                 # 경합에 지면 판정부터 다시 한다
+│   └── PaymentContention               # 결제 요청이 경합에 졌는지 가른다
 ├── port/           # 외부 시스템 인터페이스(outbound)
 ├── dto/            # 입력 command와 result
 └── config/         # 설정값을 읽어 도메인 정책을 빈으로 등록
@@ -58,7 +58,7 @@ payment/application/
 `policy/` 같은 별도 레이어를 만들지 않는다.
 
 - **skip**(충돌이면 조용히 넘어간다)은 그것을 쓰는 흐름 하나에만 의미가 있다. 그 클래스 안의 private 메서드로 둔다(예: 결제 대사가 "집었다" 기록의 충돌을 흡수하고 이번 주기에서 물러나는 자리). 흐름 옆에 맥락이 남고 클래스·빈·주입이 늘지 않는다. 여러 Service가 같은 skip을 쓰게 되면 그때 별도 클래스로 뺀다.
-- **retry**(충돌이면 다시 시도한다)도 같은 기준이다. 한 곳에서만 쓰면 그 클래스의 private 메서드로, 한 도메인 안 여러 usecase가 함께 쓰면 그 도메인의 `application/support/` 헬퍼로(`payment/application/support/ContentionRetry`), 여러 도메인이 함께 쓰면 `common/`에 헬퍼로 뺀다. retry는 트랜잭션 밖의 usecase에서 불러야 매번 새 트랜잭션으로 행을 새로 읽는다. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 프록시가 적용된다. 공용 retry 헬퍼는 tx 단위작업이 아니므로 `Service`를 붙이지 않고 메커니즘 이름으로 짓는다.
+- **retry**(충돌이면 다시 시도한다)도 같은 기준이다. 한 곳에서만 쓰면 그 클래스의 private 메서드로, 한 도메인 안 여러 usecase가 함께 쓰면 그 도메인의 `application/support/` 헬퍼로, 여러 도메인이 함께 쓰면 `common/`에 헬퍼로 뺀다(`common/retry/ContentionRetry`). retry는 트랜잭션 밖의 usecase에서 불러야 매번 새 트랜잭션으로 행을 새로 읽는다. retry 루프가 부르는 tx 단위작업은 별도 빈이어야 프록시가 적용된다. 공용 retry 헬퍼는 tx 단위작업이 아니므로 `Service`를 붙이지 않고 메커니즘 이름으로 짓는다.
 
 `usecase → service` 호출은 늘 다른 빈을 부르므로 프록시가 적용된다. skip을 담은 private 메서드가 부르는 Service도 별도 빈이다.
 
@@ -227,6 +227,7 @@ infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 
 | `@Scheduled`는 presentation에, `@KafkaListener`는 `presentation/consumer/`에만 둔다 | ArchUnit `scheduledOnlyInPresentation`, `kafkaListenerOnlyInConsumer` |
 | application은 기술 클라이언트와 PG 경계 타입을 직접 참조하지 않는다 | ArchUnit `applicationDoesNotDependOnTechClients`, `applicationAndPresentationDoNotDependOnPgBoundary` |
 | 환불은 결제 도메인 안에서만 만든다 | ArchUnit `refundIsOpenedOnlyInsidePaymentDomain` |
+| 환불을 결제사 취소로 완료하는 전이(`Refund.confirmPgCancel`)는 결제 엔티티만 부른다 | ArchUnit `refundPgCancelIsConfirmedOnlyByPayment` |
 | `usecase/`의 클래스는 `…UseCase`, `service/`의 클래스는 `…Service`로 끝난다 | ArchUnit `usecaseClassesShouldEndWithUseCase`, `serviceClassesShouldEndWithService` |
 | Controller는 충돌 예외를 잡지 않는다 | ArchUnit `controllersDoNotCatchConflictExceptions` |
 | common은 어떤 도메인에도 의존하지 않는다 | ArchUnit `commonIsLeaf` |

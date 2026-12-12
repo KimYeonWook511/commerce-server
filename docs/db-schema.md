@@ -18,6 +18,7 @@
 - **결제 환불 금액 분할**: `V15__split_payment_refund_amounts.sql` 으로 `tbl_payment.total_refunded_amount` 를 `refund_opened_amount` 로 옮기고 `refund_succeeded_amount INT NOT NULL DEFAULT 0` 을 신설한 뒤, 결제마다 그 결제에서 성공한 환불 금액의 합으로 채웠다 (2026-09-03). 옛 이름 하나에 "돌려주기로 했는데 아직 안 나간 돈"과 "실제로 돌아간 돈"이 섞여 있어 결제사에 남은 잔액을 물을 수단이 없었다.
 - **부분취소 도입**: `V16__add_order_item_cancellation.sql` 으로 `tbl_order_item.cancelled_quantity INT NOT NULL DEFAULT 0` 컬럼과 `tbl_order_item_cancellation` 테이블을 신설했다 (2026-09-05, → PR#340). 되메움은 하지 않는다 — 이 작업 이전에 전액취소된 주문의 행도 취소수량 0으로 남는다. 그 주문은 이미 취소 상태라 새 취소 경로가 닿지 않는다.
 - **결제사를 토스페이먼츠로 전환**: `V18__switch_payment_to_tosspayments.sql` 으로 네이버페이 결제와 그 환불·호출 기록을 상태와 상관없이 지우고, `tbl_payment` 컬럼을 토스 결제에 맞췄다 (2026-12-03, → PR#437). 운영 데이터가 없는 개발 단계라 네이버페이 행은 모두 테스트 데이터였고, 지운 행은 되살릴 수 없다. 지운 enum 값이 남은 행이 있으면 마이그레이션이 실패하도록 끝에서 센다 — `n = 0` CHECK 제약을 건 임시 테이블에 개수를 넣는다.
+- **환불을 결제사로 보내기**: `V19__add_refund_member_key_and_pg_cancel_columns.sql` 으로 `tbl_refund` 에 `member_id`·`pending_answer`·`completion_notify_at`·`pg_duplicate_cancel`·`pg_duplicate_detail` 컬럼과 `uk_refund_member_idempotency` 를, `tbl_order_item_cancellation` 에 `items_selected` 를 더했다 (2026-12-11). 운영 DB에 환불·취소 내역 행이 없어 기존 행을 채우지 않는다. `review_code` 의 enum 값도 바뀌었지만 문자열 컬럼이라 DDL은 그대로다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -162,6 +163,7 @@ COLUMNS:
 - `order_item_id (FK -> tbl_order_item.id)`
 - `refund_id`
 - `quantity`
+- `items_selected BOOLEAN NOT NULL DEFAULT TRUE` — 그 취소 요청이 품목을 골랐는지. 같은 취소 멱등 키로 다시 온 요청을 대조할 때 품목을 고르지 않은 요청과 남은 품목을 모두 고른 요청을 가른다. 한 환불의 줄은 모두 같은 값이다. 기본값은 로컬·테스트 DB에 남은 행을 위한 것이고 애플리케이션은 늘 값을 넣는다 (V19)
 - `created_at`
 - `updated_at`
 
@@ -172,7 +174,7 @@ INDEX:
 비고:
 - **소속은 order aggregate다.** 주문 품목의 자식이며 환불을 루트 식별자로만 가리킨다. 환불 쪽에 두면 그 행이 주문 품목 식별자를 갖는데, 그것은 루트가 아니라 order aggregate 내부 엔티티의 식별자라 cross-aggregate 참조 결정(→ PR#166)과 어긋난다.
 - `refund_id` 에 FK 제약을 두지 않는다 (cross-aggregate). `order_item_id` 는 same-aggregate 라 FK 를 건다.
-- 유일 제약은 환불 하나 안에서 품목당 한 줄을 강제한다. 한 요청에 같은 품목이 여러 줄로 오는 것은 요청 경계가 거부하므로, 이 제약은 그 거부가 빠졌을 때의 안전망이다.
+- 유일 제약은 환불 하나 안에서 품목당 한 줄을 강제한다. 한 요청에 같은 품목이 여러 줄로 오는 것은 주문이 취소 줄을 검사할 때 거부하므로, 이 제약은 그 거부가 빠졌을 때의 안전망이다.
 
 ### `tbl_cart_item`
 
@@ -248,51 +250,55 @@ INDEX:
 COLUMNS:
 - `id (PK)`
 - `payment_id BIGINT NOT NULL` — 소속 Payment PK 값. FK 제약 없음 (경계를 넘는 참조)
-- `refund_key VARCHAR(40) NOT NULL` — 환불 사건 키. 시도 번호를 붙여 결제사에 거래 키로 보내고, 이력에서는 이 값을 접두어로 우리 환불을 찾는다. 파생값이 결제사 한도(64자)를 넘지 못하게 컬럼을 40자로 좁혔다
-- `idempotency_key VARCHAR(64) NOT NULL` — 환불 요청 멱등키. 회원 환불은 밖에서 받은 값을, 시스템이 만드는 환불은 `reason` 값을 담는다 (비우면 유일 검사에서 빠져 DB가 중복을 못 막는다)
+- `member_id BIGINT NULL` — 회원 취소 환불의 회원 번호. 취소 멱등 키를 같은 회원 안에서 하나로 묶는 범위다. 시스템 환불은 비운다 (V19)
+- `refund_key VARCHAR(40) NOT NULL` — 환불 사건 키. `RF-` + 32자로 모두 길이가 같다. 시도 번호를 붙여 결제사 호출 멱등키를 만들고, 결제사 취소 내역에서는 취소 사유 맨 앞의 이 값으로 이 환불의 취소를 가른다. 길이가 같아 한 환불 키가 다른 환불 키의 앞부분이 되지 않는다. 파생값이 결제사 한도(64자)를 넘지 못하게 컬럼을 40자로 좁혔다
+- `idempotency_key VARCHAR(64) NOT NULL` — 환불 요청 멱등키. 회원 환불은 밖에서 받은 취소 멱등 키를, 시스템이 만드는 환불은 `reason` 값을 담는다 (비우면 유일 검사에서 빠져 DB가 중복을 못 막는다)
 - `requester VARCHAR(20) NOT NULL` — enum. `MEMBER` / `SYSTEM`. 유일 제약에 들어가는 enum 이라 예외적으로 길이를 명시한다
 - `amount INT NOT NULL` — 이번 환불 금액
 - `reason VARCHAR NOT NULL` — enum. `ORDER_CANCELED` / `AMOUNT_MISMATCH` / `METHOD_NOT_ALLOWED` / `ATTEMPT_NOT_PENDING` / `ORDER_NOT_INIT`
-- `pg_idempotency_key VARCHAR(64) NOT NULL` — 결제사 호출 멱등키. 사건 키에 시도 번호를 붙여 파생한다
-- `status VARCHAR NOT NULL` — enum. `READY` / `IN_PROGRESS` / `UNKNOWN` / `SUCCEEDED` / `MANUAL_REVIEW`
-- `pg_transaction_id VARCHAR(64) NULL` — 결제사 거래 번호. 정산 대조·문의 조사용
-- `review_code VARCHAR NULL` — enum. 왜 자동으로 더 진행하지 못하게 됐나. 채워졌다는 것이 곧 `MANUAL_REVIEW` 다
-- `review_detail VARCHAR(255) NULL`
-- `last_requested_at DATETIME(6) NULL` — 결제사를 부른 시각
-- `last_reconcile_at DATETIME(6) NULL` — 마지막으로 대사가 집은 시각
-- `last_notify_at DATETIME(6) NULL` — 마지막으로 운영자에게 알린 시각
-- `attempt_seq INT NOT NULL DEFAULT 0` — 시도 번호. 0 이면 한 번도 부르지 않은 건
-- `reconcile_count INT NOT NULL DEFAULT 0` — 대사가 이 건을 몇 번 집었나
+- `pg_idempotency_key VARCHAR(64) NOT NULL` — 결제사 호출 멱등키. `<refund_key>-<attempt_seq>` 다
+- `status VARCHAR NOT NULL` — enum. `READY` / `IN_PROGRESS` / `UNKNOWN` / `SUCCEEDED` / `MANUAL_REVIEW`. 사람이 처리하는 환불인지는 이 값만 말한다
+- `pg_transaction_id VARCHAR(64) NULL` — 이 환불의 결제사 취소의 거래 키. 결제사 취소로 완료할 때 채우며, 두 번 취소됐으면 먼저 성립한 것이다
+- `pg_duplicate_cancel BOOLEAN NOT NULL DEFAULT FALSE` — 이 환불의 결제사 취소가 둘 이상이었나. 운영자가 구매자에게서 한 번 몫을 돌려받아야 한다 (V19)
+- `pg_duplicate_detail VARCHAR(500) NULL` — 그때의 모든 거래 키 (V19)
+- `review_code VARCHAR NULL` — enum. `CANCEL_DEADLINE_EXPIRED` / `CANCEL_NOT_ALLOWED` / `PG_REFUND_REJECTED` / `PG_CANCEL_AMOUNT_MISMATCH` / `UNSETTLED_TOO_LONG` / `REFUNDABLE_AMOUNT_EXCEEDED`. 사람이 처리로 간 까닭의 이력이라 결제사 취소로 완료돼도 지우지 않는다
+- `review_detail VARCHAR(255) NULL` — 결제사 취소 답으로 사람이 처리로 갔을 때 그 결제사 코드. 기록용이며 분기에 쓰지 않는다
+- `pending_answer VARCHAR(255) NULL` — enum. `NO_ANSWER` / `IN_FLIGHT` / `REJECTED` / `CLAIMED_CANCELED` / `ANSWER_MISMATCH`. `UNKNOWN`이 된 까닭인 결제사 답의 뜻이고 `UNKNOWN`인 동안만 있다. 다음 차례에 같은 키로 보낼지, 새 키로 보낼지, 사람이 처리로 넘길지를 이 값으로 가른다 (V19)
+- `last_requested_at DATETIME(6) NULL` — 결제사 취소를 마지막으로 보낸 시각. 보낸 적이 없으면 NULL 이다
+- `last_reconcile_at DATETIME(6) NULL` — 마지막으로 환불 대사나 넘긴 뒤 조회가 집은 시각
+- `last_notify_at DATETIME(6) NULL` — 마지막으로 운영자에게 사람이 처리 알림을 보낸 시각
+- `completion_notify_at DATETIME(6) NULL` — 완료 알림을 보낸 시각. 보내는 데 성공한 뒤 채운다 (V19)
+- `attempt_seq INT NOT NULL DEFAULT 0` — 시도 번호. 이 환불로 결제사에 새 멱등키를 낸 횟수이며, 같은 키로 다시 보내면 오르지 않는다
+- `reconcile_count INT NOT NULL DEFAULT 0` — 환불 대사나 넘긴 뒤 조회가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓴다
 - `created_at DATETIME(6) NOT NULL`
 - `updated_at DATETIME(6) NOT NULL`
 - `version BIGINT NOT NULL` — `@Version` 낙관적 락
 
-환불은 `READY`로 접수만 하고 결제사로 보내지 않는다. 결제사 호출에 쓰는 컬럼(`pg_idempotency_key`, `pg_transaction_id`, `last_requested_at`, `attempt_seq`, `last_reconcile_at`, `reconcile_count`)은 접수할 때 처음 값으로 채우기만 하고, 환불을 보내는 코드를 다시 만들 때 쓰임을 다시 정한다.
-
 INDEX:
 - `uk_refund_refund_key (refund_key) UNIQUE` — 환불 사건 키 유일 보장
-- `uk_refund_payment_idempotency (payment_id, requester, idempotency_key) UNIQUE` — 같은 환불 요청이 두 번 오는 것을 차단. 유일 범위를 그 결제에 딸린 환불로 두고, `requester` 가 들어가 회원 값과 시스템 값이 다른 공간에 놓인다
+- `uk_refund_payment_idempotency (payment_id, requester, idempotency_key) UNIQUE` — 한 결제에 같은 요청자·요청 키의 환불이 둘 생기는 것을 차단. 회원 번호가 없는 시스템 환불의 중복은 이 제약만 막는다
+- `uk_refund_member_idempotency (member_id, idempotency_key) UNIQUE` — 같은 회원 안에서 취소 멱등 키 하나가 두 환불에 묶이는 것을 차단. `member_id` 가 NULL 인 시스템 환불은 MySQL이 겹친다고 보지 않아 이 제약에서 빠진다 (V19)
 - `uk_refund_pg_idempotency_key (pg_idempotency_key) UNIQUE` — 두 환불이 같은 결제사 호출 멱등키를 갖는 것을 차단. 겹치는 것은 시도 번호를 안 올린 코드 버그일 때뿐이라, 그 버그를 드러내려고 둔다
 - `idx_refund_payment (payment_id)` — 결제별 환불 조회
-- `idx_refund_status_reconcile (status, reconcile_count, last_reconcile_at)` — 발송·회수·통지 대상 조회. `tbl_payment` 와 같은 구성
+- `idx_refund_status_reconcile (status, reconcile_count, last_reconcile_at)` — 발송 배치·환불 대사·1시간 넘기기·넘긴 뒤 조회·환불 통지의 대상 조회. 모두 `status` 로 시작하는 조건을 쓴다
 
 비고:
 - **환불도 자기 낙관 락을 갖는다.** 환불을 *만드는* 것은 결제 행의 버전이 막고(그때만 한도가 바뀐다), 환불 하나를 *고치는* 것은 이 버전이 막는다
-- **FK**: `payment_id` 는 FK 제약 없음. 환불이 독립 aggregate 가 되면서 이 참조가 경계를 넘게 됐고, 이 저장소는 경계를 넘는 외래 키를 두지 않는다
-- 유일 제약이 셋인 것은 세 값의 책임이 달라서다 — 사건을 가리키고, 같은 요청이 두 번 오는 것을 막고, 한 번의 호출이 중복 전송되는 것을 결제사가 막게 한다
+- **FK**: `payment_id`, `member_id` 는 FK 제약 없음. 환불이 독립 aggregate 가 되면서 이 참조가 경계를 넘게 됐고, 이 저장소는 경계를 넘는 외래 키를 두지 않는다
+- 유일 제약이 넷인 것은 값의 책임이 달라서다 — 사건을 가리키고, 같은 요청이 두 번 오는 것을 결제 안에서(시스템 환불)와 회원 안에서(회원 취소) 막고, 한 번의 호출이 중복 전송되는 것을 결제사가 막게 한다. 두 요청 키 제약의 위반은 adapter가 같은 도메인 예외로 바꾼다
 - **`EXPIRED` 가 없다** — 환불은 포기할 수 없어 "안 부른 채 끝남"이라는 종착이 없다
 - 결제사를 거치지 않는 환불(카드 해지·취소 기한 만료 등 사람이 처리하는 경로)과 처리한 관리자 식별자는 이번 범위 밖이라 컬럼을 두지 않았다
 
 ### `tbl_pg_call_log` (신설 — V12)
 
-결제사를 부른 사실을 쌓는다. 지금은 승인 호출만 담고, 결제 키 조회는 담지 않는다. 판정에 쓰지 않고 문의·조사 때 근거로 본다 (→ PR#305).
+결제사를 부른 사실을 쌓는다. 승인 호출과 환불 취소 호출을 담고, 결제 키 조회는 담지 않는다. 판정에 쓰지 않고 문의·조사 때 근거로 본다 (→ PR#305).
 
 COLUMNS:
 - `id (PK)`
 - `payment_id BIGINT NOT NULL` — 환불 호출도 결제에 딸리므로 항상 채운다
 - `refund_id BIGINT NULL` — 환불 호출일 때만 채운다
 - `call_type VARCHAR NOT NULL` — enum. `APPROVE` / `REFUND`
-- `pg_idempotency_key VARCHAR(64) NOT NULL` — 그때 결제사에 실제로 보낸 멱등키. 승인은 결제 번호 그대로다
+- `pg_idempotency_key VARCHAR(64) NOT NULL` — 그때 결제사에 실제로 보낸 멱등키. 승인은 결제 번호 그대로, 환불 취소는 그 환불의 `pg_idempotency_key` 다
 - `requested_at DATETIME(6) NOT NULL` — 부른 시각. 행을 만들 때 채우고 이후 바뀌지 않는다
 - `responded_at DATETIME(6) NULL` — 응답을 받은 시각
 - `error_type VARCHAR NULL` — enum. `CONNECT` / `TIMEOUT` / `HTTP` / `PARSE` / `NONE`. 응답 원본으로 역산할 수 없어 따로 담는다
