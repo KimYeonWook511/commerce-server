@@ -209,11 +209,11 @@
 | `cancelStatus` | `DONE` |
 | `canceledAt` | 초 단위, `+09:00` |
 | `receiptKey` | 없다 |
-| 그 밖의 칸 | `cardDiscountAmount`, `easyPayDiscountAmount`, `taxExemptionAmount`, `taxFreeAmount`, `transferDiscountAmount` |
+| 그 밖의 칸 | 위 칸 말고 취소 항목에 더 있던 칸은 `cardDiscountAmount`, `easyPayDiscountAmount`, `taxExemptionAmount`, `taxFreeAmount`, `transferDiscountAmount`다 |
 
 ### 오류로 거절된 취소를 같은 멱등키로 다시 보낸다
 
-5차. 카드 1건(1,000원)에 300원씩 보냈다. 오류는 `TossPayments-Test-Code` 헤더로 만들었고, 다시 보낼 때는 헤더를 뺐다. '때'는 그 멱등키의 첫 거절부터다.
+5차. 카드 1건(1,000원)에 300원씩 보냈다. 오류는 `TossPayments-Test-Code` 헤더로 만들었고, 다시 보낼 때는 헤더를 뺐다. '때' 칸은 그 멱등키가 처음 거절된 때부터 잰 시간이다.
 
 | 순서 | 한 것 | 때 | 응답 | 그 뒤 남은 금액 |
 | --- | --- | --- | --- | --- |
@@ -226,7 +226,7 @@
 | 7 | K6·K7, 헤더 없이 | 5분 21~24초 | ❌ 500·403, 처음과 같은 응답 | 700원 |
 | 8 | 새 멱등키로 남은 700원 | | ✅ 200 `PARTIAL_CANCELED` | 0원 |
 
-헤더 없이 보낸 2·4·6·7도 처음 오류가 그대로 돌아왔고, 매번 이어서 조회한 `cancels[]`에 K6·K7의 취소는 없었다. 헤더로 만든 응답은 결제사가 실제로 장애가 난 것이 아니다.
+헤더 없이 보낸 2·4·6·7도 처음 오류가 그대로 돌아왔고, 매번 이어서 조회한 `cancels[]`에 K6·K7의 취소는 없었다. 헤더로 만든 거절이라, 결제사에 실제 장애가 났을 때도 같은 멱등키에 처음 오류가 그대로 돌아오는지는 모른다.
 
 ## `orderId`로 조회하거나 거래를 조회할 때
 
