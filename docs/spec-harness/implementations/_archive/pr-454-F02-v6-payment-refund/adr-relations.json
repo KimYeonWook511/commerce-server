@@ -1,0 +1,1819 @@
+{
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260529-pr166-explicit-persistence-call.md",
+    "20260601-pr180-order-idempotency-inflight-guard.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-notify-after-send-and-repeat.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-replay-by-refund-existence.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20260907-pr342-close-pre-payment-cancel.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261022-pr344-payment-answers-closeability.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261118-pr357-git-flow-release.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261125-pr394-order-stock-decrease-at-commit.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-attempt-request-reconcile-vocabulary.md",
+    "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+    "20261203-pr437-cancel-response-accepted-basis.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+    "20261203-pr437-order-expiry-closes-payment.md",
+    "20261203-pr437-order-query-contract-status-names.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-contention-redecide.md",
+    "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+    "20261203-pr437-pg-call-log-allowed-fields.md",
+    "20261203-pr437-pg-call-source-from-caller.md",
+    "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+    "20261203-pr437-postprocess-policy-split-by-domain.md",
+    "20261203-pr437-reconcile-dedicated-thread-pool.md",
+    "20261203-pr437-refund-independent-aggregate.md",
+    "20261203-pr437-refund-intake-only.md",
+    "20261203-pr437-refund-intent-single-tx.md",
+    "20261203-pr437-refund-no-automatic-failure-terminal.md",
+    "20261203-pr437-refund-reason-enumerated.md",
+    "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+    "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+    "20261203-pr437-remove-payment-age-expiry-batch.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-approval-three-outcomes.md",
+    "20261203-pr437-toss-approve-read-timeout-10s.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261203-pr437-transaction-service-domain-boundary.md",
+    "20261203-pr437-unbounded-result-recovery-by-key-lookup.md",
+    "20261203-pr437-unknown-approval-resolved-by-key-lookup.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-login-store-unavailable-503.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr439-unique-violation-find-first-member-email.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md",
+    "20261205-pr446-exception-type-split-with-slack-exception.md",
+    "20261205-pr446-ops-alert-slack-sync-send.md",
+    "20261205-pr446-slack-webhook-required-in-prod.md",
+    "20261211-pr452-failure-reason-from-this-attempt-only.md",
+    "20261211-pr452-lookup-fail-only-when-unapprovable.md",
+    "20261211-pr452-not-found-lookup-fails-after-10min.md",
+    "20261211-pr452-notify-never-notified-first.md",
+    "20261211-pr452-reconcile-timestamps-notify-threshold.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260906-pr340-replay-by-refund-existence.md",
+      "quote": "판정 기준을 **그 결제·요청자·요청 키의 환불이 이미 있는가**로 옮기고",
+      "code": "CancelPaidOrderService.cancelPaidOrder/replay, RefundRepositoryAdapter.findMemberRefund, V19 uk_refund_member_idempotency",
+      "by": "20261212-pr454-member-cancel-key-unique.md"
+    },
+    {
+      "adr": "20260816-pr305-notify-after-send-and-repeat.md",
+      "quote": "**통지 대상은 상태가 바뀌면 저절로 멈추는 것들로 맞춘다.**",
+      "code": "Refund.needsCompletionNotice, Refund.recordCompletionNotified, JpaRefundRepository.findNotifyTargets, NotifyRefundUseCase.notifyOne",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20260816-pr305-notify-after-send-and-repeat.md",
+      "quote": "그래서 \"종착이 된 뒤로 한 번만 알린다\" 같은 조건을 따로 두지 않는다",
+      "code": "NotifyRefundUseCase.notifyOne, Refund.needsCompletionNotice",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "**주문 취소의 동시 도착은 선점 층이 받는다.** 주문 생성이 이미 쓰는 모양을 주문 취소에도 그대로 적용한다. 주문 취소는 주문 도메인에 이미 있는 선점 port를 쓴다.",
+      "code": "OrderIdempotencyStore·RedisOrderIdempotencyStore(reserveCancel/clearCancel 삭제), CancelOrderUseCase.cancel(ContentionRetry.run)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "진 쪽은 서버 오류가 아니라 **\"같은 요청이 처리 중\"을 뜻하는 전용 응답**을 받는다.",
+      "code": "OrderErrorCode(ORDER_CANCEL_IN_PROGRESS 삭제, CANCEL_IDEMPOTENCY_KEY_CONTENTION_EXHAUSTED=INTERNAL_ERROR 추가), CancelOrderUseCase.isLoss/exhausted",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "**DB 유일 제약은 안전망으로 남는다.** 선점 저장소가 죽었을 때 물러날 자리다. 환불 요청 멱등키 제약 위반은 adapter가 도메인 예외로 옮기고, 주문 취소는 그것을 잡아 처리 중(`ORDER_CANCEL_IN_PROGRESS`)으로 답한다.",
+      "code": "RefundRepositoryAdapter.save(uk_refund_member_idempotency 추가), CancelOrderUseCase.isLoss",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "**순차 재요청은 취소 트랜잭션 안에서 주문 행을 잠근 뒤 `(결제, 회원 요청, 키)`의 환불이 이미 있는지 보고 흡수한다.**",
+      "code": "CancelPaidOrderService.cancelPaidOrder → RefundRepository.findMemberRefund(memberId, idempotencyKey), replay",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-response-accepted-basis.md",
+      "quote": "커밋 뒤 결제사로 환불을 보내지 않는다. 응답의 환불은 접수된 상태로 나간다.",
+      "code": "CancelOrderUseCase.cancel → sendRefund(SendRefundUseCase.sendNow) → currentResult",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+      "quote": "주문 취소가 환불을 접수하며 결제 행을 바꿀 때 다른 부분취소 같은 처리와 겹쳐 나는 낙관 락 충돌을 **정상 경합으로 보고 거절로 답한다.** 재시도를 붙이지 않는다.",
+      "code": "CancelOrderUseCase.cancel(contentionRetry.run, isPaymentContention), CancelPaidOrderService.cancelPaidOrder(paymentRepository.saveChecked)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+      "quote": "그 밖의 요청 흐름과 대사가 건을 집는 자리에는 자동 재시도 루프를 두지 않는다.",
+      "code": "CancelOrderUseCase.cancel(ContentionRetry.run)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-payment-contention-redecide.md",
+      "quote": "루프·횟수·대기는 결제 usecase 셋(`StartPaymentUseCase`·`ApprovePaymentUseCase`·`ResolveLookupUseCase`)이 함께 쓰는 헬퍼 한 벌 `payment/application/support/ContentionRetry`에 둔다.",
+      "code": "common/retry/ContentionRetry.run(flow, attempt, isLoss, onExhausted), payment/application/support/PaymentContention, CancelOrderUseCase·SendRefundUseCase·ReconcileRefundUseCase·RecheckReviewedRefundUseCase",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+      "quote": "배치의 호출은 **회원이 기다리는 자리보다 짧게 둔다** — 화면이 기준이 아니라 배치 스레드를 오래 잡지 않는 것이 기준이다.",
+      "code": "TossProperties.Timeout.refundBatchRead(65s) vs read(10s), TossClient.refundClient",
+      "by": "20261212-pr454-refund-batch-read-timeout.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-call-log-allowed-fields.md",
+      "quote": "지금 쌓이는 호출은 승인뿐이다.",
+      "code": "PgCallLog.startRefundCall(PgCallType.REFUND), PgCallLogService.startRefundCall, SendRefundUseCase.send",
+      "by": "20261212-pr454-cancel-call-log.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-call-source-from-caller.md",
+      "quote": "승인 호출과 회원 요청 안의 결제 키 조회가 서킷 하나를 함께 쓴다.",
+      "code": "SendRefundUseCase.sendNow(pgCallGuard.tryAcquire, permit.complete(result.gatewayFault()))",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+      "quote": "**재요청 횟수 상한을 두지 않는다.** 상한은 끝나지 않는 건을 풀지 못하고 재요청만 멈춘다. 끝나지 않는 건은 통지가 맡아 사람이 개입한다.",
+      "code": "RefundPostProcessPolicy.isSendStopped/SEND_STOP(55분), JpaRefundRepository.findDispatchTargets, RefundRecheckPolicy.resendUnlessStopped, Refund.handOver",
+      "by": "20261212-pr454-refund-hand-over-at-one-hour.md"
+    },
+    {
+      "adr": "20261203-pr437-postprocess-policy-split-by-domain.md",
+      "quote": "환불 정책(`RefundPostProcessPolicy`)은 언제 운영자에게 알릴지만 정한다.",
+      "code": "RefundPostProcessPolicy(dispatchOpenedBefore, sendGraceRequestedBefore, reconcileWindows, isSendStopped, isHandOverDue, isRecheckDue, shouldAlertAuthFailure, isBacklogged)",
+      "by": "20261212-pr454-refund-policy-split.md"
+    },
+    {
+      "adr": "20261203-pr437-reconcile-dedicated-thread-pool.md",
+      "quote": "환불을 결제사로 보내는 배치를 다시 붙이면 대사 풀의 크기를 다시 정한다.",
+      "code": "PaymentSchedulerConfig(REFUND_SCHEDULER_BEAN pool 2, REFUND_HAND_OVER_SCHEDULER_BEAN pool 1), RefundBatchScheduler",
+      "by": "20261212-pr454-refund-batch-thread-pool.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-independent-aggregate.md",
+      "quote": "**환불이 만들어진 뒤의 전이는 결제를 그대로 둔다.** 통지 시각 갱신처럼 금액을 바꾸지 않는 전이는 결제가 알 필요가 없다.",
+      "code": "Payment.confirmRefundByPg(refundSucceededAmount +=), RefundService.applyCancelAnswer/applyLookup/applyRecheck, ArchitectureRulesTest.refundPgCancelIsConfirmedOnlyByPayment",
+      "by": "20261212-pr454-refund-confirm-raises-payment-amount.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intake-only.md",
+      "quote": "결제사 port의 환불 메서드, 환불 실행, 환불 발송 배치, 환불 대사, 네이버페이 취소 코드를 지운다.",
+      "code": "PaymentGatewayPort.cancel/findRefundCancel, SendRefundUseCase, DispatchRefundUseCase, ReconcileRefundUseCase, RefundBatchScheduler",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intake-only.md",
+      "quote": "환불을 `READY` 뒤로 옮기는 전이(`RefundService`의 일곱 메서드와 결제에 환불 성공 금액을 남기는 `Payment.recordRefundSuccess`)와 그것을 지키던 ArchUnit 규칙 `refundSuccessIsRecordedOnlyWhereTheRefundTransitions`도 지운다.",
+      "code": "Refund.claimForSend/markUnknown/reviewByAnswer/confirmPgCancel 등, RefundService.claimForSend/applyCancelAnswer 등, Payment.confirmRefundByPg, ArchitectureRulesTest.refundPgCancelIsConfirmedOnlyByPayment",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intake-only.md",
+      "quote": "환불 통지 배치는 접수 뒤 1시간이 넘도록 보내지 않은 `READY` 환불도 알린다.",
+      "code": "JpaRefundRepository.findNotifyTargets, NotifyRefundUseCase.notifyStalled, HandOverOverdueRefundUseCase",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intent-single-tx.md",
+      "quote": "커밋 뒤 결제사 환불을 부르지 않는다. 환불은 `READY`로 남는다.",
+      "code": "CancelOrderUseCase.cancel → sendRefund(SendRefundUseCase.sendNow)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "거기서 나가는 길은 사람뿐이다 — 다른 수단으로 돌려주면 `SUCCEEDED`, 조건을 고쳐 다시 보낼 수 있게 되면 `READY`.",
+      "code": "Refund.claimForRecheck/confirmPgCancel(expectedStatus MANUAL_REVIEW), RecheckReviewedRefundUseCase, RefundStatus.MANUAL_REVIEW javadoc",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "`MANUAL_REVIEW`로 갈 때 **검토 코드와 검토 상세**를 함께 채운다. 검토 코드가 채워졌다는 것이 곧 `MANUAL_REVIEW`라는 뜻이라 둘이 함께 움직인다.",
+      "code": "Refund.toManualReview(reviewByLookup·handOver는 reviewDetail null), Refund.confirmPgCancel(reviewCode 유지), RefundReviewCode javadoc",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "| 환불 가능 금액을 초과했다 | **모름** | 결제사 화면에서 실제로 무엇이 나갔는지 확인 |\n| 우리가 보낸 요청이 결제사 기준에 안 맞는다 | 안 나감 | 값을 고쳐 다시 보낸다 |",
+      "code": "RefundReviewCode(REQUEST_REJECTED·PAYMENT_AMOUNT_RECORD_BROKEN 삭제, PG_REFUND_REJECTED·PG_CANCEL_AMOUNT_MISMATCH·UNSETTLED_TOO_LONG 추가, REFUNDABLE_AMOUNT_EXCEEDED는 돈이 이 환불로 나가지 않음)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "검토 코드에는 `PAYMENT_AMOUNT_RECORD_BROKEN`도 있다. 돈은 나갔는데 결제 행의 금액 기록이 어긋나 그 성공을 반영하지 못한 환불이다.",
+      "code": "RefundReviewCode, Payment.confirmRefundByPg(금액 기록이 어긋나도 RefundConfirmation.confirmed(false, ...))",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+      "quote": "**유일 제약을 `(payment_id, requester, idempotency_key)` 세 컬럼으로 둔다.** 결제 안으로 범위를 좁혀 조회가 보는 범위와 맞추고, 요청자를 넣어 회원 값과 시스템 값을 아예 다른 공간에 놓는다.",
+      "code": "V19__add_refund_member_key_and_pg_cancel_columns.sql(uk_refund_member_idempotency), Refund @Table uniqueConstraints, RefundRepository.findMemberRefund",
+      "by": "20261212-pr454-member-cancel-key-unique.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+      "quote": "**요청 키로 기존 사건을 찾을 때 요청자를 함께 넘긴다.**",
+      "code": "RefundRepository.findMemberRefund(memberId, idempotencyKey) (findByPaymentIdAndRequesterAndIdempotencyKey 삭제)",
+      "by": "20261212-pr454-member-cancel-key-unique.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+      "quote": "지금은 이 값을 올리는 코드가 없다. 환불이 성공으로 확정되지 않으므로 값은 0으로 남는다.",
+      "code": "Payment.confirmRefundByPg",
+      "by": "20261212-pr454-refund-confirm-raises-payment-amount.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+      "quote": "**결제사가 처리한 금액과 맞춰 보는 확인을 두지 않는다.**",
+      "code": "Payment.isCancelOf(cancel.amount() == refund.getAmount()), TossCancelClassifier.findRefundCancel/PgRefundLookup.amountMismatch, RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH",
+      "by": "20261212-pr454-refund-confirm-raises-payment-amount.md"
+    },
+    {
+      "adr": "20261203-pr437-transaction-service-domain-boundary.md",
+      "quote": "환불 통지(접수 뒤 1시간이 넘은 미결 환불과 `MANUAL_REVIEW` + 알린 지 경과)",
+      "code": "JpaRefundRepository.findNotifyTargets, NotifyRefundUseCase.notifyStalled",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-order-query-contract-status-names.md",
+      "quote": "주문 취소 응답의 이름은 이 결정에서 바꾸지 않는다. 취소를 환불 계약대로 고칠 때 함께 맞춘다.",
+      "code": "OrderCancelRefundStatus(COMPLETED/IN_PROGRESS → PENDING/SUCCEEDED), OrderCancelResult.refundStatus",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-unknown-approval-resolved-by-key-lookup.md",
+      "quote": "port는 승인(`approve(Payment, int)`)과 결제 키 조회(`lookup(String pgPaymentKey, PgCallSource)`) 둘이다.",
+      "code": "PaymentGatewayPort.cancel(PgCancelRequest, PgCallSource), PaymentGatewayPort.findRefundCancel(...)",
+      "by": "20261212-pr454-unknown-refund-lookup-first.md"
+    },
+    {
+      "adr": "20261205-pr439-unique-violation-find-first-member-email.md",
+      "quote": "환불 생성은 그 예외로 409를 답하고",
+      "code": "DuplicateRefundRequestException(RuntimeException, 응답 코드 없음), PaymentErrorCode(REFUND_REQUEST_IN_PROGRESS 삭제), CancelOrderUseCase.isLoss",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr439-unique-violation-find-first-member-email.md",
+      "quote": "유일 제약에 막힌 요청의 응답은 같은 멱등키의 다른 요청이 처리 중이라 막힌 요청과 같다. 주문 취소는 `ORDER_CANCEL_IN_PROGRESS`다.",
+      "code": "OrderErrorCode(ORDER_CANCEL_IN_PROGRESS 삭제), CancelOrderUseCase.cancel",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr439-unique-violation-find-first-member-email.md",
+      "quote": "결제 API만 다르다. 끝내 지면 `INTERNAL_ERROR`로 답한다.",
+      "code": "CancelOrderUseCase.exhausted(CANCEL_PAYMENT_CONTENTION_EXHAUSTED=INTERNAL_ERROR), CancelPaidOrderService(paymentRepository.saveChecked)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr446-exception-type-split-with-slack-exception.md",
+      "quote": "환불 요청 멱등키의 유일 제약 예외는 새어 나가도 회원에게 맞는 답이라 `CustomException` 계열이다.",
+      "code": "DuplicateRefundRequestException extends RuntimeException",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr446-ops-alert-slack-sync-send.md",
+      "quote": "알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름에 두고, 채널을 바꿀 때는 구현만 바꾼다.",
+      "code": "SendRefundUseCase.alertAuth → PgAuthFailureAlert.onAuthFailure → NotificationPort.notifyPgAuthFailure, DispatchRefundUseCase",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20260816-pr305-notify-after-send-and-repeat.md",
+      "quote": "반복을 멈추는 일을 상태가 하게 두고, 횟수를 세어 멈추는 규칙을 만들지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "동시 도착은 선점 층이 받는다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "진 쪽은 서버 오류가 아니라 **\"같은 요청이 처리 중\"을 뜻하는 전용 응답**을 받는다. 클라이언트가 그것과 진짜 장애를 구분할 수 있다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "**DB 유일 제약은 안전망으로 남는다.** 선점 저장소가 죽었을 때 물러날 자리다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-idempotency-key-header-and-claim.md",
+      "quote": "주문 취소는 그것을 잡아 처리 중(`ORDER_CANCEL_IN_PROGRESS`)으로 답한다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-response-accepted-basis.md",
+      "quote": "취소 응답은 취소 접수 시점에서 끊고 환불은 접수된 상태로 담는다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-response-accepted-basis.md",
+      "quote": "취소 API 응답은 조율 service tx 커밋(주문 CANCELED + 환불 의도 영속화) 시점에 보장되는 \"취소 접수\"를 기준으로 반환한다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-response-accepted-basis.md",
+      "quote": "커밋 뒤 결제사로 환불을 보내지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-cancel-response-accepted-basis.md",
+      "quote": "응답의 환불은 접수된 상태로 나간다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+      "quote": "주문 취소의 결제 행 경합은 거절로 답하고 재시도를 붙이지 않는다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+      "quote": "주문 취소가 환불을 접수하며 결제 행을 바꿀 때 다른 부분취소 같은 처리와 겹쳐 나는 낙관 락 충돌을 **정상 경합으로 보고 거절로 답한다.**",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+      "quote": "재시도를 붙이지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-order-cancel-payment-row-contention-rejected.md",
+      "quote": "재시도는 높은 경합이 실제로 관측될 때로 미룬다. 관측되면 접수 트랜잭션에 재시도를 건다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-payment-optimistic-lock-retry-scope.md",
+      "quote": "자동 재시도는 주문 만료 배치와 결제 API의 다시 판정에 둔다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-adapter-boundary-and-read-timeout.md",
+      "quote": "**제한 시간 값은 정확성에 걸리지 않는다.** 시간을 넘긴 승인은 확인 중이 되고 결제 키 조회로 끝난다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-refund-batch-read-timeout.md"
+    },
+    {
+      "adr": "20261203-pr437-pg-idempotency-key-derived-from-event.md",
+      "quote": "**재요청 횟수 상한을 두지 않는다.**",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-refund-hand-over-at-one-hour.md"
+    },
+    {
+      "adr": "20261203-pr437-reconcile-dedicated-thread-pool.md",
+      "quote": "**풀 크기를 정할 곳이 둘이 된다.** 배치를 하나 더 붙일 때 어느 쪽 풀에 넣을지 정해야 하고, 그 판단 기준은 \"오래 잡는가\"다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-refund-batch-thread-pool.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-independent-aggregate.md",
+      "quote": "**환불이 만들어진 뒤의 전이는 결제를 그대로 둔다.**",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-refund-confirm-raises-payment-amount.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intake-only.md",
+      "quote": "환불은 접수만 하고 결제사로 보내는 코드를 지운다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intent-single-tx.md",
+      "quote": "커밋 뒤 결제사 환불을 부르지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-intent-single-tx.md",
+      "quote": "환불은 `READY`로 남는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "`MANUAL_REVIEW`는 종착이 아니라 **자동 처리가 더 진행할 수 없다는 사실**만 뜻한다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "환불을 결제사로 보내는 코드가 없는 동안 환불은 `READY` 뒤로 저절로 가지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "`MANUAL_REVIEW`로 갈 때 **검토 코드와 검토 상세**를 함께 채운다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "검토 코드가 채워졌다는 것이 곧 `MANUAL_REVIEW`라는 뜻이라 둘이 함께 움직인다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "검토 코드는 관리자가 알아야 하는 것, 곧 돈이 나갔는가를 알려준다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "| 환불 가능 금액을 초과했다 | **모름** | 결제사 화면에서 실제로 무엇이 나갔는지 확인 |",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "| 우리가 보낸 요청이 결제사 기준에 안 맞는다 | 안 나감 | 값을 고쳐 다시 보낸다 |",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-no-automatic-failure-terminal.md",
+      "quote": "사람이 `READY`로 되돌린 환불은 접수 뒤 1시간이 넘었으면 계속 알림 대상이다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-manual-review-exit-paths.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+      "quote": "환불 중복 차단을 결제·요청자·요청 멱등키 세 컬럼의 유일 제약에 맡긴다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-key-unique.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-request-idempotency-key-unique-scope.md",
+      "quote": "**유일 제약을 `(payment_id, requester, idempotency_key)` 세 컬럼으로 둔다.** 결제 안으로 범위를 좁혀 조회가 보는 범위와 맞추고,",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-key-unique.md"
+    },
+    {
+      "adr": "20261203-pr437-refund-succeeded-amount-without-reconcile.md",
+      "quote": "환불 행이나 결제사 금액과 맞춰 보지 않는다",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-refund-confirm-raises-payment-amount.md"
+    },
+    {
+      "adr": "20261203-pr437-order-query-contract-status-names.md",
+      "quote": "주문 취소 응답의 이름은 이 결정에서 바꾸지 않는다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    },
+    {
+      "adr": "20261205-pr439-unique-violation-find-first-member-email.md",
+      "quote": "환불 생성은 그 예외로 409를 답하고,",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr439-unique-violation-find-first-member-email.md",
+      "quote": "유스케이스는 그 도메인 예외만 잡아 기존 회원 응답으로 바꾼다.",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-order-cancel-contention-redecide.md"
+    },
+    {
+      "adr": "20261205-pr446-ops-alert-slack-sync-send.md",
+      "quote": "알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름에 두고,",
+      "code": "(판정 대조로 추가)",
+      "by": "20261212-pr454-member-cancel-sends-after-commit.md"
+    }
+  ],
+  "decisions": {
+    "20260906-pr340-replay-by-refund-existence.md": [
+      {
+        "quote": "같은 키 재요청의 재생 판정을 환불 존재 여부로 하고 트랜잭션 안에서 한다",
+        "state": "alive"
+      },
+      {
+        "quote": "판정 기준을 **그 결제·요청자·요청 키의 환불이 이미 있는가**로 옮기고",
+        "state": "gone"
+      },
+      {
+        "quote": "그 판정을 **취소 접수 트랜잭션 안**에서 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문이 결제완료로 남아 있든 취소로 종착했든 재요청이 같게 동작한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "트랜잭션 앞단의 선점 표시만으로는 창이 닫히지 않는다 — 유효 시간이 있고 저장소 장애 시 물러나는 경로가 있다. 그 겹은 진 쪽에게 올바른 응답을 주는 장치이지 정합성의 최종 방어가 아니다.",
+        "state": "note"
+      },
+      {
+        "quote": "재생으로 걸린 요청은 결제사를 부르지 않는다.",
+        "state": "alive"
+      }
+    ],
+    "20260816-pr305-notify-after-send-and-repeat.md": [
+      {
+        "quote": "통지를 보낸 뒤에 시각을 남기고",
+        "state": "alive"
+      },
+      {
+        "quote": "상태가 이어지는 동안 반복해서 알린다",
+        "state": "alive"
+      },
+      {
+        "quote": "**통지를 보낸 뒤에 시각을 남긴다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "보내지 못하면 시각을 남기지 않아 다음 대사가 다시 집는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "돈이 얽힌 건은 **알림이 안 가는 것보다 두 번 가는 것이 낫다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**통지를 반복한다.** 처음 알린 뒤에도 그 상태가 이어지는 동안 정해진 간격으로 다시 알린다.",
+        "state": "alive"
+      },
+      {
+        "quote": "통지 시각의 뜻은 \"알렸다\"가 아니라 **\"마지막으로 알린 시각\"**이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**통지 대상은 상태가 바뀌면 저절로 멈추는 것들로 맞춘다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "사람이 처리하면 수동 검토 상태가 성공으로 가고, 결과가 확정되면 결과 불명에서 빠진다.",
+        "state": "note"
+      },
+      {
+        "quote": "그래서 \"종착이 된 뒤로 한 번만 알린다\" 같은 조건을 따로 두지 않는다",
+        "state": "gone"
+      },
+      {
+        "quote": "반복을 멈추는 일을 상태가 하게 두고, 횟수를 세어 멈추는 규칙을 만들지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**동시에 도는 대사 둘이 같은 건을 두고 각자 통지를 보낼 수 있다.** 시각을 먼저 찍어 하나만 통과시키던 장치가 무력해진다.",
+        "state": "note"
+      },
+      {
+        "quote": "**실제 통지 수단을 붙일 때 중복을 견디게 만들거나 다른 방법으로 한 번만 나가게 해야 한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**대사 대상을 고르는 조건에서 시간 상한이 빠진다.** 그러면 통지 대상이 대사 대상의 부분집합이 되어, 따로 돌던 **두 쿼리와 두 루프를 하나로 합칠 수 있다.**",
+        "state": "note"
+      },
+      {
+        "quote": "**끝내 안 풀리는 건은 알림이 계속 나가는 것으로 드러난다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "소음이 많다고 반복을 끄면 그 건은 아무에게도 닿지 않는다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-cancel-idempotency-key-header-and-claim.md": [
+      {
+        "quote": "주문 취소 요청은 멱등키를 헤더로 받고",
+        "state": "alive"
+      },
+      {
+        "quote": "동시 도착은 선점 층이 받는다",
+        "state": "gone"
+      },
+      {
+        "quote": "**주문 취소 요청이 멱등키를 헤더로 받는다.** 주문 생성이 이미 같은 헤더를 요구하므로 형식을 맞추고, 값이 없으면 요청을 거절한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**값으로 기존 사건을 찾을 때 요청자의 소유를 함께 확인한다** — 값만으로 찾아 돌려주면 남의 환불이 이번 요청 결과로 나갈 수 있다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**주문 취소의 동시 도착은 선점 층이 받는다.** 주문 생성이 이미 쓰는 모양을 주문 취소에도 그대로 적용한다. 주문 취소는 주문 도메인에 이미 있는 선점 port를 쓴다.",
+        "state": "gone"
+      },
+      {
+        "quote": "진 쪽은 서버 오류가 아니라 **\"같은 요청이 처리 중\"을 뜻하는 전용 응답**을 받는다. 클라이언트가 그것과 진짜 장애를 구분할 수 있다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**DB 유일 제약은 안전망으로 남는다.** 선점 저장소가 죽었을 때 물러날 자리다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불 요청 멱등키 제약 위반은 adapter가 도메인 예외로 옮기고,",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소는 그것을 잡아 처리 중(`ORDER_CANCEL_IN_PROGRESS`)으로 답한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**순차 재요청은 취소 트랜잭션 안에서 주문 행을 잠근 뒤 `(결제, 회원 요청, 키)`의 환불이 이미 있는지 보고 흡수한다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "선점이 만료된 뒤 온 정당한 재요청이 새 자원을 만들지 않게 한다.",
+        "state": "note"
+      },
+      {
+        "quote": "주문 취소에도 같은 키 동시 요청에 결과를 주라는 계약이 생기면 결제 시작의 방식을 따를지 그때 정한다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-cancel-response-accepted-basis.md": [
+      {
+        "quote": "취소 응답은 취소 접수 시점에서 끊고 환불은 접수된 상태로 담는다",
+        "state": "gone"
+      },
+      {
+        "quote": "취소 API 응답은 조율 service tx 커밋(주문 CANCELED + 환불 의도 영속화) 시점에 보장되는 \"취소 접수\"를 기준으로 반환한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "커밋 뒤 결제사로 환불을 보내지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "응답의 환불은 접수된 상태로 나간다.",
+        "state": "gone"
+      },
+      {
+        "quote": "응답 DTO에 환불 진행 상태 필드를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 결제사로 보내는 코드를 다시 만들 때 응답에 그 결과를 담을지 다시 정한다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-order-cancel-payment-row-contention-rejected.md": [
+      {
+        "quote": "주문 취소의 결제 행 경합은 거절로 답하고 재시도를 붙이지 않는다",
+        "state": "gone"
+      },
+      {
+        "quote": "주문 취소가 환불을 접수하며 결제 행을 바꿀 때 다른 부분취소 같은 처리와 겹쳐 나는 낙관 락 충돌을 **정상 경합으로 보고 거절로 답한다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "재시도를 붙이지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "언제 겹치는지는 우리가 통제할 수 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "그래서 \"둘 다 성공한다\"를 보장하지 않고, **거절된 요청이 취소수량·재고·환불 어느 것도 남기지 않는 것**을 보장한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원은 다시 시도하면 된다.",
+        "state": "note"
+      },
+      {
+        "quote": "재시도는 높은 경합이 실제로 관측될 때로 미룬다. 관측되면 접수 트랜잭션에 재시도를 건다.",
+        "state": "gone"
+      }
+    ],
+    "20261203-pr437-payment-optimistic-lock-retry-scope.md": [
+      {
+        "quote": "결제 행은 낙관 락으로 지키고",
+        "state": "alive"
+      },
+      {
+        "quote": "자동 재시도는 주문 만료 배치와 결제 API의 다시 판정에 둔다",
+        "state": "gone"
+      },
+      {
+        "quote": "`Payment`에 `@Version Long version`을 둔다. 같은 행 동시 전이(succeed vs fail 등)의 lost update를 `@Version` 불일치(`OptimisticLockException`)로 감지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작·승인 요청과 결제사 답 반영(회원 요청과 대사 모두)은 경합에 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "그 밖의 요청 흐름과 대사가 건을 집는 자리에는 자동 재시도 루프를 두지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "주문 만료 배치도 재시도한다. 만료 반영(`ExpireOrderService`)은 결제의 충돌을 도메인 예외로 바꾸지 않고 저장하고, 배치(`OrderExpirationBatchConfig`)가 그 예외를 재시도하고 건너뛴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인을 반영할 때 주문 행을 잠그는 것(`findByIdForUpdate`)은 결제와 주문을 함께 바꾸고 승인 반영을 차례로 처리하려는 것이라 유지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "만료 반영이 충돌을 도메인 예외로 바꾸면 배치의 재시도가 그 예외를 알아보지 못한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "만료는 같은 회차의 재시도에 기대지 않는다. 재시도에서도 지면 다음 회차가 다시 판정한다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-payment-contention-redecide.md": [
+      {
+        "quote": "회원 결제 요청이 경합에 지면 처음부터 다시 판정해 계약의 코드로 답한다",
+        "state": "alive"
+      },
+      {
+        "quote": "\"경합에 졌다\"는 낙관 락 충돌과, 새로 읽은 행에서 할 수 없는 전이라 거부된 것 둘 다다. 유일 제약 위반도 결제 시작에서는 같다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 하는 실패는 이것뿐이고, 데드락·락 대기 시간 초과·그 밖의 커밋 실패는 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "전이는 도메인에서 검증한다. 할 수 없는 전이의 거부는 `PaymentException(PAYMENT_STATUS_TRANSITION_NOT_ALLOWED)`로 알아본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 답을 반영하는 전이 넷(`decline`·`markUnknown`·`failByLookup`·`failByRevealedOther`)은 받을 수 있는 상태가 아니면 바꾸지 않고 거짓을 돌려주며, 그 값은 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 번호나 주문이 시도와 맞지 않아 던지는 `IllegalStateException`은 코드 결함이라 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청은 결제사 호출 전 전이에서 지면 결제사를 부르지 않고 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사를 부른 뒤의 반영은 `decline`·`markUnknown`·승인 확정·다시 확인의 전이다. 같은 답으로 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "바꿀지는 도메인이 정한다. 승인 확정은 `ApprovalAcceptance`의 변경 없음, 다시 확인은 `PgLookupVerdict`의 '아무것도 하지 않음'을 따르고, 결제사 답을 반영하는 전이 넷은 다시 읽은 시도가 받을 수 있는 상태가 아니면 바꾸지 않았다는 값을 돌려준다. usecase는 상태로 따로 거르지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작은 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청, 결제 시작, 결제사를 부른 뒤의 반영 모두 판정은 처음 것을 포함해 최대 세 번이고, 시도 사이에 10~50ms 무작위 대기를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 하는 실패는 위의 '경합에 졌다'뿐이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "세 번 모두 지거나 다시 하지 않는 실패를 만나면, 결제사를 부르기 전의 판정(승인 요청, 결제 시작)은 `INTERNAL_ERROR`다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사를 부른 뒤의 반영은 시도를 확인 중으로 둔다. `markUnknown`을 커밋하지 못하면 이유 없는 거절 여부와 거절 사유는 버리고, 그 자리의 다시 확인은 그대로 해서 `IN_PROGRESS`인 시도를 다시 확인한 답만으로 끝낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청은 시도와 주문을 다시 읽어 바깥에 보이는 상태를 200으로 답하고, 대사는 다음 대사에 맡긴다. 결제사가 이미 답을 줬으므로 실패 응답을 내지 않는다. 그 다시 읽기마저 실패하면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이때 돈을 지키는 것은 이미 커밋된 시도다. 시도는 적어도 `IN_PROGRESS`로 남고 대사가 유예 뒤 결제 키로 조회해 끝낸다.",
+        "state": "note"
+      },
+      {
+        "quote": "검증을 통과한 승인을 기록하지 못해도 환불하지 않는다. 시도를 확인 중으로 남겨 대사가 결제 키 조회로 완료한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "금액이 맞지 않는 승인은 받아들이지 않고 환불을 접수한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 판정 루프는 트랜잭션 밖의 usecase에서 부르고, 매번 트랜잭션 단위 작업을 새로 부른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "루프·횟수·대기는 결제 usecase 셋(`StartPaymentUseCase`·`ApprovePaymentUseCase`·`ResolveLookupUseCase`)이 함께 쓰는 헬퍼 한 벌 `payment/application/support/ContentionRetry`에 둔다.",
+        "state": "gone"
+      },
+      {
+        "quote": "진 요청은 이긴 쪽이 커밋한 상태로 다시 판정한 결과를 받는다. 이긴 쪽이 얼마나 진행했는지에 따라 답이 달라질 수 있고, 모두 계약의 답이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 API는 409 `COMMON-409-1`을 내보내지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이긴 쪽이 이미 시도를 바꿨으므로 다시 판정하면 계약이 정한 판정 순서대로 답한다.",
+        "state": "note"
+      },
+      {
+        "quote": "다시 하지 않는 실패는 요청 스레드를 짧게 쥐려고 그대로 끝낸다. 결제사를 부르기 전이면 아무것도 바뀌지 않아 다시 보내면 되고, 부른 뒤면 시도가 확인 중으로 남아 대사가 유예 뒤 결제 키로 조회해 끝낸다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-pg-adapter-boundary-and-read-timeout.md": [
+      {
+        "quote": "결제사 전용 타입을 인프라에 가두고 나가는 호출을 어댑터 하나와 읽기 제한 시간 아래 둔다",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제사 전용 타입에 대한 의존이 인프라 밖으로 나가지 않는다.** 그 타입들은 `infrastructure/pg/<결제사>/` 안에서만 나오고, 도메인·응용 계층은 그것을 알지 못한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**나가는 인터페이스는 하나다.** 승인과 결제 키 조회를 `PaymentGatewayPort` 하나에 담고, 결제사마다 그것을 구현하는 어댑터를 하나씩 둔다. 결제사 하나가 어댑터 하나로 붙고 떨어진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인은 우리 결제 행을, 결제 키 조회는 결제 키를 받는다(`approve(Payment, int)`, `lookup(String pgPaymentKey, PgCallSource)`).",
+        "state": "alive"
+      },
+      {
+        "quote": "**어댑터는 예외를 던지지 않는다.** 타임아웃·서버 오류·모르는 응답을 전부 정해진 결과로 접어 돌려준다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 결제 키 조회에서는 **\"그 결제가 없다\"(`NOT_FOUND`)와 \"답을 받지 못했다\"(`UNANSWERED`)를 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**나가는 호출에는 전부 읽기 제한 시간을 건다.** 대사가 부르는 결제 키 조회도 포함한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "배치의 호출은 **회원이 기다리는 자리보다 짧게 둔다** — 화면이 기준이 아니라 배치 스레드를 오래 잡지 않는 것이 기준이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "안 끊으면 배치 스레드가 한 건에 오래 묶여 한 주기 처리량이 떨어지고, 그 사이 다음 주기가 같은 건을 집을 창도 넓어진다.",
+        "state": "note"
+      },
+      {
+        "quote": "**제한 시간 값은 정확성에 걸리지 않는다.** 시간을 넘긴 승인은 확인 중이 되고 결제 키 조회로 끝난다.",
+        "state": "gone"
+      }
+    ],
+    "20261203-pr437-pg-call-log-allowed-fields.md": [
+      {
+        "quote": "결제사 승인 호출을 한 테이블에 기록하고 응답에서 허용한 필드만 남긴다",
+        "state": "alive"
+      },
+      {
+        "quote": "호출 기록에는 응답에서 허용한 필드만 남긴다(`TossResponseClassifier`의 허용 목록). 본문을 읽지 못하면 HTTP 상태와 본문 길이만 남긴다. 응답이 없으면(연결 실패, 읽기 시간 초과) 그 구분 값만 남긴다.",
+        "state": "alive",
+        "rewritten": "호출 기록에는 응답에서 허용한 필드만 남긴다(`TossCallRecords`의 허용 목록). 본문을 읽지 못하면 HTTP 상태와 본문 길이만 남긴다. 응답이 없으면(연결 실패, 읽기 시간 초과) 그 구분 값만 남긴다."
+      },
+      {
+        "quote": "결제 참조는 항상 채우고 환불 참조는 환불 호출일 때만 채운다. 호출 종류를 값으로 구분한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "지금 쌓이는 호출은 승인뿐이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**결제 키 조회는 담지 않는다.** 결제사 상태를 바꾸려는 요청이 아니라 확인이고, 섞으면 \"몇 번 시도했나\"가 조회 횟수에 묻힌다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**판정에 쓰는 값은 이 테이블이 아니라 거래 테이블에 둔다.** 이 테이블은 쌓기만 하고 판정에 쓰지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**기록은 결제 aggregate 밖에 두고 자기 리포지토리로 저장하며 낙관 락을 갖지 않는다.** 저장소에 같은 모양의 선례가 있다 — 재고 이력이 재고를 통하지 않고 자기 리포지토리로 저장된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "기록을 남기는 자리를 한 곳으로 묶어 빠뜨리지 않게 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "조사에 쓰는 값은 상태, 결제 번호, 결제 키, 금액, 결제수단, 거래 키, 오류 코드와 문구로 충분하다.",
+        "state": "note"
+      },
+      {
+        "quote": "허용 목록에 없는 응답 필드는 호출 기록으로 조사할 수 없다. 필요하면 허용 목록을 늘린다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-pg-call-source-from-caller.md": [
+      {
+        "quote": "결제사 호출의 출처는 부른 쪽이 넘기고, 회원 요청에서 부른 호출만 서킷을 거친다",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 키 조회를 부르는 쪽이 출처(`PgCallSource`)를 넘긴다. 승인 요청은 `MEMBER_REQUEST`, 결제 대사는 `BATCH`를 넘긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "출처를 결제 상태나 호출 스레드로 짐작하지 않는다. 같은 조회가 두 흐름에서 불리고, 어느 흐름인지는 부른 쪽만 안다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 호출과 회원 요청 안의 결제 키 조회가 서킷 하나를 함께 쓴다.",
+        "state": "gone"
+      },
+      {
+        "quote": "대사의 결제 키 조회는 서킷을 거치지 않고 배치용 클라이언트로 나간다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 키 조회를 부르는 곳이 늘면 그쪽도 출처를 정해 넘겨야 한다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-pg-idempotency-key-derived-from-event.md": [
+      {
+        "quote": "결제사 호출 멱등키는 사건에서 파생하고, 다시 시도할 수 있는 실패라는 것을 알았을 때만 새 키를 만든다",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제사 호출 멱등키에 전체 유일 제약을 건다.** 우연한 중복을 막으려는 것이 아니라, 겹치는 것은 파생을 빠뜨린 코드 버그일 때뿐이기 때문이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사에 보내는 것은 **사건 키 계열**이다. 요청 멱등키는 호출자 사정이라 결제사가 알 이유가 없다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인은 결제 번호를 그대로 `Idempotency-Key`에 싣는다. 결제 번호는 시도마다 하나이고 승인은 시도마다 한 번만 나간다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**이 결정에서 결제사와 무관한 부분은 하나다** — *다시 시도할 수 있는 실패라는 것을 **알았을 때만** 새 키를 만든다.* 그것을 무엇으로 알아내는지는 어댑터가 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**재요청 횟수 상한을 두지 않는다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "상한은 끝나지 않는 건을 풀지 못하고 재요청만 멈춘다. 끝나지 않는 건은 통지가 맡아 사람이 개입한다.",
+        "state": "note"
+      },
+      {
+        "quote": "**이 결정을 근거 없이 \"재요청마다 새 키\"로 되돌리지 마라.**",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 결제사로 보내는 코드를 다시 만들 때, 결과를 모르는 환불을 무엇으로 확정할지(조회인지 같은 키 재전송인지)는 그 결제사의 취소 API를 재어 보고 정한다.",
+        "state": "note"
+      },
+      {
+        "quote": "**세 값을 따로 둔다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "| 값 | 발급 | 바뀌나 | 용도 | | --- | --- | --- | --- | | 환불 사건 키 | 환불 도메인 | 안 바뀜 | 사건 식별 + 시도 번호를 붙인 값으로 전송 | | 환불 요청 멱등키 | 호출자 | 안 바뀜 | 중복 요청 차단 | | 결제사 호출 멱등키 | 환불 도메인 | 다시 시도할 수 있는 실패에만 교체 | 결제사 재전송 |",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-postprocess-policy-split-by-domain.md": [
+      {
+        "quote": "후처리 판정 정책을 결제용과 환불용으로 나눈다",
+        "state": "alive"
+      },
+      {
+        "quote": "**정책을 결제용과 환불용으로 나눈다.** 각자 자기 상태 집합만 보고, 분류값에서 승인·취소 접두어를 걷어낸다.",
+        "state": "alive",
+        "rewritten": "**후처리 판정 정책을 결제용과 환불용으로 나눈다.** 각자 자기 상태 집합만 보고, 분류값에서 승인·취소 접두어를 걷어낸다."
+      },
+      {
+        "quote": "환불 정책(`RefundPostProcessPolicy`)은 언제 운영자에게 알릴지만 정한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불을 결제사로 보내는 코드를 다시 만들 때 보낼지 판정하는 것도 환불 정책에 둔다.",
+        "state": "alive",
+        "rewritten": "환불을 결제사로 보낼지 판정하는 것도 `RefundPostProcessPolicy`에 둔다."
+      }
+    ],
+    "20261203-pr437-reconcile-dedicated-thread-pool.md": [
+      {
+        "quote": "대사는 나머지 결제 후처리와 다른 스레드 풀에서 돈다",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 대사를 대사 전용 스레드 풀에서 돌린다.** 결제 통지와 환불 통지는 기존 풀에 남는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "오래 잡는 쪽과 굶으면 안 되는 쪽을 갈라 두는 것이 이 분리의 뜻이다.",
+        "state": "note"
+      },
+      {
+        "quote": "**대사 풀의 크기는 하나다.** 그 풀에서 도는 배치가 하나뿐이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**상한을 되살리는 길은 택하지 않았다.** 그 상한값의 근거가 없다는 것이 상한을 걷은 이유이고, 굶주림은 상한이 아니라 풀 공유에서 오므로 상한을 되살려도 그 자리는 그대로다.",
+        "state": "note"
+      },
+      {
+        "quote": "**풀 크기를 정할 곳이 둘이 된다.** 배치를 하나 더 붙일 때 어느 쪽 풀에 넣을지 정해야 하고, 그 판단 기준은 \"오래 잡는가\"다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**스레드 이름으로 무엇이 밀렸는지 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "진입점이 어느 풀을 가리키는지는 실행 중에 아무 증상이 없어 드러나지 않으므로, 그 대조를 테스트가 붙든다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 결제사로 보내는 배치를 다시 붙이면 대사 풀의 크기를 다시 정한다.",
+        "state": "gone"
+      }
+    ],
+    "20261203-pr437-refund-independent-aggregate.md": [
+      {
+        "quote": "환불을 독립 aggregate로 두고 결제 행의 누적 환불액으로 한도를 판정한다",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제와 환불을 각각의 테이블로 가르고, 환불을 독립 aggregate 루트로 둔다.** 결제와 환불이 각자 자기 리포지토리로 로드·저장된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 행에 결제사가 승인한 금액을 따로 담고, 한도의 기준을 그 값으로 한다.** 승인 응답을 받아 금액을 확인한 시점에 채우며, 그 결제를 성공으로 인정하는지와 무관하다.",
+        "state": "alive"
+      },
+      {
+        "quote": "값이 비어 있으면 얼마를 돌려줘야 할지 정해지지 않은 것이므로 환불을 만들 수 없다 — **결제 결과를 아직 모르는 주문을 취소할 수 없다는 규칙이 여기서 따라 나온다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**한도 계산에는 상태로 예외를 두지 않고 그 결제의 모든 환불 금액을 더한다.** 돈이 나갔을 가능성이 있는 것을 전부 센다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 행에 누적 환불액을 두고 그 값으로 판정한다.** 환불 금액 합계를 조회하지 않는다. **한도 불변식은 환불을 만드는 트랜잭션이 지킨다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**환불 생성은 결제의 도메인 메서드다.** 그 메서드가 세 가지를 한 자리에서 한다 — 같은 요청 키의 환불이 이미 있으면 그것을 돌려주고, 없으면 만들고, 한도를 검사한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "별도 트랜잭션 서비스를 없애 혼자 불려 먼저 커밋되는 문이 구조적으로 사라진다. 주문 취소와 승인 반려가 각자 결제를 로드해 이 메서드를 부르고 함께 커밋한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 만드는 것을 결제의 도메인 메서드로 모아 **밖에서 환불 행만 따로 만드는 문이 없다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**환불을 만드는 트랜잭션 밖에서 누적액을 고치는 경로를 만들지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**환불 금액이 만들어진 뒤 바뀌지 않는다는 것이 전제가 된다.** 바뀌면 누적액과 어긋난다. 지금 설계에 금액을 고치는 경로는 없고 앞으로도 두지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 반려는 시도가 결제 대기·실패·중단일 때만 환불을 만들고 누적액을 올린다. 이미 완료·받아들이지 않음인 시도에 승인이 다시 드러나면 아무것도 바꾸지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 반려는 기존 환불을 찾지 않는다. 시도가 받아들이지 않음으로 바뀌므로 같은 반려가 다시 환불을 만들지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**환불이 만들어진 뒤의 전이는 결제를 그대로 둔다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "통지 시각 갱신처럼 금액을 바꾸지 않는 전이는 결제가 알 필요가 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "**환불 행에도 낙관 락을 둔다.** 결제를 건드리지 않는 환불 전이에서는 결제 행 락이 대신 서 주지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "그 컬럼(`approved_amount`)은 \"우리가 인정한 결제 금액\"이 아니라 **\"결제사가 승인한 금액\"**이다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-refund-intake-only.md": [
+      {
+        "quote": "환불은 접수만 하고 결제사로 보내는 코드를 지운다",
+        "state": "gone"
+      },
+      {
+        "quote": "결제사 port의 환불 메서드, 환불 실행, 환불 발송 배치, 환불 대사, 네이버페이 취소 코드를 지운다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불을 `READY` 뒤로 옮기는 전이(`RefundService`의 일곱 메서드와 결제에 환불 성공 금액을 남기는 `Payment.recordRefundSuccess`)와 그것을 지키던 ArchUnit 규칙 `refundSuccessIsRecordedOnlyWhereTheRefundTransitions`도 지운다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불 행, 상태 값, 돌려줄 금액, 환불 사유처럼 접수에 필요한 것은 남긴다.",
+        "state": "note"
+      },
+      {
+        "quote": "환불 통지 배치는 접수 뒤 1시간이 넘도록 보내지 않은 `READY` 환불도 알린다.",
+        "state": "gone"
+      },
+      {
+        "quote": "보내는 코드가 없거나 멈춘 동안 돌려줄 돈이 쌓이는 것을 알리기 위해서다.",
+        "state": "note"
+      },
+      {
+        "quote": "쓰이지 않는 코드를 미리 두지 않는다. 토스 취소 API로 보내는 코드는 그 API에 맞춰 새로 만든다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-refund-intent-single-tx.md": [
+      {
+        "quote": "PAID 주문 취소의 환불 의도를 주문 취소와 단일 tx로 영속화한다",
+        "state": "alive"
+      },
+      {
+        "quote": "사용자가 PAID 주문을 취소하면, 조율 service가 한 RDB tx 안에서 `READY 환불(환불 의도) 영속화 + order.cancel() + 재고 복구`를 함께 커밋한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "커밋 뒤 결제사 환불을 부르지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불은 `READY`로 남는다.",
+        "state": "gone"
+      }
+    ],
+    "20261203-pr437-refund-no-automatic-failure-terminal.md": [
+      {
+        "quote": "환불에는 자동으로 도달하는 실패 종착을 두지 않는다",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 상태를 다섯으로 둔다 — `READY`·`IN_PROGRESS`·`UNKNOWN`·`SUCCEEDED`·`MANUAL_REVIEW`.",
+        "state": "alive"
+      },
+      {
+        "quote": "`READY`는 아직 안 나갔음이 확실한 상태이고, 여기서 결제와 환불이 부르기 전과 부른 뒤를 같은 말로 부른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**자동으로 도달하는 종착은 `SUCCEEDED` 하나뿐이다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "`MANUAL_REVIEW`는 종착이 아니라 **자동 처리가 더 진행할 수 없다는 사실**만 뜻한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "거기서 나가는 길은 사람뿐이다 — 다른 수단으로 돌려주면 `SUCCEEDED`, 조건을 고쳐 다시 보낼 수 있게 되면 `READY`.",
+        "state": "gone"
+      },
+      {
+        "quote": "되돌리지 않는 상태는 `SUCCEEDED` 하나다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**시도의 실패는 사건의 실패가 아니다.** 실패한 한 번의 요청은 호출 기록에만 남고 환불 사건은 진행 중에 머문다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 결제사로 보내는 코드가 없는 동안 환불은 `READY` 뒤로 저절로 가지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "`MANUAL_REVIEW`로 갈 때 **검토 코드와 검토 상세**를 함께 채운다.",
+        "state": "gone"
+      },
+      {
+        "quote": "검토 코드가 채워졌다는 것이 곧 `MANUAL_REVIEW`라는 뜻이라 둘이 함께 움직인다.",
+        "state": "gone"
+      },
+      {
+        "quote": "검토 코드는 관리자가 알아야 하는 것, 곧 돈이 나갔는가를 알려준다.",
+        "state": "gone"
+      },
+      {
+        "quote": "| 취소 기한이 지나 결제사로는 못 돌려준다 | 안 나감 | 다른 수단으로 돌려주고 성공으로 정리 |",
+        "state": "alive"
+      },
+      {
+        "quote": "| 정책상 이 결제는 취소할 수 없다 | 안 나감 | 위와 같다 |",
+        "state": "alive"
+      },
+      {
+        "quote": "| 환불 가능 금액을 초과했다 | **모름** | 결제사 화면에서 실제로 무엇이 나갔는지 확인 |",
+        "state": "gone"
+      },
+      {
+        "quote": "| 우리가 보낸 요청이 결제사 기준에 안 맞는다 | 안 나감 | 값을 고쳐 다시 보낸다 |",
+        "state": "gone"
+      },
+      {
+        "quote": "검토 코드에는 `PAYMENT_AMOUNT_RECORD_BROKEN`도 있다. 돈은 나갔는데 결제 행의 금액 기록이 어긋나 그 성공을 반영하지 못한 환불이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제와 환불이 코드 목록을 나눠 갖는다. 한 목록을 공유하면 값의 절반이 서로에게 의미가 없고, 결제는 종결이라 종결 코드, 환불의 `MANUAL_REVIEW`는 종결이 아니라 검토 코드다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**한도 계산에는 상태와 무관하게 모든 환불을 더한다.** 불변식은 한 줄이다 — 한 결제에 딸린 모든 환불의 금액 합이 승인 금액을 넘지 않는다. 미결인 사건의 몫을 풀어 주면 아직 돈이 안 돌아갔는데 새 환불이 끼어든다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**자동 처리를 멈춘 것을 매번 계산하는 분류로 두지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "계산으로 두면 정책 값을 바꾸는 순간 이미 멈춘 건들이 일제히 부활하는데, 관리자가 결제사 화면에서 직접 처리한 환불에는 우리 시도 키가 실리지 않아 이력으로 확인되지도 않는다. **배포 한 번이 이중환불이 된다.**",
+        "state": "note"
+      },
+      {
+        "quote": "**결제 상태에 사람 처리용 상태를 두지 않기로 한 기존 결정을 근거로 이 상태를 지우지 마라.**",
+        "state": "alive"
+      },
+      {
+        "quote": "그 결정은 결론이 난 종착과 결론이 안 난 종착을 한 값에 뭉개지 말라는 것이었고, 결제에는 자동으로 갈 실패 종착이 있다. 환불에는 그것이 없어서 이 자리가 분류가 아니라 사실 자체다.",
+        "state": "note"
+      },
+      {
+        "quote": "사람이 `READY`로 되돌린 환불은 접수 뒤 1시간이 넘었으면 계속 알림 대상이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "`MANUAL_REVIEW` 환불도 사람이 상태를 바꿀 때까지 알린다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-refund-request-idempotency-key-unique-scope.md": [
+      {
+        "quote": "환불 중복 차단을 결제·요청자·요청 멱등키 세 컬럼의 유일 제약에 맡긴다",
+        "state": "gone"
+      },
+      {
+        "quote": "환불을 만들려면 **호출자가 환불 요청 멱등키를 넘겨야 한다.** 같은 키면 앞서 만든 사건을 돌려주고, 같은 키로 내용이 다른 요청이 오면 거부한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**유일 제약을 `(payment_id, requester, idempotency_key)` 세 컬럼으로 둔다.** 결제 안으로 범위를 좁혀 조회가 보는 범위와 맞추고,",
+        "state": "gone"
+      },
+      {
+        "quote": "요청자를 넣어 회원 값과 시스템 값을 아예 다른 공간에 놓는다. 충돌이 성립하지 않는다.",
+        "state": "alive",
+        "rewritten": "결제 단위의 `(payment_id, requester, idempotency_key)` 유일 제약은 시스템 환불을 위해 그대로 둔다. 이 제약은 요청자를 넣어 회원 값과 시스템 값을 아예 다른 공간에 놓는다. 충돌이 성립하지 않는다."
+      },
+      {
+        "quote": "**컬럼은 `NOT NULL`이고, 시스템이 만드는 환불은 사유 값을 이 자리에 담는다.** 회원 요청은 입구에서 헤더가 없으면 거절하므로 어느 요청자든 값이 있다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**환불을 얻는 경로는 조회·생성·기존 요청 대조 셋으로 갈린다.** \"찾고 없으면 만든다\"를 한 메서드로 묶지 않는다",
+        "state": "alive"
+      },
+      {
+        "quote": "묶으면 반환값이 신규인지 기존인지 알려주지 않아 호출자가 상태값으로 되짚어야 하고, 묶어서 얻는 원자성도 없다(조회와 저장은 여전히 두 번의 왕복이고 경합은 유일 제약이 처리한다).",
+        "state": "note"
+      },
+      {
+        "quote": "**시스템 환불의 키를 비우지 않는다.** MySQL은 유일 검사에서 NULL을 빼고 센다. **이 결정을 \"없는 값을 지어내지 않는다\"는 원칙으로 되돌리지 마라 — 제약이 받아 주지 않으면 안전망이 없다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**요청 키로 기존 사건을 찾을 때 요청자를 함께 넘긴다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "**`requester`에 길이를 명시한다**(`VARCHAR(20)`).",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 반려의 재실행은 정상 경로에서 시도 상태가 막는다. 받아들이지 않음이 된 시도는 다시 반려되지 않고, 같은 사유로 두 반려가 겹치면 이 제약이 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 **사유가 다른 두 반려가 겹치는 것은 이 제약이 받지 않는다** — 키가 달라 충돌하지 않으므로 그 자리는 결제 행의 버전이 받는다. 둘 다 누적 환불액을 올리기 때문이다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-refund-succeeded-amount-without-reconcile.md": [
+      {
+        "quote": "실제로 돌아간 금액을 결제 행에 저장하고",
+        "state": "alive",
+        "rewritten": "실제로 돌아간 금액을 결제 행에 저장하고, 결제사 금액과는 위처럼 환불마다 맞춰 본다."
+      },
+      {
+        "quote": "환불 행이나 결제사 금액과 맞춰 보지 않는다",
+        "state": "gone"
+      },
+      {
+        "quote": "**저장한다.** 환불 표를 더해 구하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "지금은 이 값을 올리는 코드가 없다. 환불이 성공으로 확정되지 않으므로 값은 0으로 남는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**환불 행을 더한 값과 맞춰 보는 확인을 두지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "이 값을 올리는 길을 다시 만들 때는 환불의 성공과 같은 트랜잭션에서 함께 저장하고 올리는 자리를 하나로 묶어, 둘이 어긋날 길을 좁힌다.",
+        "state": "alive",
+        "rewritten": "이 값은 환불의 성공과 같은 트랜잭션에서 함께 저장하고 올리는 자리를 하나로 묶어, 둘이 어긋날 길을 좁힌다."
+      },
+      {
+        "quote": "**결제사가 처리한 금액과 맞춰 보는 확인을 두지 않는다.**",
+        "state": "gone"
+      },
+      {
+        "quote": "근거는 이전 결제사의 명세에 요청보다 적게 환불하고 성공으로 답하는 응답이 없었다는 것이다.",
+        "state": "note"
+      },
+      {
+        "quote": "주문 상세 조회가 이 값으로 환불 상태를 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사를 바꾸면 요청보다 적게 환불하고 성공으로 답하는 응답이 있는지 다시 본다. 토스페이먼츠 취소 API로 보내는 코드를 만들 때 이것을 본다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-transaction-service-domain-boundary.md": [
+      {
+        "quote": "트랜잭션 서비스는 다른 도메인까지 바꿀 때만 클래스를 가른다",
+        "state": "alive"
+      },
+      {
+        "quote": "**한 트랜잭션이 이 도메인 안에서 끝나면 한 자리에 둔다. 다른 도메인까지 바꾸는 것만 클래스를 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "PaymentService 결제의 전이. 결제 시작·승인 요청 전이·결제사 답 반영 RefundService 환불이 만들어진 뒤의 전이 PaymentApprovalService ★ 주문까지 바꾼다. 다른 도메인에 닿는 유일한 자리다. 승인 확정과 받아들이지 않음·그 환불 접수 PgCallLogService 결제사 호출 기록. 독립 트랜잭션",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작과 결제사 답 반영은 결제 안에서 끝나 `PaymentService`에 든다. 받아들이지 않음은 승인 확정과 같은 판정에서 나오고 주문을 잠근 트랜잭션에서 일어나므로 `PaymentApprovalService`에 든다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**경계를 넘는 것을 클래스로 갈라 두는 이유는 그 자리를 셀 수 있게 하기 위해서다** — 같은 클래스에 두면 \"여기 이미 주문을 만지네\" 하고 둘째가 들어온다.",
+        "state": "note"
+      },
+      {
+        "quote": "**결제를 성공시키는 자리도 하나만 둔다.** 결제가 성공하는데 주문이 안 바뀌는 경로가 없으므로, 결제만 바꾸는 성공 메서드가 함께 남아 있으면 매번 어느 것을 부를지 판단해야 하고 틀리면 주문이 안 바뀐다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**유스케이스는 조회 조건으로 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 확인(`IN_PROGRESS`·`UNKNOWN` + 승인 요청 시각·집은 시각 경과), 결제 통지(승인 요청 시각부터 1시간 + 알린 지 경과)",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 통지(접수 뒤 1시간이 넘은 미결 환불과 `MANUAL_REVIEW` + 알린 지 경과)",
+        "state": "gone"
+      },
+      {
+        "quote": "는 대상을 고르는 기준이 전부 달라, 한 클래스에 두면 성격이 다른 진입점이 섞인다.",
+        "state": "note"
+      },
+      {
+        "quote": "**계층 배치는 손대지 않는다.** 유스케이스는 트랜잭션을 열지 않고 서비스만 연다. 낙관 락 충돌을 트랜잭션 밖에서 잡아야 하고, 결제사 호출이 트랜잭션 안에 있으면 행 락을 쥔 채 외부 응답을 기다리게 되기 때문이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**\"서비스는 다른 서비스를 부르지 않는다\"를 규칙으로 세우지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "self-invocation 차단은 같은 클래스 안의 호출 이야기이고 서비스 사이는 다른 빈이라 프록시를 탄다.",
+        "state": "note"
+      },
+      {
+        "quote": "대신 **금지가 아닌 주의 한 줄을 남긴다**: 불려 가는 서비스가 트랜잭션을 선언하고 있어도 부르는 쪽 트랜잭션에 참여하므로, 독립이 필요하면 그렇게 선언해야 하고 안 그러면 바깥이 롤백될 때 함께 딸려간다.",
+        "state": "alive"
+      }
+    ],
+    "20261203-pr437-order-query-contract-status-names.md": [
+      {
+        "quote": "주문 조회는 결제·환불 상태를 웹과 합의한 이름으로 내보낸다",
+        "state": "alive"
+      },
+      {
+        "quote": "**주문 조회는 계약의 이름을 쓴다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 상태는 계약의 여섯 값으로 내보낸다. `IN_PROGRESS`와 `UNKNOWN`은 회원이 할 일이 \"결과를 기다린다\"로 같아 `PENDING` 하나로 접는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "마지막 시도가 `READY`인데 주문이 취소됐거나 결제 기한이 지났으면 `EXPIRED`로 내보낸다(`Payment.visibleState`).",
+        "state": "alive"
+      },
+      {
+        "quote": "결제를 시작하지 않은 주문은 값을 비운다(`null`).",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 상태는 `PENDING`·`SUCCEEDED`로 내보낸다. 사람이 처리해야 하는 환불(`MANUAL_REVIEW`)도 회원이 할 일이 없어 `PENDING`이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이 결제에서 실제로 돌아간 환불 금액의 누계는 `refundSucceededAmount`로 이름을 붙인다. 취소 응답의 `refundedAmount`와 뜻이 달라 같은 이름을 쓰지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소 응답의 이름은 이 결정에서 바꾸지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "취소를 환불 계약대로 고칠 때 함께 맞춘다.",
+        "state": "note"
+      },
+      {
+        "quote": "이것을 불일치로 보고 조회 쪽을 `COMPLETED`로 바꾸면 계약과 어긋난다. 맞출 쪽은 취소 응답이다.",
+        "state": "note"
+      },
+      {
+        "quote": "취소 응답의 이름을 바꾸는 것은 웹이 받는 값이 바뀌는 변경이라 웹과 함께 배포해야 한다.",
+        "state": "note"
+      }
+    ],
+    "20261203-pr437-unknown-approval-resolved-by-key-lookup.md": [
+      {
+        "quote": "결과를 모르는 승인은 결제 키 조회로만 확정하고, 토스 멱등키는 결제 번호로 둔다",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 확인은 `GET /v1/payments/{paymentKey}` 하나다.",
+        "state": "alive"
+      },
+      {
+        "quote": "port는 승인(`approve(Payment, int)`)과 결제 키 조회(`lookup(String pgPaymentKey, PgCallSource)`) 둘이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "대사 배치도 승인을 다시 보내지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결과를 모르는 승인 요청은 그 자리의 다시 확인으로 끝나지 않으면 시도를 확인 중으로 두고 200 PENDING으로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "계약에서 `PAYMENT_RESULT_PENDING`은 결제 시작의 코드다.",
+        "state": "note"
+      },
+      {
+        "quote": "**응답을 못 받은 그 자리에서는 여전히 부르지 않는다.** 결제사가 답하지 않은 승인 요청에서는 그 자리의 결제 키 조회를 하지 않고 대사에 맡긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 키 조회가 \"그 결제가 없다\"와 \"답을 받지 못했다\"를 갈라야 한다.** 인증 실패·잘못된 요청처럼 답을 받지 못한 것은 우리 쪽 문제일 수 있으므로 확정하지 않고 확인 중으로 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청에 `Idempotency-Key: <결제 번호>`를 싣는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "HTTP 클라이언트는 POST를 저절로 다시 보내지 않는 `JdkClientHttpRequestFactory`를 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "JDK `HttpURLConnection`은 끊긴 keep-alive 연결에서 POST를 다시 보낼 수 있어 결제사 호출에 쓰지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인이 한 번만 나가면 결제사 쪽 결제와 우리 시도가 일대일이라, 조회 한 번으로 결과가 정해진다.",
+        "state": "note"
+      },
+      {
+        "quote": "결제 번호는 시도마다 다르고 이미 저장돼 있어, 전송 중 같은 요청이 두 번 닿아도 토스가 하나로 받는다.",
+        "state": "note"
+      }
+    ],
+    "20261205-pr439-unique-violation-find-first-member-email.md": [
+      {
+        "quote": "유일 제약 위반은 먼저 찾아 거르고, 회원 이메일을 포함한 정해진 위반만 persistence adapter가 도메인 예외로 바꾼다",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성, 장바구니 담기, 재고 복구 메시지 소비는 `DB find → 없으면 insert → 충돌 시 500` 본질 흐름으로 통일한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라서 500 대신 예외를 그대로 전파한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 가입, 결제 시작, 환불 생성도 먼저 찾지만, 남은 충돌 중 정해진 유일 제약 위반만 persistence adapter가 도메인 예외로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 가입은 그 예외로 `EMAIL_ALREADY_REGISTERED`(409)를 답하고,",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 생성은 그 예외로 409를 답하고,",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 시작은 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "그 밖의 위반은 그대로 올려 보낸다. application은 무결성 위반(`DataIntegrityViolationException`과 그 하위 타입)을 잡지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`GlobalExceptionHandler` 에 `DataAccessException` 부모 핸들러(`DATA_ACCESS_ERROR`, 응답 코드는 `INTERNAL_ERROR`) 를 두어 DAO 카테고리 fallback 을 stack trace 와 함께 500 으로 처리한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성에서 정당한 멱등 재요청은 Redis reserve 성공 후 DB find 사전 체크로 흡수하고 race window 충돌은 안전망 500 으로 위임한다. Redis를 쓸 수 없으면 선점 없이 DB find부터 한다(→ PR#180).",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 것은 회원 이메일(`uk_member_email`), 환불 요청 멱등키, 결제 테이블의 유일 제약이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "나머지 유일 제약 위반은 안전망으로 보낸다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "**제약 이름을 볼 수 있는 자리에서 가른다.** 환불을 저장하는 persistence 어댑터가 무결성 위반을 받아 **환불 요청 멱등키 제약이면 도메인 예외로 옮기고, 그 밖은 그대로 올려 보낸다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "유스케이스는 그 도메인 예외만 잡아 기존 회원 응답으로 바꾼다.",
+        "state": "gone"
+      },
+      {
+        "quote": "회원을 저장하는 persistence 어댑터가 무결성 위반을 받아 `uk_member_email`이면 `MemberException(DUPLICATE_EMAIL)`로 옮기고, 그 밖은 그대로 올려 보낸다. 가입 유스케이스는 이 예외를 잡지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 시작도 옮긴다.** 결제를 저장하는 persistence 어댑터가 무결성 위반을 받아 결제 테이블의 유일 제약(활성 자리·회원 멱등키·결제 번호. 이름에 `uk_payment_`가 들었는지로 가린다) 위반이면 도메인 예외 하나로 옮기고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "부딪힐 수 있는 유일 제약 셋이 모두 \"같은 자리를 다른 요청이 먼저 잡았다\"는 뜻이기 때문이다.",
+        "state": "note"
+      },
+      {
+        "quote": "결제 시작 유스케이스는 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유일 제약에 막힌 요청의 응답은 같은 멱등키의 다른 요청이 처리 중이라 막힌 요청과 같다. 주문 취소는 `ORDER_CANCEL_IN_PROGRESS`다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 시작은 다시 판정한 결과를 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 유일 제약 위반이 아니면 판단축은 **안쪽이 그 예외를 실제로 다루는가**다.",
+        "state": "alive"
+      },
+      {
+        "quote": "낙관 락 충돌은 번역하지 않고 원형을 그대로 쓴다. 요청 흐름에서 다시 해도 끝내 실패하면 원래 예외를 그대로 올리고 공통 처리(`GlobalExceptionHandler`)가 409로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 API만 다르다. 끝내 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "주문 만료 배치는 건너뛴다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "상위 계층이 DAO 추상 예외를 다뤄도 된다고 정한 결정은 **재시도가 트랜잭션 경계 밖에 있다**는 배치를 전제한다. 유스케이스에 트랜잭션을 붙이면 그 전제가 깨져 재시도가 도달하지 않는 코드가 된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "어느 곳에서 충돌이 잦아지면 저장한 뒤 예외를 잡는 방식으로 바꿀지 다시 본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 유일 제약도 트랜잭션이 짧고 충돌이 드물다는 두 조건으로 방식을 고른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "마이그레이션에서 이름을 바꾸면 adapter도 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "필수값 누락·외래 키 위반이 안전망에 닿는다. 제약 이름을 바꿀 때 어댑터를 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 테이블에 뜻이 다른 `uk_payment_` 제약을 더하면 같은 예외로 접힌다.",
+        "state": "alive"
+      },
+      {
+        "quote": "application이 무결성 위반을 잡지 않는 것은 ArchUnit(`integrityViolationIsTranslatedInAdapter`)이 막는다.",
+        "state": "alive"
+      }
+    ],
+    "20261205-pr446-exception-type-split-with-slack-exception.md": [
+      {
+        "quote": "전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정하고, Slack 전송 실패만 기준 밖에서 전용 타입으로 던진다",
+        "state": "alive"
+      },
+      {
+        "quote": "전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**전용 예외 타입은 오류 코드로 골라낼 수 없을 때만 만든다.** 기술 예외가 하나로 뭉쳐 와서 타입 말고는 그 하나를 집을 방법이 없을 때다. 흐름이 삼키는 실패라도 오류 코드로 골라낼 수 있으면 전용 타입을 만들지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "위 기준을 따르지 않는 것은 Slack 전송 실패 하나다. 로그에서 타입 이름으로 가려내려고 전용 예외 `SlackWebhookException`으로 던진다. 다른 곳의 선례로 삼지 않고, `docs/conventions/exception.md`는 바꾸지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**상속은 잡히지 않고 새어 나갔을 때 자동 응답이 맞는 답인지로 정한다.** 맞는 답이면 `CustomException` 계열로, 반드시 잡혀서 삼켜져야 하고 자동 응답이 되면 안 되면 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 요청 멱등키의 유일 제약 예외는 새어 나가도 회원에게 맞는 답이라 `CustomException` 계열이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 시작의 `DuplicatePaymentAttemptException`은 언제나 잡혀 다시 판정되어야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`SlackWebhookException`은 부르는 자리가 모두 잡아 로그로 남겨야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 예외를 만들 때 전용 타입이 필요한가, 무엇을 상속하나 두 질문을 차례로 답해야 한다. 전용 타입이 필요하다는 이유만으로 `RuntimeException`을 직접 상속하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`RuntimeException`을 직접 상속한 예외는 잡는 자리가 반드시 있어야 하므로 리뷰에서 그 자리를 확인한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다른 채널을 붙일 때 이 결정을 따라 전용 타입을 만들지는 그때 `exception.md` 기준으로 다시 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "로그에서 타입 이름만으로 Slack 전송 실패를 가려낸다.",
+        "state": "note"
+      },
+      {
+        "quote": "부르는 쪽이 모두 넓게 잡으므로 동작은 공통 처리와 같다.",
+        "state": "note"
+      }
+    ],
+    "20261205-pr446-ops-alert-slack-sync-send.md": [
+      {
+        "quote": "운영자 알림을 Slack webhook으로, 알림을 부른 스레드에서 동기로 보낸다",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 알림은 application의 `NotificationPort`로 부르고, 채널은 그 구현으로 붙인다.",
+        "state": "alive"
+      },
+      {
+        "quote": "알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름에 두고,",
+        "state": "gone"
+      },
+      {
+        "quote": "채널을 바꿀 때는 구현만 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "무엇이 맞는지는 결제·환불 상태가 정하고 알림은 부가 수단이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "알림은 트랜잭션을 커밋한 뒤에 부르고, 전송 실패가 트랜잭션을 막지 않는다. 통지 시각은 보내는 데 성공한 뒤에만 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "Slack Incoming Webhook에 평문 메시지 한 건을 부른 스레드에서 동기로 보낸다. 연결 2초, 읽기 3초 제한 시간을 설정으로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "실패하면 전용 예외(`20261205-pr446-exception-type-split-with-slack-exception`)를 던진다. 메시지에 webhook 주소를 싣지 않고 주소가 담긴 원래 예외를 cause로 붙이지 않는다.",
+        "state": "alive",
+        "rewritten": "실패하면 전용 예외 `SlackWebhookException`(PR#454 \"주문 취소의 동시 도착은 유일 제약으로 받고 경합에 지면 처음부터 다시 판정한다\"의 \"전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정하고, Slack 전송 실패만 기준 밖에서 전용 타입으로 던진다\" 절)을 던진다. 메시지에 webhook 주소를 싣지 않고 주소가 담긴 원래 예외를 cause로 붙이지 않는다."
+      },
+      {
+        "quote": "같은 알림이 두 번 가는 것은 받아들인다. 실제 채널을 붙일 때 \"중복을 견디게 만든다\"는 약속(→ PR#305)을 이렇게 지킨다.",
+        "state": "alive"
+      },
+      {
+        "quote": "통지 배치의 \"보낸 뒤에 시각을 남긴다\"는 규칙이 그대로 통한다.",
+        "state": "note"
+      },
+      {
+        "quote": "회원 요청 안에서 알림이 나가는 것은 이상 징후일 때뿐이고, 늦어지는 시간은 두 제한 시간의 합(기본값 5초)으로 묶인다.",
+        "state": "note"
+      }
+    ]
+  },
+  "base_ref": "origin/develop"
+}
