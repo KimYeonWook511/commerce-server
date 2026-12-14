@@ -1,6 +1,6 @@
 # 결과를 모르는 환불은 다시 보내기 전에 매번 결제를 조회한다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-unknown-result-lookup-first](20261214-pr457-unknown-result-lookup-first.md)
 - Date: 2026-12-12
 
 ## Context

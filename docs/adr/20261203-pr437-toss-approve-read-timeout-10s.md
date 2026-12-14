@@ -1,6 +1,6 @@
 # 토스 결제 승인의 읽기 제한 시간을 60초가 아니라 10초로 둔다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-toss-approve-read-timeout-by-caller](20261214-pr457-toss-approve-read-timeout-by-caller.md)
 - Date: 2026-12-03
 
 ## Context

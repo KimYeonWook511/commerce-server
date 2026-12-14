@@ -15,6 +15,7 @@ tx를 여는 클래스와 열지 않는 클래스를 패키지로 갈라 self-in
 payment/application/
 ├── usecase/        # 진입점이 부르는 흐름. tx 없음. 흐름 조립과 정책 선택
 │   ├── ApprovePaymentUseCase
+│   ├── SendApprovalUseCase             # 승인 요청과 대사가 함께 쓰는 승인 보내기와 답 반영
 │   ├── ResolveLookupUseCase            # 승인 요청과 대사가 함께 쓰는 다시 확인
 │   └── ReconcilePaymentUseCase         # skip은 이 안의 private 메서드로
 ├── service/        # tx 단위작업. @Transactional. 충돌은 잡지 않고 전파

@@ -1,6 +1,6 @@
 # 결과 회수를 멈추지 않고 결제 키 조회 하나로 회수한다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-unbounded-recovery-lookup-then-resend](20261214-pr457-unbounded-recovery-lookup-then-resend.md)
 - Date: 2026-12-03
 
 ## Context

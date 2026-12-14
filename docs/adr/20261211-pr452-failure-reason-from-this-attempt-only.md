@@ -1,6 +1,6 @@
 # 거절 사유는 이 시도에 대해 결제사가 준 문구만 담고, 승인 답의 문구를 다시 확인한 답의 문구보다 먼저 쓴다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-failure-reason-from-this-attempt-only](20261214-pr457-failure-reason-from-this-attempt-only.md)
 - Date: 2026-12-11
 
 ## Context

@@ -1,6 +1,6 @@
 # 토스 승인 답은 승인됨·바로 실패·판단할 수 없음으로 나누고, 바로 실패는 문서가 승인되지 않았다고 밝힌 코드만 둔다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-toss-approval-three-outcomes](20261214-pr457-toss-approval-three-outcomes.md)
 - Date: 2026-12-03
 
 ## Context
