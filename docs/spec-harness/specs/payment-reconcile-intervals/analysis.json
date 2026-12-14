@@ -1,0 +1,646 @@
+{
+  "generated_at": "2026-12-15T03:23:08+09:00",
+  "closed_at": "2026-12-15T03:39:20.659383+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "round": 3,
+  "round_kind": "닫기 전",
+  "findings": [
+    {
+      "id": "F17",
+      "category": "경우를 재현하지 않고 통과하는 테스트",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#구현 지시 6",
+      "summary": "가짜 결제사가 이미 승인한 결제에 첫 승인 답을 돌려줘 처리 중 답 없이도 테스트가 통과할 수 있다",
+      "scenario": "앞 대사를 저장 직전에 세우고 처리 중 답을 정해 둔다 → 뒤 대사는 첫 승인 답을 받는다 → 완료가 하나인 것만 보면 통과한다",
+      "evidence": "FakePaymentGateway.approve의 firstApprovals",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다고 적는다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다. 사용자가 고치고 다시 검사하지 않기로 정했다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "대사는 서버 안의 스케줄러만 시작하고 밖에서 부르는 경로가 없다. 새 요청·응답·조회 API가 없다"
+    ],
+    "domain": [
+      "미확정 표시가 없고 상태 전이·식별·유일성 규칙이 바뀌지 않는다",
+      "첫 확인이 빨라져도 실패로 끝내는 조건은 그대로다"
+    ],
+    "concurrency": [
+      "외부 호출은 트랜잭션 밖이고 집은 기록을 먼저 커밋한다",
+      "결제사 성공 뒤 커밋 실패는 확인 중으로 남아 다음 대사가 조회로 정한다",
+      "승인 호출에 연결 3초·읽기 5초 제한이 있다"
+    ],
+    "rules": [
+      "레이어·의존 방향·트랜잭션 경계 위반이 없고 step이 가리키는 경로가 모두 있다"
+    ],
+    "clarity": [
+      "충돌하거나 겹치는 요구가 없고 시각·횟수 계산이 모두 맞다"
+    ],
+    "traceability": [
+      "출시 후 지표라 뺀 완료 기준이 없다"
+    ],
+    "domain-expert": [
+      "용어집과 aggregate 경계가 있고 새 참조·생성 규칙·전이가 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-006",
+        "SCN-011",
+        "SCN-013"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-002",
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-003",
+        "SCN-004",
+        "SCN-012",
+        "SCN-015",
+        "SCN-016"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-009",
+        "SCN-010"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-003"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-011",
+        "SCN-015"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-004",
+      "scenarios": [
+        "SCN-014"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "62d10f93520e",
+    "plan.md": "ccd4d9bf64a6",
+    "scenarios.md": "87af518c6219",
+    "architecture.md": "e3630e2a0351",
+    "adr.md": "cec2d4c4cf0f",
+    "phases/1-main/step1.md": "5f99610ad183",
+    "phases/1-main/step2.md": "30a24b750c9d"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "F1",
+          "category": "예외 처리 규약/공통 처리 기록",
+          "severity": "CRITICAL",
+          "location": "common-handling-checks.md 없음, phases/1-main/step1.md, step2.md",
+          "summary": "규칙이 만들라고 한 common-handling-checks.md가 없고 두 step에 거기에 적으라는 지시가 없으며 step2에는 멈추라는 지시도 없다",
+          "scenario": "spec에 없는 예외를 만나 사용자가 공통 처리로 두라고 답해도 적을 곳이 없다 → PR 생성과 머지 전 확인에서 없었던 것과 적지 않은 것이 구분되지 않는다",
+          "evidence": "docs/conventions/exception.md '공통 처리를 먼저 고른다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "빈 목록 파일을 만들고 두 step에 멈추라는 지시와 적을 곳을 쓴다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "빈 목록 파일을 만들고 두 step에 멈추라는 지시와 적을 곳을 쓴다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F2",
+          "category": "중복 집기 방어 설명 오류",
+          "severity": "MEDIUM",
+          "location": "architecture.md#설계 방향",
+          "summary": "방금 다른 서버가 집은 결제가 다음 횟수 조회에 걸리면 횟수 재확인과 낙관 락이 막지 못하는데 문서는 막는다고 적었다",
+          "scenario": "운영자가 둘째 값을 0초 가까이 줄인다 → 서버 B가 집어 횟수가 1이 된 결제를 서버 A가 횟수 1로 또 고른다 → 재확인과 낙관 락을 모두 통과해 같은 주기에 두 번 집힌다",
+          "evidence": "architecture.md '걸리더라도 집을 때 본 횟수의 재확인과 낙관 락이 남는다'. Payment.recordReconciled는 횟수만 비교한다",
+          "same_kind": [
+            "scenarios.md '무엇이 계약인가'",
+            "JpaPaymentRepository 주석"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "그 문장을 빼고 둘째 값만 막는다고 적는다. 둘째 값은 0초 가까이 줄이지 않는다는 조건을 scenarios.md와 설정 주석에 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "그 문장을 빼고 둘째 값만 막는다고 적는다. 둘째 값은 0초 가까이 줄이지 않는다는 조건을 scenarios.md와 설정 주석에 적는다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F3",
+          "category": "지킬 수 없는 서술",
+          "severity": "MEDIUM",
+          "location": "spec.md#제약사항",
+          "summary": "회차가 길어진 것을 밀림 알림이 드러낸다고 했지만 대상이 500건 이하이면 알림이 나가지 않는다",
+          "scenario": "승인만 느린 장애에서 확인 중인 결제가 60건이면 한 회차가 5분쯤 걸려 늦은 결제가 다시 보내기 10분을 넘긴다 → 60건이라 밀림 알림이 없다",
+          "evidence": "application.yml backlog-threshold 500, PaymentPostProcessPolicy.isReconcileBacklogged",
+          "same_kind": [
+            "adr.md 결과"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "한 회차의 대상이 500건을 넘을 때만 알림이 나간다고 좁힌다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "한 회차의 대상이 500건을 넘을 때만 알림이 나간다고 좁힌다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F4",
+          "category": "bdd/stability-marked",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#무엇이 계약인가",
+          "summary": "회차 겹침(SCN-009·010)과 인덱스(SCN-014)가 유동인 이유가 없다",
+          "scenario": "한 사람은 유동 표시를 보고 지우고 다른 사람은 '겹쳐 집기는 불변'을 보고 유지한다",
+          "evidence": "scenarios.md '무엇이 계약인가'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "유동인 이유를 한 문장으로 더한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "유동인 이유를 한 문장으로 더한다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F5",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시",
+          "summary": "결제 간격표의 첫 값은 바꿔도 효과가 없는데 설정 주석 지시에 그 사실이 없다",
+          "scenario": "운영자가 첫 값을 20s로 바꿔도 결제는 다음 주기에 바로 집힌다",
+          "evidence": "JpaPaymentRepository 'p.lastReconcileAt IS NULL OR ...'",
+          "same_kind": [
+            "adr.md 결정 내용"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제의 첫 값은 바꿔도 첫 확인이 늦어지지 않고 환불의 첫 값은 실제로 쓰인다는 것을 주석 지시와 ADR에 더한다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제의 첫 값은 바꿔도 첫 확인이 늦어지지 않고 환불의 첫 값은 실제로 쓰인다는 것을 주석 지시와 ADR에 더한다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F6",
+          "category": "bdd/has-concurrency-case",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-012",
+          "summary": "겹쳐 보낸 승인이 처리 중(409) 답을 받는 경우가 시나리오와 동시성 테스트에 없다",
+          "scenario": "A가 승인 답을 기다리는 중 B가 같은 멱등키로 보내 409를 받아 UNKNOWN을 먼저 커밋한다 → A의 확정이 부딪혀 다시 판정해야 하는데 이 길이 깨져도 기존 테스트는 통과한다",
+          "evidence": "docs/adr/20261214-pr457-resend-approval-while-awaiting.md, PaymentPostProcessConcurrencyTest.reconcile_whenTwoCyclesResend_completesOnce",
+          "same_kind": [
+            "이유 없는 거절이 커밋된 직후 409가 rejectedWithoutReason을 덮으면 실패 확정만 늦어진다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "뒤에 보낸 쪽이 처리 중 답을 받아도 앞쪽의 승인으로 한 번만 완료된다는 시나리오와 테스트를 더한다",
+          "external": "확인됨",
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "뒤에 보낸 쪽이 처리 중 답을 받아도 앞쪽의 승인으로 한 번만 완료된다는 시나리오와 테스트를 더한다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F7",
+          "category": "bdd/test-asserts-outcome",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시",
+          "summary": "두 서버가 같은 결제를 고른 시나리오를 기존 테스트가 다 확인하지 않는데 step은 그대로 쓰라고 한다",
+          "scenario": "기존 테스트는 횟수 1만 보고 한쪽이 먼저 커밋하면 둘 다 골랐다는 상황 없이도 통과한다 → 진 쪽도 조회하게 바뀌어도 잡지 못한다",
+          "evidence": "PaymentPostProcessConcurrencyTest.reconcile_whenTwoCyclesPickTheSamePayment_picksItOnce",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "둘 다 고른 뒤 집게 하고 횟수 1과 결제사 조회 1번을 함께 본다고 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "둘 다 고른 뒤 집게 하고 횟수 1과 결제사 조회 1번을 함께 본다고 적는다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F8",
+          "category": "bdd/every-criterion-has-case",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-014, phases/1-main/step1.md",
+          "summary": "대상 조회문이 바뀌어도 자동 테스트가 잡지 못한다",
+          "scenario": "주석을 고치다 조회문을 함께 바꿔도 AC가 모두 통과한다",
+          "evidence": "scenarios.md SCN-014 '자동 테스트로 만들지 않는다'",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "조회문과 인덱스가 바뀌지 않았는지 diff로 확인한다고 step에 적는다. 완료 기준은 그대로 둔다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "조회문과 인덱스가 바뀌지 않았는지 diff로 확인한다고 step에 적는다. 완료 기준은 그대로 둔다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F9",
+          "category": "ADR 작성 규칙",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1",
+          "summary": "결정 하나에 결제의 주기·간격표와 환불 간격표 분리가 함께 있다",
+          "scenario": "issue #458이 환불 간격표만 바꿔도 결제 결정까지 새 ADR에 옮겨 적어야 한다",
+          "evidence": "docs/adr/README.md 'ADR 본문 구조'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "결제의 주기·간격표와 환불 간격표 분리를 다른 ADR로 나눈다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제의 주기·간격표와 환불 간격표 분리를 다른 ADR로 나눈다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F10",
+          "category": "측정 기준 없는 요구",
+          "severity": "LOW",
+          "location": "spec.md#제약사항",
+          "summary": "마지막 기회를 정하는 멈춤 기준(승인 요청 뒤 10분)이 문서에 없다",
+          "scenario": "검토자가 마지막 기회 계산을 확인할 수 없다",
+          "evidence": "spec.md 제약사항, ApprovalResendPolicy",
+          "same_kind": [
+            "adr.md 결과"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인은 승인 요청 시각부터 10분까지만 다시 보낸다는 기준을 함께 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "승인은 승인 요청 시각부터 10분까지만 다시 보낸다는 기준을 함께 적는다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F11",
+          "category": "측정 기준 없는 요구",
+          "severity": "LOW",
+          "location": "phases/1-main/step1.md#구현 지시 6",
+          "summary": "'10초가 막 지난 때'가 정확히 10초인지 모호하다",
+          "scenario": "정확히 10초로 만들면 뒤 대사가 집지 못해 겹침이 생기지 않는다",
+          "evidence": "step1.md 구현 지시 6",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "10초보다 조금이라도 지난 때로 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "10초보다 조금이라도 지난 때로 적는다 (사용자 확인 2026-12-15)"
+          }
+        },
+        {
+          "id": "F12",
+          "category": "bdd/test-asserts-outcome",
+          "severity": "LOW",
+          "location": "phases/1-main/step2.md#구현 지시",
+          "summary": "밀린 주기를 몰아서 돌지 않는다는 것을 무엇으로 가를지 없다",
+          "scenario": "회차가 다시 시작되는 것만 기다리면 몰아서 시작해도 통과한다",
+          "evidence": "step2.md 구현 지시 4",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "놓은 뒤 시작한 회차들의 시작 시각이 서로 다른 초에 있는 것을 본다고 적는다",
+          "external": null,
+          "origin": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "놓은 뒤 시작한 회차들의 시작 시각이 서로 다른 초에 있는 것을 본다고 적는다 (사용자 확인 2026-12-15)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "F13",
+          "category": "충돌이 생기지 않는 동시성 테스트",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시 6",
+          "summary": "저장하다 부딪히는 순서를 기존 방식으로 만들면 낙관 락 충돌이 생기지 않는다",
+          "scenario": "UNKNOWN에서 시작하고 complete 호출 직전에 세우면 멈춘 뒤 최신 버전을 읽어 부딪히지 않고 통과한다",
+          "evidence": "PaymentPostProcessConcurrencyTest.answerApprovedAndHold, PaymentApprovalService.complete",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "시작 상태를 IN_PROGRESS로 정하고 결제를 읽은 뒤 저장하기 직전에 세운다고 적는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "시작 상태를 IN_PROGRESS로 정하고 결제를 읽은 뒤 저장하기 직전에 세운다고 적는다 (첫 회차에서 고치기로 한 문장을 정확하게 다듬음)"
+          }
+        },
+        {
+          "id": "F14",
+          "category": "충돌처럼 읽히는 값",
+          "severity": "MEDIUM",
+          "location": "spec.md#범위",
+          "summary": "승인을 다시 보내는 10분 한도와 범위 제외의 55분 보내기 멈춤이 헷갈린다",
+          "scenario": "10분 한도를 55분에 맞춰 바꾸려 한다",
+          "evidence": "spec.md 범위, 제약사항",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "55분과 1시간이 환불의 규칙임을 풀어 적는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "55분과 1시간이 환불의 규칙임을 풀어 적는다 (첫 회차에서 고치기로 한 문장을 정확하게 다듬음)"
+          }
+        },
+        {
+          "id": "F15",
+          "category": "시나리오가 정하지 않은 값을 step이 요구",
+          "severity": "LOW",
+          "location": "scenarios.md#SCN-016",
+          "summary": "step1은 두 저장 순서를 만들라는데 시나리오는 한 순서만 적는다",
+          "scenario": "부딪히는 순서의 기대 결과를 구현자마다 다르게 적는다",
+          "evidence": "scenarios.md SCN-016, step1.md 구현 지시 6",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "두 순서를 상황에 적고 기대 결과가 같다고 밝힌다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "두 순서를 상황에 적고 기대 결과가 같다고 밝힌다 (첫 회차에서 고치기로 한 문장을 정확하게 다듬음)"
+          }
+        },
+        {
+          "id": "F16",
+          "category": "간격표 값의 조건",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L1",
+          "summary": "막는 값이 둘째 값뿐이라고 적었지만 셋째 값부터도 같은 일을 한다",
+          "scenario": "셋째 값을 0초로 줄이면 횟수 1인 결제가 같은 회차에서 두 번 집힌다",
+          "evidence": "ReconcileSchedule.windows",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "둘째 값부터라고 적고 이것뿐이다를 뺀다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "둘째 값부터라고 적고 이것뿐이다를 뺀다 (첫 회차에서 고치기로 한 문장을 정확하게 다듬음)"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "scenarios.md"
+    ],
+    "reason": "문장 다듬기와, 처리 중 답을 실제로 받았는지 확인하는 테스트 지시 추가(사용자 확인)",
+    "at": "2026-12-15T03:39:20.653195+09:00"
+  }
+}
