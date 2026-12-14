@@ -3,6 +3,7 @@ package com.commerce.payment.application.usecase;
 import static com.commerce.payment.application.port.FakePaymentGateway.approved;
 import static com.commerce.payment.application.port.FakePaymentGateway.declined;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
+import static com.commerce.payment.application.port.FakePaymentGateway.lookupAwaitingApproval;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotApprovable;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotFinished;
 import static com.commerce.payment.application.port.FakePaymentGateway.undetermined;
@@ -598,6 +599,20 @@ class ApprovePaymentUseCaseIntegrationTest {
 		PaymentView result = approve(fixture, key(), UNIT_PRICE);
 
 		assertThat(result.status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(gateway.lookupCalls()).isEqualTo(1);
+	}
+
+	@DisplayName("판단할 수 없는 답을 받고 다시 확인한 답이 승인 전이어도 승인을 다시 보내지 않고 확인 중을 돌려준다")
+	@Test
+	void approve_whenLookupAwaitingApproval_returnsPendingWithoutResending() {
+		Fixture fixture = readyAttempt();
+		gateway.answerApproval(undetermined(true, false, "일시적인 오류가 발생했습니다"));
+		gateway.answerLookup(lookupAwaitingApproval(fixture.paymentNumber(), UNIT_PRICE));
+
+		PaymentView result = approve(fixture, key(), UNIT_PRICE);
+
+		assertThat(result.status()).isEqualTo(VisibleState.Status.PENDING);
+		assertThat(gateway.approveCalls()).isEqualTo(1);
 		assertThat(gateway.lookupCalls()).isEqualTo(1);
 	}
 
@@ -1271,7 +1286,7 @@ class ApprovePaymentUseCaseIntegrationTest {
 		Fixture fixture = readyAttempt();
 		willThrow(new DataAccessResourceFailureException("기록 실패"))
 			.given(pgCallLogService).recordResult(any(), any(), any());
-		Logger logger = (Logger)LoggerFactory.getLogger(ApprovePaymentUseCase.class);
+		Logger logger = (Logger)LoggerFactory.getLogger(SendApprovalUseCase.class);
 		ListAppender<ILoggingEvent> logs = new ListAppender<>();
 		logs.start();
 		logger.addAppender(logs);
