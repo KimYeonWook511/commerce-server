@@ -3,6 +3,8 @@ package com.commerce.payment.domain.policy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -189,6 +191,44 @@ class PgLookupVerdictTest {
 		void decide_whenAmountMissing_keepsPending() {
 			PgLookupAction action = PgLookupVerdict.decide(unknown(true),
 				PgLookupAnswer.notFinished(PAYMENT_NUMBER, null, null), SENT_AT);
+
+			assertThat(action).isEqualTo(PgLookupAction.NONE);
+		}
+	}
+
+	@Nested
+	@DisplayName("승인 전")
+	class AwaitingApproval {
+
+		@DisplayName("시도 상태와 번호·금액이 어떻든 끝나지 않음과 같게 판정한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(PaymentStatus.class)
+		void decide_whenAwaitingApproval_matchesNotFinished(PaymentStatus status) {
+			for (String number : List.of(PAYMENT_NUMBER, OTHER_PAYMENT_NUMBER)) {
+				for (Integer amount : Arrays.asList(AMOUNT, AMOUNT + 1, null)) {
+					assertThat(PgLookupVerdict.decide(paymentIn(status),
+						PgLookupAnswer.awaitingApproval(number, amount, null), SENT_AT))
+						.as("number=%s amount=%s", number, amount)
+						.isEqualTo(PgLookupVerdict.decide(paymentIn(status),
+							PgLookupAnswer.notFinished(number, amount, null), SENT_AT));
+				}
+			}
+		}
+
+		@DisplayName("이유 없는 거절 뒤 금액이 보낸 것과 다르면 결제 키가 다른 번호의 것이라 끝낸다")
+		@Test
+		void decide_whenRejectedWithoutReasonAndAmountDiffers_failsKeyMismatch() {
+			PgLookupAction action = PgLookupVerdict.decide(unknown(true),
+				PgLookupAnswer.awaitingApproval(PAYMENT_NUMBER, AMOUNT + 1, null), SENT_AT);
+
+			assertThat(action).isEqualTo(PgLookupAction.FAIL_KEY_MISMATCH);
+		}
+
+		@DisplayName("이유 없는 거절이 아니면 확인 중으로 둔다")
+		@Test
+		void decide_whenNotRejectedWithoutReason_keepsPending() {
+			PgLookupAction action = PgLookupVerdict.decide(inProgress(),
+				PgLookupAnswer.awaitingApproval(PAYMENT_NUMBER, AMOUNT, null), SENT_AT);
 
 			assertThat(action).isEqualTo(PgLookupAction.NONE);
 		}

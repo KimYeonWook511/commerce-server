@@ -18,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -61,7 +60,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		(payment, amount) -> approved(payment.getPaymentNumber(), payment.getPgPaymentKey(), amount, PgMethod.CARD);
 	private volatile Function<String, PgLookupResult> lookupAnswer = pgPaymentKey -> PgLookupResult.unanswered(false);
 
-	private final AtomicInteger approveCalls = new AtomicInteger();
+	private final List<PgCallSource> approveSources = new CopyOnWriteArrayList<>();
 	private final List<PgCallSource> lookupSources = new CopyOnWriteArrayList<>();
 	private final Set<String> approvedPaymentNumbers = ConcurrentHashMap.newKeySet();
 
@@ -90,8 +89,9 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	/** mock으로 바꿔 끼운 port가 이 가짜에 물어 답하게 한다 */
 	public static FakePaymentGateway delegatedFrom(PaymentGatewayPort port) {
 		FakePaymentGateway fake = new FakePaymentGateway();
-		willAnswer(invocation -> fake.approve(invocation.getArgument(0), invocation.getArgument(1)))
-			.given(port).approve(any(), anyInt());
+		willAnswer(invocation -> fake.approve(
+			invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)))
+			.given(port).approve(any(), anyInt(), any());
 		willAnswer(invocation -> fake.lookup(invocation.getArgument(0), invocation.getArgument(1)))
 			.given(port).lookup(any(), any());
 		willAnswer(invocation -> fake.cancel(invocation.getArgument(0), invocation.getArgument(1)))
@@ -103,8 +103,8 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	}
 
 	@Override
-	public PgApproveResult approve(Payment payment, int amount) {
-		approveCalls.incrementAndGet();
+	public PgApproveResult approve(Payment payment, int amount, PgCallSource source) {
+		approveSources.add(source);
 		CountDownLatch hold = holdApproval;
 		if (hold != null) {
 			approvalHeld.countDown();
@@ -163,7 +163,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	}
 
 	public int approveCalls() {
-		return approveCalls.get();
+		return approveSources.size();
+	}
+
+	public List<PgCallSource> approveSources() {
+		return List.copyOf(approveSources);
 	}
 
 	public int lookupCalls() {
@@ -472,6 +476,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	public static PgLookupResult lookupNotApprovable(String paymentNumber, Integer amount, String failureMessage) {
 		return PgLookupResult.found(PgLookupResult.Status.NOT_APPROVABLE,
 			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), failureMessage, false);
+	}
+
+	public static PgLookupResult lookupAwaitingApproval(String paymentNumber, Integer amount) {
+		return PgLookupResult.found(PgLookupResult.Status.AWAITING_APPROVAL,
+			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), null, false);
 	}
 
 	public static PgLookupResult lookupNotFinished(String paymentNumber, Integer amount) {

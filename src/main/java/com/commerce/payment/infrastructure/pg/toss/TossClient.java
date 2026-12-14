@@ -57,13 +57,13 @@ public class TossClient {
 	/**
 	 * 승인을 요청한다. 멱등키를 결제 번호로 두어, 전송 중 같은 요청이 두 번 닿아도 토스가 하나로 받는다.
 	 */
-	TossExchange approve(String pgPaymentKey, String paymentNumber, int amount) {
+	TossExchange approve(String pgPaymentKey, String paymentNumber, int amount, PgCallSource source) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("paymentKey", pgPaymentKey);
 		body.put("orderId", paymentNumber);
 		body.put("amount", amount);
 
-		return call(() -> memberRequestClient.post()
+		return call(() -> paymentClient(source).post()
 			.uri(CONFIRM_PATH)
 			.header(HttpHeaders.AUTHORIZATION, authorization)
 			.header(IDEMPOTENCY_KEY_HEADER, paymentNumber)
@@ -75,8 +75,7 @@ public class TossClient {
 	}
 
 	TossExchange lookup(String pgPaymentKey, PgCallSource source) {
-		RestClient client = source == PgCallSource.BATCH ? batchClient : memberRequestClient;
-		return call(() -> client.get()
+		return call(() -> paymentClient(source).get()
 			.uri(LOOKUP_PATH, pgPaymentKey)
 			.header(HttpHeaders.AUTHORIZATION, authorization)
 			.exchange((request, response) -> TossExchange.responded(
@@ -113,6 +112,10 @@ public class TossClient {
 			.exchange((request, response) -> TossExchange.responded(
 				response.getStatusCode().value(),
 				StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8))));
+	}
+
+	private RestClient paymentClient(PgCallSource source) {
+		return source == PgCallSource.BATCH ? batchClient : memberRequestClient;
 	}
 
 	private RestClient refundClient(PgCallSource source) {

@@ -235,7 +235,7 @@ class ApprovePaymentUseCaseIntegrationTest {
 		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		assertThat(orderPersistence.getOrderStatusById(fixture.order().getId())).isEqualTo(OrderStatus.PAID);
 		assertRejected(() -> start(fixture.member(), fixture.order()), PaymentErrorCode.ORDER_ALREADY_PAID);
-		assertThat(gateway.approveCalls()).isEqualTo(1);
+		assertThat(gateway.approveSources()).containsExactly(PgCallSource.MEMBER_REQUEST);
 	}
 
 	@DisplayName("간편결제로 승인되어도 카드와 같이 완료다")

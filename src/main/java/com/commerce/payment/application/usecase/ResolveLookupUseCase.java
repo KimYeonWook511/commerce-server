@@ -199,6 +199,8 @@ public class ResolveLookupUseCase {
 						payment.toApproval(), result.failureMessage(), result.canceledAfterApproval());
 					case NOT_APPROVABLE -> PgLookupAnswer.notApprovable(
 						payment.paymentNumber(), payment.amount(), result.failureMessage());
+					case AWAITING_APPROVAL -> PgLookupAnswer.awaitingApproval(
+						payment.paymentNumber(), payment.amount(), result.failureMessage());
 					case NOT_FINISHED -> PgLookupAnswer.notFinished(
 						payment.paymentNumber(), payment.amount(), result.failureMessage());
 				};

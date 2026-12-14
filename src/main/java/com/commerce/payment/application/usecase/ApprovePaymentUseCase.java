@@ -139,7 +139,7 @@ public class ApprovePaymentUseCase {
 		LocalDateTime sentAt = LocalDateTime.now(clock);
 		PgApproveResult result;
 		try {
-			result = paymentGatewayPort.approve(calling, windowAmount);
+			result = paymentGatewayPort.approve(calling, windowAmount, PgCallSource.MEMBER_REQUEST);
 			permit.complete(result.gatewayFault());
 		} finally {
 			permit.release();

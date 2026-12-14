@@ -1,6 +1,7 @@
 package com.commerce.payment.application.usecase;
 
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
+import static com.commerce.payment.application.port.FakePaymentGateway.lookupAwaitingApproval;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotApprovable;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotFinished;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
@@ -257,6 +258,29 @@ class ResolveLookupUseCaseIntegrationTest {
 		resolve(fixture);
 
 		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.FAILED);
+	}
+
+	@DisplayName("다시 확인이 승인 전이라고 하면 확인 중이다")
+	@Test
+	void resolve_whenAwaitingApproval_staysPending() {
+		Fixture fixture = unknownAttempt(false, null, REQUESTED_AT);
+		gateway.answerLookup(lookupAwaitingApproval(fixture.paymentNumber(), UNIT_PRICE));
+
+		resolve(fixture);
+
+		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.PENDING);
+	}
+
+	@DisplayName("이유 없는 거절로 확인 중인 시도는 승인 전이라는 답의 금액이 보낸 것과 다르면 결제 키가 어긋난 실패로 끝난다")
+	@Test
+	void resolve_whenRejectedWithoutReasonAndAwaitingApprovalAmountDiffers_fails() {
+		Fixture fixture = unknownAttempt(true, null, REQUESTED_AT);
+		gateway.answerLookup(lookupAwaitingApproval(fixture.paymentNumber(), UNIT_PRICE + 1_000));
+
+		resolve(fixture);
+
+		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.FAILED);
+		assertThat(reload(fixture).getCloseCode()).isEqualTo(PaymentCloseCode.PAYMENT_KEY_MISMATCH);
 	}
 
 	@DisplayName("이유를 밝힌 판단할 수 없는 답 뒤 대사의 다시 확인이 더는 승인될 수 없다고 하면 실패와 그 문구가, 승인됐다고 하면 완료가 된다")

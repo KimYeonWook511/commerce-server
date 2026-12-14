@@ -20,8 +20,9 @@ public interface PaymentGatewayPort {
 	 *
 	 * @param payment 결제사 결제 키가 담긴 시도
 	 * @param amount  결제창 금액
+	 * @param source  부르는 자리. 읽기 제한 시간이 이 값으로 갈린다
 	 */
-	PgApproveResult approve(Payment payment, int amount);
+	PgApproveResult approve(Payment payment, int amount, PgCallSource source);
 
 	/**
 	 * 결제 키로 결제를 조회한다. 부르는 자리를 받는 것은 읽기 제한 시간이 진입점마다 다르기 때문이다.

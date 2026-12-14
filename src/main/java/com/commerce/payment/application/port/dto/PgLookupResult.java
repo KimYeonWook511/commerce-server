@@ -31,7 +31,9 @@ public record PgLookupResult(
 		APPROVED,
 		/** 더는 승인될 수 없다 */
 		NOT_APPROVABLE,
-		/** 아직 끝나지 않았다 */
+		/** 승인 전이다. 구매자 인증이 끝났고 승인되지 않았다 */
+		AWAITING_APPROVAL,
+		/** 승인 전이 아니면서 아직 끝나지 않았다 */
 		NOT_FINISHED
 	}
 

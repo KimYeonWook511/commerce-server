@@ -35,10 +35,14 @@ class TossResponseClassifier {
 	/** 이유를 밝히지 않은 거절. 다른 결제 번호나 결제창과 다른 금액으로 보내도 이 코드가 온다 */
 	private static final String FORBIDDEN_REQUEST = "FORBIDDEN_REQUEST";
 
-	/** 판단할 수 없음이고 그 문구를 거절 사유로 쓰지 않는 코드. 결제 세션 상태와 우리 요청·키 오류다 */
+	/**
+	 * 판단할 수 없음이고 그 문구를 거절 사유로 쓰지 않는 코드. 결제 세션 상태, 우리 요청·키 오류, 같은 멱등키의 첫
+	 * 요청을 아직 처리 중이라는 답이다.
+	 */
 	private static final Set<String> UNDETERMINED_WITHOUT_REASON_CODES = Set.of(
 		"NOT_FOUND_PAYMENT", "NOT_FOUND_PAYMENT_SESSION", "ALREADY_PROCESSED_PAYMENT",
-		"UNAUTHORIZED_KEY", "INVALID_API_KEY", "INVALID_REQUEST", "INVALID_REQUIRED_PARAM", "INVALID_IDEMPOTENCY_KEY"
+		"UNAUTHORIZED_KEY", "INVALID_API_KEY", "INVALID_REQUEST", "INVALID_REQUIRED_PARAM", "INVALID_IDEMPOTENCY_KEY",
+		"IDEMPOTENT_REQUEST_PROCESSING"
 	);
 
 	private static final String NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT";
@@ -46,7 +50,9 @@ class TossResponseClassifier {
 	private static final String DONE = "DONE";
 	private static final Set<String> APPROVED_LOOKUP_STATUSES = Set.of(DONE, "CANCELED", "PARTIAL_CANCELED");
 	private static final Set<String> NOT_APPROVABLE_STATUSES = Set.of("ABORTED", "EXPIRED");
-	private static final Set<String> NOT_FINISHED_STATUSES = Set.of("READY", "IN_PROGRESS", "WAITING_FOR_DEPOSIT");
+	/** 구매자 인증이 끝났고 승인되지 않은 상태. 인증 전인 READY와 입금을 기다리는 WAITING_FOR_DEPOSIT은 들지 않는다 */
+	private static final String AWAITING_APPROVAL_STATUS = "IN_PROGRESS";
+	private static final Set<String> NOT_FINISHED_STATUSES = Set.of("READY", "WAITING_FOR_DEPOSIT");
 
 	private static final int NOT_FOUND = 404;
 
@@ -133,6 +139,9 @@ class TossResponseClassifier {
 		}
 		if (paymentStatus != null && NOT_APPROVABLE_STATUSES.contains(paymentStatus)) {
 			return PgLookupResult.found(PgLookupResult.Status.NOT_APPROVABLE, payment, failureMessage, false);
+		}
+		if (AWAITING_APPROVAL_STATUS.equals(paymentStatus)) {
+			return PgLookupResult.found(PgLookupResult.Status.AWAITING_APPROVAL, payment, failureMessage, false);
 		}
 		if (paymentStatus != null && NOT_FINISHED_STATUSES.contains(paymentStatus)) {
 			return PgLookupResult.found(PgLookupResult.Status.NOT_FINISHED, payment, failureMessage, false);
