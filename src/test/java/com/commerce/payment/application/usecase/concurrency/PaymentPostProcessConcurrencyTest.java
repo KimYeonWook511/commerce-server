@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.payment.application.port.FakePaymentGateway.approveError;
 import static com.commerce.payment.application.port.FakePaymentGateway.approved;
 import static com.commerce.payment.application.port.FakePaymentGateway.declined;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
@@ -7,17 +8,22 @@ import static com.commerce.payment.application.port.FakePaymentGateway.lookupAwa
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotApprovable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.times;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +69,7 @@ import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.PgMethod;
 import com.commerce.payment.domain.repository.PaymentRepository;
+import com.commerce.payment.domain.repository.ReconcileTarget;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -124,7 +131,7 @@ class PaymentPostProcessConcurrencyTest {
 	@MockitoBean
 	private Clock clock;
 
-	/** 거절을 반영하는 쪽을 저장 직전에 세우려고 감싼다 */
+	/** 대상을 고른 뒤나 답을 저장하기 직전에 세우려고 감싼다 */
 	@MockitoSpyBean
 	private PaymentRepository paymentRepository;
 
@@ -155,7 +162,8 @@ class PaymentPostProcessConcurrencyTest {
 
 	private FakePaymentGateway gateway;
 
-	private final AtomicReference<Duration> elapsed = new AtomicReference<>(Duration.ZERO);
+	/** 멈춰 둔 시각. 비어 있으면 실제 시각이 흐른다 */
+	private final AtomicReference<LocalDateTime> now = new AtomicReference<>();
 
 	private final AtomicInteger notifyCount = new AtomicInteger();
 
@@ -171,8 +179,11 @@ class PaymentPostProcessConcurrencyTest {
 	@BeforeEach
 	void setUp() {
 		gateway = FakePaymentGateway.delegatedFrom(paymentGatewayPort);
-		elapsed.set(Duration.ZERO);
-		willAnswer(invocation -> Instant.now().plus(elapsed.get())).given(clock).instant();
+		now.set(null);
+		willAnswer(invocation -> {
+			LocalDateTime fixed = now.get();
+			return fixed == null ? Instant.now() : fixed.atZone(ZoneId.systemDefault()).toInstant();
+		}).given(clock).instant();
 		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 	}
 
@@ -185,14 +196,31 @@ class PaymentPostProcessConcurrencyTest {
 		);
 	}
 
-	@DisplayName("대사 둘이 같은 결제를 집어도 집기는 한 번만 반영된다")
+	@DisplayName("대사 둘이 같은 결제를 고른 뒤 함께 집어도 집기는 한 번만 반영되고 집은 쪽만 결제사를 조회한다")
 	@Test
 	void reconcile_whenTwoCyclesPickTheSamePayment_picksItOnce() throws InterruptedException {
 		Payment payment = unknownPayment();
+		AtomicInteger selected = new AtomicInteger();
+		willAnswer(invocation -> {
+			Object targets = invocation.callRealMethod();
+			if (List.of(new ReconcileTarget(payment.getId(), 0)).equals(targets)) {
+				selected.incrementAndGet();
+			}
+			return targets;
+		}).given(paymentRepository).findUnknownReconcileTargets(anyInt(), anyInt(), any());
+		// 한 회차의 마지막 조회에서 서로 기다려, 둘 다 고른 뒤에야 집는다.
+		CyclicBarrier bothSelected = new CyclicBarrier(THREADS);
+		willAnswer(invocation -> {
+			Object targets = invocation.callRealMethod();
+			bothSelected.await(WAIT_SECONDS, TimeUnit.SECONDS);
+			return targets;
+		}).given(paymentRepository).findInProgressReconcileTargets(any(), anyInt(), eq(Integer.MAX_VALUE), any());
 
 		List<Exception> unexpected = runConcurrently(() -> reconcilePaymentUseCase.reconcile());
 
 		assertThat(unexpected).isEmpty();
+		assertThat(selected.get()).isEqualTo(THREADS);
+		assertThat(gateway.lookupCalls()).isEqualTo(1);
 		// 진 쪽은 낙관 락에 걸리거나 달라진 회차를 보고 물러나므로 회차가 두 번 오르지 않는다.
 		assertThat(paymentPersistence.findById(payment.getId()).orElseThrow().getReconcileCount()).isEqualTo(1);
 	}
@@ -226,13 +254,56 @@ class PaymentPostProcessConcurrencyTest {
 		answerApprovedAndHold(gate, collides);
 
 		reconcileWhile(gate, () -> {
-			elapsed.set(Duration.ofMinutes(1));
-			reconcilePaymentUseCase.reconcile();
+			reconcileOnceIntervalPassed(payment);
 			assertThat(reload(payment).getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 		});
 
 		assertThat(gateway.approvePaymentNumbers())
 			.containsExactly(payment.getPaymentNumber(), payment.getPaymentNumber());
+		assertStillSucceeded(payment);
+	}
+
+	@DisplayName("뒤에 다시 보낸 승인이 앞 승인을 처리 중이라는 답을 받아도, 앞 대사가 받은 승인으로 완료 하나에 환불이 없다")
+	@ParameterizedTest(name = "처리 중 답이 앞 대사의 저장과 부딪히나={0}")
+	@ValueSource(booleans = {true, false})
+	void reconcile_whenLaterResendIsAnsweredProcessing_completesOnce(boolean collides) throws InterruptedException {
+		Payment payment = inProgressPayment();
+		gateway.answerLookup(awaiting(payment));
+		Gate beforeAnswer = new Gate();
+		Gate beforeSave = new Gate();
+		gateway.answerApproval((sent, amount) -> {
+			if (Thread.currentThread() != beforeAnswer.held) {
+				return approveError(409, "IDEMPOTENT_REQUEST_PROCESSING", false, null);
+			}
+			beforeAnswer.pause();
+			return approved(sent.getPaymentNumber(), sent.getPgPaymentKey(), amount, PgMethod.CARD);
+		});
+		if (collides) {
+			// 처리 중 답을 저장하기 직전에 앞 대사를 풀어, 앞 대사가 시도를 읽고 저장하기 직전까지 오면 저장한다.
+			willAnswer(invocation -> {
+				Payment saving = invocation.getArgument(0);
+				if (saving.getStatus() == PaymentStatus.SUCCEEDED) {
+					return beforeSave.pause(invocation);
+				}
+				if (saving.getStatus() == PaymentStatus.UNKNOWN) {
+					beforeSave.held = beforeAnswer.held;
+					beforeAnswer.release.countDown();
+					assertThat(beforeSave.reached.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+				}
+				return invocation.callRealMethod();
+			}).given(paymentRepository).saveChecked(any());
+		}
+
+		reconcileWhile(beforeAnswer, () -> {
+			reconcileOnceIntervalPassed(payment);
+			assertThat(reload(payment).getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+			beforeSave.release.countDown();
+		});
+
+		assertThat(gateway.approvePaymentNumbers())
+			.containsExactly(payment.getPaymentNumber(), payment.getPaymentNumber());
+		// 부딪힌 앞 대사는 시도를 다시 읽어 한 번 더 확정한다.
+		then(paymentApprovalService).should(times(collides ? 2 : 1)).complete(any(), any(), any());
 		assertStillSucceeded(payment);
 	}
 
@@ -294,6 +365,12 @@ class PaymentPostProcessConcurrencyTest {
 			gate.pause();
 			return approved(sent.getPaymentNumber(), sent.getPgPaymentKey(), amount, PgMethod.CARD);
 		});
+	}
+
+	/** 앞 대사가 집은 지 10초를 막 넘긴 때에 다른 대사를 돌린다. 정확히 10초에는 다시 집지 않는다 */
+	private void reconcileOnceIntervalPassed(Payment payment) {
+		now.set(reload(payment).getLastReconcileAt().plusSeconds(10).plus(1, ChronoUnit.MICROS));
+		reconcilePaymentUseCase.reconcile();
 	}
 
 	/** 대사가 멈춰 선 사이 다른 흐름을 끝까지 돌린 뒤 대사를 마저 돌린다 */
@@ -369,6 +446,12 @@ class PaymentPostProcessConcurrencyTest {
 	}
 
 	private Payment unknownPayment() {
+		Payment payment = inProgressPayment();
+		payment.markUnknown(false, null);
+		return paymentPersistence.save(payment);
+	}
+
+	private Payment inProgressPayment() {
 		Member member = memberPersistence.save(
 			Member.createUser(MemberEmail.from("postprocess-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("batch-user")));
 		Product product = productPersistence.save(
@@ -380,7 +463,6 @@ class PaymentPostProcessConcurrencyTest {
 		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PAY-" + uniqueSuffix, "idem-" + uniqueSuffix, saved.getTotalPrice());
 		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now().minusMinutes(5));
-		payment.markUnknown(false, null);
 		return paymentPersistence.save(payment);
 	}
 

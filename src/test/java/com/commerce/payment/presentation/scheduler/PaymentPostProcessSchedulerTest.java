@@ -3,13 +3,18 @@ package com.commerce.payment.presentation.scheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
 
 class PaymentPostProcessSchedulerTest {
 
@@ -41,6 +46,24 @@ class PaymentPostProcessSchedulerTest {
 			.toList();
 
 		assertThat(declared).containsExactlyInAnyOrderElementsOf(RECONCILE_METHODS);
+	}
+
+	@DisplayName("실제 설정에서 결제 대사는 매분 0초부터 10초마다 돈다")
+	@Test
+	void reconcileCron_withDefaultConfig_firesEveryTenSeconds() throws NoSuchMethodException {
+		String cron = PaymentPostProcessScheduler.class.getDeclaredMethod("reconcile")
+			.getAnnotation(Scheduled.class).cron();
+
+		new ApplicationContextRunner()
+			.withInitializer(new ConfigDataApplicationContextInitializer())
+			.run(context -> {
+				CronExpression schedule =
+					CronExpression.parse(context.getEnvironment().resolveRequiredPlaceholders(cron));
+				LocalDateTime noon = LocalDateTime.of(2026, 1, 1, 12, 0);
+
+				assertThat(Stream.iterate(schedule.next(noon.plusSeconds(3)), schedule::next).limit(3))
+					.containsExactly(noon.plusSeconds(10), noon.plusSeconds(20), noon.plusSeconds(30));
+			});
 	}
 
 	private static List<Method> scheduledMethods() {
