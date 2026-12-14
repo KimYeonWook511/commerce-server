@@ -19,7 +19,7 @@ public interface PaymentGatewayPort {
 	 * 승인을 요청한다. 저절로 다시 보내지 않는다.
 	 *
 	 * @param payment 결제사 결제 키가 담긴 시도
-	 * @param amount  결제창 금액
+	 * @param amount  승인을 요청할 금액
 	 * @param source  부르는 자리. 읽기 제한 시간이 이 값으로 갈린다
 	 */
 	PgApproveResult approve(Payment payment, int amount, PgCallSource source);

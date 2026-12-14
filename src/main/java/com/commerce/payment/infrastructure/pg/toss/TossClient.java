@@ -26,8 +26,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 토스를 실제로 부르는 자리. 요청을 만들어 보내고 돌아온 것을 그대로 나르며 예외를 밖으로 던지지 않는다.
  *
  * <p>저절로 다시 보내지 않는다. {@code java.net.http.HttpClient}를 쓰는 {@link JdkClientHttpRequestFactory}로
- * 부른다. JDK {@code HttpURLConnection}은 끊긴 keep-alive 연결에서 POST를 한 번 다시 보낼 수 있어, 승인이 두 번
- * 나가면 토스 쪽 결제와 우리 시도가 일대일이 아니게 된다.
+ * 부른다. JDK {@code HttpURLConnection}은 끊긴 keep-alive 연결에서 POST를 한 번 다시 보낼 수 있어, 호출 기록에
+ * 남지 않은 요청이 나간다.
  */
 public class TossClient {
 
