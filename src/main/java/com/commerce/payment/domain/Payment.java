@@ -153,7 +153,7 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "rejected_without_reason", nullable = false)
 	private boolean rejectedWithoutReason;
 
-	/** 승인 요청이 이 시도를 확인 중으로 바꾼 시각. 승인을 다시 보내지 않으므로 한 번만 찍힌다 */
+	/** 승인 요청이 이 시도를 확인 중으로 바꾼 시각. 승인을 다시 보내는 시간을 재는 기준이라 다시 보내도 바꾸지 않는다 */
 	@Column(name = "approval_requested_at")
 	private LocalDateTime approvalRequestedAt;
 

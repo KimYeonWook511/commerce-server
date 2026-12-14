@@ -31,7 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 확인 중인 시도를 결제 키로 다시 확인해 그 답대로 정한다. 승인 요청 안의 다시 확인과 대사가 이 한 자리를
- * 함께 쓴다. 승인을 다시 보내지 않는다 — 승인이 두 번 나가면 결제사 쪽 결제와 시도가 일대일이 아니게 된다.
+ * 함께 쓴다. 조회만 하고, 승인을 다시 보낼지는 돌려준 답으로 대사가 정한다.
  *
  * <p>트랜잭션을 열지 않는다. 조회는 트랜잭션 밖에서 하고, 답으로 정한 일은 각자의 트랜잭션에서 낙관 락으로
  * 커밋한다. 경합에 지면 시도를 다시 읽어 같은 답으로 다시 판정하고, 끝내 반영하지 못하면 확인 중으로 둔다 —
@@ -54,14 +54,16 @@ public class ResolveLookupUseCase {
 	/**
 	 * 회원 요청 안에서는 조회 직전에 서킷의 허락을 받는다. 허락하지 않으면 조회하지 않고 확인 중으로 둔다.
 	 * 대사는 서킷을 거치지 않는다 — 서킷이 열린 동안 대사까지 멈추면 확인 중인 시도가 풀리지 않는다.
+	 *
+	 * @return 다시 확인한 답. 그 답을 반영하지 못했어도 돌려준다. 조회하지 못했거나 답을 옮기지 못했으면 답하지 않음이다
 	 */
-	public void resolve(Long paymentId, String pgPaymentKey, PgCallSource source) {
+	public PgLookupAnswer resolve(Long paymentId, String pgPaymentKey, PgCallSource source) {
 		Optional<Looked> looked = source == PgCallSource.MEMBER_REQUEST
 			? lookupWithPermit(pgPaymentKey)
 			: Optional.of(lookup(pgPaymentKey, source));
 		if (looked.isEmpty()) {
 			log.info("서킷이 다시 확인을 막아 확인 중으로 둔다 paymentId={}", paymentId);
-			return;
+			return PgLookupAnswer.unanswered();
 		}
 
 		PgLookupAnswer answer;
@@ -70,9 +72,10 @@ public class ResolveLookupUseCase {
 		} catch (RuntimeException ex) {
 			// 어댑터가 승인으로 나누지 않았어야 할 값이다. 그런 값으로 돈을 확정하지 않는다.
 			log.error("다시 확인한 답을 옮기지 못해 확인 중으로 둔다 paymentId={}", paymentId, ex);
-			return;
+			return PgLookupAnswer.unanswered();
 		}
 		apply(paymentId, answer, looked.get().sentAt());
+		return answer;
 	}
 
 	/**
