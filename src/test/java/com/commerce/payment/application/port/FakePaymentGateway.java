@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -42,7 +43,8 @@ import com.commerce.payment.domain.RefundPendingAnswer;
  * 테스트가 답을 정하는 결제사. 받은 승인 호출 수와 결제사가 승인한 결제 번호를 모아, 결제사 쪽에 승인이 생겼는지를
  * 이 기록으로 대조한다. 승인 답을 붙잡아 둘 수 있어 그 사이에 다른 요청을 끼울 수 있다.
  *
- * <p>기본 답은 보낸 결제 번호·결제 키·결제창 금액 그대로의 카드 승인이고, 다시 확인에는 답하지 않는다.
+ * <p>기본 답은 보낸 결제 번호·결제 키·결제창 금액 그대로의 카드 승인이고, 다시 확인에는 답하지 않는다. 한 번 승인한
+ * 결제 번호로 승인이 다시 오면 정해 둔 답과 상관없이 첫 승인의 답을 그대로 돌려준다.
  *
  * <p>환불 취소는 토스처럼 결제마다 취소 내역을 쌓는다. 같은 결제사 멱등 키에는 첫 답을 그대로 돌려주고, 환불 취소
  * 조회에는 쌓인 취소 내역에서 이 환불의 결제사 취소를 가려 돌려준다. 결제 금액을 알아야 잔액을 따지므로, 승인한
@@ -61,6 +63,9 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	private volatile Function<String, PgLookupResult> lookupAnswer = pgPaymentKey -> PgLookupResult.unanswered(false);
 
 	private final List<PgCallSource> approveSources = new CopyOnWriteArrayList<>();
+	private final List<String> approvePaymentNumbers = new CopyOnWriteArrayList<>();
+	private final Map<String, PgApproveResult> firstApprovals = new ConcurrentHashMap<>();
+	private final AtomicBoolean loseNextApprovalAnswer = new AtomicBoolean();
 	private final List<PgCallSource> lookupSources = new CopyOnWriteArrayList<>();
 	private final Set<String> approvedPaymentNumbers = ConcurrentHashMap.newKeySet();
 
@@ -105,17 +110,23 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	@Override
 	public PgApproveResult approve(Payment payment, int amount, PgCallSource source) {
 		approveSources.add(source);
+		approvePaymentNumbers.add(payment.getPaymentNumber());
 		CountDownLatch hold = holdApproval;
 		if (hold != null) {
 			approvalHeld.countDown();
 			await(hold);
 		}
-		PgApproveResult result = approveAnswer.apply(payment, amount);
-		if (result.outcome() == PgApproveResult.Outcome.APPROVED) {
-			approvedPaymentNumbers.add(result.payment().paymentNumber());
-			registerPayment(result.payment().pgPaymentKey(), result.payment().amount());
+		PgApproveResult first = firstApprovals.get(payment.getPaymentNumber());
+		PgApproveResult result = first != null ? first : approveAnswer.apply(payment, amount);
+		if (result.outcome() != PgApproveResult.Outcome.APPROVED) {
+			return result;
 		}
-		return result;
+		// 답을 정하는 사이 같은 키의 다른 요청이 먼저 승인됐으면 그 답을 준다.
+		PgApproveResult earlier = firstApprovals.putIfAbsent(payment.getPaymentNumber(), result);
+		PgApproveResult approval = earlier != null ? earlier : result;
+		approvedPaymentNumbers.add(approval.payment().paymentNumber());
+		registerPayment(approval.payment().pgPaymentKey(), approval.payment().amount());
+		return loseNextApprovalAnswer.getAndSet(false) ? approveNoAnswer() : approval;
 	}
 
 	@Override
@@ -144,6 +155,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		this.lookupAnswer = pgPaymentKey -> answer;
 	}
 
+	/** 다음 승인 하나는 결제사에서 성립하지만 답이 닿지 않는다 */
+	public void loseNextApprovalAnswer() {
+		this.loseNextApprovalAnswer.set(true);
+	}
+
 	/** 다음 승인 호출부터 답을 붙잡아 둔다. {@link #releaseApproval}까지 답하지 않는다 */
 	public void holdApproval() {
 		this.holdApproval = new CountDownLatch(1);
@@ -168,6 +184,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	public List<PgCallSource> approveSources() {
 		return List.copyOf(approveSources);
+	}
+
+	/** 승인 호출마다 보낸 결제 번호. 승인의 결제사 멱등키이기도 하다 */
+	public List<String> approvePaymentNumbers() {
+		return List.copyOf(approvePaymentNumbers);
 	}
 
 	public int lookupCalls() {
@@ -454,6 +475,23 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	public static PgApproveResult declined(String reason) {
 		return PgApproveResult.declined(reason, record());
+	}
+
+	/** 읽기 시간이 초과돼 답을 받지 못한 승인 */
+	public static PgApproveResult approveNoAnswer() {
+		return PgApproveResult.undetermined(false, false, null, true,
+			new PgCallRecord(PgErrorType.TIMEOUT, null, null, "READ_TIMEOUT"));
+	}
+
+	/** 결제사가 판단할 수 없는 오류 코드로 답한 승인 */
+	public static PgApproveResult approveError(
+		int httpStatus,
+		String pgCode,
+		boolean declinedWithoutReason,
+		String reason
+	) {
+		return PgApproveResult.undetermined(true, declinedWithoutReason, reason, false,
+			new PgCallRecord(PgErrorType.HTTP, pgCode, httpStatus, "{}"));
 	}
 
 	/** 판단할 수 없는 답 */
