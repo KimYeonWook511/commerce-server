@@ -227,10 +227,11 @@ class PaymentTest {
 	@DisplayName("판단할 수 없는 승인 답")
 	class MarkUnknown {
 
-		@DisplayName("승인 호출 직후면 결과 불명이 되고 이유 없는 거절 여부와 거절 사유를 담으며 슬롯은 묶여 있다")
-		@Test
-		void markUnknown_fromInProgress_recordsAnswerAndKeepsSlot() {
-			Payment payment = inProgressPayment();
+		@DisplayName("확인 중이면 결과 불명이 되고 이유 없는 거절 여부와 거절 사유를 담으며 슬롯은 묶여 있다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void markUnknown_whenPending_recordsAnswerAndKeepsSlot(PaymentStatus status) {
+			Payment payment = paymentIn(status);
 
 			boolean changed = payment.markUnknown(true, "일시적인 오류입니다");
 
@@ -241,10 +242,24 @@ class PaymentTest {
 			assertThat(payment.getActiveOrderKey()).isEqualTo(ORDER_ID);
 		}
 
-		@DisplayName("승인 호출 직후가 아니면 바꾸지 않았다고 답한다")
+		@DisplayName("이미 결과 불명이면 마지막 답의 값으로 바꾸고, 그 답에 문구가 없으면 담아 둔 거절 사유를 비운다")
+		@Test
+		void markUnknown_whenAlreadyUnknown_overwritesWithLastAnswer() {
+			Payment payment = inProgressPayment();
+			payment.markUnknown(true, "첫 답의 문구");
+
+			boolean changed = payment.markUnknown(false, null);
+
+			assertThat(changed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+			assertThat(payment.isRejectedWithoutReason()).isFalse();
+			assertThat(payment.getFailureReason()).isNull();
+		}
+
+		@DisplayName("확인 중이 아니면 바꾸지 않았다고 답한다")
 		@ParameterizedTest(name = "{0}")
-		@EnumSource(value = PaymentStatus.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
-		void markUnknown_whenNotInProgress_returnsFalse(PaymentStatus status) {
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void markUnknown_whenNotPending_returnsFalse(PaymentStatus status) {
 			Payment payment = paymentIn(status);
 			String reasonBefore = payment.getFailureReason();
 
@@ -260,10 +275,11 @@ class PaymentTest {
 	@DisplayName("바로 실패")
 	class Decline {
 
-		@DisplayName("승인 호출 직후면 거절 사유를 담고 실패로 끝나 슬롯을 반납한다")
-		@Test
-		void decline_fromInProgress_failsWithReason() {
-			Payment payment = inProgressPayment();
+		@DisplayName("확인 중이면 거절 사유를 담고 실패로 끝나 슬롯을 반납한다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"})
+		void decline_whenPending_failsWithReason(PaymentStatus status) {
+			Payment payment = paymentIn(status);
 
 			boolean closed = payment.decline("카드사에서 거절했습니다");
 
@@ -274,10 +290,10 @@ class PaymentTest {
 			assertThat(payment.getActiveOrderKey()).isNull();
 		}
 
-		@DisplayName("승인 호출 직후가 아니면 바꾸지 않았다고 답한다")
+		@DisplayName("확인 중이 아니면 바꾸지 않았다고 답한다")
 		@ParameterizedTest(name = "{0}")
-		@EnumSource(value = PaymentStatus.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
-		void decline_whenNotInProgress_returnsFalse(PaymentStatus status) {
+		@EnumSource(value = PaymentStatus.class, names = {"IN_PROGRESS", "UNKNOWN"}, mode = EnumSource.Mode.EXCLUDE)
+		void decline_whenNotPending_returnsFalse(PaymentStatus status) {
 			Payment payment = paymentIn(status);
 			String reasonBefore = payment.getFailureReason();
 

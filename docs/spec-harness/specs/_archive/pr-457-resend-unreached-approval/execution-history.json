@@ -1,0 +1,105 @@
+{
+  "spec": "resend-unreached-approval",
+  "exported_at": "2026-12-14T23:20:33.999196+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-14T17:37:16.130675+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": false
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "toss-approval-answer-split",
+          "status": "completed",
+          "summary": "토스 조회 답 IN_PROGRESS를 승인 전(PgLookupOutcome·PgLookupResult.Status의 AWAITING_APPROVAL, PgLookupAnswer.awaitingApproval)으로 갈라 도메인까지 전하고 PgLookupVerdict는 끝나지 않은 답과 같게 판정하며, 승인 409 IDEMPOTENT_REQUEST_PROCESSING의 문구를 거절 사유로 쓰지 않고, PaymentGatewayPort.approve(payment, amount, PgCallSource)가 부르는 자리로 읽기 제한 시간(회원 요청 10초, 대사 5초)을 고른다. 테스트용 FakePaymentGateway에 approveSources()와 lookupAwaitingApproval()이 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-14T17:17:33.945004+09:00",
+              "attempts": [],
+              "attempts_error": "attempts JSON 파싱 실패로 비워 기록했다: Invalid \\escape: line 1 column 119 (char 118)"
+            },
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-14T17:17:43.278707+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. 남겨 둔 것 두 가지: (1) TossClient 클래스 주석의 ‘승인이 두 번 나가면 토스 쪽 결제와 우리 시도가 일대일이 아니게 된다’는 문장은 대사가 같은 멱등키로 승인을 다시 보내게 되는 step 3부터 전제가 맞지 않는데, step 3의 주석 수정 대상 목록(ReconcilePaymentUseCase, ResolveLookupUseCase, Payment.approvalRequestedAt)에 없다. 이 step에서는 동작이 바뀌지 않아 고치지 않았으니 step 3에서 함께 맞추는 것이 좋…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "shared-approval-send",
+          "status": "completed",
+          "summary": "SendApprovalUseCase가 승인 호출(send(Payment attempt, int amount, PgCallSource) → Optional<Sent>, 호출 기록을 남기지 못하면 빈 값)과 답 반영·호출 결과 기록(reflect(Sent))을 맡고, ApprovePaymentUseCase는 서킷 허락과 그 자리의 다시 확인만 가진 채 이를 쓰며, Payment.decline·markUnknown이 IN_PROGRESS·UNKNOWN을 모두 받아 마지막 답의 값으로 저장한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-14T17:26:00.989121+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 호출 결과 기록의 순서가 달라졌다. 전에는 판단할 수 없는 답을 받으면 그 자리의 다시 확인을 마친 뒤 호출 결과를 기록했고, 지금은 reflect가 답 반영과 기록을 이어서 하고 그 다음에 다시 확인한다. architecture.md의 데이터 흐름(5~8을 같은 자리에서 처리한 뒤 한 번 조회)을 따랐다. 서킷에 알림 → 답 반영 → 조회 순서와 회원 응답은 그대로이고, 호출 기록의 응답 시각에 조회 시간이 섞이지 않게 되는 차이만 있다. 2) 호출 결과 기록 실패를 확인하던 기존 테스트는 로그를 남기는 클래스가 바뀌어 로거…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "reconcile-approval-resend",
+          "status": "completed",
+          "summary": "ReconcilePaymentUseCase가 ResolveLookupUseCase.resolve가 돌려준 답(PgLookupAnswer)을 받은 뒤 시도와 시각을 다시 읽어 새 ApprovalResendPolicy.allows(확인 중, 이 결제 번호의 승인 전 답, 승인 요청부터 10분까지, PgLookupVerdict가 할 일 없음)에 묻고, 허락하면 SendApprovalUseCase로 Payment.amount를 BATCH로 같은 멱등키에 다시 보내 답을 반영하며, 보내는 조건·10분 경계·답 반영·두 흐름이 겹치는 경우를 실제 DB 테스트로 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-14T17:37:10.195133+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. 판단한 것은 다음과 같다. (1) ReconcilePaymentUseCase에 Clock을 주입하면서 이 클래스의 기존 LocalDateTime.now() 세 곳도 같은 Clock으로 바꿨다. 시각의 출처가 둘이면 10분 경계를 테스트로 정확히 만들 수 없다. 운영 Clock 빈은 시스템 기본 시계라 동작은 같고, 대사 주기·간격표·유예 값은 그대로다. (2) step이 지정한 세 곳 외에 SendApprovalUseCase.send의 주석 한 구절도 고쳤다. '대사가 결제 키로 조회해 끝낸다'가 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

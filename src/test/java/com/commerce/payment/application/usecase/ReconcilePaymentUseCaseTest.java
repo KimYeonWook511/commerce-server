@@ -11,6 +11,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +50,8 @@ class ReconcilePaymentUseCaseTest {
 	private NotificationPort notificationPort;
 	@Mock
 	private ResolveLookupUseCase resolveLookupUseCase;
+	@Mock
+	private SendApprovalUseCase sendApprovalUseCase;
 
 	@DisplayName("대상이 임계를 넘으면 밀렸다고 알린다")
 	@Test
@@ -147,7 +150,8 @@ class ReconcilePaymentUseCaseTest {
 		PaymentPostProcessPolicy policy = new PaymentPostProcessPolicy(
 			Duration.ofSeconds(30), List.of(Duration.ofSeconds(10)), Duration.ofHours(1),
 			notifyInterval, THRESHOLD);
-		return new ReconcilePaymentUseCase(paymentRepository, paymentService, notificationPort, policy, resolveLookupUseCase);
+		return new ReconcilePaymentUseCase(paymentRepository, paymentService, notificationPort, policy,
+			resolveLookupUseCase, sendApprovalUseCase, Clock.systemDefaultZone());
 	}
 
 	private void givenTargets(int count) {

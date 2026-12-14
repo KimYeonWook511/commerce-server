@@ -26,7 +26,7 @@ public record TossProperties(
 	/**
 	 * @param connect   연결 제한 시간. 회원 요청과 배치가 같다
 	 * @param read            회원 요청의 읽기 제한 시간. 승인, 승인 요청 안의 다시 확인, 회원 취소의 환불 취소가 쓴다
-	 * @param batchRead       결제 대사의 다시 확인이 쓰는 읽기 제한 시간
+	 * @param batchRead       결제 대사의 다시 확인과 승인이 쓰는 읽기 제한 시간
 	 * @param refundBatchRead 환불 배치의 취소와 조회가 쓰는 읽기 제한 시간
 	 */
 	public record Timeout(

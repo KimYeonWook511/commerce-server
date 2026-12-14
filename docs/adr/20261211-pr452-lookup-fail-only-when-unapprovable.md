@@ -1,6 +1,6 @@
 # 다시 확인한 답으로 확인 중인 시도를 실패로 끝내는 것은 이 시도의 결제 번호로는 승인될 수 없다고 드러났을 때뿐이다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-lookup-fail-only-when-unapprovable](20261214-pr457-lookup-fail-only-when-unapprovable.md)
 - Date: 2026-12-11
 
 ## Context

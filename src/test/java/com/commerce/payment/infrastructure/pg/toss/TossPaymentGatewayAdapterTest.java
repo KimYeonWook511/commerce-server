@@ -112,7 +112,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenDoneWithValidValues_isApproved() {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.APPROVED);
 			assertThat(result.gatewayFault()).isFalse();
@@ -128,7 +128,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_sendsBodyIdempotencyKeyAndBasicAuthorization() throws Exception {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
-			adapter.approve(payment, 900);
+			adapter.approve(payment, 900, PgCallSource.MEMBER_REQUEST);
 
 			ReceivedRequest request = server.received().get(0);
 			assertThat(request.method()).isEqualTo("POST");
@@ -148,7 +148,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_mapsMethod(String method, PgMethod expected) {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, method)));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.payment().method()).isEqualTo(expected);
 		}
@@ -159,7 +159,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenApprovalValuesImpossible_isUndetermined(String description, String body) {
 			server.reply(Reply.of(200, body));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertUndetermined(result, true, false, null, false);
 		}
@@ -169,7 +169,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenOkButNotDone_isUndetermined() {
 			server.reply(Reply.of(200, paymentBody("IN_PROGRESS", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, null)));
 
-			assertUndetermined(adapter.approve(payment, AMOUNT), true, false, null, false);
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST), true, false, null, false);
 		}
 
 		@DisplayName("200 본문을 읽지 못하면 판단할 수 없음이고 호출 기록에는 상태와 본문 길이만 남는다")
@@ -178,7 +178,7 @@ class TossPaymentGatewayAdapterTest {
 			String unreadable = "<html>" + PHONE_NUMBER + "</html>";
 			server.reply(Reply.of(200, unreadable));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertUndetermined(result, true, false, null, false);
 			PgCallRecord record = result.callRecord();
@@ -196,7 +196,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenDeclineCode_isDeclined(String code) {
 			server.reply(Reply.of(403, errorBody(code, "결제 승인이 거절되었습니다.")));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.DECLINED);
 			assertThat(result.reason()).isEqualTo("결제 승인이 거절되었습니다.");
@@ -214,7 +214,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenForbiddenRequest_isUndeterminedWithoutReason() {
 			server.reply(Reply.of(403, errorBody("FORBIDDEN_REQUEST", "허용되지 않은 요청입니다.")));
 
-			assertUndetermined(adapter.approve(payment, AMOUNT), true, true, null, false);
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST), true, true, null, false);
 		}
 
 		@DisplayName("결제 세션 상태와 우리 요청·키 오류는 판단할 수 없음이고 그 문구를 거절 사유로 쓰지 않는다")
@@ -225,7 +225,15 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenSessionOrRequestError_isUndeterminedWithoutMessage(String code) {
 			server.reply(Reply.of(400, errorBody(code, "문구")));
 
-			assertUndetermined(adapter.approve(payment, AMOUNT), true, false, null, false);
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST), true, false, null, false);
+		}
+
+		@DisplayName("같은 멱등키의 첫 승인을 아직 처리 중이라는 409 답은 판단할 수 없음이고 그 문구를 거절 사유로 쓰지 않는다")
+		@Test
+		void approve_whenFirstRequestStillProcessing_isUndeterminedWithoutMessage() {
+			server.reply(Reply.of(409, errorBody("IDEMPOTENT_REQUEST_PROCESSING", "이전 멱등 요청이 처리중입니다.")));
+
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.BATCH), true, false, null, false);
 		}
 
 		@DisplayName("목록에 없는 4xx는 문서에 없는 코드까지 판단할 수 없음이고 그 문구를 담는다")
@@ -234,7 +242,8 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenOtherClientError_isUndeterminedWithMessage(String code) {
 			server.reply(Reply.of(400, errorBody(code, "결제 기한이 만료되었습니다.")));
 
-			assertUndetermined(adapter.approve(payment, AMOUNT), true, false, "결제 기한이 만료되었습니다.", false);
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST),
+				true, false, "결제 기한이 만료되었습니다.", false);
 		}
 
 		@DisplayName("429와 5xx는 판단할 수 없음이고 서킷이 실패로 센다")
@@ -243,7 +252,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenTooManyRequestsOrServerError_isGatewayFault(int status) {
 			server.reply(Reply.of(status, errorBody("FAILED_INTERNAL_SYSTEM_PROCESSING", "내부 오류")));
 
-			assertUndetermined(adapter.approve(payment, AMOUNT), true, false, null, true);
+			assertUndetermined(adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST), true, false, null, true);
 		}
 
 		@DisplayName("연결하지 못하면 답을 못 받은 판단할 수 없음이고 서킷이 실패로 센다")
@@ -251,7 +260,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_whenConnectionFails_isUnansweredGatewayFault() throws IOException {
 			TossPaymentGatewayAdapter unreachable = adapterFor("http://127.0.0.1:" + closedPort());
 
-			PgApproveResult result = unreachable.approve(payment, AMOUNT);
+			PgApproveResult result = unreachable.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertUndetermined(result, false, false, null, true);
 			assertThat(result.callRecord().errorType()).isEqualTo(PgErrorType.CONNECT);
@@ -264,12 +273,28 @@ class TossPaymentGatewayAdapterTest {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드"))
 				.delayed(READ_TIMEOUT.toMillis() * 4));
 
-			PgApproveResult result = adapter.approve(payment, AMOUNT);
+			PgApproveResult result = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertUndetermined(result, false, false, null, true);
 			assertThat(result.callRecord().errorType()).isEqualTo(PgErrorType.TIMEOUT);
 			assertThat(result.callRecord().allowedResponse()).isEqualTo("READ_TIMEOUT");
 			assertSentOnceFor(Duration.ofMillis(800), 1);
+		}
+
+		@DisplayName("배치의 승인은 회원 요청보다 짧은 읽기 제한 시간으로 끊는다")
+		@Test
+		void approve_whenBatch_usesShorterReadTimeout() {
+			String done = paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드");
+			long between = (BATCH_READ_TIMEOUT.toMillis() + READ_TIMEOUT.toMillis()) / 2;
+			server.reply(Reply.of(200, done).delayed(between));
+			server.reply(Reply.of(200, done).delayed(between));
+
+			PgApproveResult member = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
+			PgApproveResult batch = adapter.approve(payment, AMOUNT, PgCallSource.BATCH);
+
+			assertThat(member.outcome()).isEqualTo(PgApproveResult.Outcome.APPROVED);
+			assertUndetermined(batch, false, false, null, true);
+			assertThat(batch.callRecord().errorType()).isEqualTo(PgErrorType.TIMEOUT);
 		}
 
 		@DisplayName("keep-alive 연결이 요청을 받은 채 끊겨도 승인 요청을 다시 보내지 않는다")
@@ -278,8 +303,8 @@ class TossPaymentGatewayAdapterTest {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 			server.reply(Reply.drop());
 
-			adapter.approve(payment, AMOUNT);
-			PgApproveResult second = adapter.approve(payment, AMOUNT);
+			adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
+			PgApproveResult second = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			assertUndetermined(second, false, false, null, true);
 			assertSentOnceFor(Duration.ofMillis(500), 2);
@@ -292,8 +317,8 @@ class TossPaymentGatewayAdapterTest {
 				.thenClose());
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
-			adapter.approve(payment, AMOUNT);
-			PgApproveResult second = adapter.approve(payment, AMOUNT);
+			adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
+			PgApproveResult second = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 			// 닫힌 연결을 다시 쓰다 실패하면 두 번째 요청은 토스에 닿지 않고, 새 연결로 보내면 한 번 닿는다.
 			long expected = second.outcome() == PgApproveResult.Outcome.APPROVED ? 2 : 1;
@@ -305,7 +330,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_callRecordKeepsOnlyAllowedFields() throws Exception {
 			server.reply(Reply.of(200, paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")));
 
-			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
+			PgCallRecord record = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST).callRecord();
 
 			assertThat(record.errorType()).isEqualTo(PgErrorType.NONE);
 			assertThat(record.resultCode()).isEqualTo("DONE");
@@ -323,7 +348,7 @@ class TossPaymentGatewayAdapterTest {
 		void approve_errorCallRecordKeepsCodeAndMessage() throws Exception {
 			server.reply(Reply.of(403, errorBody("REJECT_CARD_COMPANY", "결제 승인이 거절되었습니다.")));
 
-			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
+			PgCallRecord record = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST).callRecord();
 
 			assertThat(record.errorType()).isEqualTo(PgErrorType.HTTP);
 			assertThat(record.resultCode()).isEqualTo("REJECT_CARD_COMPANY");
@@ -402,9 +427,22 @@ class TossPaymentGatewayAdapterTest {
 			assertThat(result.failureMessage()).isEqualTo("일시적인 오류가 발생했습니다.");
 		}
 
-		@DisplayName("READY·IN_PROGRESS·WAITING_FOR_DEPOSIT은 끝나지 않음이고 결제 번호와 금액을 옮긴다")
+		@DisplayName("IN_PROGRESS는 승인 전이고 결제 번호와 금액을 옮긴다")
+		@Test
+		void lookup_whenInProgress_isAwaitingApproval() {
+			server.reply(Reply.of(200, paymentBody("IN_PROGRESS", PAYMENT_NUMBER, PG_PAYMENT_KEY, 900, 900, null)));
+
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.BATCH);
+
+			assertThat(result.outcome()).isEqualTo(PgLookupResult.Outcome.FOUND);
+			assertThat(result.status()).isEqualTo(PgLookupResult.Status.AWAITING_APPROVAL);
+			assertThat(result.payment().paymentNumber()).isEqualTo(PAYMENT_NUMBER);
+			assertThat(result.payment().amount()).isEqualTo(900);
+		}
+
+		@DisplayName("READY·WAITING_FOR_DEPOSIT은 승인 전이 아니라 끝나지 않음이고 결제 번호와 금액을 옮긴다")
 		@ParameterizedTest(name = "{0}")
-		@ValueSource(strings = {"READY", "IN_PROGRESS", "WAITING_FOR_DEPOSIT"})
+		@ValueSource(strings = {"READY", "WAITING_FOR_DEPOSIT"})
 		void lookup_whenNotFinished_isNotFinished(String status) {
 			server.reply(Reply.of(200, paymentBody(status, PAYMENT_NUMBER, PG_PAYMENT_KEY, 900, 900, null)));
 
@@ -497,7 +535,7 @@ class TossPaymentGatewayAdapterTest {
 			server.reply(reply);
 			server.reply(reply);
 
-			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
+			PgCallRecord record = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST).callRecord();
 			adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertNoSecretInLogs();
@@ -510,7 +548,7 @@ class TossPaymentGatewayAdapterTest {
 		void connectionFailure_leavesNoSecretInLogs() throws IOException {
 			TossPaymentGatewayAdapter unreachable = adapterFor("http://127.0.0.1:" + closedPort());
 
-			unreachable.approve(payment, AMOUNT);
+			unreachable.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST);
 			unreachable.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(logs.list).isNotEmpty();
@@ -525,7 +563,7 @@ class TossPaymentGatewayAdapterTest {
 			server.reply(slow);
 			server.reply(slow);
 
-			PgCallRecord record = adapter.approve(payment, AMOUNT).callRecord();
+			PgCallRecord record = adapter.approve(payment, AMOUNT, PgCallSource.MEMBER_REQUEST).callRecord();
 			adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
 
 			assertThat(logs.list).isNotEmpty();

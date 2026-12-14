@@ -219,8 +219,8 @@ COLUMNS:
 - `close_code VARCHAR NULL` — enum. `FAILED`·`REJECTED`·`EXPIRED` 일 때만 채우는 종결 코드
 - `close_detail VARCHAR(1000) NULL` — 종결 근거. 드러난 결제 번호·결제 키, 결제사 오류 코드와 문구를 자르지 않고 담는다. 조사용이며 분기에 쓰지 않는다
 - `failure_reason VARCHAR(510) NULL` — 구매자에게 보이는 거절 사유. 결제사 문구의 최대 길이가 510자다
-- `rejected_without_reason BOOLEAN NOT NULL DEFAULT FALSE` — 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 답의 번호·금액이 다를 때 실패로 끝내는 근거다
-- `approval_requested_at DATETIME(6) NULL` — 승인 요청으로 `IN_PROGRESS`가 된 시각. 한 번만 찍고, 다시 확인의 유예와 운영자에게 알리는 1시간을 이 시각부터 잰다
+- `rejected_without_reason BOOLEAN NOT NULL DEFAULT FALSE` — 마지막으로 반영한 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 답의 번호·금액이 다를 때 실패로 끝내는 근거다
+- `approval_requested_at DATETIME(6) NULL` — 승인 요청으로 `IN_PROGRESS`가 된 시각. 한 번만 찍어 승인을 다시 보내도 바뀌지 않는다. 다시 확인의 유예, 승인을 다시 보내는 10분, 운영자에게 알리는 1시간을 이 시각부터 잰다
 - `last_reconcile_at DATETIME(6) NULL` — 마지막으로 대사가 이 건을 집은 시각. 확정 여부와 무관하게 남긴다
 - `last_notify_at DATETIME(6) NULL` — 마지막으로 운영자에게 알린 시각. 통지를 보낸 뒤에 찍는다
 - `reconcile_count INT NOT NULL DEFAULT 0` — 대사가 이 건을 몇 번 집었나. 다시 집는 간격을 고르는 값

@@ -215,7 +215,7 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 		Payment payment = Payment.start(1L, 1L, PaymentPg.TOSSPAYMENTS, orderId, orderId, APPROVED_AMOUNT);
 		payment.markInProgress(pgPaymentKey, LocalDateTime.now());
 
-		PgApproveResult result = adapter.approve(payment, APPROVED_AMOUNT);
+		PgApproveResult result = adapter.approve(payment, APPROVED_AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 		assertThat(result.outcome())
 			.as("결제창을 %d원 카드로 인증하고 10분 안에 돌려야 승인된다", APPROVED_AMOUNT)

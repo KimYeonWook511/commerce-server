@@ -44,9 +44,10 @@ public final class PgLookupVerdict {
 				}
 				yield isOwnNumber(attempt, answer) ? PgLookupAction.FAIL_DECLINED : PgLookupAction.FAIL_KEY_MISMATCH;
 			}
-			case NOT_FINISHED -> pending && attempt.isRejectedWithoutReason() && differsFromSent(attempt, answer)
-				? PgLookupAction.FAIL_KEY_MISMATCH
-				: PgLookupAction.NONE;
+			case AWAITING_APPROVAL, NOT_FINISHED ->
+				pending && attempt.isRejectedWithoutReason() && differsFromSent(attempt, answer)
+					? PgLookupAction.FAIL_KEY_MISMATCH
+					: PgLookupAction.NONE;
 			case NOT_FOUND -> pending && sentAt.isAfter(attempt.getApprovalRequestedAt().plus(NOT_FOUND_GRACE))
 				? PgLookupAction.FAIL_NOT_FOUND
 				: PgLookupAction.NONE;

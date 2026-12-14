@@ -30,6 +30,12 @@ public record PgLookupAnswer(
 			null, false);
 	}
 
+	/** 승인 전이다. 결제 번호는 반드시 있다 */
+	public static PgLookupAnswer awaitingApproval(String orderId, Integer amount, String failureMessage) {
+		return new PgLookupAnswer(PgLookupOutcome.AWAITING_APPROVAL, requireOrderId(orderId), amount, failureMessage,
+			null, false);
+	}
+
 	/** 끝나지 않았다. 결제 번호는 반드시 있다 */
 	public static PgLookupAnswer notFinished(String orderId, Integer amount, String failureMessage) {
 		return new PgLookupAnswer(PgLookupOutcome.NOT_FINISHED, requireOrderId(orderId), amount, failureMessage,

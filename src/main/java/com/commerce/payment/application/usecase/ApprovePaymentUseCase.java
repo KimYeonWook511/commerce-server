@@ -2,7 +2,7 @@ package com.commerce.payment.application.usecase;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.function.Supplier;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -11,25 +11,19 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.PaymentView;
-import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.PgCallGuard;
 import com.commerce.payment.application.port.PgCallPermit;
 import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.service.PaymentService;
-import com.commerce.payment.application.service.PgCallLogService;
 import com.commerce.payment.application.support.PaymentContention;
 import com.commerce.payment.domain.Payment;
-import com.commerce.payment.domain.PgApproval;
-import com.commerce.payment.domain.PgCallLog;
-import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.policy.ApprovalRequestPolicy;
 import com.commerce.payment.domain.repository.PaymentRepository;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 회원이 결제창 인증을 마치고 승인을 요청했다. 요청을 판정하고, 결제사에 승인을 보내고, 그 답을 반영한 뒤 시도의
@@ -42,7 +36,6 @@ import lombok.extern.slf4j.Slf4j;
  * 끝내 판정하지 못하면 서버 오류로 답하고, 부른 뒤에 답을 반영하지 못하면 시도를 확인 중으로 둔 채 지금 상태로
  * 답한다 — 결제사가 이미 답을 줬는데 실패로 답하면 회원이 결제가 안 된 줄 알고 다시 결제한다.
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ApprovePaymentUseCase {
@@ -51,9 +44,8 @@ public class ApprovePaymentUseCase {
 	private final OrderRepository orderRepository;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 	private final PaymentService paymentService;
-	private final PgCallLogService pgCallLogService;
-	private final PaymentGatewayPort paymentGatewayPort;
 	private final PgCallGuard pgCallGuard;
+	private final SendApprovalUseCase sendApprovalUseCase;
 	private final ResolveLookupUseCase resolveLookupUseCase;
 	private final ContentionRetry contentionRetry;
 	private final Clock clock;
@@ -120,81 +112,30 @@ public class ApprovePaymentUseCase {
 	}
 
 	/**
-	 * 호출 기록을 남기고 결제사를 부른 뒤 답을 반영한다. 호출 기록을 남기지 못하면 부르지 않는다 — 기록 없이
-	 * 부르면 응답을 못 받았을 때 요청이 갔는지 되짚을 근거가 없다. 그때 시도는 확인 중으로 남아 대사가 결제
-	 * 키로 조회해 끝낸다.
+	 * 승인을 보내고 답을 반영한다. 답으로 결과를 판단할 수 없으면 그 자리에서 한 번 다시 확인한다. 답을 받지 못했으면
+	 * 다시 확인하지 않고 대사에 맡긴다.
+	 *
+	 * <p>부른 결과는 답을 반영하기 전에 서킷에 알린다. 다시 확인이 서킷의 허락을 새로 받기 때문이다.
 	 */
 	private void callAndReflect(Payment calling, PgCallPermit permit, int windowAmount) {
-		PgCallLog callLog;
+		Optional<SendApprovalUseCase.Sent> sent;
 		try {
-			callLog = pgCallLogService.startApproveCall(
-				calling.getId(), calling.getPaymentNumber(), LocalDateTime.now(clock));
-		} catch (RuntimeException ex) {
-			permit.release();
-			log.error("승인 호출 기록을 남기지 못해 결제사를 부르지 않고 확인 중으로 둔다 paymentId={}",
-				calling.getId(), ex);
-			return;
-		}
-
-		LocalDateTime sentAt = LocalDateTime.now(clock);
-		PgApproveResult result;
-		try {
-			result = paymentGatewayPort.approve(calling, windowAmount);
-			permit.complete(result.gatewayFault());
+			sent = sendApprovalUseCase.send(calling, windowAmount, PgCallSource.MEMBER_REQUEST);
+			sent.ifPresent(answered -> permit.complete(answered.result().gatewayFault()));
 		} finally {
 			permit.release();
 		}
-
-		reflect(calling, result, sentAt);
-		recordCallResult(callLog, result);
-	}
-
-	private void reflect(Payment calling, PgApproveResult result, LocalDateTime sentAt) {
-		switch (result.outcome()) {
-			case APPROVED -> {
-				PgApproval approval;
-				try {
-					approval = result.payment().toApproval();
-				} catch (RuntimeException ex) {
-					// 어댑터가 승인으로 나누지 않았어야 할 값이다. 그런 값으로 돈을 확정하지 않고 확인 중으로 둔다.
-					log.error("승인 답을 옮기지 못해 확인 중으로 둔다 paymentId={}", calling.getId(), ex);
-					return;
-				}
-				resolveLookupUseCase.apply(calling.getId(), PgLookupAnswer.approved(approval, null, false), sentAt);
-			}
-			case DECLINED -> afterCall("승인 거절 반영", calling,
-				() -> paymentService.decline(calling.getId(), result.reason()));
-			case UNDETERMINED -> {
-				// 이 커밋에 실패해도 답을 받았으면 다시 확인은 그대로 한다. 시도는 확인 중이라 다시 확인한 답으로
-				// 끝나고, 처음 답의 거절 사유는 버려진다.
-				afterCall("결과 불명 반영", calling, () -> paymentService.markUnknown(
-					calling.getId(), result.declinedWithoutReason(), result.reason()));
-				if (result.answered()) {
-					resolveLookupUseCase.resolve(
-						calling.getId(), calling.getPgPaymentKey(), PgCallSource.MEMBER_REQUEST);
-				}
-			}
+		if (sent.isEmpty()) {
+			return;
 		}
-	}
 
-	/**
-	 * 결제사를 부른 뒤의 반영. 같은 답으로 다시 판정하고, 바꿀지는 도메인이 정한다. 끝내 반영하지 못하면 시도를
-	 * 확인 중으로 두고 지금 상태로 답한다.
-	 */
-	private void afterCall(String flow, Payment calling, Supplier<Boolean> reflection) {
-		try {
-			contentionRetry.run(flow, reflection, PaymentContention::isLoss, PaymentContention::exhausted);
-		} catch (RuntimeException ex) {
-			log.error("결제사 답을 반영하지 못해 확인 중으로 둔다 flow={} paymentId={}", flow, calling.getId(), ex);
-		}
-	}
+		sendApprovalUseCase.reflect(sent.get());
 
-	/** 기록이 판정과 응답을 흔들지 않는다. 판정의 정본은 이미 커밋됐고 이 행은 조사에서만 읽는다 */
-	private void recordCallResult(PgCallLog callLog, PgApproveResult result) {
-		try {
-			pgCallLogService.recordResult(callLog, LocalDateTime.now(clock), result.callRecord());
-		} catch (RuntimeException ex) {
-			log.error("승인 호출 결과를 기록하지 못했다 pgCallLogId={}", callLog.getId(), ex);
+		// 결과 불명을 커밋하지 못했어도 다시 확인한다. 시도는 확인 중이라 다시 확인한 답으로 끝나고, 처음 답의
+		// 거절 사유는 버려진다.
+		PgApproveResult result = sent.get().result();
+		if (result.outcome() == PgApproveResult.Outcome.UNDETERMINED && result.answered()) {
+			resolveLookupUseCase.resolve(calling.getId(), calling.getPgPaymentKey(), PgCallSource.MEMBER_REQUEST);
 		}
 	}
 

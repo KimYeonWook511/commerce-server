@@ -149,11 +149,11 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "failure_reason", length = 510)
 	private String failureReason;
 
-	/** 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 번호·금액이 다를 때 실패로 끝내는 근거다 */
+	/** 마지막 승인 답이 이유를 밝히지 않은 거절이었나. 다시 확인한 번호·금액이 다를 때 실패로 끝내는 근거다 */
 	@Column(name = "rejected_without_reason", nullable = false)
 	private boolean rejectedWithoutReason;
 
-	/** 승인 요청이 이 시도를 확인 중으로 바꾼 시각. 승인을 다시 보내지 않으므로 한 번만 찍힌다 */
+	/** 승인 요청이 이 시도를 확인 중으로 바꾼 시각. 승인을 다시 보내는 시간을 재는 기준이라 다시 보내도 바꾸지 않는다 */
 	@Column(name = "approval_requested_at")
 	private LocalDateTime approvalRequestedAt;
 
@@ -277,14 +277,15 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	/**
-	 * 승인 답으로 결과를 판단할 수 없다.
+	 * 승인 답으로 결과를 판단할 수 없다. 이미 결과 불명이어도 두 값을 이 답의 값으로 바꾸며, 문구가 없으면 담아 둔
+	 * 거절 사유도 비운다.
 	 *
 	 * @param rejectedWithoutReason 결제사가 이유를 밝히지 않고 거절했나
 	 * @param failureReason         거절 사유로 쓸 수 있는 문구. 없을 수 있다
-	 * @return 바꿨으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
+	 * @return 바꿨으면 true, 확인 중이 아니라 바꾸지 않았으면 false
 	 */
 	public boolean markUnknown(boolean rejectedWithoutReason, String failureReason) {
-		if (status != PaymentStatus.IN_PROGRESS) {
+		if (!status.isPending()) {
 			return false;
 		}
 		this.rejectedWithoutReason = rejectedWithoutReason;
@@ -296,10 +297,10 @@ public class Payment extends BaseTimeEntity {
 	/**
 	 * 결제사가 그 답만으로 승인되지 않았다는 것이 분명한 거절을 줬다.
 	 *
-	 * @return 끝냈으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
+	 * @return 끝냈으면 true, 확인 중이 아니라 바꾸지 않았으면 false
 	 */
 	public boolean decline(String failureReason) {
-		if (status != PaymentStatus.IN_PROGRESS) {
+		if (!status.isPending()) {
 			return false;
 		}
 		this.failureReason = failureReason;

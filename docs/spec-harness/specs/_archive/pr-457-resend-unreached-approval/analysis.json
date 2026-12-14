@@ -1,0 +1,424 @@
+{
+  "generated_at": "2026-12-13T19:58:52+09:00",
+  "closed_at": "2026-12-13T20:09:23.636736+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "M1",
+      "category": "금전 안전 원칙(경합 시나리오)·상태 전이",
+      "severity": "MEDIUM",
+      "location": "scenarios.md#동시성, data-model.md#상태 전이",
+      "summary": "다시 보내는 사이 시도가 실패로 끝났거나 결제 기한이 지났는데 그 승인이 성립하는 경우가 시나리오와 전이 표에 없다",
+      "scenario": "대사 A가 9분 59초에 승인을 다시 보내 답을 기다린다 → 10분이 지나 대사 B가 그런 결제 없음 답으로 시도를 FAILED로 끝낸다 → A의 승인이 성립했는데 옮긴 코드가 그 답을 버리면 돈만 빠지고 완료도 환불도 없다 → 검증 대상에 없어 테스트가 잡지 못한다",
+      "evidence": "spec-constitution.md '금전 안전 원칙'; scenarios.md에는 완료된 시도에 거절 답이 오는 SCN-018만 있다. 지금 코드 ApprovalAcceptance는 ATTEMPT_NOT_PENDING으로 REJECTED와 환불을 만든다",
+      "same_kind": [
+        "spec.md Edge Cases '다시 보내는 동안 결제 기한이 지났다'에 시나리오가 없다",
+        "다시 보낸 승인이 다른 결제 번호의 것인 경우가 전이 표에 없다",
+        "READY 시도에 거절·판단 불가를 반영하지 않는다는 규칙이 step2.md에만 있다"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "새 보장 없이 지금의 판정을 시나리오, 전이 표, step 3 검증 대상에 적고 실제 DB 테스트로 확인한다",
+      "external": "가정",
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "지금 코드의 판정을 전이 표와 시나리오(SCN-026, SCN-027), step 2·3 검증 대상에 적었다. 새 보장은 더하지 않는다"
+      }
+    },
+    {
+      "id": "M2",
+      "category": "bdd/has-concurrency-case",
+      "severity": "MEDIUM",
+      "location": "scenarios.md#SCN-008",
+      "summary": "조회하는 사이 10분이 지나거나 다른 흐름이 시도를 끝냈을 때 승인이 나가지 않는 것을 대사 흐름으로 확인하지 않는다",
+      "scenario": "대사가 조회 답을 기다리는 동안 시도가 끝난다 → 구현이 조회 전에 읽은 시도로 정한다 → 승인이 나가는데 정책 단위 테스트만으로 AC가 통과한다",
+      "evidence": "SCN-008의 행위가 '다시 보낼지 정한다'라 정책 단위 테스트로 채워진다. step3.md 주의사항에는 금지로만 적혀 있다",
+      "same_kind": [
+        "SCN-025의 행위도 '다시 보낼지 정한다'다"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "SCN-008과 SCN-025의 행위를 '대사가 돈다'로 바꾸고 조회하는 사이 시도가 끝난 경우를 더한다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "SCN-008과 SCN-025의 행위를 대사 흐름으로 바꾸고 조회하는 사이 시도가 끝난 경우(SCN-028)를 더했다"
+      }
+    },
+    {
+      "id": "M3",
+      "category": "재시도·타임아웃",
+      "severity": "MEDIUM",
+      "location": "adr.md#결과",
+      "summary": "조회는 되고 승인만 느린 장애에서 대사 한 회차가 길어지는 것을 감수하는지 적혀 있지 않다",
+      "scenario": "조회는 바로 답하고 승인은 5초씩 시간 초과가 나는 동안 확인 중 시도가 60건 쌓인다 → 한 회차가 5분쯤 된다 → 이미 승인된 결제의 완료가 늦어지고 뒤쪽 시도는 차례 전에 10분이 지난다",
+      "evidence": "application.yml reconcile-pool-size: 1, backlog-threshold: 500. adr.md 결과에 없다",
+      "same_kind": [],
+      "recommendation_kind": "weaken",
+      "recommendation": "ADR의 결과에 감수하는 것으로 적는다",
+      "external": "가정",
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "장치를 더하지 않고 감수한다고 ADR 결과와 Clarifications에 적었다. 드문 장애이고 돈이 잘못 나가지 않는다"
+      }
+    },
+    {
+      "id": "M4",
+      "category": "테스트 규칙(sandboxTest)",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#주의사항",
+      "summary": "토스 어댑터를 고치면 손으로 돌리라는 sandboxTest를 돌릴 자리가 없고 금지 이유가 사용자가 정한 범위보다 넓다",
+      "scenario": "승인 호출의 클라이언트 선택과 분류를 바꾸면서 실제 토스와 어긋난다 → 다른 테스트는 흉내 낸 응답이라 통과한다 → 확인하지 않은 채 머지된다",
+      "evidence": "testing.md 'task와 CI' 'PG 어댑터나 응답 코드 표를 고쳤을 때 손으로 돌린다' ↔ step1.md '실제 토스를 부르지 않기로 정했다'",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "developer가 돌리지 않는 이유를 바로잡고, 구현 뒤 사용자에게 돌릴지 확인한다고 plan.md에 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "step 1의 금지 이유를 바로잡고, 구현이 끝나면 sandboxTest를 돌릴지 사용자에게 확인한다고 plan.md에 적었다"
+      }
+    },
+    {
+      "id": "M5",
+      "category": "용어 불일치",
+      "severity": "MEDIUM",
+      "location": "spec.md#용어, scenarios.md#SCN-013·SCN-016",
+      "summary": "금액이 다르다는 말이 무엇과 무엇의 비교인지, 분명한 거절·이유 없는 거절·판단할 수 없음이 무엇인지 용어 표에 없다",
+      "scenario": "구현자 A는 조회 답의 금액과 시도의 주문 금액을 비교하고, 구현자 B는 회원이 낸 금액을 따로 남겨 비교하려 한다",
+      "evidence": "spec.md '결제창 금액이 서버가 보낸 금액과 다르다', SCN-013 '금액이 보낸 것과 다르다'. 지금 코드 PgLookupVerdict.differsFromSent는 조회 답의 금액과 Payment.amount를 비교한다",
+      "same_kind": [
+        "spec.md FR-004·Edge Cases의 거절을 가르는 말"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "용어 표에 지금 코드의 뜻을 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "용어 표에 결제사에 등록된 금액과 거절을 가르는 말을 지금 코드의 뜻으로 적고 시나리오의 말을 맞췄다"
+      }
+    },
+    {
+      "id": "M6",
+      "category": "명세에 없는 설계 값",
+      "severity": "MEDIUM",
+      "location": "spec.md#제약사항, phases/1-main/step1.md#구현 지시",
+      "summary": "대사 승인의 읽기 제한 시간 5초와 서킷을 거치지 않는 것이 spec.md와 시나리오에 없다",
+      "scenario": "5초가 잘못 걸려도 깨지는 시나리오가 없고, spec.md만 읽는 쪽은 값을 알 수 없다",
+      "evidence": "plan.md·adr.md에만 있다. step1.md 지시 6은 테스트를 요구하지만 검증 대상에 없다",
+      "same_kind": [
+        "다시 보낸 뒤 그 자리에서 조회하지 않는다"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "spec.md 제약사항에 적고 step 1 검증 대상에 제약사항 확인으로 올린다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "spec.md 제약사항에 제한 시간과 서킷을 적고 step 1 검증 대상에 올렸다"
+      }
+    },
+    {
+      "id": "M7",
+      "category": "미해소 표시",
+      "severity": "MEDIUM",
+      "location": "interview.md#남은 미확정",
+      "summary": "다시 보내는 횟수에 상한을 두지 않는다는 말이 없다",
+      "scenario": "구현자가 시도당 횟수 상한을 임의로 넣는다",
+      "evidence": "interview.md '멈추는 횟수' — spec.md에 답이 없다",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "횟수 상한 없이 승인 가능 시간으로만 멈춘다고 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "횟수 상한 없이 승인 가능 시간으로만 멈춘다고 제약사항과 Clarifications에 적었다"
+      }
+    },
+    {
+      "id": "M8",
+      "category": "경합 재현",
+      "severity": "LOW",
+      "location": "phases/1-main/step2.md#검증 대상",
+      "summary": "거절 반영과 완료가 커밋 전에 부딪히는 순서를 확인하지 않는다",
+      "scenario": "거절 답을 반영하는 트랜잭션이 시도를 읽은 뒤 저장 전에 다른 흐름이 완료를 커밋한다 → 낙관 락에 진 뒤 다시 판정하는 경로가 빠져도 테스트가 잡지 못한다",
+      "evidence": "testing.md '결제 경합은 두 순서를 모두 이 패턴으로 만든다' ↔ step2.md는 완료가 먼저 커밋된 순서만 다룬다",
+      "same_kind": [
+        "판단할 수 없는 답의 반영과 완료가 부딪히는 경우"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "두 순서를 모두 concurrency 태그 테스트로 확인한다고 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "거절과 판단할 수 없는 답의 반영이 완료와 부딪히는 두 순서를 모두 concurrency 테스트로 만든다고 step 2에 적었다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "불변 시나리오 가운데 대응 AC가 없는 것은 없다",
+      "검증 대상 절이 없는 step은 없다",
+      "요구와 완료 기준마다 시나리오가 있다"
+    ],
+    "domain": [
+      "위험영역 미확정 없음",
+      "도달하거나 빠져나올 수 없는 상태 없음",
+      "식별·유일성 규칙이 있다"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 커밋 실패는 다음 대사가 조회해 끝낸다",
+      "결제사 호출은 모두 트랜잭션 밖이다",
+      "결제 번호를 멱등키로 쓰고 바꾸지 않는다"
+    ],
+    "access": [
+      "밖에서 부를 수 있는 새 경로·요청·응답이 없다",
+      "남의 결제 키를 실어도 결제 번호가 달라 보내지 않는다",
+      "회원 승인 요청의 주인 확인은 그대로다"
+    ],
+    "rules": [
+      "레이어·의존 방향·트랜잭션 경계·예외 처리 규약 위반 없음",
+      "승인 재전송 금지 서술은 ADR-L1이 바꾸고 Root Sync에서 고친다"
+    ],
+    "clarity": [
+      "충돌하거나 거의 같은 요구가 없다",
+      "측정 기준 없는 형용사가 없다",
+      "step 순서가 맞다"
+    ],
+    "domain-expert": [
+      "ddd 검사 항목 위반 없음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-019",
+        "SCN-022",
+        "SCN-023",
+        "SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-001",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-012",
+        "SCN-024"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-005",
+        "SCN-014",
+        "SCN-015",
+        "SCN-016",
+        "SCN-017",
+        "SCN-018",
+        "SCN-020",
+        "SCN-022",
+        "SCN-026",
+        "SCN-027"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-013",
+        "SCN-016",
+        "SCN-025"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-004",
+        "SCN-021"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-017",
+        "SCN-018",
+        "SCN-019",
+        "SCN-026"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-007",
+        "SCN-008"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "79547a8a1e29",
+    "plan.md": "30b7179a3073",
+    "scenarios.md": "f4e793afd2bd",
+    "architecture.md": "e4b32a0c9e52",
+    "data-model.md": "2f8872412e74",
+    "adr.md": "2b7184663d6a",
+    "phases/1-main/step1.md": "9fc7ebeb77a7",
+    "phases/1-main/step2.md": "caa7e36e84f2",
+    "phases/1-main/step3.md": "4864015641ff"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "plan.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "검사에서 나온 MEDIUM·LOW 여덟 건을 사용자 확인을 받아 고쳤고(동작을 바꾸지 않는 시나리오·용어·제약 보강), 문장 다듬기를 반영했다",
+    "at": "2026-12-13T20:09:23.630358+09:00"
+  }
+}

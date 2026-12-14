@@ -1,6 +1,6 @@
 # 환불 배치의 토스 취소·조회는 읽기 제한 시간을 65초로 둔다
 
-- Status: accepted
+- Status: superseded by [20261214-pr457-refund-batch-read-timeout](20261214-pr457-refund-batch-read-timeout.md)
 - Date: 2026-12-12
 
 ## Context

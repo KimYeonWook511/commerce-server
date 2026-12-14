@@ -16,19 +16,23 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
+import com.commerce.payment.application.port.dto.PgApproveResult;
 import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.port.dto.PgCancelRequest;
 import com.commerce.payment.application.port.dto.PgCancelResult;
+import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PgCancelAnswer;
+import com.commerce.payment.domain.PgMethod;
 import com.commerce.payment.domain.PgRefundLookup;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReason;
 
 /**
- * 테스트용 결제사가 토스처럼 같은 키에 첫 답을 돌려주고, 결제마다 취소 내역을 쌓아 조회에 돌려주며, 동시에 온 취소에
- * 처리 중·이미 환불 중으로 답하는지 본다. 이 흉내가 실제 토스와 같은지는 sandbox 테스트가 본다.
+ * 테스트용 결제사가 토스처럼 같은 키의 승인과 취소에 첫 답을 돌려주고, 결제마다 취소 내역을 쌓아 조회에 돌려주며,
+ * 동시에 온 취소에 처리 중·이미 환불 중으로 답하는지 본다. 이 흉내가 실제 토스와 같은지는 sandbox 테스트가 본다.
  */
-@DisplayName("테스트용 결제사 환불 취소")
+@DisplayName("테스트용 결제사")
 class FakePaymentGatewayTest {
 
 	private static final String PG_PAYMENT_KEY = "tgen_fake";
@@ -48,6 +52,23 @@ class FakePaymentGatewayTest {
 	void tearDown() {
 		gateway.releaseCancel();
 		executor.shutdownNow();
+	}
+
+	@DisplayName("승인이 성립했지만 답이 닿지 않은 결제 번호로 다시 보내면 정해 둔 답과 상관없이 첫 승인의 답을 돌려준다")
+	@Test
+	void approve_whenSamePaymentNumberAlreadyApproved_returnsFirstApproval() {
+		Payment payment = Payment.start(1L, 1L, PaymentPg.TOSSPAYMENTS, "PAY-fake", "IDEM-1", 1_000);
+		gateway.answerApproval(FakePaymentGateway.approved("PAY-fake", PG_PAYMENT_KEY, 1_000, PgMethod.CARD));
+		gateway.loseNextApprovalAnswer();
+		PgApproveResult lost = gateway.approve(payment, 1_000, PgCallSource.MEMBER_REQUEST);
+		gateway.answerApproval(FakePaymentGateway.declined("거절"));
+
+		PgApproveResult again = gateway.approve(payment, 1_000, PgCallSource.BATCH);
+
+		assertThat(lost.answered()).isFalse();
+		assertThat(again.outcome()).isEqualTo(PgApproveResult.Outcome.APPROVED);
+		assertThat(gateway.approvePaymentNumbers()).containsExactly("PAY-fake", "PAY-fake");
+		assertThat(gateway.approvedPaymentNumbers()).containsExactly("PAY-fake");
 	}
 
 	@DisplayName("취소하면 결제 취소 내역에 쌓이고 답과 조회에 이 환불의 결제사 취소가 실린다")

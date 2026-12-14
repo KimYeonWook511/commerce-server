@@ -44,7 +44,7 @@ class TossPaymentGatewayAdapterSandboxTest {
 		requiredTestSecretKey();
 		TossPaymentGatewayAdapter adapter = adapter(WRONG_SECRET_KEY);
 
-		PgApproveResult result = adapter.approve(payment(UNKNOWN_PG_PAYMENT_ID), AMOUNT);
+		PgApproveResult result = adapter.approve(payment(UNKNOWN_PG_PAYMENT_ID), AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 		assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.UNDETERMINED);
 		assertThat(result.answered()).isTrue();
@@ -58,7 +58,7 @@ class TossPaymentGatewayAdapterSandboxTest {
 	void approve_whenPaymentKeyUnknown_isAnsweredUndetermined() {
 		TossPaymentGatewayAdapter adapter = adapter(requiredTestSecretKey());
 
-		PgApproveResult result = adapter.approve(payment(UNKNOWN_PG_PAYMENT_ID), AMOUNT);
+		PgApproveResult result = adapter.approve(payment(UNKNOWN_PG_PAYMENT_ID), AMOUNT, PgCallSource.MEMBER_REQUEST);
 
 		assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.UNDETERMINED);
 		assertThat(result.answered()).isTrue();

@@ -1,5 +1,6 @@
 package com.commerce.payment.application.usecase;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,8 +12,10 @@ import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.dto.PgCallSource;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
+import com.commerce.payment.domain.policy.ApprovalResendPolicy;
 import com.commerce.payment.domain.policy.PaymentPostProcessPolicy;
 import com.commerce.payment.domain.policy.ReconcileWindow;
 import com.commerce.payment.domain.repository.PaymentRepository;
@@ -23,7 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 확인 중인 결제를 다시 확인할 대상을 고르고 집은 뒤 결제 키로 다시 확인해 정한다. 주기 실행으로만 돌고 밖에서
- * 부를 수 있는 경로가 없다. 승인을 다시 보내지 않는다.
+ * 부를 수 있는 경로가 없다. 다시 확인한 답이 승인 전이면 승인을 같은 멱등키로 다시 보낸다.
  *
  * <p>회수를 멈추지 않는다. 멈추면 결과를 모르는 결제가 활성 슬롯을 쥔 채 남아 그 주문을 영영 결제할 수
  * 없고, 그 건은 자동으로도 수동으로도 풀리지 않는다. 상한이 있는 것은 다시 집는 간격뿐이다.
@@ -53,6 +56,8 @@ public class ReconcilePaymentUseCase {
 	private final NotificationPort notificationPort;
 	private final PaymentPostProcessPolicy policy;
 	private final ResolveLookupUseCase resolveLookupUseCase;
+	private final SendApprovalUseCase sendApprovalUseCase;
+	private final Clock clock;
 
 	/**
 	 * 집은 대상을 개수로 자르지 않고 다 처리한다. 자르면 남은 건이 다음 주기로 밀릴 뿐 총 처리 시간은
@@ -60,13 +65,13 @@ public class ReconcilePaymentUseCase {
 	 * 대신 대상이 임계를 넘으면 알린다 — 밀렸다는 사실이 조용히 잘려 사라지지 않게 한다.
 	 */
 	public void reconcile() {
-		List<ReconcileTarget> targets = findTargets(LocalDateTime.now());
+		List<ReconcileTarget> targets = findTargets(LocalDateTime.now(clock));
 		if (targets.isEmpty()) {
 			return;
 		}
 
 		log.info("결제 대사 시작 targets={}", targets.size());
-		alertIfBacklogged(targets.size(), LocalDateTime.now());
+		alertIfBacklogged(targets.size(), LocalDateTime.now(clock));
 		for (ReconcileTarget target : targets) {
 			Optional<Payment> picked;
 			try {
@@ -82,18 +87,39 @@ public class ReconcilePaymentUseCase {
 	}
 
 	/**
-	 * 결제 키로 다시 확인해 그 답대로 정한다. 한 건이 깨져도 나머지는 돈다 — 확정하지 못한 건은 확인 중으로
-	 * 남아 다음 회차가 다시 집는다.
+	 * 결제 키로 다시 확인해 그 답대로 정하고, 승인 전이면 승인을 다시 보낸다. 한 건이 깨져도 나머지는 돈다 —
+	 * 확정하지 못한 건은 확인 중으로 남아 다음 회차가 다시 집는다.
 	 */
 	private void settle(Payment picked) {
 		try {
-			resolveLookupUseCase.resolve(picked.getId(), picked.getPgPaymentKey(), PgCallSource.BATCH);
+			PgLookupAnswer answer =
+				resolveLookupUseCase.resolve(picked.getId(), picked.getPgPaymentKey(), PgCallSource.BATCH);
+			resendApproval(picked.getId(), answer);
 		} catch (Exception ex) {
 			// 집은 뒤라 행을 손에 들고 있다. 대사가 무더기로 깨질 때 무엇이 어느 상태에서 깨지는지는
 			// 이 값들로만 갈리며, 없으면 건마다 다시 조회해야 한다.
 			log.error("결제 대사 처리 실패 paymentId={} orderId={} status={}",
 				picked.getId(), picked.getOrderId(), picked.getStatus(), ex);
 		}
+	}
+
+	/**
+	 * 정책이 허락하면 승인을 다시 보내고 그 답을 반영한다. 조회하는 사이 다른 흐름이 시도를 끝냈거나 다시 보내는
+	 * 시간이 지났을 수 있어 시도와 시각을 조회 뒤에 읽는다.
+	 *
+	 * <p>서킷을 거치지 않는다. 보낸 뒤 그 자리에서 다시 조회하지 않고, 판단할 수 없는 답이면 다음 대사가 다시 확인한다.
+	 */
+	private void resendApproval(Long paymentId, PgLookupAnswer answer) {
+		Payment attempt = paymentRepository.findById(paymentId)
+			.orElseThrow(() -> new IllegalStateException("승인을 다시 보낼 시도가 없다 paymentId=" + paymentId));
+		if (!ApprovalResendPolicy.allows(attempt, answer, LocalDateTime.now(clock))) {
+			return;
+		}
+
+		log.info("승인 다시 보내기 paymentId={} orderId={} status={} approvalRequestedAt={}",
+			paymentId, attempt.getOrderId(), attempt.getStatus(), attempt.getApprovalRequestedAt());
+		sendApprovalUseCase.send(attempt, attempt.getAmount(), PgCallSource.BATCH)
+			.ifPresent(sendApprovalUseCase::reflect);
 	}
 
 	/**
@@ -153,7 +179,7 @@ public class ReconcilePaymentUseCase {
 	private Optional<Payment> pick(ReconcileTarget target) {
 		try {
 			Optional<Payment> picked =
-				paymentService.recordReconciled(target.id(), target.reconcileCount(), LocalDateTime.now());
+				paymentService.recordReconciled(target.id(), target.reconcileCount(), LocalDateTime.now(clock));
 			if (picked.isEmpty()) {
 				log.info("다른 주기가 먼저 집어 이번 주기는 물러난다 paymentId={}", target.id());
 			}

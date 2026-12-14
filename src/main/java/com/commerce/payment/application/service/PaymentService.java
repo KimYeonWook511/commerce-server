@@ -98,7 +98,7 @@ public class PaymentService {
 	/**
 	 * 승인 답으로 결과를 판단할 수 없다.
 	 *
-	 * @return 바꿨으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
+	 * @return 바꿨으면 true, 확인 중이 아니라 바꾸지 않았으면 false
 	 */
 	@Transactional
 	public boolean markUnknown(Long id, boolean rejectedWithoutReason, String failureReason) {
@@ -116,7 +116,7 @@ public class PaymentService {
 	 * 결제사가 그 답만으로 승인되지 않았다는 것이 분명한 거절을 줬다. 슬롯이 풀려 회원이 그 주문을 다시
 	 * 결제할 수 있다.
 	 *
-	 * @return 끝냈으면 true, 승인 호출 직후가 아니라 바꾸지 않았으면 false
+	 * @return 끝냈으면 true, 확인 중이 아니라 바꾸지 않았으면 false
 	 */
 	@Transactional
 	public boolean decline(Long id, String failureReason) {
