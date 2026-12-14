@@ -46,7 +46,7 @@ public class RefundPostProcessPolicy {
 	/** 밀림이 이어지는 동안 배치마다 다시 알리는 간격 */
 	static final Duration BACKLOG_REALERT = Duration.ofHours(1);
 
-	/** 결과를 모르는 환불을 다시 집는 간격표. 결제 대사와 같은 표다 */
+	/** 결과를 모르는 환불을 다시 집는 간격표. 첫 값은 마지막으로 보낸 때부터 첫 확인까지 기다리는 시간이다 */
 	private final ReconcileSchedule reconcileSchedule;
 
 	/** 사람이 처리하는 환불을 알린 뒤 다시 알리기까지의 간격 */
