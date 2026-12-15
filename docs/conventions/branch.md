@@ -43,7 +43,7 @@ cd worktrees/<type>-<name>
 1. develop에서 `release/<버전>`을 딴다. 버전은 `MAJOR.MINOR.PATCH` 형식이다(예: `release/1.2.0`).
 2. 배포 전에 고칠 것이 있으면 release 브랜치에서 고친다. 새 기능은 넣지 않는다.
 3. release 브랜치에서 base `main`으로 PR을 올려 merge commit으로 머지한다. main에 push되면 CD가 CI(두 테스트)를 돌리고, 통과해야 운영에 배포한다.
-4. 그 PR의 머지 커밋으로 돈 CD 실행에서 배포가 성공한 것을 확인한 뒤 그 머지 커밋에 태그를 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않고 그 버전 번호는 건너뛴다: `git fetch origin && git tag v<버전> $(gh pr view <번호> --json mergeCommit --jq .mergeCommit.oid) && git push origin v<버전>`
+4. 그 PR의 머지 커밋에서 돈 CD 실행이 배포에 성공한 것을 확인한 뒤 그 머지 커밋에 태그를 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않고 그 버전 번호는 건너뛴다: `git fetch origin && git tag v<버전> $(gh pr view <PR 번호> --json mergeCommit --jq .mergeCommit.oid) && git push origin v<버전>`
 5. release 브랜치에서 고친 것이 있으면 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다.
 
 ---
@@ -51,5 +51,5 @@ cd worktrees/<type>-<name>
 ## 긴급 수정 (hotfix)
 
 1. main에서 `hotfix/<name>`을 딴다.
-2. 고친 뒤 base `main`으로 PR을 올려 merge commit으로 머지한다. 태그는 PATCH를 하나 올린 버전으로, 그 PR의 머지 커밋으로 돈 CD 실행에서 배포가 성공한 것을 확인한 뒤 그 머지 커밋에 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않는다.
+2. 고친 뒤 base `main`으로 PR을 올려 merge commit으로 머지한다. 태그는 PATCH를 하나 올린 버전으로, 그 PR의 머지 커밋에서 돈 CD 실행이 배포에 성공한 것을 확인한 뒤 그 머지 커밋에 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않는다.
 3. 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다. develop에도 같은 수정이 들어가야 다음 배포에서 되살아나지 않는다.

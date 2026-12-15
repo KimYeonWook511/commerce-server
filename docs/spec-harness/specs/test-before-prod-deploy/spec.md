@@ -35,7 +35,7 @@ CD 실행이 겹치거나 옛 실행을 다시 돌려도 운영은 main의 최�
 
 **인수 시나리오(Given/When/Then)**:
 
-1. **Given** hotfix H의 CD 실행이 테스트 중일 때 H를 담은 release R이 main에 머지돼 R이 먼저 배포됐다, **When** H 실행의 배포 job이 차례를 받는다, **Then** H는 main 최신이 아니라서 배포하지 않고 운영은 R 그대로다.
+1. **Given** hotfix H의 CD 실행이 테스트 중일 때 H를 담은 release R이 main에 머지됐다, **When** H 실행의 배포 job이 시작한다, **Then** H는 main 최신이 아니라서 배포하지 않고, 다음 차례의 R 실행이 R을 배포한다.
 
 ### 시나리오 3 — PR과 develop의 CI는 지금과 같다 (우선순위: P1)
 

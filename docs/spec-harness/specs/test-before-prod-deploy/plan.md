@@ -30,7 +30,7 @@
 - `cd.yml`에 CI를 부르는 job `ci`(`uses: ./.github/workflows/ci.yml`, `with: run-all-tests: true`)를 더한다. secrets를 넘기지 않는다.
 - `cd.yml` 워크플로 최상위에 `concurrency: { group: deploy-prod, cancel-in-progress: false }`를 건다. CD 실행이 테스트 전에 push 순서대로 줄을 서므로 기다리다 밀려나는 쪽은 항상 먼저 머지된 옛 커밋이다.
 - 배포 job에 `needs: ci`, `if: needs.ci.result == 'success'`를 건다.
-- 배포 job 맨 앞에 main 최신 커밋을 `gh api`로 읽어 `github.sha`와 다르면 실패로 끝내는 단계를 더한다. 실행 전체가 차례를 받은 뒤에 확인하므로, 먼저 배포한 새 커밋을 옛 실행을 다시 돌려 덮지 못한다. 기존 단계는 그대로 둔다.
+- 배포 job 맨 앞에 main 최신 커밋을 `gh api`로 읽어 `github.sha`와 다르면 실패로 끝내는 단계를 더한다. 실행 전체가 차례를 받은 뒤에 확인하므로, 옛 실행을 다시 돌려도 이미 배포된 새 커밋을 덮지 못한다. 기존 단계는 그대로 둔다.
 - 호출된 CI는 호출한 쪽의 이벤트를 그대로 받으므로 변경 경로 판정은 push 범위를 쓴다. 판정 코드를 바꾸지 않는다.
 - `ci.yml` 주석 가운데 호출 경로를 빠뜨린 문장만 고친다.
 - `docs/conventions/branch.md`는 main에 머지되면 배포한다는 두 곳을 CI 통과 뒤로, release·hotfix의 태그를 그 PR의 머지 커밋에 CD 배포 성공 확인 뒤 붙이고 배포되지 않은 커밋에는 붙이지 않는다고 고친다. 보호 문장과 그 밖의 절차는 #465에서 고친다.
