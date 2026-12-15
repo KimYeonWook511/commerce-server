@@ -1,0 +1,45 @@
+{
+  "spec": "test-before-prod-deploy",
+  "exported_at": "2026-12-15T22:03:05.689311+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-15T21:10:52.029285+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "deploy-after-ci",
+          "status": "completed",
+          "summary": "ci.yml에 workflow_call 입력 run-all-tests를 더해 두 테스트 job이 그 입력이 참이면 돌게 하고, cd.yml이 main push에서 ci job(run-all-tests: true, secrets 없음)을 먼저 부른 뒤 concurrency 그룹 deploy-prod(cancel-in-progress: false) 안에서 CI 성공과 main 최신 커밋 확인을 통과해야 배포하게 하며, docs/conventions/branch.md를 CI 통과 뒤 배포와 배포 성공 확인 뒤 머지 커밋에 태그를 붙이는 절차로 고친다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T21:10:44.326792+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ci.yml 주석은 'develop push'만 가리키던 두 곳(변경 경로 판정 job 설명, push 범위 비교 주석)을 'push'/'브랜치'로 바꾸고, 호출된 CI도 이벤트가 push라는 한 문장을 더했다. PR CI가 develop과 합친 결과만 본다는 on.push 위 주석은 develop push 트리거를 설명하는 문장이라 그대로 두었다. branch.md의 release 4단계에는 spec Edge Cases에 있는 '그 버전 번호는 건너뛴다'를 함께 적었다. main 최신 커밋은 checkout 없이 쓸 수 있게 gh…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
