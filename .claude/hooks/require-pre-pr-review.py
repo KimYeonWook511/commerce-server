@@ -2,6 +2,7 @@
 
 pre-pr-review skill이 리뷰한 커밋을 `git rev-parse --git-path pre-pr-review` 파일에 남긴다. worktree마다 따로 있고
 저장소에는 올라가지 않는다. 그 커밋이 이 브랜치에만 있는 커밋이어야 통과한다.
+head가 `release/`·`hotfix/` 브랜치인 PR은 검사하지 않는다.
 """
 import json
 import os
@@ -77,22 +78,23 @@ def is_pr_create(words):
     return words[i:i + 2] == ['pr', 'create']
 
 
-VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-H', '--head', '-R', '--repo',
+VALUE_OPTIONS = ('-t', '--title', '-b', '--body', '-F', '--body-file', '-B', '--base', '-H', '--head', '-R', '--repo',
                  '-l', '--label', '-a', '--assignee', '-r', '--reviewer', '-m', '--milestone',
-                 '-p', '--project', '-T', '--template', '--recover')  # 값을 받는 옵션. 값 안의 `-B`를 base로 읽지 않게 건너뛴다
+                 '-p', '--project', '-T', '--template', '--recover')  # 값을 받는 옵션. 값 안의 `-B`·`-H`를 옵션으로 읽지 않게 건너뛴다
 
 
-SHORT_VALUE_OPTIONS = 'tbFHRlarmpT'  # 값을 받는 짧은 옵션 글자
+SHORT_VALUE_OPTIONS = 'tbFBHRlarmpT'  # 값을 받는 짧은 옵션 글자
+RELEASE_PREFIXES = ('release/', 'hotfix/')
 
 
-def short_base(word, next_word):
-    """`-dB main`·`-dBmain`처럼 묶은 짧은 옵션에서 base를 읽는다. `-tFixB`처럼 값을 받는 옵션 뒤의 글자는 그 옵션의 값이다.
+def short_value(word, next_word, target):
+    """`-dB main`·`-dBmain`처럼 묶은 짧은 옵션에서 `target` 글자 옵션의 값을 읽는다. `-tFixB`처럼 값을 받는 옵션 뒤의 글자는 그 옵션의 값이다.
 
-    (base, 다음 단어를 값으로 썼는지)를 돌려준다. base 옵션이 없으면 base는 None이다.
+    (값, 다음 단어를 값으로 썼는지)를 돌려준다. `target` 옵션이 없으면 값은 None이다.
     """
     for i, letter in enumerate(word[1:], start=1):
         rest = word[i + 1:]
-        if letter == 'B':
+        if letter == target:
             rest = rest.removeprefix('=')  # `-B=main`
             return (rest, False) if rest else (next_word, True)
         if letter in SHORT_VALUE_OPTIONS:
@@ -100,28 +102,46 @@ def short_base(word, next_word):
     return None, False
 
 
-def base_of(words):
-    """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
-    base = 'develop'
+def option_value(words, long_name, letter):
+    """`long_name`이나 `-letter`로 적은 값. 여러 번 적으면 마지막 값이고, 적지 않으면 None이다."""
+    value = None
     i = 0
     while i < len(words):
         word = words[i]
         next_word = words[i + 1] if i + 1 < len(words) else None
-        if word == '--base' and next_word is not None:
-            base = next_word
+        if word == long_name and next_word is not None:
+            value = next_word
             i += 1
-        elif word.startswith('--base='):
-            base = word.split('=', 1)[1]
-        elif word in VALUE_OPTIONS:
-            i += 1
+        elif word.startswith(long_name + '='):
+            value = word.split('=', 1)[1]
         elif re.fullmatch(r'-[a-zA-Z]\S*', word):
-            found, used_next = short_base(word, next_word)
+            found, used_next = short_value(word, next_word, letter)
             if found is not None:
-                base = found
+                value = found
             if used_next:
                 i += 1
+        elif word in VALUE_OPTIONS:
+            i += 1
         i += 1
-    return base
+    return value
+
+
+def base_of(words):
+    """`--base`·`-B`로 적은 base. 적지 않으면 GitHub 기본 브랜치인 develop이다."""
+    base = option_value(words, '--base', 'B')
+    return 'develop' if base is None else base
+
+
+def head_of(words, cwd):
+    """`--head`·`-H`로 적은 head 브랜치. `owner:` 앞부분은 뗀다. 적지 않으면 `cwd`의 현재 브랜치이고, 그것도 모르면 None이다."""
+    head = option_value(words, '--head', 'H')
+    if head is None:
+        return git(cwd, 'branch', '--show-current') or None
+    return head.split(':', 1)[-1] or None
+
+
+def is_release(branch):
+    return branch is not None and branch.startswith(RELEASE_PREFIXES)
 
 
 def check(cwd):
@@ -149,7 +169,9 @@ def scan(command, cwd):
         # 따옴표가 짝이 안 맞아 나누지 못하면 base를 믿을 수 없으므로, 어디에든 `gh … pr create`가 있으면 검사한다
         if re.search(r'\bgh\b.*\bpr\s+create\b', command):
             cd = re.match(r'\s*cd\s+([^\s;&|]+)\s*&&', command)
-            check(str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd)
+            cwd = str(Path(cwd) / os.path.expanduser(cd.group(1))) if cd else cwd
+            if not is_release(git(cwd, 'branch', '--show-current')):
+                check(cwd)
         return
     for words in parsed:
         words = strip_prefix(words)
@@ -161,7 +183,7 @@ def scan(command, cwd):
         elif name in SHELLS and any(re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w) for w in words[1:-1]):
             i = next(i for i, w in enumerate(words) if i and re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', w))
             scan(words[i + 1], cwd)  # bash -c, bash -lc
-        elif is_pr_create(words) and base_of(words) == 'develop':
+        elif is_pr_create(words) and base_of(words) == 'develop' and not is_release(head_of(words, cwd)):
             check(cwd)
 
 
