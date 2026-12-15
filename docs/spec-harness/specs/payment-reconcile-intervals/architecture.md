@@ -11,7 +11,7 @@
 | 키 | 지금 | 바꾼 뒤 | 읽는 곳 |
 | --- | --- | --- | --- |
 | `payment.postprocess.reconcile.cron` | `0 */1 * * * *` | `*/10 * * * * *` | `PaymentPostProcessScheduler` |
-| `payment.postprocess.reconcile.intervals` | `10s,30s,2m,5m,10m` | `0s,10s,30s,2m,3m,5m,10m` | 결제 정책만 |
+| `payment.postprocess.reconcile.intervals` | `10s,30s,2m,5m,10m` | `0s,10s,30s,2m,5m,10m` | 결제 정책만 |
 | `payment.postprocess.refund.reconcile.intervals` | 없음 | `10s,30s,2m,5m,10m` | 환불 정책 |
 
 유예(`reconcile.grace`), 밀림 기준(`reconcile.backlog-threshold`), 통지 간격(`notify.interval`)은 그대로이고, 뒤의 둘은 지금처럼 결제와 환불이 함께 읽는다.
