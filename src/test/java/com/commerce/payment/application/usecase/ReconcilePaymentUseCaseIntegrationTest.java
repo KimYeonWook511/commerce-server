@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willCallRealMethod;
+import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 
 import java.time.Clock;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -111,6 +114,10 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	private static final int UNIT_PRICE = 5_000;
 	private static final String PG_PAYMENT_KEY = "pg-payment-1";
 	private static final String PG_TRANSACTION_ID = "hist-1";
+	private static final LocalDateTime NOON = LocalDateTime.of(2026, 1, 1, 12, 0);
+
+	/** 주기가 시작되고 결제를 집기까지 걸리는 시간 */
+	private static final Duration PICK_DELAY = Duration.ofMillis(50);
 
 	@Autowired
 	private ReconcilePaymentUseCase reconcilePaymentUseCase;
@@ -186,7 +193,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		now.set(null);
 		willAnswer(invocation -> {
 			LocalDateTime fixed = now.get();
-			return fixed == null ? Instant.now() : fixed.atZone(ZoneId.systemDefault()).toInstant();
+			return fixed == null ? Instant.now() : instantOf(fixed);
 		}).given(clock).instant();
 		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 	}
@@ -214,18 +221,81 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
 	}
 
-	@DisplayName("승인을 부른 지 대사 유예가 지나지 않은 결제는 집지 않는다")
+	@DisplayName("승인을 요청한 지 30초가 안 됐어도 결과를 모르게 된 결제는 바로 집는다")
 	@Test
-	void reconcile_whenApprovalCallIsStillInFlight_leavesPaymentUntouched() {
-		Fixture fixture = readyPayment();
-		Payment calling = fixture.payment();
-		calling.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now());
-		paymentPersistence.save(calling);
+	void reconcile_whenJustBecameUnknown_picksWithoutWaiting() {
+		now.set(NOON);
+		Fixture fixture = unknownPayment(NOON.minusSeconds(13));
 
 		reconcilePaymentUseCase.reconcile();
 
+		assertThat(reload(fixture).getReconcileCount()).isEqualTo(1);
+		assertThat(reload(fixture).getLastReconcileAt()).isEqualTo(NOON);
+	}
+
+	@DisplayName("승인을 부르고 답을 기다리는 결제는 승인 요청부터 30초가 지나야 집는다")
+	@Test
+	void reconcile_whenApprovalCallIsStillInFlight_waitsThirtySeconds() {
+		Fixture fixture = readyPayment();
+		Payment calling = fixture.payment();
+		calling.markInProgress(PG_PAYMENT_KEY, NOON);
+		paymentPersistence.save(calling);
+
+		now.set(NOON.plusSeconds(30));
+		reconcilePaymentUseCase.reconcile();
 		// 요청 흐름이 아직 그 호출을 쥐고 있을 수 있다.
 		assertThat(reload(fixture).getReconcileCount()).isZero();
+
+		now.set(NOON.plusSeconds(30).plus(1, ChronoUnit.MICROS));
+		reconcilePaymentUseCase.reconcile();
+		assertThat(reload(fixture).getReconcileCount()).isEqualTo(1);
+	}
+
+	@DisplayName("결과를 모르는 결제는 집은 횟수마다 정해진 간격이 지나야 다시 집는다")
+	@ParameterizedTest(name = "집은 횟수 {0} → {1}초")
+	@CsvSource({"1,10", "2,30", "3,120", "4,300", "5,600", "9,600"})
+	void reconcile_whenPickedBefore_waitsThatInterval(int reconcileCount, long seconds) {
+		Fixture fixture = unknownPayment(NOON.minusMinutes(5));
+		Payment picked = fixture.payment();
+		for (int round = 0; round < reconcileCount; round++) {
+			picked.recordReconciled(round, NOON);
+		}
+		paymentPersistence.save(picked);
+
+		now.set(NOON.plusSeconds(seconds));
+		reconcilePaymentUseCase.reconcile();
+		assertThat(reload(fixture).getReconcileCount()).isEqualTo(reconcileCount);
+
+		now.set(NOON.plusSeconds(seconds).plus(1, ChronoUnit.MICROS));
+		reconcilePaymentUseCase.reconcile();
+		assertThat(reload(fixture).getReconcileCount()).isEqualTo(reconcileCount + 1);
+	}
+
+	@DisplayName("결제사가 답하지 않는 결제는 10초마다 도는 대사에서 간격이 지난 첫 주기에만 다시 집힌다")
+	@Test
+	void reconcile_whenNeverAnswered_picksOnlyInCyclesPastInterval() {
+		Fixture fixture = unknownPayment(NOON.minusSeconds(13));
+		LocalDateTime lastCycle = NOON.plusMinutes(18).plusSeconds(30);
+
+		List<LocalDateTime> pickedCycles = new ArrayList<>();
+		for (LocalDateTime cycle = NOON; !cycle.isAfter(lastCycle); cycle = cycle.plusSeconds(10)) {
+			reconcileCycle(cycle);
+			if (reload(fixture).getReconcileCount() > pickedCycles.size()) {
+				pickedCycles.add(cycle);
+			}
+		}
+
+		assertThat(pickedCycles).containsExactly(
+			NOON,
+			NOON.plusSeconds(20),
+			NOON.plusMinutes(1),
+			NOON.plusMinutes(3).plusSeconds(10),
+			NOON.plusMinutes(8).plusSeconds(20),
+			NOON.plusMinutes(18).plusSeconds(30));
+		Payment payment = reload(fixture);
+		assertThat(payment.getReconcileCount()).isEqualTo(pickedCycles.size());
+		assertThat(payment.getLastReconcileAt()).isEqualTo(lastCycle.plus(PICK_DELAY));
+		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
 	}
 
 	@DisplayName("종착에 이른 결제는 대사가 다시 보지 않아 상태가 그대로다")
@@ -752,6 +822,16 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		reconcilePaymentUseCase.reconcile();
 	}
 
+	/** 그 시각에 시작한 대사를 돌린다. 대상은 시작한 시각으로 고르고 집은 시각은 조금 뒤로 남는다 */
+	private void reconcileCycle(LocalDateTime startedAt) {
+		willReturn(instantOf(startedAt), instantOf(startedAt.plus(PICK_DELAY))).given(clock).instant();
+		reconcilePaymentUseCase.reconcile();
+	}
+
+	private static Instant instantOf(LocalDateTime time) {
+		return time.atZone(ZoneId.systemDefault()).toInstant();
+	}
+
 	private void approve(Payment ready) {
 		approvePaymentUseCase.approve(ready.getMemberId(), ready.getPaymentNumber(), PG_PAYMENT_KEY, UNIT_PRICE);
 	}
@@ -802,9 +882,13 @@ class ReconcilePaymentUseCaseIntegrationTest {
 
 	/** 승인을 부르고 응답을 못 받은 채 대사 유예를 넘긴 결제 */
 	private Fixture unknownPayment() {
+		return unknownPayment(LocalDateTime.now().minusMinutes(5));
+	}
+
+	private Fixture unknownPayment(LocalDateTime approvalRequestedAt) {
 		Fixture fixture = readyPayment();
 		Payment payment = fixture.payment();
-		payment.markInProgress(PG_PAYMENT_KEY, LocalDateTime.now().minusMinutes(5));
+		payment.markInProgress(PG_PAYMENT_KEY, approvalRequestedAt);
 		payment.markUnknown(false, null);
 		return new Fixture(fixture.member(), fixture.order(), paymentPersistence.save(payment));
 	}

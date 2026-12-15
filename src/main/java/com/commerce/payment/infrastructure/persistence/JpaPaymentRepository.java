@@ -67,9 +67,9 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 	// 그대로 처리 순서로 쓸 만하다. 상한이 있는 통지·만료 조회에는 정렬이 남는다 — 그쪽은 정렬이
 	// 어느 건을 자를지 정한다.
 	//
-	// 집은 시각 조건은 회차 간격만 재는 것이 아니다. 한 주기가 창을 돌며 조회하는 사이 다른 주기가 그
-	// 행을 집으면 회차가 올라 다음 창 조회에 다시 걸릴 수 있는데, 방금 찍힌 집은 시각이 그것을 막는다.
-	// 간격표의 첫 값을 0에 가깝게 줄이면 이 방어가 사라진다.
+	// 집은 시각 조건은 회차 간격만 재는 것이 아니다. 같은 주기에 조금 먼저 시작한 다른 서버가 집은 행은 오른
+	// 횟수의 창에 다시 걸릴 수 있는데, 간격표의 둘째 값부터의 간격이 그것을 막는다. 걸리면 오른 횟수를 보고 고른
+	// 것이라 집을 때의 횟수 재확인과 낙관 락은 그 중복을 막지 못한다.
 	@Query("""
 		SELECT new com.commerce.payment.domain.repository.ReconcileTarget(p.id, p.reconcileCount)
 		FROM Payment p

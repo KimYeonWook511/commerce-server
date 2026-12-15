@@ -62,7 +62,7 @@ public class PaymentPostProcessPolicy {
 		return at.minus(reconcileGrace);
 	}
 
-	/** 회차별 대사 대상 조건. 환불과 같은 표를 쓰므로 계산도 그 표가 한다 */
+	/** 회차별 대사 대상 조건 */
 	public List<ReconcileWindow> reconcileWindows(LocalDateTime at) {
 		return reconcileSchedule.windows(at);
 	}

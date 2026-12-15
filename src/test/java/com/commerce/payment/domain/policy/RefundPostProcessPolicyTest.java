@@ -46,7 +46,7 @@ class RefundPostProcessPolicyTest {
 			assertThat(policy.isPastSendGrace(NOW.minusSeconds(89), NOW)).isFalse();
 		}
 
-		@DisplayName("결과를 모르는 환불은 대사 횟수마다 10초·30초·2분·5분·10분, 그 뒤로 10분을 기다린다")
+		@DisplayName("결과를 모르는 환불은 대사 횟수가 가리키는 간격표의 간격을 기다리고, 표를 다 쓰면 마지막 간격을 기다린다")
 		@ParameterizedTest(name = "대사 횟수 {0} → {1}초")
 		@CsvSource({"0,10", "1,30", "2,120", "3,300", "4,600", "5,600", "9,600"})
 		void isReconcileDue_whenEachCount_waitsThatInterval(int reconcileCount, long seconds) {
@@ -67,7 +67,7 @@ class RefundPostProcessPolicyTest {
 			assertThat(policy.isReconcileDue(0, null, justNow, NOW)).isFalse();
 		}
 
-		@DisplayName("대사 대상 창은 결제 대사와 같은 간격표로 회차마다 벌어진다")
+		@DisplayName("대사 대상 창은 간격표대로 회차마다 벌어진다")
 		@Test
 		void reconcileWindows_whenBuilt_followTheIntervalTable() {
 			List<ReconcileWindow> windows = policy.reconcileWindows(NOW);

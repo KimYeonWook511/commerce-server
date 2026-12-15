@@ -1,6 +1,6 @@
 # 확인 중인 시도는 조회 답이 승인 전이면 대사가 승인 요청부터 10분까지 같은 멱등키로 승인을 다시 보낸다
 
-- Status: accepted
+- Status: superseded by [20261215-pr461-resend-approval-while-awaiting](20261215-pr461-resend-approval-while-awaiting.md)
 - Date: 2026-12-14
 
 ## Context
