@@ -12,7 +12,7 @@ PR 리뷰는 PR을 올리기 전(pre-PR)과 올린 뒤(post-PR) 두 단계로 �
 
 ## pre-PR 리뷰
 
-PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. spec-harness 플러그인으로 만든 PR도 포함해 develop 대상 PR이 모두 대상이다. main 대상인 release·hotfix PR은 하지 않는다. release PR은 develop에서 이미 리뷰한 변경이고, hotfix는 장애 대응을 늦추지 않으려는 것이다. 커밋마다 하지 않는다. PR을 올린 뒤 지적을 고쳐 다시 push한 커밋은 post-PR 리뷰가 본다.
+PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. spec-harness 플러그인으로 만든 PR도 포함해 develop 대상 PR이 모두 대상이다. main 대상인 release·hotfix PR은 하지 않는다. release PR은 develop에서 이미 리뷰한 변경이고, hotfix는 장애 대응을 늦추지 않으려는 것이다. release·hotfix 브랜치에서 develop으로 가는 PR과 base가 `release/**`인 PR(release에 넣는 수정, `Merge main into release/<버전>`)도 대상이 아니다. 이 PR들은 pre-PR 리뷰 없이 PR을 연 뒤의 Codex 리뷰와 risk score가 본다. 커밋마다 하지 않는다. PR을 올린 뒤 지적을 고쳐 다시 push한 커밋은 post-PR 리뷰가 본다.
 
 이 저장소의 `pre-pr-review` skill이 아래 순서를 실행한다.
 
@@ -38,7 +38,7 @@ PR을 올리기 직전에 develop 대비 전체 diff를 한 번 리뷰한다. sp
 
 리뷰가 끝나면 리뷰한 커밋을 worktree의 git 폴더(`git rev-parse --git-path pre-pr-review`)에 남긴다. 저장소에는 올라가지 않는다.
 
-- Claude Code가 develop 대상으로 `gh pr create`를 실행하면 hook(`.claude/hooks/require-pre-pr-review.py`)이 이 기록을 본다. 기록이 없거나 기록된 커밋이 이 브랜치에만 있는 커밋이 아니면 막는다. 리뷰 뒤 지적을 고친 커밋이 더 붙은 것은 막지 않는다.
+- Claude Code가 develop 대상으로 `gh pr create`를 실행하면 hook(`.claude/hooks/require-pre-pr-review.py`)이 이 기록을 본다. 기록이 없거나 기록된 커밋이 이 브랜치에만 있는 커밋이 아니면 막는다. 리뷰 뒤 지적을 고친 커밋이 더 붙은 것은 막지 않는다. head가 `release/`·`hotfix/`인 PR은 검사하지 않고 통과시킨다. head는 `--head` 옵션으로 적은 브랜치이고, 적지 않았으면 지금 브랜치다.
 - 이 hook은 Claude Code로 만드는 PR만 막는다. GitHub 화면이나 터미널에서 직접 만든 PR은 막지 못한다. 여럿이 개발하게 되면 리뷰를 CI로 옮긴다. PR을 draft로 열면 AI 리뷰가 돌고, 지적을 고친 뒤 ready로 바꾸게 하고, 그 리뷰를 필수 체크로 둔다.
 - 기록은 스스로 남기는 것이라 리뷰를 꼼꼼히 했는지까지는 증명하지 못한다. 막는 것은 리뷰를 잊고 건너뛰는 것이다.
 
