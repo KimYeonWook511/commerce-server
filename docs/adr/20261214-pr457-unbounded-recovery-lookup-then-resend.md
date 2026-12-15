@@ -1,6 +1,6 @@
 # 결과 회수를 멈추지 않고, 결제 키로 조회한 답이 승인 전이면 승인을 다시 보내 회수한다
 
-- Status: accepted
+- Status: superseded by [20261215-pr461-reconcile-every-10s-intervals-from-zero](20261215-pr461-reconcile-every-10s-intervals-from-zero.md)
 - Date: 2026-12-14
 
 ## Context

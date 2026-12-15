@@ -1,0 +1,99 @@
+{
+  "spec": "payment-reconcile-intervals",
+  "exported_at": "2026-12-15T16:10:36.930498+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-15T15:22:56.542015+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "payment-reconcile-intervals",
+          "status": "completed",
+          "summary": "결제 대사가 10초마다 돌고 결제 간격표가 0s,10s,30s,2m,5m,10m이며, 환불은 payment.postprocess.refund.reconcile.intervals(10s,30s,2m,5m,10m)를 따로 읽는다. 실제 application.yml로 만든 정책·cron, 실제 DB의 10초 주기 진행, 두 대사의 겹침(같은 주기에 고름, 승인 다시 보내기, 처리 중 답의 두 순서)을 테스트로 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T03:49:24.657965+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점이나 ADR 충돌은 없다. 대상 조회문, 인덱스, 마이그레이션은 바꾸지 않았다(JpaPaymentRepository는 주석만 고침).\n1) 새로 만들지 않고 기존 테스트를 그대로 쓴 시나리오: 간격표를 다 쓴 결제도 계속 집는 것(SCN-006), 한 회차가 고르는 사이 다른 서버가 집는 것(SCN-015), 결제사가 답하지 않으면 집은 기록만 남는 것(SCN-013. 간격 뒤 다시 대상이 되는 부분은 새 10초 주기 테스트가 본다).\n2) reviewer가 알아 둘 점: SCN-015의 기존 테스트는 간격표의 둘째 값을 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "reconcile-round-no-overlap-test",
+          "status": "completed",
+          "summary": "실제 결제 대사 진입점과 풀 구성을 1초 주기로 띄워, 회차가 주기를 넘겨도 다음 회차가 겹치지 않고 끝난 뒤 밀린 주기를 몰아서 돌지 않는 것을 PaymentReconcileRoundConcurrencyTest(concurrency 태그)로 고정한다. 운영 코드는 바꾸지 않는다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T03:55:31.897738+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점은 없다. (1) PaymentPostProcessScheduler는 @Profile(\"!test\")이고 concurrencyTest가 test 프로필로 돌아, RefundBatchSchedulingConcurrencyTest처럼 테스트 설정의 @Bean으로 직접 등록했다. (2) 테스트가 실제로 잡아내는지 보려고 운영 코드를 잠시 바꿔 돌린 뒤 원본으로 되돌렸다(git status에 새 테스트 파일만 남음). cron을 fixedRate로 바꾸면 ’몰아서 돌지 않는다’ 테스트가, 대사를 다른 스레드로 넘기면 ’다음 회차가…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "not-found-fail-timing-test",
+          "status": "completed",
+          "summary": "PaymentPolicyConfigTest에 실제 설정으로 만든 결제 정책의 간격표와 대상 조회 조건대로 승인 요청 40초 뒤부터 10초 주기마다 집고, 그때마다 PgLookupVerdict.decide에 그런 결제 없음 답과 주기 시각을 넣어 처음 실패로 끝나는 시각이 승인 요청 뒤 19분 10초 이하인지 확인하는 테스트를 더한다. 운영 코드와 설정은 바꾸지 않는다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T15:22:52.778557+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "새 테스트 클래스를 따로 만들지 않고 실제 설정을 읽는 runner가 이미 있는 /Users/kimyeonwook/Desktop/commerce-workspace/commerce-server/worktrees/fix-payment-reconcile-intervals/src/test/java/com/commerce/payment/application/config/PaymentPolicyConfigTest.java에 메서드로 더했다. 집히는지 여부는 JpaPaymentRepository의 대상 조회 조건(집은 횟수가 창의 하한과 상한 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
