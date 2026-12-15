@@ -6,9 +6,16 @@ on:
   # PR의 CI는 그 PR을 마지막으로 push한 때의 develop과 합친 결과만 본다. 충돌 없이 머지된 PR끼리 깨지는 조합을 머지 직후 드러낸다.
   push:
     branches: [ develop ]
+  # CD가 main push에서 배포 전에 이 워크플로를 부른다
+  workflow_call:
+    inputs:
+      run-all-tests:
+        description: 참이면 변경 경로 판정과 상관없이 두 테스트 잡을 돌린다
+        type: boolean
+        default: false
 
 jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflow에 여러 job 가능
-  # 이 PR이나 develop push가 코드를 바꿨는지 판정한다. 문서·AI 도구 설정만 바꿨으면 아래 두 테스트 잡을 건너뛴다.
+  # 이 PR이나 push가 코드를 바꿨는지 판정한다. 문서·AI 도구 설정만 바꿨으면 아래 두 테스트 잡을 건너뛴다.
   # 두 테스트 잡의 name은 브랜치 보호의 필수 체크 이름이다. 바꾸면 브랜치 보호 설정의 필수 체크도 함께 바꿔야 한다. 건너뛴 잡은 성공으로 보고된다.
   changes:
     name: 변경 경로 판정
@@ -24,7 +31,7 @@ jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflo
       - name: 변경 파일로 코드 변경 여부 판정
         id: diff
         run: |
-          # push 이벤트에는 PR의 base·head가 없어 push 전과 뒤의 develop을 비교한다
+          # push 이벤트에는 PR의 base·head가 없어 push 전과 뒤의 브랜치를 비교한다. CD가 부를 때도 이벤트가 push다
           if [ "${{ github.event_name }}" = "push" ]; then
             range="${{ github.event.before }}...${{ github.sha }}"
           else
@@ -44,7 +51,7 @@ jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflo
     name: 단위/슬라이스 테스트
     needs: changes
     # 판정 잡이 실패하면 건너뛰지 않고 돌린다. 건너뛰면 성공으로 보고돼 검증 없이 머지될 수 있다
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (inputs.run-all-tests || needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     steps:
       # PR의 소스 코드를 GitHub Actions 러너로 가져온다. 안 하면 소스 코드 없음 (gradlew, build.gradle 파일 못 찾음)
@@ -72,7 +79,7 @@ jobs: # 이 워크플로에서 실행할 작업들의 집합 # 하나의 workflo
   integration:
     name: 통합 테스트
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (inputs.run-all-tests || needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: GitHub 저장소 코드를 러너 VM으로 가져옴
