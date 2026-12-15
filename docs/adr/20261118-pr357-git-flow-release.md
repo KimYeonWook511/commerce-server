@@ -1,7 +1,8 @@
 # 브랜치는 git flow로 운영하고 release·hotfix만 main에 merge commit으로 머지한다
 
-- Status: accepted
+- Status: superseded by [20261216-pr467-git-flow-semver-cd-tag](20261216-pr467-git-flow-semver-cd-tag.md)
 - Date: 2026-11-18
+- 대체 설명: hotfix 브랜치 이름을 버전으로 바꾸고, release를 고치는 작업 브랜치를 더하고, 첫 버전을 정하고, 태그를 CD가 붙이게 했다.
 
 ## Context
 

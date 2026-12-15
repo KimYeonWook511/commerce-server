@@ -1,0 +1,29 @@
+name: 배포 버전 검사
+
+# CD가 main 머지 커밋 제목에서 배포 버전을 읽어 태그를 만들므로, 제목·브랜치·버전이 틀린 main PR을 머지 전에 실패로 알린다
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, edited, synchronize, reopened ]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: 배포 버전 검사
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: GitHub 저장소 코드를 러너 VM으로 가져옴
+        uses: actions/checkout@v4
+
+      - name: PR 제목과 브랜치의 버전 확인
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' \
+            | bash .github/scripts/deploy-version.sh check "$PR_TITLE" "$PR_BRANCH"

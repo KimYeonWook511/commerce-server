@@ -4,6 +4,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 # 테스트를 포함한 CD 실행 전체가 push 순서대로 하나씩 돈다. 진행 중인 SSH 배포를 끊으면 운영 컨테이너가 내려간 채로 남을 수 있어 끊지 않는다
 concurrency:
   group: deploy-prod
@@ -15,6 +18,51 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       run-all-tests: true
+
+  # 운영에 나간 커밋에만 버전 태그를 남기려고 배포가 성공한 뒤에 돈다. 이 job이 실패해도 운영은 배포된 그대로다
+  tag:
+    name: 버전 태그
+    needs: deploy
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: GitHub 저장소 코드를 러너 VM으로 가져옴
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 머지 커밋 제목의 버전으로 태그와 Release 만들기
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(bash .github/scripts/deploy-version.sh parse "$(git log -1 --format=%s)")
+          tag="v$version"
+
+          if err=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>&1); then
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
+            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo "태그 ${tag}가 가리키는 커밋($tag_sha)이 이 실행의 커밋($GITHUB_SHA)과 달라 태그를 만들지 않는다" >&2
+              exit 1
+            fi
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "태그 ${tag}와 Release가 이미 있다"
+            else
+              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+            fi
+          elif grep -q 'HTTP 404' <<<"$err"; then
+            used_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name')
+            merge_titles=$(git log --first-parent --format=%s HEAD^)
+            printf '%s\n%s\n' "$used_tags" "$merge_titles" \
+              | bash .github/scripts/deploy-version.sh above "$version"
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          else
+            echo "태그 ${tag}를 조회하지 못했다: $err" >&2
+            exit 1
+          fi
 
   deploy:
     name: Deploy to Prod

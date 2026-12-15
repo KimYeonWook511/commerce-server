@@ -31,6 +31,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 | 코드 리뷰(`/code-review` 포함) | `AGENTS.md`의 Review guidelines |
 | issue 생성 | `.github/issue_template.md` |
 | 브랜치·worktree 생성 | `docs/conventions/branch.md` |
+| 운영 배포(release·hotfix) | `docs/conventions/deploy.md` |
 | 레이어 배치·`@Transactional` 위치 | `docs/conventions/package-structure.md` (`ArchitectureRulesTest`가 강제) |
 | 예외 처리 | `docs/conventions/exception.md` |
 | 낙관 락 충돌 | `docs/conventions/optimistic-lock.md` |
@@ -44,7 +45,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 
 ## 보호 장치
 
-- `main`·`develop`은 GitHub branch protection이 보호한다. 변경은 다른 브랜치에서 PR로만 반영한다.
+- `main`·`develop`·`release/**`는 GitHub ruleset이 PR로만 바꿀 수 있게 막고, `hotfix/**`까지 넷 모두 삭제와 force push를 막는다. 우회할 수 있는 사람은 없다.
 - 되돌릴 수 없는 명령과 보호 설정 변경은 `.claude/settings.json`의 `permissions.deny`가 막는다. 막힌 작업을 다른 경로로 돌아가지 않는다.
 
 ---
@@ -79,6 +80,7 @@ Java 21 · Spring Boot 3.5 · Gradle · MySQL 8 · JPA(Hibernate) · Flyway 백�
 
 - `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 설정은 `.spec-harness/config.json`에, 작업 공간은 `docs/spec-harness/`에 있다.
 - 새로 시작하는 작업은 작아도 spec-harness의 `run` skill로 한다. 사용자가 쓰지 말라고 한 작업은 뺀다.
+- release·hotfix 브랜치와 release 수정 브랜치의 작업은 `run` skill로 하지 않고 `docs/conventions/deploy.md`를 따른다. `run` skill은 develop에서 브랜치를 따기 때문이다.
 - 기능 spec 저장소에 동결된 기능 spec을 구현하는 작업만 spec-harness의 `implement` skill로 한다. 가져온 기능 spec은 읽기만 한다.
 - spec은 세 가지 이름으로 가른다. 구현 spec과 내부 spec은 그 폴더의 문서 전체를 가리킨다.
   - **기능 spec**: 모든 플랫폼이 지킬 무엇을, 왜. 기능 spec 저장소에 있다.

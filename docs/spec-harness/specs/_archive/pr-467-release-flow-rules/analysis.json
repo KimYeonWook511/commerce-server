@@ -1,0 +1,467 @@
+{
+  "generated_at": "2026-12-15T23:59:00+09:00",
+  "closed_at": "2026-12-16T00:47:43.865493+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "domain-expert": [
+      "애플리케이션 도메인 모델을 바꾸지 않아 ddd 관점 해당 없음 (닫기 전 회차)"
+    ],
+    "access": [
+      "닫기 전 회차: CD 밖 수동 태그를 막는 장치 없음(문서 규칙으로 정함), hotfix/ 접두어만 보는 hook — MEDIUM 수준이라 올리지 않음"
+    ],
+    "concurrency": [
+      "같은 CD 재실행 멱등성은 SCN-004, 태그 job 겹침은 deploy-prod 그룹이 막는다"
+    ],
+    "traceability": [
+      "닫기 전 회차: 요구→시나리오→step→AC 끊긴 곳 없음"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "b29c6311ac38",
+    "plan.md": "54216e5bc928",
+    "scenarios.md": "cb84e3d8cd78",
+    "adr.md": "a3804d18be28",
+    "phases/1-main/step1.md": "1048b9198bf0",
+    "phases/1-main/step2.md": "f56237a2cbc8",
+    "phases/1-main/step3.md": "c75da522ab07",
+    "phases/1-main/step4.md": "423c31b2e039"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "V1",
+          "category": "버전 번호의 식별·순서",
+          "severity": "CRITICAL",
+          "location": "spec.md#FR-003·FR-011, plan.md#버전 스크립트, step1.md, step2.md",
+          "summary": "배포 버전 검사가 태그만 기준으로 삼아 머지됐지만 아직 배포·태그되지 않은 버전을 보지 못한다. 같은 번호를 다시 쓰거나 더 낮은 번호가 통과하고, 태그 job이 낮은 태그를 더 새 커밋에 붙인다",
+          "recommendation": "배포 버전 검사의 기준을 기존 태그와 main에 머지된 release·hotfix 머지 커밋 제목의 버전 중 가장 큰 것으로 하고, 태그 job도 가장 큰 태그 이하 버전이면 실패한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL",
+              "id": "CF1"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "id": "D1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "배포 버전 검사가 vX.Y.Z 태그와 main에 머지된 release·hotfix 머지 커밋 제목의 버전을 함께 '쓰인 버전'으로 보고, 그 중 가장 큰 것보다 커야 통과한다. 태그 job도 새 태그를 만들기 전에 가장 큰 태그보다 큰지 본다(above). 머지와 검사는 CD concurrency 그룹 밖이라 거꾸로 머지되는 순서가 생길 수 있어서다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "V2",
+          "category": "태그 job 실패 뒤 처리",
+          "severity": "HIGH",
+          "location": "spec.md#FR-010·FR-012·Edge Cases, scenarios.md#SCN-020·SCN-021, step4.md",
+          "summary": "배포는 성공하고 태그 job만 실패했을 때 누가 어느 커밋에 무엇을 붙이는지, 다시 실행이 배포까지 다시 돌리는지 정해지지 않았고 FR-010과 SCN-020이 부딪힌다",
+          "recommendation": "사람이 태그를 붙이는 길을 빼거나 주체·대상·확인 방법을 정하고, 다시 실행은 실패한 job만 다시 돌리는 것으로 정한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "id": "D2"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "id": "CF2"
+            },
+            {
+              "inspector": "access",
+              "severity": "HIGH",
+              "id": "AC2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "태그는 CD만 붙인다. 다시 실행은 실패한 줄에서 'Re-run failed jobs'로만 해서 잠깐 생긴 오류는 태그 job만 다시 돈다. 제목 형식·중복 태그로 실패하면 손으로 붙이지 않고 번호를 건너뛴다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "AC1",
+          "category": "pre-PR 리뷰 우회",
+          "severity": "HIGH",
+          "location": "spec.md#FR-006·FR-007, step3.md",
+          "summary": "base가 release/**인 release 수정 PR은 pre-PR 리뷰 대상이 아닌데 release의 develop PR까지 빠져 release 수정이 pre-PR 리뷰 없이 나간다. 문서에는 '이미 리뷰됐다'고 적게 되어 있다",
+          "recommendation": "base release/** PR을 pre-PR 리뷰 대상으로 넣거나, 넣지 않는다면 그 결정을 근거와 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "HIGH",
+              "id": "AC1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "base release/** PR과 release·hotfix의 develop PR은 pre-PR 리뷰 대상이 아니라고 review.md에 적고, PR을 연 뒤의 Codex 리뷰와 risk score가 본다고 이유를 바로 적는다. '이미 리뷰됐다'는 이유는 뺀다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "ADR 대체 규칙",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L1, plan.md#원칙 점검",
+          "summary": "PR#357을 대체하는 ADR-L1이 그대로 남는 git flow·머지 방식 결정을 옮기지 않았고, 대체와 무관한 결정(워크플로 권한, 머지 직전 main 합치기)을 함께 묶었다",
+          "recommendation": "PR#357 대체 ADR에 남는 결정과 바뀐 결정을 합쳐 적고, 무관한 결정은 별도 ADR로 나누거나 뺀다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL",
+              "id": "R1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "ADR-L1을 다시 써서 PR#357에서 남는 결정(git flow, 작업 브랜치 squash, release·hotfix merge commit, hotfix의 develop 반영)과 이번에 바뀐 결정을 합쳤다. 워크플로 권한은 설정 정리라 ADR에서 뺐다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "HIGH",
+          "location": "step4.md#pull-request.md·branch.md, plan.md#문서",
+          "summary": "pull-request.md의 작업 브랜치 규칙(base develop, squash, 제목 <type>: <요약>)이 release로 가는 수정·충돌 해결 PR에 예외 없이 남아 deploy.md 절차와 부딪힌다",
+          "recommendation": "pull-request.md 규칙마다 적용 범위를 적고 release·hotfix가 base나 head인 PR은 deploy.md를 따르게 하며, branch.md 표에 release에서 딴 작업 브랜치 행을 둔다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH",
+              "id": "R2"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C1"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "문서마다 답하는 질문을 하나로 나눴다. pull-request.md가 모든 PR(작업 브랜치, release 수정, main 합치기, release·hotfix)의 base·제목·머지 방식을 한 표로 맡고, deploy.md는 버전·배포 순서·머지 직전 확인·CD와 태그만 맡아 PR 규칙은 가리킨다. (사용자 선택)"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "AC가 기대 결과 일부를 확인하지 않음",
+          "severity": "MEDIUM",
+          "location": "step2.md, step4.md AC",
+          "summary": "ruleset 내용 일치, 태그 불일치 실패 분기 등을 AC가 글자로만 확인한다",
+          "recommendation": "확인 주체를 밝히고 워크플로 분기는 grep을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "id": "T1"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "대상·기준 없는 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-003·FR-013",
+          "summary": "'main에 마지막으로 머지된 버전'과 'main이 바뀌었는지'를 무엇으로 확인하는지 없다",
+          "recommendation": "deploy.md에 읽는 곳을 한 줄로 고정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C2"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'마지막 머지 버전'은 FR-011에서 태그와 main 머지 커밋 제목의 버전으로 정했고, 'main이 바뀌었는지'는 step4 deploy.md 지시에 PR의 base 커밋과 origin/main을 비교하는 방법을 적었다"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "문서 간 기준 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-011, plan.md",
+          "summary": "'가장 큰 v 태그'의 범위가 spec·plan과 step1에서 다르다",
+          "recommendation": "vX.Y.Z 형식 태그 중 가장 큰 것으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "V1 처리로 spec FR-011과 plan이 'vX.Y.Z 형식 태그와 머지 커밋 제목에서 뽑은 버전'으로 맞춰졌다"
+          }
+        },
+        {
+          "id": "CF3",
+          "category": "외부 호출 타임아웃",
+          "severity": "MEDIUM",
+          "location": "plan.md#CD 태그 job, step2.md",
+          "summary": "deploy-prod 묶음 안 태그 job의 GitHub API 호출에 시간 상한이 없어 멈추면 다음 배포가 기다린다",
+          "recommendation": "태그 job과 배포 버전 검사에 시간 상한을 둔다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "CF3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "태그 job과 배포 버전 검사 job에 timeout-minutes: 5를 둔다. (사용자 선택)"
+          },
+          "external": "가정"
+        },
+        {
+          "id": "AC3",
+          "category": "pre-PR 리뷰 우회",
+          "severity": "MEDIUM",
+          "location": "step3.md#구현 지시 3",
+          "summary": "명령을 나누지 못한 경로가 --head를 보지 않고 지금 브랜치만으로 검사를 건너뛴다",
+          "recommendation": "--head·-H가 없을 때만 건너뛰게 좁히고 AC를 더한다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM",
+              "id": "AC3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "testing.md·bdd requires_in_steps",
+          "severity": "MEDIUM",
+          "location": "step1.md, step3.md",
+          "summary": "스크립트·hook 동작을 step AC로 한 번만 확인하고 저장소에 남는 테스트가 없다",
+          "recommendation": "테스트 파일로 남기거나 적용 범위 밖인 이유를 plan에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "R3"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "bdd/test-asserts-outcome",
+          "severity": "MEDIUM",
+          "location": "step2.md AC",
+          "summary": "SCN-004·005·023을 워크플로 글자로만 확인한다",
+          "recommendation": "태그 판정을 deploy-version.sh 하위 명령으로 옮겨 예시 값으로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "R4"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "버전 크기 판정을 스크립트의 above 하위 명령으로 옮겨 태그 job과 배포 버전 검사가 함께 쓴다. 태그 존재·커밋 비교는 gh 호출과 엮여 있어 워크플로에 둔다"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "bdd/scenario-shape",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-014~022",
+          "summary": "규칙 문서 시나리오에 상황·행위가 없다",
+          "recommendation": "상황·행위를 적거나 사용자 시나리오 1을 따라가는 시나리오로 묶는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "R5"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "닫기 전",
+      "findings": [
+        {
+          "id": "CF4",
+          "category": "겹친 머지에서 버전 순서",
+          "severity": "CRITICAL",
+          "location": "spec.md#FR-008, scenarios.md#동시성·SCN-024, step2.md#구현 지시 2, adr.md#근거",
+          "summary": "태그 job이 태그 목록만 above에 넘겨, 머지됐지만 배포되지 않은 더 높은 버전을 담은 커밋에 낮은 번호 태그가 붙는다",
+          "scenario": "운영 v1.4.0, hotfix/1.4.1 PR 검사 초록 → release/1.5.0 머지·CD 테스트 중 → 머지 직전 확인 없이 hotfix 머지 → 1.5.0 코드까지 담은 hotfix 머지 커밋이 배포되고 v1.5.0 태그가 없어 above가 1.4.1을 통과시켜 v1.4.1이 붙는다",
+          "evidence": "step2.md 태그 job은 태그 이름 목록만 above에 넘긴다. scenarios.md 동시성 절은 '검사를 건너뛰고 머지돼도 태그 job이 막는다'고 주장한다",
+          "same_kind": [
+            "1.5.0의 CD 테스트가 우연히 실패해 다시 돌리기 전에 hotfix가 머지된 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "태그 job의 쓰인 버전에 실행 커밋의 first-parent 조상(자기 제외)의 release·hotfix 머지 커밋 제목을 더한다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "태그 job도 태그와 함께 그 실행 커밋 앞의 main 머지 커밋 제목(first-parent 조상, 자기 제외)을 above에 넘긴다. checkout은 fetch-depth: 0. 배포 버전 검사와 같은 기준이다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "HIGH",
+          "location": "step4.md#branch.md, CLAUDE.md#spec-harness, .spec-harness/config.json#workspace",
+          "summary": "release에 넣는 작업 브랜치·hotfix를 어디서 따는지 branch.md(표·worktree 명령)와 run skill(base_ref develop)은 develop을, deploy.md·pull-request.md는 release/main을 가리킨다. branch.md 표에 머지 방식도 남아 pull-request.md와 두 곳이 된다",
+          "scenario": "release/1.4.0 버그 수정을 시키면 agent가 run skill이나 branch.md대로 develop에서 브랜치를 따, develop에 PR해 수정이 배포에서 빠지거나 release에 PR해 develop의 다른 기능까지 배포된다",
+          "evidence": "step4.md branch.md 지시는 hotfix 이름만 고치고 작업 브랜치·worktree 절은 그대로 둔다. config.json workspace.base_ref develop, types에 hotfix 없음",
+          "same_kind": [
+            "release에 main 합치기 작업 브랜치",
+            "hotfix/<버전>을 main에서 따기"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "branch.md 표에 release에서 딴 작업 브랜치 행을 더하고 머지 방식 표기를 빼 pull-request.md를 가리킨다. worktree 절에 develop이 아닌 곳에서 딸 때를 한 줄 둔다. release·hotfix 작업에 run skill을 쓰는지 정한다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "release·hotfix와 release 수정 브랜치의 작업은 run skill로 하지 않는다고 CLAUDE.md에 적는다. branch.md 표에 release 수정 브랜치 행을 더하고 머지 방식은 빼서 pull-request.md를 가리키며, worktree 절에 develop이 아닌 시작점을 한 줄 둔다. (사용자 선택: 추천안)"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "버전 번호·브랜치의 식별·유일성",
+          "severity": "HIGH",
+          "location": "spec.md#FR-003·FR-011, step4.md#deploy.md 버전",
+          "summary": "쓰인 버전은 태그와 main 머지 기록만 세는데 release·hotfix 브랜치는 지울 수 없이 남아, 버린 release 번호가 다시 정해지거나 진행 중인 release와 hotfix가 같은 번호를 받고 그 뒤 할 일이 없다",
+          "scenario": "release/1.4.0을 따고 머지하지 않고 버림 → 다음 배포 때 다시 1.4.0을 제안하지만 같은 이름 브랜치가 남아 새로 딸 수 없고 force push도 막혀 agent마다 다르게 한다",
+          "evidence": "FR-011 쓰인 버전 정의, Edge Cases 브랜치는 원격에 남음, deploy.md 지시에 번호·브랜치 충돌 시 할 일 없음",
+          "same_kind": [
+            "release를 딴 뒤 MAJOR로 올려야 할 때 브랜치 이름의 번호를 바꿀 길이 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "deploy.md 버전 절에 원격 release/*·hotfix/* 브랜치 이름에 있는 번호를 피하고, 번호를 바꿔야 하면 새 번호 브랜치를 따서 PR을 다시 올리고 옛 브랜치는 둔다는 한 줄을 더한다",
+          "external": null,
+          "origin": "unchanged",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "rejected",
+            "reason": "드문 경우이고, 생기면 브랜치 만들기나 배포 버전 검사에서 눈에 보이게 막혀 잘못된 배포·태그로 이어지지 않는다. 막히면 '불명확하면 묻는다' 기본 규칙대로 사용자에게 묻는다. (사용자 선택)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "R7",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "HIGH",
+          "location": "step4.md#branch.md·AC, spec.md#FR-001, scenarios.md#SCN-014",
+          "summary": "step4가 branch.md 보호 표에 허용 머지 방식을 쓰라고 지시하면서 AC는 branch.md에 squash·merge commit이 없어야 통과한다",
+          "scenario": "지시대로 ruleset 표를 옮기면 AC가 실패하고, AC에 맞추면 FR-001·SCN-014를 어긴다",
+          "evidence": "FR-001 '허용 머지 방식'; step4 '위 표의 내용과 같아야 한다'; step4 AC grep -qiE squash|merge commit branch.md expect 1",
+          "same_kind": [
+            "SCN-014 기대 결과",
+            "CLAUDE.md 보호 장치 문장"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "FR-001·SCN-014에서 허용 머지 방식을 빼고 pull-request.md가 맡는다고 적고, step4 ruleset 표의 그 열은 branch.md에 옮기지 않는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "앞서 사용자가 정한 '머지 방식은 pull-request.md 한 곳'에 맞춰, FR-001·SCN-014에서 허용 머지 방식을 빼고 필수 검사를 넣었다. step4는 ruleset 표의 허용 머지 방식 열을 branch.md로 옮기지 않는다고 밝혔다. 이전 결정을 따르는 기계적 수정이다"
+          }
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "닫기 전 회차 처리 중 사용자 지시로 과한 결정 셋을 뺐다: 머지 직전 확인 절차(FR-013 앞부분), 배포 버전 검사의 main 머지 기록 읽기(V1 일부), 배포 안 된 release 뒤 hotfix 번호 예시. 기준: 막지 않으면 아무도 모르게 잘못된 결과가 남는 것만 막고, 드물고 눈에 보이게 멈추는 경우는 문서·검사를 더하지 않는다."
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step4.md",
+      "plan.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "닫기 전 회차 발견(CF4·CL1·R7) 수정과 사용자 지시로 과한 결정 셋(머지 직전 확인, 배포 버전 검사의 머지 기록 읽기, 배포 안 된 release 뒤 hotfix 예시)을 뺀 것은 해당 검사관 이어 보기로 확인했고, 그 뒤 문장 다듬기 열 줄을 고쳤다",
+    "at": "2026-12-16T00:47:43.857956+09:00"
+  }
+}

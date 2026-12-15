@@ -4,15 +4,25 @@
 
 git flow를 따른다.
 
-| 브랜치 | 담는 것 | 따는 곳 → 머지하는 곳 |
+| 브랜치 | 담는 것 | 따는 곳 → 보내는 곳 |
 | --- | --- | --- |
 | `main` | 운영에 배포된 코드. push되면 CD 워크플로(`.github/workflows/cd.yml`)가 CI(두 테스트)를 돌리고, 통과해야 운영에 배포한다 | - |
 | `develop` | 다음 배포에 들어갈 코드 | - |
-| 작업 브랜치(`feature/<name>` 등) | 기능·수정·문서·설정 작업 하나 | develop → develop (squash) |
-| `release/<버전>` | 배포 준비 | develop → main (merge commit) |
-| `hotfix/<name>` | 운영 긴급 수정 | main → main과 develop (merge commit) |
+| 작업 브랜치(`feature/<name>` 등) | 기능·수정·문서·설정 작업 하나 | develop → develop |
+| release 수정 브랜치(release에서 딴 작업 브랜치) | 배포 전 release에 넣는 수정, release에 main 합치기 | `release/<버전>` → `release/<버전>` |
+| `release/<버전>` | 배포 준비 | develop → main |
+| `hotfix/<버전>` | 운영 긴급 수정 | main → main과 develop |
 
-`main`·`develop`은 GitHub branch protection이 보호한다(PR 필수, 관리자 예외 없음, force push·삭제 금지). 머지 방식이 왜 갈리는지와 머지 명령은 [pull-request.md](pull-request.md)에 있다.
+release 수정 브랜치의 이름은 아래 "작업 브랜치 이름"을 따른다. release·hotfix를 따고 배포하는 절차는 [deploy.md](deploy.md)에 있다.
+
+`main`·`develop`·`release/**`·`hotfix/**`는 GitHub ruleset이 보호하고, 관리자를 포함해 우회할 수 있는 사람은 없다.
+
+| ruleset | 막는 것 | 필수 검사 |
+| --- | --- | --- |
+| `main`·`develop`·`release/**` | 삭제, force push, PR 없이 바꾸기 | 단위/슬라이스 테스트, 통합 테스트 |
+| `hotfix/**` | 삭제, force push | 없음 |
+
+`release/**`는 PR 브랜치가 release 최신을 담아야 머지된다. 머지 방식이 왜 갈리는지와 머지 명령은 [pull-request.md](pull-request.md)에 있다.
 
 ---
 
@@ -34,22 +44,6 @@ git worktree add worktrees/<type>-<name> -b <type>/<name> develop
 cd worktrees/<type>-<name>
 ```
 
+release 수정 브랜치는 `develop` 자리에 `origin/release/<버전>`을, hotfix는 `origin/main`을 쓴다.
+
 폴더 이름은 브랜치 이름의 `/`를 `-`로 바꾼 것이다(`feature/order-cancel` → `worktrees/feature-order-cancel`). `worktrees/`는 `.gitignore`에 있다. 머지한 뒤 정리는 [pull-request.md](pull-request.md)의 "머지한 뒤"를 따른다.
-
----
-
-## 배포 (release)
-
-1. develop에서 `release/<버전>`을 딴다. 버전은 `MAJOR.MINOR.PATCH` 형식이다(예: `release/1.2.0`).
-2. 배포 전에 고칠 것이 있으면 release 브랜치에서 고친다. 새 기능은 넣지 않는다.
-3. release 브랜치에서 base `main`으로 PR을 올려 merge commit으로 머지한다. main에 push되면 CD가 CI(두 테스트)를 돌리고, 통과해야 운영에 배포한다.
-4. 그 PR의 머지 커밋에서 돈 CD 실행이 배포에 성공한 것을 확인한 뒤, 그 실행 화면에 나온 머지 커밋에 태그를 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않고 그 버전 번호는 건너뛴다: `git fetch origin && git tag v<버전> <머지 커밋 SHA> && git push origin v<버전>`
-5. release 브랜치에서 고친 것이 있으면 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다.
-
----
-
-## 긴급 수정 (hotfix)
-
-1. main에서 `hotfix/<name>`을 딴다.
-2. 고친 뒤 base `main`으로 PR을 올려 merge commit으로 머지한다. 태그는 PATCH를 하나 올린 버전으로, 그 PR의 머지 커밋에서 돈 CD 실행이 배포에 성공한 것을 확인한 뒤 그 실행 화면에 나온 머지 커밋에 붙인다. 최신이 아니라서 배포되지 않은 머지 커밋에는 태그를 붙이지 않는다.
-3. 같은 브랜치에서 base `develop`으로 PR을 올려 merge commit으로 머지한다. develop에도 같은 수정이 들어가야 다음 배포에서 되살아나지 않는다.
