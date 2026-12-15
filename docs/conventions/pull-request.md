@@ -41,7 +41,7 @@ HEAD=$(gh pr view <N> -R $R --json headRefOid -q .headRefOid) \
 - head를 먼저 조회해 `--match-head-commit`에 넘기므로, 그 뒤 push된 커밋이 검토 없이 들어가지 않는다.
 - 커밋 메시지를 `gh pr view`의 `messageHeadline`이 아니라 REST API에서 받는 것은 `messageHeadline`은 72자를 넘는 제목을 잘라서 주기 때문이다.
 - `-R`을 붙이면 `gh`가 원격 브랜치만 지우고 로컬 브랜치는 건드리지 않는다. 로컬 브랜치는 worktree에 체크아웃돼 있어 `gh`가 지울 수 없다.
-- base가 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 base를 반영하고 CI를 다시 기다린다. `release/**`는 PR 브랜치가 release 최신을 담아야 머지된다.
+- base가 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 base를 반영하고 CI를 다시 기다린다.
 - agent가 머지해도 되는 시점은 `.spec-harness/config.json`의 `merge.agent`가 정한다.
 
 merge commit으로 머지하는 PR은 아래 명령으로 머지한다.

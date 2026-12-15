@@ -11,7 +11,7 @@
   - 호환되는 기능이 더해지면 MINOR
   - 호환되는 수정만 있으면 PATCH
 - 첫 배포 버전은 `1.0.0`이다.
-- hotfix는 main에 마지막으로 머지된 release·hotfix 버전에서 PATCH를 하나 올린다. 머지됐지만 배포되지 않은 release도 그 코드가 main에 들어 있으므로 센다.
+- hotfix는 main에 마지막으로 머지된 release·hotfix 버전에서 PATCH를 하나 올린다.
 - agent가 이 기준으로 버전을 제안하고 사용자가 확인한다.
 
 ---

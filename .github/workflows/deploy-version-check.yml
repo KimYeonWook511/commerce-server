@@ -1,6 +1,6 @@
 name: 배포 버전 검사
 
-# CD가 main 머지 커밋 제목에서 배포 버전을 읽어 태그를 만들므로, 제목·브랜치·버전이 틀린 main PR을 머지 전에 막는다
+# CD가 main 머지 커밋 제목에서 배포 버전을 읽어 태그를 만들므로, 제목·브랜치·버전이 틀린 main PR을 머지 전에 실패로 알린다
 on:
   pull_request:
     branches: [ main ]
