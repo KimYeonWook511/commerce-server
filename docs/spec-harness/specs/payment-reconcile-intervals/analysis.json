@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-15T03:23:08+09:00",
-  "closed_at": "2026-12-15T03:39:20.659383+09:00",
+  "generated_at": "2026-12-15T15:06:24+09:00",
+  "closed_at": "2026-12-15T15:08:34.782624+09:00",
   "inspectors": [
     "traceability",
     "domain",
@@ -10,32 +10,165 @@
     "clarity",
     "domain-expert"
   ],
-  "round": 3,
-  "round_kind": "닫기 전",
+  "round": 4,
+  "round_kind": "요구 변경 뒤 다시 연 회차",
   "findings": [
     {
-      "id": "F17",
-      "category": "경우를 재현하지 않고 통과하는 테스트",
+      "id": "F18",
+      "category": "완료된 step과 새 step의 지시 충돌",
       "severity": "MEDIUM",
-      "location": "phases/1-main/step1.md#구현 지시 6",
-      "summary": "가짜 결제사가 이미 승인한 결제에 첫 승인 답을 돌려줘 처리 중 답 없이도 테스트가 통과할 수 있다",
-      "scenario": "앞 대사를 저장 직전에 세우고 처리 중 답을 정해 둔다 → 뒤 대사는 첫 승인 답을 받는다 → 완료가 하나인 것만 보면 통과한다",
-      "evidence": "FakePaymentGateway.approve의 firstApprovals",
+      "location": "phases/1-main/step1.md#목표·구현 지시 2",
+      "summary": "이미 구현된 step1 문서를 새 간격표로 고쳐 step3과 같은 일을 지시했다",
+      "scenario": "step1을 다시 돌리면 3m이 먼저 들어가고 step3은 설정에 없는 옛 값에서 바꾸라고 한다",
+      "evidence": "step1.md 구현 지시 2, step3.md 목표",
       "same_kind": [],
-      "recommendation_kind": "add",
-      "recommendation": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다고 적는다",
+      "recommendation_kind": "weaken",
+      "recommendation": "step1을 구현 당시 값으로 되돌리고 새 값은 step3에만 둔다",
       "external": null,
       "origin": "changed",
       "reported_by": [
         {
-          "inspector": "concurrency",
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "traceability",
           "severity": "MEDIUM"
         }
       ],
       "carried_disposition": null,
       "disposition": {
         "kind": "fixed",
-        "decision": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다. 사용자가 고치고 다시 검사하지 않기로 정했다"
+        "decision": "step1.md를 커밋된 내용으로 되돌렸다"
+      }
+    },
+    {
+      "id": "F19",
+      "category": "step 검증 대상 누락",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step3.md#검증 대상",
+      "summary": "표가 7칸이 되어 표를 다 쓴 경계가 움직이는데 SCN-006이 step3 검증 대상에 없다",
+      "scenario": "집은 횟수 6을 쓰는 테스트가 있으면 표 안에 들어가 표를 다 쓴 경우를 확인하지 않는다",
+      "evidence": "scenarios.md SCN-006",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "SCN-006을 step3 검증 대상에 더한다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "기존 테스트는 횟수 9·12를 써 표 밖이지만, SCN-006을 검증 대상에 더하고 횟수가 7보다 큰지 확인하라고 적었다"
+      }
+    },
+    {
+      "id": "F20",
+      "category": "변경 이유를 확인하는 곳 없음",
+      "severity": "MEDIUM",
+      "location": "scenarios.md#SCN-003",
+      "summary": "10분 직후 확인이라는 변경 이유를 시나리오가 확인하지 않는다",
+      "scenario": "표를 또 바꿔도 SCN-003 값만 고치면 통과한다",
+      "evidence": "spec.md 제약사항",
+      "same_kind": [],
+      "recommendation_kind": "weaken",
+      "recommendation": "SCN-003 기대 결과에 10분 전후 확인을 한 문장 더한다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "SCN-003에 10분 안 마지막 확인과 10분 뒤 첫 확인 시각을 적었다"
+      }
+    },
+    {
+      "id": "F21",
+      "category": "시간 규칙이 설정 주석에만 있음",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step3.md#구현 지시",
+      "summary": "간격표의 10분 직후 확인이 PgLookupVerdict의 10분에 기대는데 확인하는 테스트가 없고 주석 지시의 '10분 직전'이 사실과 다르다",
+      "scenario": "NOT_FOUND_GRACE를 12분으로 늘려도 테스트가 깨지지 않고 그런 결제 없음 결제가 21분 40초까지 남는다",
+      "evidence": "step3.md 구현 지시 2",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "실제 설정과 판정으로 10분 뒤 첫 확인을 확인하는 테스트를 더한다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 테스트 추가를 골랐다. SCN-017과 step3 구현 지시 2를 더하고 주석 지시를 '10분이 지난 직후에 한 번'으로 고쳤다"
+      }
+    },
+    {
+      "id": "F22",
+      "category": "전이 진입 조건을 틀리게 적음",
+      "severity": "MEDIUM",
+      "location": "spec.md#제약사항",
+      "summary": "만료 답도 승인 요청 10분 뒤에만 실패로 끝난다고 적었지만 코드는 만료 답을 바로 실패로 끝낸다",
+      "scenario": "spec을 믿고 10분 전 만료 답이 확인 중으로 남는 테스트를 만들거나 PgLookupVerdict에 시각 조건을 더한다",
+      "evidence": "TossResponseClassifier EXPIRED→NOT_APPROVABLE, PgLookupVerdict NOT_APPROVABLE→FAIL_DECLINED",
+      "same_kind": [],
+      "recommendation_kind": "weaken",
+      "recommendation": "10분 조건은 그런 결제 없음에만 걸고 만료는 결제사가 그때쯤 만료시킨다는 추정으로 적는다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "domain-expert",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "spec 제약사항, ADR 대안·결과, step3 목표를 고쳤다"
+      }
+    },
+    {
+      "id": "F23",
+      "category": "step 지시가 가리키는 시나리오가 모호함",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step3.md#구현 지시 2",
+      "summary": "구현 지시 2의 '위 마지막 시나리오'가 검증 대상 목록의 마지막 줄(SCN-008)로 읽힌다",
+      "scenario": "구현자가 SCN-017 테스트를 빠뜨려도 AC가 모두 통과한다",
+      "evidence": "step3.md 검증 대상 순서와 구현 지시 2",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "시나리오를 제목으로 가리킨다",
+      "external": null,
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "구현 지시 2가 시나리오 제목으로 가리키게 고쳤다"
       }
     }
   ],
@@ -191,13 +324,14 @@
     }
   ],
   "fingerprint": {
-    "spec.md": "62d10f93520e",
-    "plan.md": "ccd4d9bf64a6",
-    "scenarios.md": "87af518c6219",
-    "architecture.md": "e3630e2a0351",
-    "adr.md": "cec2d4c4cf0f",
-    "phases/1-main/step1.md": "5f99610ad183",
-    "phases/1-main/step2.md": "30a24b750c9d"
+    "spec.md": "9d3e28a6dab6",
+    "plan.md": "6e7fb748ef8a",
+    "scenarios.md": "2a325becc250",
+    "architecture.md": "37e6f43ebade",
+    "adr.md": "e06a4779b304",
+    "phases/1-main/step1.md": "b69163b0fba3",
+    "phases/1-main/step2.md": "30a24b750c9d",
+    "phases/1-main/step3.md": "158ef0fa021f"
   },
   "previous_rounds": [
     {
@@ -630,17 +764,48 @@
           }
         }
       ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": [
+        {
+          "id": "F17",
+          "category": "경우를 재현하지 않고 통과하는 테스트",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시 6",
+          "summary": "가짜 결제사가 이미 승인한 결제에 첫 승인 답을 돌려줘 처리 중 답 없이도 테스트가 통과할 수 있다",
+          "scenario": "앞 대사를 저장 직전에 세우고 처리 중 답을 정해 둔다 → 뒤 대사는 첫 승인 답을 받는다 → 완료가 하나인 것만 보면 통과한다",
+          "evidence": "FakePaymentGateway.approve의 firstApprovals",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다고 적는다",
+          "external": null,
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "앞 대사를 이어 가기 전에 시도가 UNKNOWN인 것을 확인한다. 사용자가 고치고 다시 검사하지 않기로 정했다"
+          }
+        }
+      ]
     }
   ],
   "edited_after_review": {
     "files": [
       "adr.md",
-      "architecture.md",
       "phases/1-main/step1.md",
-      "phases/1-main/step2.md",
-      "scenarios.md"
+      "phases/1-main/step3.md",
+      "scenarios.md",
+      "spec.md"
     ],
-    "reason": "문장 다듬기와, 처리 중 답을 실제로 받았는지 확인하는 테스트 지시 추가(사용자 확인)",
-    "at": "2026-12-15T03:39:20.653195+09:00"
+    "reason": "문장 다듬기",
+    "at": "2026-12-15T15:08:34.775062+09:00"
   }
 }
