@@ -14,7 +14,12 @@ import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentPg;
+import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.policy.PaymentPostProcessPolicy;
+import com.commerce.payment.domain.policy.PgLookupAction;
+import com.commerce.payment.domain.policy.PgLookupVerdict;
 import com.commerce.payment.domain.policy.ReconcileWindow;
 import com.commerce.payment.domain.policy.RefundPostProcessPolicy;
 
@@ -63,6 +68,45 @@ class PaymentPolicyConfigTest {
 					.containsExactly(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofMinutes(2),
 						Duration.ofMinutes(5), Duration.ofMinutes(10));
 			});
+	}
+
+	@DisplayName("그런 결제가 없다고 답하는 결제는 승인 요청 뒤 19분 10초 안에 실패로 끝난다")
+	@Test
+	void paymentPolicy_whenPgKeepsAnsweringNotFound_failsWithinNineteenMinutesTenSeconds() {
+		runner.run(context -> {
+			PaymentPostProcessPolicy policy = context.getBean(PaymentPostProcessPolicy.class);
+			Payment attempt = Payment.start(1L, 1L, PaymentPg.TOSSPAYMENTS, "PAY-1", "IDEM-1", 10_000);
+			attempt.markInProgress("tgen_sent", NOW);
+
+			assertThat(firstNotFoundFailAt(policy, attempt))
+				.isBeforeOrEqualTo(NOW.plusMinutes(19).plusSeconds(10));
+		});
+	}
+
+	/**
+	 * 답을 기다리는 결제가 가장 늦게 처음 집히는 승인 요청 40초 뒤부터 10초 주기마다 대상 조회의 조건대로 집고,
+	 * 집을 때마다 그런 결제가 없다는 답으로 판정해 처음 실패로 끝나는 주기 시각을 돌려준다.
+	 */
+	private static LocalDateTime firstNotFoundFailAt(PaymentPostProcessPolicy policy, Payment attempt) {
+		int reconcileCount = 0;
+		LocalDateTime lastReconcileAt = null;
+		for (LocalDateTime at = NOW.plusSeconds(40); at.isBefore(NOW.plusHours(1)); at = at.plusSeconds(10)) {
+			if (!isPicked(policy.reconcileWindows(at), reconcileCount, lastReconcileAt)) {
+				continue;
+			}
+			if (PgLookupVerdict.decide(attempt, PgLookupAnswer.notFound(), at) == PgLookupAction.FAIL_NOT_FOUND) {
+				return at;
+			}
+			reconcileCount++;
+			lastReconcileAt = at;
+		}
+		throw new AssertionError("승인 요청 뒤 1시간 안에 실패로 끝나지 않았다");
+	}
+
+	private static boolean isPicked(List<ReconcileWindow> windows, int reconcileCount, LocalDateTime lastReconcileAt) {
+		return windows.stream().anyMatch(window -> window.minReconcileCount() <= reconcileCount
+			&& reconcileCount <= window.maxReconcileCount()
+			&& (lastReconcileAt == null || lastReconcileAt.isBefore(window.reconciledBefore())));
 	}
 
 	/** 집은 적이 없으면 마지막으로 보낸 때부터 잰다 */
