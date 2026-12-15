@@ -1,0 +1,440 @@
+{
+  "generated_at": "2026-12-15T19:55:43+09:00",
+  "closed_at": "2026-12-15T21:04:18.334791+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "CC2",
+      "category": "동시성 / 실패 뒤 처리",
+      "severity": "MEDIUM",
+      "location": "spec.md#Edge Cases, adr.md#근거·결과, plan.md#구조 결정",
+      "summary": "옛 실행을 손으로 다시 돌리면 줄에 새로 서면서 기다리던 main 최신 실행을 취소시켜 아무것도 배포되지 않을 수 있다",
+      "recommendation": "CD 재실행은 main 최신 커밋의 실행만 한다는 규칙을 더한다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "HIGH"
+        }
+      ],
+      "external": "가정",
+      "origin": "changed",
+      "note": "external이 가정이라 규칙대로 MEDIUM으로 내렸다",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "rejected",
+        "reason": "main 머지 두 건이 테스트·배포 시간(10분 안팎) 안에 겹치고 그 위에 옛 실행을 손으로 다시 돌려야 생겨 사실상 일어나지 않는다. 생겨도 최신 확인 단계 때문에 옛 코드는 배포되지 않고 '배포 안 됨'으로 끝나며, 배포 성공을 확인한 뒤 머지 커밋에 태그를 붙이는 절차에서 드러난다(사용자 결정)"
+      }
+    }
+  ],
+  "not_applicable": {
+    "domain": [
+      "애플리케이션 엔티티·상태 전이를 바꾸지 않는다",
+      "ddd 검사는 도메인 코드가 없어 해당 없음(domain-expert review도 같은 결론)"
+    ],
+    "concurrency": [
+      "DB 트랜잭션·외부 호출 변경 없음",
+      "배포 job 중간 실패는 이 작업이 새로 만드는 실패 지점이 아니다"
+    ],
+    "access": [
+      "운영 배포 주체는 main push 하나이고 main은 ruleset이 PR로만 받는다",
+      "workflow_call은 입력이 없고 비밀 값을 쓰지 않는다",
+      "GITHUB_TOKEN 권한이 넓어지지 않는다"
+    ],
+    "rules": [
+      "애플리케이션 구조·예외·영속성 규칙에 닿지 않는다",
+      "기존 git flow ADR을 대체하지 않는다"
+    ],
+    "clarity": [
+      "중복·충돌 요구 없음",
+      "미해소 표시 없음"
+    ],
+    "traceability": [
+      "step이 하나라 step 간 추적은 해당 없음",
+      "SC-003은 머지 뒤에만 확인된다"
+    ],
+    "closing_round": [
+      "명료성·추적성·접근 제어·저장소 규칙: 발견 없음",
+      "접근 제어 A1, 저장소 규칙 R1, 동시성 CF1·D1이 풀렸다고 확인"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-007",
+        "SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-004"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-006"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-009"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-007",
+      "scenarios": [
+        "SCN-010"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-008",
+      "scenarios": [
+        "SCN-011"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-006",
+        "SCN-009",
+        "SCN-010"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-001",
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "01abf4d813e0",
+    "plan.md": "b966dedb552a",
+    "scenarios.md": "4bc95a1a09e5",
+    "adr.md": "102053f5e140",
+    "phases/1-main/step1.md": "4b8791919a4d"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "D1",
+          "category": "위험영역 임의 가정 / 실패 경우",
+          "severity": "CRITICAL",
+          "location": "spec.md#가정, spec.md#Edge Cases, scenarios.md#SCN-007, adr.md#결과, spec.md FR-002",
+          "summary": "문서만 바뀐 main push는 직전 push와만 비교해 테스트를 건너뛰므로, 앞서 테스트에 실패해 배포되지 않은 코드가 운영에 배포된다",
+          "recommendation": "CD가 부른 CI는 변경 경로와 무관하게 두 테스트 job을 돌린다를 불변으로 두고 문서만 바뀐 push를 건너뛰는 요구·가정·SCN-007을 고친다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "main에서는 항상 두 테스트를 돌린다. ci.yml에 workflow_call 입력 run-all-tests를 두고 CD가 true로 넘긴다. 직전 push가 배포되지 않았을 수 있어 문서만 바뀐 push도 테스트한다(사용자 선택)"
+          }
+        },
+        {
+          "id": "CF1",
+          "category": "동시성 / 멱등성",
+          "severity": "CRITICAL",
+          "location": "spec.md#Edge Cases, scenarios.md#동시성, scenarios.md#SCN-004",
+          "summary": "CD 실행 둘이 겹치거나 옛 실행을 다시 돌리면 운영이 옛 커밋으로 돌아갈 수 있다",
+          "recommendation": "배포 시점에 그 실행의 커밋이 main 최신이 아니면 어떻게 되는지 정하고 지키는 쪽을 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "배포 job에 concurrency 그룹 deploy-prod(cancel-in-progress false)를 걸고 맨 앞 단계에서 main 최신 커밋이 아니면 실패로 끝낸다. 옛 커밋 재실행 롤백은 포기한다(사용자 선택)"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "추적성/요구 없는 산출물",
+          "severity": "HIGH",
+          "location": "spec.md#범위, step1.md#구현 지시 5·AC",
+          "summary": "branch.md 수정에 대응하는 요구와 시나리오가 없다",
+          "recommendation": "문서 수정을 FR로 올리고 유동 시나리오와 검증 대상을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "branch.md 수정을 FR-008로 올리고 유동 시나리오 SCN-011을 더했다(사용자 선택)"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "AC가 spec과 다른 것을 확인",
+          "severity": "MEDIUM",
+          "location": "step1.md#Acceptance Criteria",
+          "summary": "branch.md AC가 특정 단어를 요구해 같은 뜻의 구현이 갈린다",
+          "recommendation": "옛 문장 전체가 사라졌는지만 보고 표현을 spec·step에서 통일한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "branch.md AC를 옛 문장 부재와 CI·배포가 함께 나오는 줄 수로 완화했다(사용자 선택)"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "추적성/불변 시나리오의 AC 대응",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-008, step1.md#AC",
+          "summary": "SCN-008(불변)의 판정 범위 확인에 직접 대응하는 AC가 없다",
+          "recommendation": "github.event_name 분기를 확인하는 grep을 더하거나 diff AC 주석에 판정 범위를 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": "확인됨",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "SCN-008 확인을 판정 코드가 github.event_name으로 가르는지 보는 grep으로 AC에 더했다(사용자 선택)"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "추적성/검증 대상의 AC 대응",
+          "severity": "MEDIUM",
+          "location": "step1.md#검증 대상, scenarios.md#SCN-007",
+          "summary": "SCN-007에 대응하는 AC가 없다",
+          "recommendation": "AC로 옮기지 못하는 시나리오는 머지 뒤 확인이라고 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "AC로 옮기지 못하는 확인은 머지 뒤 Actions 실행 화면에서 본다고 scenarios.md와 step1.md에 밝혔다(사용자 선택)"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "규칙 문서 간 어긋남",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, step1.md#주의사항",
+          "summary": "배포가 CI 성공에 묶이면 branch.md의 머지 직후 태그 절차가 배포한 커밋에 태그한다는 ADR과 어긋난다",
+          "recommendation": "태그는 CD 배포 성공을 확인한 뒤 붙인다를 이번 branch.md 수정에 넣거나 #465가 맡는다고 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "태그는 CD 배포 성공을 확인한 뒤 붙인다를 FR-008과 이번 branch.md 수정에 넣었다(사용자 선택)"
+          }
+        },
+        {
+          "id": "A1",
+          "category": "bdd/stability-marked",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-006, spec.md#기능 요구사항, step1.md#AC, adr.md#결정 내용",
+          "summary": "CI를 부르는 job이 비밀 값을 받지 않는다는 경계가 요구에 없고 유동 시나리오에만 있으며 AC는 secrets: inherit 글자만 본다",
+          "recommendation": "요구와 ADR에 더하고 불변 시나리오로 떼며 AC는 ci job에 secrets 키가 없는지 본다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "CI 호출 job은 비밀 값을 받지 않는다를 FR-006·ADR·불변 SCN-009로 올리고 AC가 ci job 블록에 secrets 키가 없는지 본다(사용자 선택)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "닫기 전",
+      "findings": [
+        {
+          "id": "D2",
+          "category": "식별 규칙 / 빠져나올 수 없는 상태",
+          "severity": "HIGH",
+          "location": "spec.md FR-008, scenarios.md#SCN-011, step1.md#구현 지시 7, branch.md 배포·hotfix 절",
+          "summary": "태그를 배포 성공 확인 뒤로 미루면서 태그가 어느 커밋에 붙는지(origin/main이면 그사이 머지된 hotfix 커밋에 붙음)와, 최신이 아니라서 배포되지 않은 hotfix의 태그 처리가 정해지지 않았다",
+          "recommendation": "태그는 그 release·hotfix의 머지 커밋에, 그 커밋의 CD 배포가 성공했을 때 붙인다를 FR-008·SCN-011에 더하고, 배포되지 않은 hotfix의 태그 처리를 정하며, 지시 7이 origin/main 명령도 고치게 한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "태그는 그 PR의 머지 커밋에, 그 커밋의 CD 배포 성공을 확인한 뒤 붙이고, 배포되지 않은 머지 커밋에는 붙이지 않는다(번호는 건너뜀). branch.md의 origin/main 명령도 머지 커밋으로 고치게 했다(사용자 선택)"
+          }
+        },
+        {
+          "id": "CC1",
+          "category": "동시성 / 실패 뒤 처리",
+          "severity": "HIGH",
+          "location": "spec.md#Edge Cases, adr.md#결과, spec.md#시나리오 1",
+          "summary": "concurrency 대기열에는 마지막으로 들어온 job이 남는데 배포 job은 CI가 끝난 순서로 들어가므로, 늦게 끝난 옛 커밋이 기다리던 main 최신 커밋의 배포를 취소시키고 자신은 최신이 아니라 실패해 아무것도 배포되지 않을 수 있다",
+          "recommendation": "Edge Cases·ADR의 '가장 최신 하나만 남긴다'를 바로잡고 이 경우의 처리를 정한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "external": "확인됨",
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "concurrency 그룹을 배포 job이 아니라 CD 워크플로 전체에 건다. 실행이 테스트 전에 push 순서대로 줄을 서서 밀려나는 쪽은 항상 옛 커밋이다. 테스트도 한 번에 한 실행씩 도는 것은 받아들인다(사용자 선택)"
+          }
+        }
+      ]
+    }
+  ],
+  "closing_round_followups": {
+    "domain": "D2 풀림, 새 CRITICAL·HIGH 없음. 버전 기준 MEDIUM은 #465 버전 규칙에서 다룬다",
+    "concurrency": "CC1 풀림, CC2 반려"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "phases/1-main/step1.md",
+      "plan.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "닫기 전 회차의 HIGH 둘(태그 대상, 배포 대기열 순서)을 사용자가 정한 대로 고쳤다(CD 전체 concurrency 그룹, 머지 커밋에 배포 성공 뒤 태그). 같은 검사관의 이어 보기에서 둘 다 풀렸고, 새로 나온 CC2는 MEDIUM으로 내려 근거를 남기고 반려했다",
+    "at": "2026-12-15T21:04:18.327242+09:00"
+  }
+}
