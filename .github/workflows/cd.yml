@@ -4,9 +4,22 @@ on:
   push:
     branches: [ main ]
 
+# 테스트를 포함한 CD 실행 전체가 push 순서대로 하나씩 돈다. 진행 중인 SSH 배포를 끊으면 운영 컨테이너가 내려간 채로 남을 수 있어 끊지 않는다
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
 jobs:
+  # 변경 경로와 상관없이 두 테스트를 돌린다. 테스트 코드가 운영 비밀 값에 닿지 않게 secrets를 넘기지 않는다
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      run-all-tests: true
+
   deploy:
     name: Deploy to Prod
+    needs: ci
+    if: needs.ci.result == 'success'
     runs-on: ubuntu-latest
 
     # deploy job 동작 중 사용할 환경변수
@@ -18,6 +31,17 @@ jobs:
       # $IMAGE_NAME : 쉘 안에서 환경 변수를 사용함
 
     steps:
+      # 차례를 기다리는 동안 main이 앞으로 나갔으면 옛 커밋으로 운영을 덮지 않게 멈춘다
+      - name: main 최신 커밋인지 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$latest" != "${{ github.sha }}" ]; then
+            echo "main 최신 커밋($latest)이 이 실행의 커밋(${{ github.sha }})과 달라 배포하지 않는다"
+            exit 1
+          fi
+
       # 소스 코드 체크아웃
       - name: Checkout
         uses: actions/checkout@v4
