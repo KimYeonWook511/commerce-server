@@ -23,7 +23,7 @@ merge commit으로 머지하는 PR을 squash로 머지하면 커밋이 새로 �
 
 ## 머지
 
-PR을 만들 때와 머지하기 전에 spec 폴더(Root Sync 뒤에는 `_archive`)의 `common-handling-checks.md`와 PR 본문의 "확인이 필요한 공통 처리"를 본다. 체크되지 않은 항목이 있으면 사용자에게 보고하고, 확인받기 전에는 머지하지 않는다([exception.md](exception.md)).
+PR을 만들 때와 머지하기 전에 spec 폴더(spec-harness의 Archive 단계 뒤에는 `_archive`)의 `common-handling-checks.md`와 PR 본문의 "확인이 필요한 공통 처리"를 본다. 체크되지 않은 항목이 있으면 사용자에게 보고하고, 확인받기 전에는 머지하지 않는다([exception.md](exception.md)).
 
 squash로 머지하는 PR은 PR 제목을 squash 커밋의 제목으로, 각 커밋의 메시지(제목과 본문)를 본문으로 남긴다. base를 받아 오며 생긴 머지 커밋(`Merge branch ...`, `Merge remote-tracking branch ...`)은 뺀다. GitHub 화면의 기본 본문은 이 머지 커밋까지 넣으므로 아래 명령으로 머지한다.
 
