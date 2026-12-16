@@ -721,6 +721,37 @@ class RefundTest {
 	}
 
 	@Nested
+	@DisplayName("서버가 보낸 취소 가르기")
+	class SentByServer {
+
+		@DisplayName("사유가 [RF-로 시작하면 어느 환불·시도의 취소든 서버가 보낸 취소다")
+		@ParameterizedTest(name = "{0}")
+		@ValueSource(strings = {
+			"[" + REFUND_KEY + "-0] ORDER_CANCELED",
+			"[" + REFUND_KEY + "-3] PAYMENT_ABANDONED",
+			"[RF-ffffffffffffffffffffffffffffffff-0]"
+		})
+		void isSentByServer_whenReasonStartsWithServerMark_isTrue(String cancelReason) {
+			assertThat(Refund.isSentByServer(cancelReason)).isTrue();
+		}
+
+		@DisplayName("사유가 없거나 [RF-로 시작하지 않으면 서버가 보내지 않은 취소다")
+		@ParameterizedTest(name = "\"{0}\"")
+		@NullSource
+		@ValueSource(strings = {
+			"",
+			"구매자 요청으로 직접 취소",
+			REFUND_KEY + "-0 ORDER_CANCELED",
+			" [" + REFUND_KEY + "-0] ORDER_CANCELED",
+			"[rf-0123456789abcdef0123456789abcdef-0] ORDER_CANCELED",
+			"상점관리자 취소 [" + REFUND_KEY + "-0]"
+		})
+		void isSentByServer_whenReasonMissingOrWithoutServerMark_isFalse(String cancelReason) {
+			assertThat(Refund.isSentByServer(cancelReason)).isFalse();
+		}
+	}
+
+	@Nested
 	@DisplayName("결제사 취소로 완료")
 	class ConfirmPgCancel {
 

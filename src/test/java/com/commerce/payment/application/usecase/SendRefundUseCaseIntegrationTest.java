@@ -128,7 +128,7 @@ class SendRefundUseCaseIntegrationTest {
 		persistenceCleanup.deleteAllInBatch(pgCallLogPersistence, refundPersistence, paymentPersistence);
 	}
 
-	@DisplayName("보낸 취소가 성립하면 환불을 완료하고 결제 행의 돌려준 금액을 올리며 호출 기록에 결과를 채운다")
+	@DisplayName("보낸 취소가 성립하면 환불을 완료하고 결제 행의 돌려준 금액을 올리며 호출 기록에 결과를 채운다. 잔액 확인 값은 싣지 않는다")
 	@Test
 	void send_whenPgCancels_succeedsAndRecordsCall() {
 		Fixture fixture = readyRefund();
@@ -146,6 +146,7 @@ class SendRefundUseCaseIntegrationTest {
 			assertThat(request.pgPaymentKey()).isEqualTo(fixture.pgPaymentKey());
 			assertThat(request.pgIdempotencyKey()).isEqualTo(refund.getRefundKey() + "-0");
 			assertThat(request.amount()).isEqualTo(REFUND_AMOUNT);
+			assertThat(request.refundableAmount()).isNull();
 		});
 		assertThat(pg.cancelSources()).containsExactly(PgCallSource.BATCH);
 		assertThat(pgCallLogPersistence.findAll()).singleElement().satisfies(callLog -> {
