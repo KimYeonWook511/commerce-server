@@ -84,14 +84,18 @@ public class TossClient {
 	}
 
 	/**
-	 * 환불 하나를 취소한다. 남은 금액({@code refundableAmount})은 싣지 않는다. 실으면 결과를 모르는 환불 하나가 같은
-	 * 결제의 다른 환불을 모두 거절당하게 한다.
+	 * 환불 하나를 취소한다. 잔액 확인 값({@code refundableAmount})은 있을 때만 싣는다. 자동 흐름은 싣지 않는다. 조회 없이
+	 * 보내 잔액을 서버가 계산해야 하는데, 결과를 모르는 환불 하나가 있으면 계산이 어긋나 같은 결제의 다른 환불이 모두
+	 * 거절된다.
 	 */
 	TossExchange cancel(String pgPaymentKey, String pgIdempotencyKey, String cancelReason, long cancelAmount,
-		PgCallSource source) {
+		Long refundableAmount, PgCallSource source) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("cancelReason", cancelReason);
 		body.put("cancelAmount", cancelAmount);
+		if (refundableAmount != null) {
+			body.put("refundableAmount", refundableAmount);
+		}
 
 		return call(() -> refundClient(source).post()
 			.uri(CANCEL_PATH, pgPaymentKey)

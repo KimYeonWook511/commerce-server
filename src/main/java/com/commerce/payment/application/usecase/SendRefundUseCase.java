@@ -106,7 +106,7 @@ public class SendRefundUseCase {
 		Payment payment = paymentRepository.findById(refund.getPaymentId())
 			.orElseThrow(() -> new IllegalStateException("환불의 결제가 없다 refundId=" + refundId));
 		PgCancelRequest request = new PgCancelRequest(payment.getPgPaymentKey(), refund.getRefundKey(),
-			refund.getPgIdempotencyKey(), refund.getReason(), refund.getAmount());
+			refund.getPgIdempotencyKey(), refund.getReason(), refund.getAmount(), null);
 
 		PgCallLog callLog;
 		try {

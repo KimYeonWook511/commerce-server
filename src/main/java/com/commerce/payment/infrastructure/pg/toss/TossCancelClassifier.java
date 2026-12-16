@@ -15,6 +15,7 @@ import com.commerce.payment.application.port.dto.PgRefundLookupResult;
 import com.commerce.payment.domain.PgCancelAnswer;
 import com.commerce.payment.domain.PgRefundCancel;
 import com.commerce.payment.domain.PgRefundLookup;
+import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReviewCode;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,7 +28,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * 문서에 없는 코드와 코드가 없는 답은 처리했는지 알 수 없어 같은 키로 보낼 {@code NO_ANSWER}다.
  *
  * <p>이 환불의 결제사 취소는 취소 사유가 {@code [<환불 키>-}로 시작하고 {@code DONE}이며 금액이 환불 금액과 같은
- * 항목이다. 환불 키는 모두 길이가 같아 한 환불의 표시가 다른 환불의 표시와 섞이지 않는다.
+ * 항목이다. 환불 키는 모두 길이가 같아 한 환불의 표시가 다른 환불의 표시와 섞이지 않는다. 서버가 보내지 않은
+ * 취소는 {@link Refund#isSentByServer}로 가린다.
  */
 class TossCancelClassifier {
 
@@ -144,15 +146,17 @@ class TossCancelClassifier {
 	 */
 	private static PgRefundLookup lookupOf(Cancels cancels, Long balance) {
 		if (!cancels.matched().isEmpty()) {
-			return PgRefundLookup.found(cancels.matched(), balance);
+			return PgRefundLookup.found(cancels.matched(), balance).withForeignCancelExists(cancels.foreign());
 		}
 		if (cancels.markedDoneWithOtherAmount()) {
-			return PgRefundLookup.amountMismatch(balance);
+			return PgRefundLookup.amountMismatch(balance).withForeignCancelExists(cancels.foreign());
 		}
 		if (cancels.markedNotDone()) {
-			return PgRefundLookup.notDone(balance);
+			return PgRefundLookup.notDone(balance).withForeignCancelExists(cancels.foreign());
 		}
-		return balance == null ? PgRefundLookup.unanswered() : PgRefundLookup.none(balance);
+		return balance == null
+			? PgRefundLookup.unanswered()
+			: PgRefundLookup.none(balance).withForeignCancelExists(cancels.foreign());
 	}
 
 	private static boolean isAuthFailure(String code) {
@@ -173,20 +177,30 @@ class TossCancelClassifier {
 	 * @param matched                   이 환불의 결제사 취소
 	 * @param markedDoneWithOtherAmount 표시가 붙은 {@code DONE} 항목 중 금액이 다른 것이 있다
 	 * @param markedNotDone             표시가 붙은 항목 중 {@code DONE}이 아닌 것이 있다
+	 * @param foreign                   서버가 보내지 않은 항목이 상태와 관계없이 있다
 	 */
-	private record Cancels(List<PgRefundCancel> matched, boolean markedDoneWithOtherAmount, boolean markedNotDone) {
+	private record Cancels(
+		List<PgRefundCancel> matched,
+		boolean markedDoneWithOtherAmount,
+		boolean markedNotDone,
+		boolean foreign
+	) {
 
 		static Cancels of(JsonNode body, String refundKey, long refundAmount) {
 			String marker = "[" + refundKey + "-";
 			List<PgRefundCancel> matched = new ArrayList<>();
 			boolean otherAmount = false;
 			boolean notDone = false;
+			boolean foreign = false;
 			JsonNode cancels = body.get("cancels");
 			if (cancels == null || !cancels.isArray()) {
-				return new Cancels(matched, false, false);
+				return new Cancels(matched, false, false, false);
 			}
 			for (JsonNode cancel : cancels) {
 				String reason = cancel.isObject() ? text(cancel, "cancelReason") : null;
+				if (!Refund.isSentByServer(reason)) {
+					foreign = true;
+				}
 				if (reason == null || !reason.startsWith(marker)) {
 					continue;
 				}
@@ -202,7 +216,7 @@ class TossCancelClassifier {
 				matched.add(new PgRefundCancel(refundKey, true, amount, text(cancel, "transactionKey"),
 					canceledAt(text(cancel, "canceledAt"))));
 			}
-			return new Cancels(matched, otherAmount, notDone);
+			return new Cancels(matched, otherAmount, notDone, foreign);
 		}
 
 		private static OffsetDateTime canceledAt(String value) {

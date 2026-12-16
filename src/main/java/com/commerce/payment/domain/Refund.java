@@ -75,6 +75,9 @@ public class Refund extends BaseTimeEntity {
 	 */
 	private static final int REFUND_KEY_LENGTH = REFUND_KEY_PREFIX.length() + 32;
 
+	/** 서버가 보내는 결제사 취소 사유는 맨 앞에 환불 키에서 파생한 결제사 멱등 키를 대괄호로 싣는다 */
+	private static final String SERVER_CANCEL_REASON_PREFIX = "[" + REFUND_KEY_PREFIX;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -244,6 +247,14 @@ public class Refund extends BaseTimeEntity {
 				"회원 번호는 회원 취소 환불에만 있어야 한다 requester=" + requester + " memberId=" + memberId);
 		}
 		return new Refund(paymentId, memberId, refundKey, requester, idempotencyKey, amount, reason);
+	}
+
+	/**
+	 * 결제사 취소 내역의 취소 사유로 서버가 보낸 취소인지 가린다. 사유가 없거나 서버의 표시로 시작하지 않으면 상점관리자
+	 * 직접 취소처럼 서버가 보내지 않은 취소다.
+	 */
+	public static boolean isSentByServer(String cancelReason) {
+		return cancelReason != null && cancelReason.startsWith(SERVER_CANCEL_REASON_PREFIX);
 	}
 
 	/**

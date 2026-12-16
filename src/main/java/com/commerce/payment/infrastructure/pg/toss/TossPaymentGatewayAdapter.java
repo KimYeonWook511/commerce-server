@@ -55,8 +55,8 @@ public class TossPaymentGatewayAdapter implements PaymentGatewayPort {
 	@Override
 	public PgCancelResult cancel(PgCancelRequest request, PgCallSource source) {
 		String cancelReason = "[" + request.pgIdempotencyKey() + "] " + request.reason().name();
-		TossExchange exchange = client.cancel(
-			request.pgPaymentKey(), request.pgIdempotencyKey(), cancelReason, request.amount(), source);
+		TossExchange exchange = client.cancel(request.pgPaymentKey(), request.pgIdempotencyKey(), cancelReason,
+			request.amount(), request.refundableAmount(), source);
 		logFailure("환불 취소", "pgIdempotencyKey", request.pgIdempotencyKey(), exchange);
 		PgCancelResult result = cancelClassifier.cancel(exchange, request.refundKey(), request.amount());
 		if (result.pgCode() != null && !TossCancelClassifier.isDocumented(result.pgCode())) {
