@@ -38,8 +38,8 @@ public final class RefundRecheckPolicy {
 	}
 
 	/**
-	 * 결제 키로 조회한 결과로 정한다. 결과를 모르는 환불은 결과를 모르게 된 까닭(보류한 답)과 함께 보고, 사람이
-	 * 처리하는 환불은 이 환불의 결제사 취소가 있을 때만 완료로 하며 새 취소는 보내지 않는다.
+	 * 결제 키로 조회한 결과로 정한다. 결과를 모르는 환불만 결과를 모르게 된 까닭(보류한 답)과 함께 보고, 그 밖의
+	 * 상태면 그대로 둔다.
 	 *
 	 * @param status        지금 환불 상태
 	 * @param pendingAnswer 결과를 모르게 된 까닭. 결과를 모르는 환불에만 있다
@@ -56,10 +56,7 @@ public final class RefundRecheckPolicy {
 	) {
 		return switch (status) {
 			case UNKNOWN -> decideUnknown(pendingAnswer, refundAmount, lookup, sendStopped);
-			case MANUAL_REVIEW -> lookup.outcome() == PgRefundLookup.Outcome.FOUND
-				? RefundRecheckDecision.succeed(lookup.cancels())
-				: RefundRecheckDecision.leave();
-			case READY, IN_PROGRESS, SUCCEEDED -> RefundRecheckDecision.leave();
+			case READY, IN_PROGRESS, MANUAL_REVIEW, SUCCEEDED -> RefundRecheckDecision.leave();
 		};
 	}
 

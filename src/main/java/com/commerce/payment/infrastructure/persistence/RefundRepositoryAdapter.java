@@ -122,9 +122,4 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	public List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore) {
 		return jpaRefundRepository.findHandOverTargets(handOverOpenedAtOrBefore);
 	}
-
-	@Override
-	public List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore) {
-		return jpaRefundRepository.findRecheckTargets(basedBefore);
-	}
 }

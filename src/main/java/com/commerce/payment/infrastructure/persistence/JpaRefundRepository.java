@@ -96,16 +96,4 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 	List<RefundTarget> findHandOverTargets(
 		@Param("handOverOpenedAtOrBefore") LocalDateTime handOverOpenedAtOrBefore
 	);
-
-	@Query("""
-		SELECT new com.commerce.payment.domain.repository.RefundTarget(
-		    r.id, r.status, r.attemptSeq, r.reconcileCount, r.lastRequestedAt)
-		FROM Refund r
-		WHERE r.status = 'MANUAL_REVIEW'
-		  AND r.lastRequestedAt IS NOT NULL
-		  AND (r.lastReconcileAt < :basedBefore
-		    OR (r.lastReconcileAt IS NULL AND r.lastRequestedAt < :basedBefore))
-		ORDER BY r.id ASC
-		""")
-	List<RefundTarget> findRecheckTargets(@Param("basedBefore") LocalDateTime basedBefore);
 }

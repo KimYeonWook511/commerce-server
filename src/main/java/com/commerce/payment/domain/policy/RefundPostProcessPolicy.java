@@ -10,7 +10,7 @@ import java.util.List;
  * <p>배치는 여기서 받은 경계로 대상을 고르고, 보내기 멈춤과 넘기는 때는 전이 메서드가 그 순간의 시각으로 다시
  * 묻는다. 같은 경계를 여러 곳이 따로 들면 대사와 1시간 넘기기가 같은 환불을 집는 식으로 어긋난다.
  *
- * <p>기다렸다 집는 규칙(발송 틈, 보낸 뒤 유예, 간격표, 넘긴 뒤 조회, 다시 알림)은 기준 시각이 경계보다 앞서야
+ * <p>기다렸다 집는 규칙(발송 틈, 보낸 뒤 유예, 간격표, 다시 알림)은 기준 시각이 경계보다 앞서야
  * 지난 것이고, 마감 규칙(보내기 멈춤, 넘기는 때)은 경계와 같아도 된 것이다. 마감은 "55분이 안 됐을 때만
  * 보낸다", "1시간이 된 환불을 넘긴다"이기 때문이다.
  *
@@ -36,9 +36,6 @@ public class RefundPostProcessPolicy {
 
 	/** 완료되지 않은 환불을 사람이 처리로 넘기는 때 */
 	static final Duration HAND_OVER = Duration.ofHours(1);
-
-	/** 넘긴 환불 중 보낸 적 있는 것을 다시 조회하는 간격 */
-	static final Duration RECHECK_INTERVAL = Duration.ofMinutes(10);
 
 	/** 인증 실패가 이어지는 동안 다시 알리는 간격 */
 	static final Duration AUTH_FAILURE_REALERT = Duration.ofHours(1);
@@ -122,20 +119,6 @@ public class RefundPostProcessPolicy {
 	/** 열린 지 1시간이 됐나 */
 	public boolean isHandOverDue(LocalDateTime openedAt, LocalDateTime now) {
 		return !openedAt.isAfter(handOverOpenedAtOrBefore(now));
-	}
-
-	/** 넘긴 뒤 조회의 경계. 기준 시각(마지막으로 집은 때, 없으면 마지막으로 보낸 때)이 이보다 앞서야 한다 */
-	public LocalDateTime recheckBasedBefore(LocalDateTime now) {
-		return now.minus(RECHECK_INTERVAL);
-	}
-
-	/** 넘긴 환불을 다시 조회할 때가 됐나. 보낸 적 없는 환불은 결제사 취소가 생길 수 없어 조회하지 않는다 */
-	public boolean isRecheckDue(LocalDateTime lastReconcileAt, LocalDateTime lastRequestedAt, LocalDateTime now) {
-		if (lastRequestedAt == null) {
-			return false;
-		}
-		LocalDateTime base = lastReconcileAt != null ? lastReconcileAt : lastRequestedAt;
-		return base.isBefore(recheckBasedBefore(now));
 	}
 
 	/** 인증 실패를 알릴 때인가. 알린 적이 없으면 바로 알린다 */

@@ -172,7 +172,7 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "last_requested_at")
 	private LocalDateTime lastRequestedAt;
 
-	/** 마지막으로 대사나 넘긴 뒤 조회가 이 건을 집은 시각 */
+	/** 마지막으로 대사가 이 건을 집은 시각 */
 	@Column(name = "last_reconcile_at")
 	private LocalDateTime lastReconcileAt;
 
@@ -184,7 +184,7 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "completion_notify_at")
 	private LocalDateTime completionNotifyAt;
 
-	/** 대사나 넘긴 뒤 조회가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓰고 되돌리지 않는다 */
+	/** 대사가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓰고 되돌리지 않는다 */
 	@Column(name = "reconcile_count", nullable = false)
 	private int reconcileCount;
 
@@ -405,19 +405,6 @@ public class Refund extends BaseTimeEntity {
 			}
 			this.pendingAnswer = RefundPendingAnswer.NO_ANSWER;
 			this.status = RefundStatus.UNKNOWN;
-		}
-		recordPicked(now);
-		return Optional.of(basis());
-	}
-
-	/**
-	 * 넘긴 뒤 조회가 조회하기 전에 집는다. 결제사에 보낸 적 없는 환불은 결제사 취소가 생길 수 없어 집지 않는다.
-	 *
-	 * @return 집었으면 조회 뒤의 완료가 대조할 근거 값, 집지 않았으면 비어 있다
-	 */
-	public Optional<RefundBasis> claimForRecheck(RefundBasis observed, LocalDateTime now) {
-		if (lastRequestedAt == null || !matches(observed, RefundStatus.MANUAL_REVIEW)) {
-			return Optional.empty();
 		}
 		recordPicked(now);
 		return Optional.of(basis());

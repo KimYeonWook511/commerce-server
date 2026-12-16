@@ -82,12 +82,4 @@ public interface RefundRepository {
 	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서야 한다
 	 */
 	List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore);
-
-	/**
-	 * 넘긴 뒤 조회 대상. 결제사에 보낸 적 있는 사람이 처리하는 환불 중 기준 시각(마지막으로 집은 때, 없으면 마지막으로
-	 * 보낸 때)이 경계보다 앞선 것이다.
-	 *
-	 * @param basedBefore 기준 시각이 이보다 앞서야 한다
-	 */
-	List<RefundTarget> findRecheckTargets(LocalDateTime basedBefore);
 }
