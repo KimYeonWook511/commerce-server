@@ -47,6 +47,7 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundReviewCode;
+import com.commerce.payment.domain.RefundReviewReason;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
@@ -161,7 +162,10 @@ class HandOverOverdueRefundUseCaseIntegrationTest {
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
 			assertThat(refund.getReviewDetail()).isNull();
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
 		});
+		assertThat(reload(inProgress).getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
 		assertThat(pg.cancelCalls()).isZero();
 		assertThat(pg.refundLookupCalls()).isZero();
 	}

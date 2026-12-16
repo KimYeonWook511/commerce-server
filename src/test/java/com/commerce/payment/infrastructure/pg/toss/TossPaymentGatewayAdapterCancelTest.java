@@ -195,6 +195,7 @@ class TossPaymentGatewayAdapterCancelTest {
 			assertThat(result.answer().cancels()).containsExactly(new PgRefundCancel(
 				REFUND_KEY, true, REFUND_AMOUNT, "tx-own", OffsetDateTime.parse(CANCELED_AT)));
 			assertThat(result.pgCode()).isNull();
+			assertThat(result.pgMessage()).isNull();
 			assertThat(result.authFailure()).isFalse();
 			assertThat(result.gatewayFault()).isFalse();
 		}
@@ -307,6 +308,18 @@ class TossPaymentGatewayAdapterCancelTest {
 			assertThat(result.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.NOT_CANCELABLE);
 			assertThat(result.answer().reviewCode()).isEqualTo(reviewCode);
 			assertThat(result.pgCode()).isEqualTo(code);
+			assertThat(result.pgMessage()).isEqualTo("문구");
+		}
+
+		@DisplayName("오류 응답에 문구가 없으면 결제사 문구는 비어 있다")
+		@Test
+		void cancel_whenErrorWithoutMessage_hasNoMessage() {
+			server.reply(Reply.of(400, "{\"code\":\"REFUND_REJECTED\"}"));
+
+			PgCancelResult result = adapter.cancel(request(), PgCallSource.MEMBER_REQUEST);
+
+			assertThat(result.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.NOT_CANCELABLE);
+			assertThat(result.pgMessage()).isNull();
 		}
 
 		@DisplayName("이미 취소됐다거나 남은 금액이 모자란다는 코드는 판단할 수 없음이고 이미 취소됐다고 답했다고 남긴다")

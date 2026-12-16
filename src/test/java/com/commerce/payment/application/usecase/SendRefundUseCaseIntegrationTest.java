@@ -45,6 +45,7 @@ import com.commerce.payment.domain.RefundBasis;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundReviewCode;
+import com.commerce.payment.domain.RefundReviewReason;
 import com.commerce.payment.domain.RefundSendKey;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
@@ -157,12 +158,13 @@ class SendRefundUseCaseIntegrationTest {
 		});
 	}
 
-	@DisplayName("결제사가 취소될 수 없다고 답하면 바로 사람이 처리로 넘기고 그 결제사 코드를 남긴다")
+	@DisplayName("결제사가 취소될 수 없다고 답하면 바로 결제사 거절로 넘기고 결제사 코드와 문구, 거절이라는 답의 뜻을 남긴다")
 	@Test
-	void send_whenNotCancelable_handsOverWithPgCode() {
+	void send_whenNotCancelable_handsOverWithPgCodeAndMessage() {
 		Fixture fixture = readyRefund();
 		pg.answerCancel(CancelReply.answer(FakePaymentGateway.cancelError("EXCEED_MAX_REFUND_DUE",
-			PgCancelAnswer.notCancelable(RefundReviewCode.CANCEL_DEADLINE_EXPIRED), false)));
+			"환불 가능한 기간이 초과했습니다.", PgCancelAnswer.notCancelable(RefundReviewCode.CANCEL_DEADLINE_EXPIRED),
+			false)));
 
 		sendRefundUseCase.send(fixture.refundId(), fixture.basis(), RefundSendKey.SAME);
 
@@ -170,10 +172,27 @@ class SendRefundUseCaseIntegrationTest {
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.CANCEL_DEADLINE_EXPIRED);
 		assertThat(refund.getReviewDetail()).isEqualTo("EXCEED_MAX_REFUND_DUE");
+		assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.PG_REJECTED);
+		assertThat(refund.rejectReason()).isEqualTo("환불 가능한 기간이 초과했습니다.");
+		assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.REJECTED);
 		assertThat(pg.pgCancels(fixture.pgPaymentKey())).isEmpty();
 	}
 
-	@DisplayName("결제사가 처리했다는데 이 환불의 취소 금액이 다르면 바로 사람이 처리로 넘기고 에러 로그를 남긴다")
+	@DisplayName("결제사가 문구 없이 취소될 수 없다고 답하면 결제사 거절로 넘기되 환불 거절 사유는 비어 있다")
+	@Test
+	void send_whenNotCancelableWithoutMessage_leavesRejectReasonEmpty() {
+		Fixture fixture = readyRefund();
+		pg.answerCancel(CancelReply.answer(FakePaymentGateway.cancelError("REFUND_REJECTED",
+			PgCancelAnswer.notCancelable(RefundReviewCode.PG_REFUND_REJECTED), false)));
+
+		sendRefundUseCase.send(fixture.refundId(), fixture.basis(), RefundSendKey.SAME);
+
+		Refund refund = reload(fixture);
+		assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.PG_REJECTED);
+		assertThat(refund.rejectReason()).isNull();
+	}
+
+	@DisplayName("결제사가 처리했다는데 이 환불의 취소 금액이 다르면 바로 완료되지 않음으로 넘기고 에러 로그를 남긴다")
 	@Test
 	void send_whenAmountMismatch_handsOverAndLogsError() {
 		Fixture fixture = readyRefund();
@@ -184,6 +203,9 @@ class SendRefundUseCaseIntegrationTest {
 		Refund refund = reload(fixture);
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH);
+		assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+		assertThat(refund.rejectReason()).isNull();
+		assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.ANSWER_MISMATCH);
 		assertThat(errorLogs()).anySatisfy(message -> assertThat(message).contains("refundId=" + fixture.refundId()));
 	}
 

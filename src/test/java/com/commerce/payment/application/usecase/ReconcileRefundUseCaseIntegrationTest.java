@@ -47,6 +47,7 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundReviewCode;
+import com.commerce.payment.domain.RefundReviewReason;
 import com.commerce.payment.domain.RefundSendKey;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
@@ -302,11 +303,11 @@ class ReconcileRefundUseCaseIntegrationTest {
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 
-	@DisplayName("결제사가 이미 취소됐다고 답했고 조회에 이 환불의 취소가 없으면 그 차례에 사람이 처리로 넘긴다")
+	@DisplayName("결제사가 이미 취소됐다고 답했고 조회에 이 환불의 취소가 없으면 그 차례에 완료되지 않음으로 넘기고 그 답의 뜻을 남긴다")
 	@Test
 	void reconcile_whenClaimedCanceledAndNotFound_handsOver() {
 		Fixture fixture = unknownRefund(CancelReply.answer(FakePaymentGateway.cancelError("ALREADY_CANCELED_PAYMENT",
-			PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED), false)));
+			"이미 취소된 결제 입니다.", PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED), false)));
 
 		now.set(SENT.plusSeconds(11));
 		reconcileRefundUseCase.reconcile();
@@ -314,6 +315,9 @@ class ReconcileRefundUseCaseIntegrationTest {
 		Refund refund = reload(fixture);
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
+		assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+		assertThat(refund.rejectReason()).isNull();
+		assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.CLAIMED_CANCELED);
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 

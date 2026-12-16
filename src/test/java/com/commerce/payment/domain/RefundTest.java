@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -174,7 +175,7 @@ class RefundTest {
 
 	private Refund manualReviewRefund() {
 		Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
-		refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED");
+		refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED", null);
 		return refund;
 	}
 
@@ -200,7 +201,8 @@ class RefundTest {
 	}
 
 	private static RefundBasis withCount(RefundBasis basis, int reconcileCount) {
-		return new RefundBasis(basis.status(), basis.attemptSeq(), reconcileCount, basis.lastRequestedAt());
+		return new RefundBasis(basis.status(), basis.attemptSeq(), reconcileCount, basis.lastRequestedAt(),
+			basis.retryStartedAt());
 	}
 
 	@Nested
@@ -219,7 +221,7 @@ class RefundTest {
 			assertThat(refund.getAttemptSeq()).isZero();
 			assertThat(refund.getPgIdempotencyKey()).isEqualTo(REFUND_KEY + "-0");
 			assertThat(refund.getLastRequestedAt()).isEqualTo(now);
-			assertThat(basis).contains(new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, now));
+			assertThat(basis).contains(new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, now, null));
 		}
 
 		@DisplayName("접수된 환불은 새 키로 집지 않는다 — 한 번도 보내지 않아 키를 바꿀 까닭이 없다")
@@ -303,7 +305,7 @@ class RefundTest {
 
 			assertThat(basis.lastRequestedAt()).isEqualTo(now.withNano(123_456_000));
 			// 저장했다 다시 읽은 행이 이 값을 그대로 갖는지가 대조의 전제다.
-			RefundBasis reloaded = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, now.withNano(123_456_000));
+			RefundBasis reloaded = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, now.withNano(123_456_000), null);
 			assertThat(refund.markUnknown(reloaded, RefundPendingAnswer.NO_ANSWER)).isTrue();
 		}
 
@@ -334,18 +336,85 @@ class RefundTest {
 			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.IN_FLIGHT);
 		}
 
-		@DisplayName("취소될 수 없다는 답이면 사람이 처리로 가고 까닭과 결제사 코드를 남긴다")
-		@Test
-		void reviewByAnswer_whenBasisMatches_recordsCodeAndPgCode() {
+		@DisplayName("취소될 수 없다는 답이면 결제사 거절로 넘기고 까닭·결제사 코드·결제사 문구와 거절이라는 답의 뜻을 남긴다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundReviewCode.class,
+			names = {"CANCEL_DEADLINE_EXPIRED", "CANCEL_NOT_ALLOWED", "PG_REFUND_REJECTED"})
+		void reviewByAnswer_whenNotCancelable_recordsRejectReasonAndRejectedAnswer(RefundReviewCode reviewCode) {
 			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
 
-			assertThat(refund.reviewByAnswer(refund.basis(), RefundReviewCode.CANCEL_DEADLINE_EXPIRED,
-				"EXCEED_MAX_REFUND_DUE")).isTrue();
+			assertThat(refund.reviewByAnswer(refund.basis(), reviewCode, "EXCEED_MAX_REFUND_DUE",
+				"환불 가능한 기간이 초과했습니다.")).isTrue();
 
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.CANCEL_DEADLINE_EXPIRED);
+			assertThat(refund.getReviewCode()).isEqualTo(reviewCode);
 			assertThat(refund.getReviewDetail()).isEqualTo("EXCEED_MAX_REFUND_DUE");
-			assertThat(refund.getPendingAnswer()).isNull();
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.PG_REJECTED);
+			assertThat(refund.rejectReason()).isEqualTo("환불 가능한 기간이 초과했습니다.");
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.REJECTED);
+		}
+
+		@DisplayName("결제사가 문구 없이 취소될 수 없다고 답하면 결제사 거절이지만 환불 거절 사유는 비어 있다")
+		@ParameterizedTest(name = "[{index}] message={0}")
+		@NullSource
+		@ValueSource(strings = {"", "  "})
+		void reviewByAnswer_whenNotCancelableWithoutMessage_leavesRejectReasonEmpty(String pgMessage) {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+
+			refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED", pgMessage);
+
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.PG_REJECTED);
+			assertThat(refund.rejectReason()).isNull();
+		}
+
+		@DisplayName("결제사 문구가 255자를 넘으면 255자에서 잘라 남긴다")
+		@Test
+		void reviewByAnswer_whenMessageIsLong_truncatesTo255() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+			String longMessage = "가".repeat(255) + "나머지";
+
+			refund.reviewByAnswer(refund.basis(), RefundReviewCode.CANCEL_NOT_ALLOWED, "NOT_SUPPORTED_REFUND",
+				longMessage);
+
+			assertThat(refund.rejectReason()).isEqualTo("가".repeat(255));
+		}
+
+		@DisplayName("금액이 다른 표시 취소의 답이면 완료되지 않음으로 넘기고 결제사 문구가 있어도 환불 거절 사유는 비운다")
+		@Test
+		void reviewByAnswer_whenAmountMismatch_isNotCompletedWithAnswerMismatch() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+
+			assertThat(refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH, null,
+				"무시할 문구")).isTrue();
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.ANSWER_MISMATCH);
+		}
+
+		@DisplayName("결제사 취소 답으로 갈 수 없는 까닭으로 넘기려 하면 부르는 쪽의 결함이라 던진다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundReviewCode.class, names = {"CANCEL_DEADLINE_EXPIRED", "CANCEL_NOT_ALLOWED",
+			"PG_REFUND_REJECTED", "PG_CANCEL_AMOUNT_MISMATCH"}, mode = EnumSource.Mode.EXCLUDE)
+		void reviewByAnswer_whenCodeIsNotFromAnswer_throws(RefundReviewCode reviewCode) {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+
+			assertThatThrownBy(() -> refund.reviewByAnswer(refund.basis(), reviewCode, null, null))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
+		}
+
+		@DisplayName("근거의 운영자 환불 시작 시각이 지금 행과 다르면 답을 반영하지 않는다")
+		@Test
+		void markUnknown_whenRetryStartedAtDiffers_doesNothing() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+			RefundBasis basis = refund.basis();
+			RefundBasis otherRetry = new RefundBasis(basis.status(), basis.attemptSeq(), basis.reconcileCount(),
+				basis.lastRequestedAt(), OPENED_AT.plusSeconds(2));
+
+			assertThat(refund.markUnknown(otherRetry, RefundPendingAnswer.NO_ANSWER)).isFalse();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
 		}
 
 		@DisplayName("같은 키로 다시 집은 뒤 늦게 온 앞 집기의 답은 반영하지 않는다")
@@ -359,7 +428,8 @@ class RefundTest {
 				.orElseThrow();
 
 			assertThat(refund.markUnknown(first, RefundPendingAnswer.NO_ANSWER)).isFalse();
-			assertThat(refund.reviewByAnswer(first, RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED")).isFalse();
+			assertThat(refund.reviewByAnswer(first, RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED", null))
+				.isFalse();
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.IN_PROGRESS);
 			assertThat(refund.markUnknown(second, RefundPendingAnswer.NO_ANSWER)).isTrue();
 		}
@@ -374,7 +444,7 @@ class RefundTest {
 			RefundBasis second = refund.claimForSend(refund.basis(), RefundSendKey.NEW, OPENED_AT.plusSeconds(30), POLICY)
 				.orElseThrow();
 
-			RefundBasis lateFirst = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, OPENED_AT.plusSeconds(1));
+			RefundBasis lateFirst = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, OPENED_AT.plusSeconds(1), null);
 			assertThat(refund.markUnknown(lateFirst, RefundPendingAnswer.NO_ANSWER)).isFalse();
 			assertThat(refund.basis()).isEqualTo(second);
 		}
@@ -387,7 +457,7 @@ class RefundTest {
 			RefundBasis basis = refund.basis();
 
 			assertThat(refund.markUnknown(basis, RefundPendingAnswer.NO_ANSWER)).isFalse();
-			assertThat(refund.reviewByAnswer(basis, RefundReviewCode.CANCEL_NOT_ALLOWED, "X")).isFalse();
+			assertThat(refund.reviewByAnswer(basis, RefundReviewCode.CANCEL_NOT_ALLOWED, "X", null)).isFalse();
 			assertThat(refund.getStatus()).isEqualTo(status);
 		}
 	}
@@ -468,10 +538,11 @@ class RefundTest {
 			assertThat(refund.basis()).isEqualTo(basis);
 		}
 
-		@DisplayName("조회 결과로 사람이 처리로 넘기면 결제사 코드는 남기지 않는다")
-		@Test
-		void reviewByLookup_whenBasisMatches_leavesDetailEmpty() {
-			Refund refund = unknownRefund(RefundPendingAnswer.CLAIMED_CANCELED);
+		@DisplayName("조회 결과로 넘기면 완료되지 않음이고 결제사 코드와 환불 거절 사유는 비우며 마지막 답의 뜻은 그대로다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundPendingAnswer.class, names = {"CLAIMED_CANCELED", "REJECTED"})
+		void reviewByLookup_whenBasisMatches_keepsPendingAnswer(RefundPendingAnswer pendingAnswer) {
+			Refund refund = unknownRefund(pendingAnswer);
 			RefundBasis basis = refund.claimForReconcile(refund.basis(), OPENED_AT.plusMinutes(1), POLICY).orElseThrow();
 
 			assertThat(refund.reviewByLookup(basis, RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED)).isTrue();
@@ -479,7 +550,22 @@ class RefundTest {
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
 			assertThat(refund.getReviewDetail()).isNull();
-			assertThat(refund.getPendingAnswer()).isNull();
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
+			assertThat(refund.getPendingAnswer()).isEqualTo(pendingAnswer);
+		}
+
+		@DisplayName("조회에 금액이 다른 표시 취소가 있어 넘기면 완료되지 않음이다")
+		@Test
+		void reviewByLookup_whenAmountMismatch_isNotCompleted() {
+			Refund refund = unknownRefund(RefundPendingAnswer.NO_ANSWER);
+			RefundBasis basis = refund.claimForReconcile(refund.basis(), OPENED_AT.plusMinutes(1), POLICY).orElseThrow();
+
+			refund.reviewByLookup(basis, RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH);
+
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
 		}
 
 		@DisplayName("조회한 뒤 다른 대사가 다시 집었으면 앞 조회의 결과로 바꾸지 않는다")
@@ -514,7 +600,25 @@ class RefundTest {
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
 			assertThat(refund.getReviewDetail()).isNull();
-			assertThat(refund.getPendingAnswer()).isNull();
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
+		}
+
+		@DisplayName("1시간 넘기기는 답을 기다리던 환불이면 답을 받지 못한 것으로 남기고, 그 밖에는 마지막 답의 뜻을 그대로 둔다")
+		@Test
+		void handOver_whenHandedOver_leavesPendingAnswerPerStatus() {
+			LocalDateTime boundary = OPENED_AT.plusHours(1);
+			Refund ready = openedRefund();
+			Refund inProgress = inProgressRefund(OPENED_AT.plusSeconds(1));
+			Refund unknown = unknownRefund(RefundPendingAnswer.REJECTED);
+
+			ready.handOver(ready.basis(), boundary, POLICY);
+			inProgress.handOver(inProgress.basis(), boundary, POLICY);
+			unknown.handOver(unknown.basis(), boundary, POLICY);
+
+			assertThat(ready.getPendingAnswer()).isNull();
+			assertThat(inProgress.getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
+			assertThat(unknown.getPendingAnswer()).isEqualTo(RefundPendingAnswer.REJECTED);
 		}
 
 		@DisplayName("고를 때 본 값과 지금 행이 다르면 넘기지 않는다")
@@ -626,6 +730,36 @@ class RefundTest {
 	}
 
 	@Nested
+	@DisplayName("운영자 환불 대상인 이유와 환불 거절 사유")
+	class ReviewReason {
+
+		@DisplayName("운영자 환불 대상이 아닌 환불은 이유와 환불 거절 사유가 없다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundStatus.class, names = "MANUAL_REVIEW", mode = EnumSource.Mode.EXCLUDE)
+		void reviewReason_whenNotManualReview_isNull(RefundStatus status) {
+			Refund refund = refundIn(status);
+
+			assertThat(refund.reviewReason()).isNull();
+			assertThat(refund.rejectReason()).isNull();
+		}
+
+		@DisplayName("결제사 거절로 넘어간 환불이 결제사 취소로 완료되면 이유와 환불 거절 사유가 없고 까닭은 남는다")
+		@Test
+		void reviewReason_whenConfirmedFromManualReview_isNull() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+			refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED",
+				"환불이 거절됐습니다.");
+
+			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW);
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.reviewReason()).isNull();
+			assertThat(refund.rejectReason()).isNull();
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_REFUND_REJECTED);
+		}
+	}
+
+	@Nested
 	@DisplayName("결제사 취소로 완료")
 	class ConfirmPgCancel {
 
@@ -682,7 +816,7 @@ class RefundTest {
 			assertThat(refund.handOver(basis, OPENED_AT.plusHours(2), POLICY)).isFalse();
 			assertThat(refund.markUnknown(basis, RefundPendingAnswer.NO_ANSWER)).isFalse();
 			assertThat(refund.holdAnswerMismatch(basis)).isFalse();
-			assertThat(refund.reviewByAnswer(basis, RefundReviewCode.PG_REFUND_REJECTED, "X")).isFalse();
+			assertThat(refund.reviewByAnswer(basis, RefundReviewCode.PG_REFUND_REJECTED, "X", null)).isFalse();
 			assertThat(refund.reviewByLookup(basis, RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED)).isFalse();
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
 			assertThat(refund.getPgTransactionId()).isEqualTo("tx-1");

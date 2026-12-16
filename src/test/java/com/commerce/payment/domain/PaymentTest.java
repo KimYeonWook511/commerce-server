@@ -1054,7 +1054,7 @@ class PaymentTest {
 		@Test
 		void confirmRefundByPg_whenBasisIsStaleOrStatusUnexpected_changesNothing() {
 			sentRefund();
-			RefundBasis stale = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, NOW);
+			RefundBasis stale = new RefundBasis(RefundStatus.IN_PROGRESS, 0, 0, NOW, null);
 
 			assertThat(payment.confirmRefundByPg(refund, List.of(cancelOf(refund, "tx-1")), stale,
 				RefundStatus.IN_PROGRESS).outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);

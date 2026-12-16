@@ -528,18 +528,28 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	/** 결제사가 받아 답한 취소 */
 	public static PgCancelResult cancelAnswered(PgCancelAnswer answer) {
-		return new PgCancelResult(answer, null, false, false, record());
+		return new PgCancelResult(answer, null, null, false, false, record());
 	}
 
-	/** 결제사가 오류 코드로 답한 취소 */
+	/** 결제사가 문구 없이 오류 코드로 답한 취소 */
 	public static PgCancelResult cancelError(String pgCode, PgCancelAnswer answer, boolean authFailure) {
-		return new PgCancelResult(answer, pgCode, authFailure, false,
+		return cancelError(pgCode, null, answer, authFailure);
+	}
+
+	/** 결제사가 오류 코드와 문구로 답한 취소 */
+	public static PgCancelResult cancelError(
+		String pgCode,
+		String pgMessage,
+		PgCancelAnswer answer,
+		boolean authFailure
+	) {
+		return new PgCancelResult(answer, pgCode, pgMessage, authFailure, false,
 			new PgCallRecord(PgErrorType.HTTP, pgCode, 400, "{}"));
 	}
 
 	/** 읽기 시간이 초과돼 답을 받지 못한 취소 */
 	public static PgCancelResult cancelNoAnswer() {
-		return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, false, true,
+		return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, null, false, true,
 			new PgCallRecord(PgErrorType.TIMEOUT, null, null, "READ_TIMEOUT"));
 	}
 
