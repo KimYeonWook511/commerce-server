@@ -26,7 +26,7 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 		WHERE (r.status = 'SUCCEEDED'
 		    AND r.pgTransactionId IS NOT NULL
 		    AND r.completionNotifyAt IS NULL
-		    AND (r.reviewCode IS NOT NULL OR r.pgDuplicateCancel = true))
+		    AND r.pgDuplicateCancel = true)
 		  OR (r.status = 'MANUAL_REVIEW'
 		    AND (r.lastNotifyAt IS NULL OR r.lastNotifyAt < :notifiedBefore))
 		ORDER BY

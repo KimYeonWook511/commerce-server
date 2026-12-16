@@ -2,8 +2,6 @@ package com.commerce.payment.application.port;
 
 import java.time.LocalDateTime;
 
-import com.commerce.payment.domain.RefundReviewCode;
-
 /**
  * 자동으로는 풀리지 않는 일을 사람에게 알린다.
  *
@@ -33,18 +31,6 @@ public interface NotificationPort {
 	 */
 	void notifyPgAuthFailure(String pgCode, LocalDateTime firstFailedAt);
 
-	/**
-	 * 결제사 취소로 완료된 환불 중 운영자가 돌려받을 몫이 있을 수 있는 것을 알린다. 사람이 처리를 거쳤으면 운영자가
-	 * 이미 직접 돌려줬을 수 있고, 결제사에서 두 번 취소됐으면 한 번 몫이 더 나갔다. 해당하는 안내를 모두 싣는다.
-	 *
-	 * @param reviewCode      사람이 처리로 간 까닭. 거치지 않았으면 비어 있다
-	 * @param duplicateCancel 결제사에서 두 번 취소됐나
-	 */
-	void notifyRefundCompleted(
-		Long orderId,
-		String paymentNumber,
-		String refundKey,
-		RefundReviewCode reviewCode,
-		boolean duplicateCancel
-	);
+	/** 결제사에서 두 번 취소된 채 완료된 환불을 알린다. 운영자가 구매자에게서 한 번 몫을 돌려받아야 한다 */
+	void notifyRefundCompleted(Long orderId, String paymentNumber, String refundKey);
 }

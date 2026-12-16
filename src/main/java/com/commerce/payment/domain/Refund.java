@@ -461,15 +461,15 @@ public class Refund extends BaseTimeEntity {
 	}
 
 	/**
-	 * 운영자에게 완료 알림을 보내야 하나. 사람이 처리를 거쳤거나 결제사에서 두 번 취소된 채 결제사 취소로 완료돼,
-	 * 운영자가 직접 돌려준 몫이나 한 번 몫을 돌려받아야 할 수 있는 환불이다. 대상을 고를 때와 보내기 직전에 이
-	 * 판정 하나로 본다.
+	 * 운영자에게 완료 알림을 보내야 하나. 결제사에서 두 번 취소된 채 완료돼 운영자가 한 번 몫을 돌려받아야 하는
+	 * 환불이다. 운영자는 결제사 밖에서 돌려주지 않으므로 운영자 환불 대상을 거쳤다는 것만으로는 고르지 않는다. 대상을
+	 * 고를 때와 보내기 직전에 이 판정 하나로 본다.
 	 */
 	public boolean needsCompletionNotice() {
 		return status == RefundStatus.SUCCEEDED
 			&& pgTransactionId != null
 			&& completionNotifyAt == null
-			&& (reviewCode != null || pgDuplicateCancel);
+			&& pgDuplicateCancel;
 	}
 
 	/**
