@@ -1121,15 +1121,14 @@ class PaymentTest {
 			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
 		}
 
-		@DisplayName("사람이 처리로 넘긴 환불도 넘긴 뒤 조회의 근거로 완료하고 금액을 올린다")
+		@DisplayName("사람이 처리로 넘긴 환불도 넘긴 뒤의 근거로 완료하고 금액을 올린다")
 		@Test
-		void confirmRefundByPg_whenManualReviewWithRecheckBasis_confirms() {
+		void confirmRefundByPg_whenManualReview_confirms() {
 			sentRefund();
 			refund.handOver(basis, NOW.plusHours(1), POLICY);
-			RefundBasis recheck = refund.claimForRecheck(refund.basis(), NOW.plusHours(2)).orElseThrow();
 
 			RefundConfirmation result = payment.confirmRefundByPg(
-				refund, List.of(cancelOf(refund, "tx-1")), recheck, RefundStatus.MANUAL_REVIEW);
+				refund, List.of(cancelOf(refund, "tx-1")), refund.basis(), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(result.isConfirmed()).isTrue();
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);

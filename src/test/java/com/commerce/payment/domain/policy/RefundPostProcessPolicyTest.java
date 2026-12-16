@@ -78,30 +78,6 @@ class RefundPostProcessPolicyTest {
 			assertThat(windows.get(windows.size() - 1).maxReconcileCount()).isEqualTo(Integer.MAX_VALUE);
 		}
 
-		@DisplayName("넘긴 환불은 마지막으로 집은 때에서 10분이 지나야 다시 조회한다")
-		@Test
-		void isRecheckDue_whenAroundTenMinutesFromLastPick_turnsOnlyAfterBoundary() {
-			LocalDateTime requestedAt = NOW.minusHours(2);
-
-			assertThat(policy.recheckBasedBefore(NOW)).isEqualTo(NOW.minusMinutes(10));
-			assertThat(policy.isRecheckDue(NOW.minusMinutes(10), requestedAt, NOW)).isFalse();
-			assertThat(policy.isRecheckDue(NOW.minusMinutes(10).minus(TICK), requestedAt, NOW)).isTrue();
-		}
-
-		@DisplayName("넘긴 뒤 한 번도 집지 않았으면 마지막으로 보낸 때에서 10분을 잰다")
-		@Test
-		void isRecheckDue_whenNeverPicked_countsFromLastRequest() {
-			assertThat(policy.isRecheckDue(null, NOW.minusMinutes(10), NOW)).isFalse();
-			assertThat(policy.isRecheckDue(null, NOW.minusMinutes(10).minus(TICK), NOW)).isTrue();
-		}
-
-		@DisplayName("결제사에 보낸 적 없는 넘긴 환불은 결제사 취소가 생길 수 없어 조회하지 않는다")
-		@Test
-		void isRecheckDue_whenNeverSent_isFalse() {
-			assertThat(policy.isRecheckDue(null, null, NOW)).isFalse();
-			assertThat(policy.isRecheckDue(NOW.minusDays(1), null, NOW)).isFalse();
-		}
-
 		@DisplayName("인증 실패는 처음엔 바로 알리고, 이어지면 1시간이 지나야 다시 알린다")
 		@Test
 		void shouldAlertAuthFailure_whenAroundOneHour_realertsOnlyAfterBoundary() {

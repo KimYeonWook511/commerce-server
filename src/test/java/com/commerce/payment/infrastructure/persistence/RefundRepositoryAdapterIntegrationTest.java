@@ -255,30 +255,6 @@ class RefundRepositoryAdapterIntegrationTest {
 		assertThat(before).doesNotContain(ready.getId());
 	}
 
-	@DisplayName("넘긴 뒤 조회는 보낸 적 있는 사람이 처리하는 환불을 마지막으로 집은 때, 없으면 마지막으로 보낸 때로 고른다")
-	@Test
-	void findRecheckTargets_selectsSentManualReviewByBaseTime() {
-		LocalDateTime base = LocalDateTime.of(2026, 12, 1, 10, 0);
-		Refund sentOnly = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r1"),
-			RefundStatus.MANUAL_REVIEW, RefundReviewCode.UNSETTLED_TOO_LONG, null, false);
-		ReflectionTestUtils.setField(sentOnly, "lastRequestedAt", base);
-		refundRepository.save(sentOnly);
-		Refund rechecked = withState(openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r2"),
-			RefundStatus.MANUAL_REVIEW, RefundReviewCode.UNSETTLED_TOO_LONG, null, false);
-		ReflectionTestUtils.setField(rechecked, "lastRequestedAt", base.minusHours(1));
-		ReflectionTestUtils.setField(rechecked, "lastReconcileAt", base);
-		refundRepository.save(rechecked);
-		Refund neverSent = refundRepository.save(withState(
-			openedRefund(++nextPaymentId, RefundRequester.MEMBER, "IDEM-r3"), RefundStatus.MANUAL_REVIEW,
-			RefundReviewCode.UNSETTLED_TOO_LONG, null, false));
-
-		List<Long> atBase = targetIds(refundRepository.findRecheckTargets(base));
-		List<Long> afterBase = targetIds(refundRepository.findRecheckTargets(base.plusNanos(1_000)));
-
-		assertThat(atBase).doesNotContain(sentOnly.getId(), rechecked.getId());
-		assertThat(afterBase).contains(sentOnly.getId(), rechecked.getId()).doesNotContain(neverSent.getId());
-	}
-
 	/** 상태를 바꾸는 전이가 근거 값을 요구해 원하는 상태를 직접 담는다 */
 	private static Refund withState(
 		Refund refund,

@@ -157,7 +157,7 @@ class NotifyRefundUseCaseIntegrationTest {
 		then(notificationPort).should(times(2)).notifyManualReviewRequired(anyLong(), anyString(), anyString());
 	}
 
-	@DisplayName("고른 뒤 보내기 전에 넘긴 뒤 조회가 완료로 바꾼 환불에는 사람이 처리 알림을 보내지 않고, 다음 차례에 완료 알림을 보낸다")
+	@DisplayName("고른 뒤 보내기 전에 다른 흐름이 완료로 바꾼 환불에는 사람이 처리 알림을 보내지 않고, 다음 차례에 완료 알림을 보낸다")
 	@Test
 	void notifyStalled_whenCompletedAfterSelection_skipsManualReviewNotice() {
 		Payment payment = savePayment();

@@ -235,49 +235,15 @@ class RefundRecheckPolicyTest {
 		}
 	}
 
-	@Nested
-	@DisplayName("사람이 처리로 넘긴 환불의 조회")
-	class OnLookupForManualReview {
-
-		private RefundRecheckDecision decide(PgRefundLookup lookup) {
-			return RefundRecheckPolicy.decideOnLookup(RefundStatus.MANUAL_REVIEW, null, AMOUNT, lookup, false);
-		}
-
-		@DisplayName("이 환불의 결제사 취소가 있으면 완료한다")
-		@Test
-		void decideOnLookup_whenFound_succeeds() {
-			RefundRecheckDecision decision = decide(PgRefundLookup.found(CANCELS, 0L));
-
-			assertThat(decision.action()).isEqualTo(Action.SUCCEED);
-			assertThat(decision.cancels()).isEqualTo(CANCELS);
-		}
-
-		@DisplayName("금액이 다르거나, 표시가 붙은 취소가 없거나 끝나지 않았거나, 답을 못 받으면 새 취소 없이 그대로 둔다")
-		@Test
-		void decideOnLookup_whenAnythingElse_leavesWithoutSending() {
-			assertThat(decide(PgRefundLookup.amountMismatch(0L)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.notDone(0L)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.none(0)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.unanswered()).action()).isEqualTo(Action.LEAVE);
-		}
-
-		@DisplayName("처리하지 않았다는 답을 보류한 채 넘어갔어도 새 키로 보내지 않는다")
-		@Test
-		void decideOnLookup_whenRejectedBeforeHandOver_neverResends() {
-			RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(
-				RefundStatus.MANUAL_REVIEW, RefundPendingAnswer.REJECTED, AMOUNT, PgRefundLookup.none(AMOUNT), false);
-
-			assertThat(decision.action()).isEqualTo(Action.LEAVE);
-		}
-	}
-
-	@DisplayName("조회 판정은 결과를 모르는 환불과 넘긴 환불 밖의 상태는 그대로 둔다")
+	@DisplayName("조회 판정은 결과를 모르는 환불 밖의 상태를 그대로 둔다. 운영자 환불 대상으로 넘긴 환불도 완료하지도 다시 보내지도 않는다")
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = RefundStatus.class, names = {"READY", "IN_PROGRESS", "SUCCEEDED"})
+	@EnumSource(value = RefundStatus.class, names = "UNKNOWN", mode = EnumSource.Mode.EXCLUDE)
 	void decideOnLookup_whenOtherStatus_leaves(RefundStatus status) {
-		RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(
-			status, RefundPendingAnswer.NO_ANSWER, AMOUNT, PgRefundLookup.found(CANCELS, 0L), false);
-
-		assertThat(decision.action()).isEqualTo(Action.LEAVE);
+		assertThat(RefundRecheckPolicy.decideOnLookup(
+			status, RefundPendingAnswer.NO_ANSWER, AMOUNT, PgRefundLookup.found(CANCELS, 0L), false).action())
+			.isEqualTo(Action.LEAVE);
+		assertThat(RefundRecheckPolicy.decideOnLookup(
+			status, RefundPendingAnswer.REJECTED, AMOUNT, PgRefundLookup.none(AMOUNT), false).action())
+			.isEqualTo(Action.LEAVE);
 	}
 }

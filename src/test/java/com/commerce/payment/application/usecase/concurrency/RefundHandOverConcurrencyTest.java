@@ -12,7 +12,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -39,7 +38,6 @@ import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgRefundLookupResult;
 import com.commerce.payment.application.usecase.DispatchRefundUseCase;
 import com.commerce.payment.application.usecase.HandOverOverdueRefundUseCase;
-import com.commerce.payment.application.usecase.RecheckReviewedRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcileRefundUseCase;
 import com.commerce.payment.application.usecase.SendRefundUseCase;
 import com.commerce.payment.domain.Payment;
@@ -56,7 +54,7 @@ import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 1시간 넘기기와 넘긴 뒤 조회가 다른 흐름과 겹쳐도 결제사 호출이 늘지 않고 옛 근거로 상태를 바꾸지 않는지 실제 DB 위에서
+ * 1시간 넘기기가 다른 흐름과 겹쳐도 결제사 호출이 늘지 않고 옛 근거로 상태를 바꾸지 않는지 실제 DB 위에서
  * 본다. 테스트용 결제사가 앞 호출을 붙잡아 두 흐름이 실제로 겹친 상태를 만든다.
  *
  * <p>시계는 실제 시각에 테스트가 옮긴 만큼을 더한다.
@@ -89,9 +87,6 @@ class RefundHandOverConcurrencyTest {
 
 	@Autowired
 	private HandOverOverdueRefundUseCase handOverOverdueRefundUseCase;
-
-	@Autowired
-	private RecheckReviewedRefundUseCase recheckReviewedRefundUseCase;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;
@@ -171,9 +166,9 @@ class RefundHandOverConcurrencyTest {
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 	}
 
-	@DisplayName("55분 직전에 보낸 취소의 답이 넘기기 뒤에 오면 반영하지 않고, 그 취소가 성립했으면 넘긴 뒤 조회가 찾아 완료한다")
+	@DisplayName("55분 직전에 보낸 취소의 답이 넘기기 뒤에 오면 반영하지 않고, 그 뒤 배치는 그 환불을 집지 않고 결제사를 부르지 않는다")
 	@Test
-	void lateCancelAnswer_afterHandOver_isIgnoredThenFoundByRecheck() throws Exception {
+	void lateCancelAnswer_afterHandOver_isIgnoredAndBatchesLeaveIt() throws Exception {
 		Fixture fixture = readyRefund();
 		moveClockTo(Duration.ofMinutes(54).plusSeconds(50));
 		pg.holdCancel();
@@ -185,49 +180,22 @@ class RefundHandOverConcurrencyTest {
 		pg.releaseCancel();
 		dispatch.get(WAIT_SECONDS, TimeUnit.SECONDS);
 
-		assertThat(reload(fixture).getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		Refund handedOver = reload(fixture);
+		assertThat(handedOver.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 		assertThat(pg.pgCancels(fixture.pgPaymentKey())).hasSize(1);
 
-		moveClockTo(Duration.ofMinutes(65));
-		recheckReviewedRefundUseCase.recheck();
+		moveClockTo(Duration.ofMinutes(75));
+		dispatchRefundUseCase.dispatch();
+		reconcileRefundUseCase.reconcile();
+		handOverOverdueRefundUseCase.handOver();
 
 		Refund refund = reload(fixture);
-		assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
-		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
+		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		assertThat(refund.getVersion()).isEqualTo(handedOver.getVersion());
 		assertThat(paymentPersistence.findById(fixture.paymentId()).orElseThrow().getRefundSucceededAmount())
-			.isEqualTo(REFUND_AMOUNT);
+			.isZero();
+		assertThat(pg.refundLookupCalls()).isZero();
 		assertThat(pg.cancelCalls()).isEqualTo(1);
-	}
-
-	@DisplayName("두 서버의 넘긴 뒤 조회가 같은 환불을 동시에 다뤄도 조회는 한 번이고 돌려준 금액은 한 번만 오른다")
-	@Test
-	void twoRechecks_atOnce_lookUpOnceAndConfirmOnce() throws Exception {
-		Fixture fixture = readyRefund();
-		pg.answerCancel(CancelReply.processThenLoseAnswer());
-		sendRefundUseCase.sendNow(fixture.refundId(), reload(fixture).basis());
-		moveClockTo(PAST_HAND_OVER);
-		handOverOverdueRefundUseCase.handOver();
-		assertThat(reload(fixture).getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-		moveClockTo(PAST_HAND_OVER.plusMinutes(10));
-		CyclicBarrier start = new CyclicBarrier(2);
-
-		Future<?> first = executor.submit(() -> {
-			start.await();
-			recheckReviewedRefundUseCase.recheck();
-			return null;
-		});
-		Future<?> second = executor.submit(() -> {
-			start.await();
-			recheckReviewedRefundUseCase.recheck();
-			return null;
-		});
-		first.get(WAIT_SECONDS, TimeUnit.SECONDS);
-		second.get(WAIT_SECONDS, TimeUnit.SECONDS);
-
-		assertThat(pg.refundLookupCalls()).isEqualTo(1);
-		assertThat(reload(fixture).getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
-		assertThat(paymentPersistence.findById(fixture.paymentId()).orElseThrow().getRefundSucceededAmount())
-			.isEqualTo(REFUND_AMOUNT);
 	}
 
 	// ── 헬퍼 ──

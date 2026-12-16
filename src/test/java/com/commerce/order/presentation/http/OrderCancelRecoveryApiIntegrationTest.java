@@ -60,7 +60,6 @@ import com.commerce.payment.application.support.PgAuthFailureAlert;
 import com.commerce.payment.application.usecase.DispatchRefundUseCase;
 import com.commerce.payment.application.usecase.HandOverOverdueRefundUseCase;
 import com.commerce.payment.application.usecase.NotifyRefundUseCase;
-import com.commerce.payment.application.usecase.RecheckReviewedRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcileRefundUseCase;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
@@ -131,9 +130,6 @@ class OrderCancelRecoveryApiIntegrationTest {
 
 	@Autowired
 	private HandOverOverdueRefundUseCase handOverOverdueRefundUseCase;
-
-	@Autowired
-	private RecheckReviewedRefundUseCase recheckReviewedRefundUseCase;
 
 	@Autowired
 	private NotifyRefundUseCase notifyRefundUseCase;
@@ -410,29 +406,33 @@ class OrderCancelRecoveryApiIntegrationTest {
 			argThat(reason -> reason.contains(refund.getRefundKey()) && reason.contains("상점관리자")));
 	}
 
-	@DisplayName("결제사가 처리한 뒤 응답이 끊기고 조회도 실패해 1시간에 사람이 처리로 넘어가도, 조회가 살아나면 넘긴 뒤 조회가 완료로 바꾸고 같은 취소 멱등 키의 취소가 완료를 돌려준다")
+	@DisplayName("결제사가 처리한 뒤 응답이 끊기고 조회도 실패해 1시간에 운영자 환불 대상으로 넘어가면, 조회가 살아나도 배치는 그 환불을 집지 않고 결제사를 부르지 않는다")
 	@Test
-	void cancel_whenPgProcessedButSilentUntilHandOver_completesByRecheck() throws Exception {
+	void cancel_whenPgProcessedButSilentUntilHandOver_batchesNeitherPickNorCallPg() throws Exception {
 		BaseOrder base = baseOrder();
 		pg.answerCancel(CancelReply.processThenLoseAnswer());
 		pg.answerRefundLookup(new PgRefundLookupResult(PgRefundLookup.unanswered(), null, false, true));
 
-		assertThat(accepted(base, "recheck", null).get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(accepted(base, "handed-over", null).get("refundStatus").asText()).isEqualTo("PENDING");
 		roundsFor(Duration.ofMinutes(61));
-		assertThat(singleRefund().getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-		assertThat(accepted(base, "recheck", null).get("refundStatus").asText()).isEqualTo("PENDING");
+		Refund handedOver = singleRefund();
+		assertThat(handedOver.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		int lookupCalls = pg.refundLookupCalls();
+		int cancelCalls = pg.cancelCalls();
 
 		pg.answerRefundLookup((PgRefundLookupResult)null);
-		roundsFor(Duration.ofMinutes(11));
+		roundsFor(Duration.ofMinutes(61));
 
-		assertThat(accepted(base, "recheck", null).get("refundStatus").asText()).isEqualTo("SUCCEEDED");
-		assertThat(pg.cancelCalls()).isEqualTo(1);
+		assertThat(accepted(base, "handed-over", null).get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(singleRefund().getVersion()).isEqualTo(handedOver.getVersion());
+		assertThat(pg.refundLookupCalls()).isEqualTo(lookupCalls);
+		assertThat(pg.cancelCalls()).isEqualTo(cancelCalls);
 		assertThat(pgCancels(base)).hasSize(1);
 	}
 
-	@DisplayName("대사를 거치지 않고 열린 지 55분 직전에 발송 배치가 보낸 취소가 응답이 끊긴 채 1시간에 넘어가도, 넘긴 뒤 조회가 완료로 바꾸고 같은 취소 멱등 키의 취소가 완료를 돌려준다")
+	@DisplayName("대사를 거치지 않고 열린 지 55분 직전에 발송 배치가 보낸 취소가 응답이 끊긴 채 1시간에 넘어가면, 그 뒤 배치는 그 환불을 집지 않고 결제사를 부르지 않는다")
 	@Test
-	void cancel_whenDispatchedJustBeforeSendStopAndHandedOver_completesByRecheck() throws Exception {
+	void cancel_whenDispatchedJustBeforeSendStopAndHandedOver_batchesNeitherPickNorCallPg() throws Exception {
 		BaseOrder base = baseOrder();
 		circuit.open();
 		assertThat(accepted(base, "late-dispatch", null).get("refundStatus").asText()).isEqualTo("PENDING");
@@ -443,27 +443,27 @@ class OrderCancelRecoveryApiIntegrationTest {
 		assertThat(singleRefund().getStatus()).isEqualTo(RefundStatus.UNKNOWN);
 		clockOffset.set(Duration.ofHours(1).plusSeconds(1));
 		handOverOverdueRefundUseCase.handOver();
-		assertThat(singleRefund().getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-		assertThat(singleRefund().getReconcileCount()).isZero();
+		Refund handedOver = singleRefund();
+		assertThat(handedOver.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 
-		clockOffset.set(Duration.ofMinutes(65));
-		recheckReviewedRefundUseCase.recheck();
+		roundsFor(Duration.ofMinutes(30));
 
-		assertThat(accepted(base, "late-dispatch", null).get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(accepted(base, "late-dispatch", null).get("refundStatus").asText()).isEqualTo("PENDING");
+		assertThat(singleRefund().getVersion()).isEqualTo(handedOver.getVersion());
+		assertThat(pg.refundLookupCalls()).isZero();
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 		assertThat(pgCancels(base)).hasSize(1);
 	}
 
 	// ── 헬퍼 ──
 
-	/** 차례 간격만큼 시계를 옮기고 네 환불 배치를 한 차례씩 부른다 */
+	/** 차례 간격만큼 시계를 옮기고 세 환불 배치를 한 차례씩 부른다 */
 	private void rounds(int count) {
 		for (int i = 0; i < count; i++) {
 			clockOffset.updateAndGet(offset -> offset.plus(ROUND_DELAY).plusSeconds(1));
 			dispatchRefundUseCase.dispatch();
 			reconcileRefundUseCase.reconcile();
 			handOverOverdueRefundUseCase.handOver();
-			recheckReviewedRefundUseCase.recheck();
 		}
 	}
 

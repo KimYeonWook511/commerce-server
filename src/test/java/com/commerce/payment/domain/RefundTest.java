@@ -646,44 +646,6 @@ class RefundTest {
 	}
 
 	@Nested
-	@DisplayName("넘긴 뒤 조회")
-	class Recheck {
-
-		@DisplayName("보낸 적 있는 넘긴 환불을 집으면 대사 횟수와 집은 시각이 바뀐다")
-		@Test
-		void claimForRecheck_whenSentBefore_raisesCount() {
-			Refund refund = manualReviewRefund();
-			LocalDateTime now = OPENED_AT.plusHours(2).withNano(1);
-
-			RefundBasis basis = refund.claimForRecheck(refund.basis(), now).orElseThrow();
-
-			assertThat(refund.getReconcileCount()).isEqualTo(1);
-			assertThat(refund.getLastReconcileAt()).isEqualTo(now.withNano(0));
-			assertThat(basis.status()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-		}
-
-		@DisplayName("한 번도 보내지 않고 넘어간 환불은 결제사 취소가 생길 수 없어 집지 않는다")
-		@Test
-		void claimForRecheck_whenNeverSent_doesNotClaim() {
-			Refund refund = openedRefund();
-			refund.handOver(refund.basis(), OPENED_AT.plusHours(1), POLICY);
-
-			assertThat(refund.claimForRecheck(refund.basis(), OPENED_AT.plusHours(2))).isEmpty();
-			assertThat(refund.getReconcileCount()).isZero();
-		}
-
-		@DisplayName("두 서버의 넘긴 뒤 조회가 같은 값을 보고 집으면 뒤의 것은 물러난다")
-		@Test
-		void claimForRecheck_whenAnotherPickedFirst_doesNotClaim() {
-			Refund refund = manualReviewRefund();
-			RefundBasis observed = refund.basis();
-			refund.claimForRecheck(observed, OPENED_AT.plusHours(2)).orElseThrow();
-
-			assertThat(refund.claimForRecheck(observed, OPENED_AT.plusHours(2))).isEmpty();
-		}
-	}
-
-	@Nested
 	@DisplayName("완료 알림")
 	class CompletionNotice {
 
@@ -691,8 +653,7 @@ class RefundTest {
 		@Test
 		void needsCompletionNotice_whenReviewedThenConfirmed_isTrueUntilRecorded() {
 			Refund refund = manualReviewRefund();
-			RefundBasis basis = refund.claimForRecheck(refund.basis(), OPENED_AT.plusHours(2)).orElseThrow();
-			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), basis, RefundStatus.MANUAL_REVIEW);
+			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(refund.needsCompletionNotice()).isTrue();
 
@@ -794,10 +755,9 @@ class RefundTest {
 		@Test
 		void confirmPgCancel_whenFromManualReview_keepsReviewCode() {
 			Refund refund = manualReviewRefund();
-			RefundBasis basis = refund.claimForRecheck(refund.basis(), OPENED_AT.plusHours(2)).orElseThrow();
 
-			assertThat(refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), basis, RefundStatus.MANUAL_REVIEW))
-				.isTrue();
+			assertThat(refund.confirmPgCancel(
+				List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW)).isTrue();
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_REFUND_REJECTED);
 			assertThat(refund.isPgDuplicateCancel()).isFalse();
 		}
@@ -812,7 +772,6 @@ class RefundTest {
 				.isFalse();
 			assertThat(refund.claimForSend(basis, RefundSendKey.SAME, OPENED_AT.plusSeconds(5), POLICY)).isEmpty();
 			assertThat(refund.claimForReconcile(basis, OPENED_AT.plusMinutes(5), POLICY)).isEmpty();
-			assertThat(refund.claimForRecheck(basis, OPENED_AT.plusMinutes(5))).isEmpty();
 			assertThat(refund.handOver(basis, OPENED_AT.plusHours(2), POLICY)).isFalse();
 			assertThat(refund.markUnknown(basis, RefundPendingAnswer.NO_ANSWER)).isFalse();
 			assertThat(refund.holdAnswerMismatch(basis)).isFalse();
