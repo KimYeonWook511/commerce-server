@@ -152,7 +152,8 @@ public class SendRefundUseCase {
 	private void reflect(Long refundId, RefundBasis basis, PgCancelResult result) {
 		try {
 			contentionRetry.run("환불 답 반영",
-				() -> refundService.applyCancelAnswer(refundId, basis, result.answer(), result.pgCode()),
+				() -> refundService.applyCancelAnswer(
+					refundId, basis, result.answer(), result.pgCode(), result.pgMessage()),
 				SendRefundUseCase::isLoss, lastLoss -> lastLoss);
 		} catch (RuntimeException ex) {
 			if (isLoss(ex)) {

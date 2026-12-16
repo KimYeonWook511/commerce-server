@@ -67,8 +67,8 @@ class TossCancelClassifier {
 
 	PgCancelResult cancel(TossExchange exchange, String refundKey, long refundAmount) {
 		if (!exchange.responded()) {
-			return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, false, true,
-				TossCallRecords.notResponded(exchange));
+			return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, null, false,
+				true, TossCallRecords.notResponded(exchange));
 		}
 
 		JsonNode body = records.readObject(exchange.body());
@@ -79,11 +79,12 @@ class TossCancelClassifier {
 			PgCancelAnswer answer = body == null
 				? PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER)
 				: answerOf(Cancels.of(body, refundKey, refundAmount));
-			return new PgCancelResult(answer, null, false, gatewayFault, callRecord);
+			return new PgCancelResult(answer, null, null, false, gatewayFault, callRecord);
 		}
 
 		String code = body == null ? null : text(body, "code");
-		return new PgCancelResult(errorAnswer(code), code, isAuthFailure(code), gatewayFault, callRecord);
+		String message = body == null ? null : text(body, "message");
+		return new PgCancelResult(errorAnswer(code), code, message, isAuthFailure(code), gatewayFault, callRecord);
 	}
 
 	PgRefundLookupResult findRefundCancel(TossExchange exchange, String refundKey, long refundAmount) {

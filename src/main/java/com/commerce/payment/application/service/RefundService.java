@@ -71,16 +71,23 @@ public class RefundService {
 	 * 같을 때만 바꾼다.
 	 *
 	 * @param basis  그 취소를 보내기 전에 집기가 남긴 근거 값
-	 * @param pgCode 결제사 코드. 사람이 처리로 넘길 때 기록하며 분기에 쓰지 않는다
+	 * @param pgCode    결제사 코드. 운영자 환불 대상으로 넘길 때 기록하며 분기에 쓰지 않는다
+	 * @param pgMessage 결제사 오류 응답의 문구. 넘길 때 환불이 환불 거절 사유로 남길지 정한다
 	 * @return 바꿨으면 true
 	 */
 	@Transactional
-	public boolean applyCancelAnswer(Long id, RefundBasis basis, PgCancelAnswer answer, String pgCode) {
+	public boolean applyCancelAnswer(
+		Long id,
+		RefundBasis basis,
+		PgCancelAnswer answer,
+		String pgCode,
+		String pgMessage
+	) {
 		Refund refund = load(id);
 		RefundRecheckDecision decision = RefundRecheckPolicy.decideOnAnswer(refund.getStatus(), answer);
 		boolean changed = switch (decision.action()) {
 			case SUCCEED -> confirm(refund, decision.cancels(), basis, RefundStatus.IN_PROGRESS);
-			case MANUAL_REVIEW -> refund.reviewByAnswer(basis, decision.reviewCode(), pgCode);
+			case MANUAL_REVIEW -> refund.reviewByAnswer(basis, decision.reviewCode(), pgCode, pgMessage);
 			case HOLD -> refund.markUnknown(basis, decision.pendingAnswer());
 			case LEAVE, RESEND_SAME_KEY, RESEND_NEW_KEY -> false;
 		};
