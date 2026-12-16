@@ -2,8 +2,6 @@ package com.commerce.payment.application.usecase;
 
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -95,11 +93,29 @@ class NotifyRefundUseCaseIntegrationTest {
 		persistenceCleanup.deleteAllInBatch(refundPersistence, paymentPersistence);
 	}
 
-	// ── 사람이 처리 알림 ─────────────────────────────────────────
+	// ── 운영자 환불 대상 알림 ─────────────────────────────────────
 
-	@DisplayName("사람이 처리로 넘어간 환불을 다음 차례에 주문·결제 번호·환불 키·까닭과 상점관리자 확인 안내로 알리고 알린 시각을 남긴다")
+	@DisplayName("결제사가 거절해 운영자 환불 대상이 된 환불을 다음 차례에 운영자 환불 안내·환불 번호·이유·환불 거절 사유로 알리고 알린 시각을 남긴다")
 	@Test
-	void notifyStalled_whenManualReview_notifiesWithGuidanceAndStampsTime() {
+	void notifyStalled_whenRejectedByPg_notifiesRetryGuidanceWithReasonAndRejectReason() {
+		Payment payment = savePayment();
+		Refund refund = manualReview(payment, RefundReviewCode.CANCEL_DEADLINE_EXPIRED, "환불 가능한 기간이 초과했습니다.");
+
+		notifyRefundUseCase.notifyStalled();
+
+		ArgumentCaptor<String> reason = ArgumentCaptor.forClass(String.class);
+		then(notificationPort).should()
+			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentNumber()), reason.capture());
+		assertThat(reason.getValue())
+			.contains("관리자 화면", "운영자 환불", "환불 번호: " + refund.getId(), "이유: PG_REJECTED",
+				"환불 거절 사유: 환불 가능한 기간이 초과했습니다.")
+			.doesNotContain("돌려줘야", "직접", "상점관리자");
+		assertThat(reload(refund).getLastNotifyAt()).isNotNull();
+	}
+
+	@DisplayName("결제사 거절 없이 운영자 환불 대상이 된 환불의 알림은 이유가 완료되지 않음이고 환불 거절 사유는 없다")
+	@Test
+	void notifyStalled_whenNotCompleted_notifiesWithoutRejectReason() {
 		Payment payment = savePayment();
 		Refund refund = manualReview(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
 
@@ -109,8 +125,8 @@ class NotifyRefundUseCaseIntegrationTest {
 		then(notificationPort).should()
 			.notifyManualReviewRequired(eq(payment.getOrderId()), eq(payment.getPaymentNumber()), reason.capture());
 		assertThat(reason.getValue())
-			.contains(refund.getRefundKey(), RefundReviewCode.UNSETTLED_TOO_LONG.name(), "상점관리자", "취소 내역");
-		assertThat(reload(refund).getLastNotifyAt()).isNotNull();
+			.contains("운영자 환불", "환불 번호: " + refund.getId(), "이유: NOT_COMPLETED", "환불 거절 사유: 없음")
+			.doesNotContain("돌려줘야", "상점관리자");
 	}
 
 	@DisplayName("끝나지 않은 다른 환불은 열린 지 오래돼도 알리지 않는다")
@@ -128,7 +144,7 @@ class NotifyRefundUseCaseIntegrationTest {
 		then(notificationPort).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("사람이 처리인 동안 간격이 지나기 전에는 다시 알리지 않고, 1시간이 지나면 다시 알린다")
+	@DisplayName("운영자 환불 대상인 동안 간격이 지나기 전에는 다시 알리지 않고, 1시간이 지나면 다시 알린다")
 	@Test
 	void notifyStalled_whileManualReview_notifiesAgainHourly() {
 		Refund refund = manualReview(savePayment(), RefundReviewCode.CANCEL_NOT_ALLOWED);
@@ -157,7 +173,7 @@ class NotifyRefundUseCaseIntegrationTest {
 		then(notificationPort).should(times(2)).notifyManualReviewRequired(anyLong(), anyString(), anyString());
 	}
 
-	@DisplayName("고른 뒤 보내기 전에 다른 흐름이 완료로 바꾼 환불에는 사람이 처리 알림을 보내지 않고, 다음 차례에 완료 알림을 보낸다")
+	@DisplayName("고른 뒤 보내기 전에 다른 흐름이 한 번 취소로 완료한 환불에는 운영자 환불 대상 알림을 보내지 않고, 다음 차례에도 완료 알림을 보내지 않는다")
 	@Test
 	void notifyStalled_whenCompletedAfterSelection_skipsManualReviewNotice() {
 		Payment payment = savePayment();
@@ -173,39 +189,50 @@ class NotifyRefundUseCaseIntegrationTest {
 
 		ArgumentCaptor<String> reasons = ArgumentCaptor.forClass(String.class);
 		then(notificationPort).should(times(1)).notifyManualReviewRequired(anyLong(), anyString(), reasons.capture());
-		assertThat(reasons.getValue()).contains(first.getRefundKey());
+		assertThat(reasons.getValue()).contains("환불 번호: " + first.getId());
 		assertThat(reload(second).getLastNotifyAt()).isNull();
 
 		notifyRefundUseCase.notifyStalled();
 
-		then(notificationPort).should().notifyRefundCompleted(payment.getOrderId(), payment.getPaymentNumber(),
-			second.getRefundKey(), RefundReviewCode.UNSETTLED_TOO_LONG, false);
+		then(notificationPort).should(times(1)).notifyManualReviewRequired(anyLong(), anyString(), anyString());
+		then(notificationPort).should(never()).notifyRefundCompleted(anyLong(), anyString(), anyString());
 	}
 
 	// ── 완료 알림 ─────────────────────────────────────────────
 
-	@DisplayName("사람이 처리를 거쳐 결제사 취소로 완료된 환불은 완료 알림을 보내고, 보낸 뒤에는 다시 보내지 않는다")
+	@DisplayName("결제사에서 두 번 취소된 채 완료된 환불은 완료 알림을 보내고, 보낸 뒤에는 다시 보내지 않는다")
 	@Test
-	void notifyStalled_whenCompletedAfterManualReview_sendsCompletionOnce() {
+	void notifyStalled_whenCompletedWithDuplicateCancel_sendsCompletionOnce() {
 		Payment payment = savePayment();
-		Refund refund = completedByPg(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
+		Refund refund = duplicateCanceled(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
 
 		notifyRefundUseCase.notifyStalled();
 		notifyRefundUseCase.notifyStalled();
 
 		then(notificationPort).should(times(1)).notifyRefundCompleted(payment.getOrderId(),
-			payment.getPaymentNumber(), refund.getRefundKey(), RefundReviewCode.UNSETTLED_TOO_LONG, false);
+			payment.getPaymentNumber(), refund.getRefundKey());
 		then(notificationPort).should(never()).notifyManualReviewRequired(anyLong(), anyString(), anyString());
 		assertThat(reload(refund).getCompletionNotifyAt()).isNotNull();
+	}
+
+	@DisplayName("운영자 환불 대상을 거쳐 한 번 취소로 완료된 환불에는 완료 알림을 보내지 않는다")
+	@Test
+	void notifyStalled_whenCompletedAfterManualReviewWithoutDuplicate_doesNotNotify() {
+		Refund refund = completedByPg(savePayment(), RefundReviewCode.CANCEL_DEADLINE_EXPIRED);
+
+		notifyRefundUseCase.notifyStalled();
+
+		then(notificationPort).shouldHaveNoInteractions();
+		assertThat(reload(refund).getCompletionNotifyAt()).isNull();
 	}
 
 	@DisplayName("완료 알림 전송이 실패하면 남기지 않아 성공할 때까지 차례마다 다시 보낸다")
 	@Test
 	void notifyStalled_whenCompletionSendingFails_retriesUntilSuccess() {
-		Refund refund = completedByPg(savePayment(), RefundReviewCode.UNSETTLED_TOO_LONG);
+		Refund refund = duplicateCanceled(savePayment(), null);
 		willThrow(new IllegalStateException("전송 실패")).willThrow(new IllegalStateException("전송 실패"))
 			.willAnswer(invocation -> null)
-			.given(notificationPort).notifyRefundCompleted(anyLong(), anyString(), anyString(), any(), anyBoolean());
+			.given(notificationPort).notifyRefundCompleted(anyLong(), anyString(), anyString());
 
 		notifyRefundUseCase.notifyStalled();
 		notifyRefundUseCase.notifyStalled();
@@ -213,12 +240,11 @@ class NotifyRefundUseCaseIntegrationTest {
 		notifyRefundUseCase.notifyStalled();
 		notifyRefundUseCase.notifyStalled();
 
-		then(notificationPort).should(times(3))
-			.notifyRefundCompleted(anyLong(), anyString(), anyString(), any(), anyBoolean());
+		then(notificationPort).should(times(3)).notifyRefundCompleted(anyLong(), anyString(), anyString());
 		assertThat(reload(refund).getCompletionNotifyAt()).isNotNull();
 	}
 
-	@DisplayName("한 번 취소로 바로 완료된 환불에는 완료 알림을 보내지 않는다")
+	@DisplayName("운영자 환불 대상을 거치지 않고 한 번 취소로 바로 완료된 환불에는 완료 알림을 보내지 않는다")
 	@Test
 	void notifyStalled_whenCompletedWithoutReviewOrDuplicate_doesNotNotify() {
 		completedByPg(savePayment(), null);
@@ -230,7 +256,7 @@ class NotifyRefundUseCaseIntegrationTest {
 
 	// ── 고르는 순서 ───────────────────────────────────────────
 
-	@DisplayName("다시 알릴 사람이 처리 환불이 한 차례 수만큼 쌓여도, 식별자가 더 큰 알린 적 없는 환불이 그 차례에 나간다")
+	@DisplayName("다시 알릴 운영자 환불 대상이 한 차례 수만큼 쌓여도, 식별자가 더 큰 알린 적 없는 환불이 그 차례에 나간다")
 	@Test
 	void notifyStalled_whenRenoticesFillBatch_stillNotifiesNeverNotifiedFirst() {
 		Payment payment = savePayment();
@@ -243,12 +269,12 @@ class NotifyRefundUseCaseIntegrationTest {
 		then(notificationPort).should(times(BATCH_SIZE)).notifyManualReviewRequired(anyLong(), anyString(), anyString());
 	}
 
-	@DisplayName("완료 알림이 남은 환불은 마지막으로 알린 시각이 다시 알릴 사람이 처리 환불들보다 최근이어도 그 차례에 나간다")
+	@DisplayName("완료 알림이 남은 환불은 마지막으로 알린 시각이 다시 알릴 운영자 환불 대상들보다 최근이어도 그 차례에 나간다")
 	@Test
 	void notifyStalled_whenRenoticesFillBatch_stillSendsCompletionFirst() {
 		Payment payment = savePayment();
 		manualReviews(payment, BATCH_SIZE, LocalDateTime.now().minusHours(3));
-		Refund completed = completedByPg(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
+		Refund completed = duplicateCanceled(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
 		refundPersistence.moveLastNotifyAt(completed.getId(), LocalDateTime.now().minusHours(2));
 
 		notifyRefundUseCase.notifyStalled();
@@ -256,12 +282,12 @@ class NotifyRefundUseCaseIntegrationTest {
 		assertThat(reload(completed).getCompletionNotifyAt()).isNotNull();
 	}
 
-	@DisplayName("완료 알림이 남은 환불은 알린 적 없는 사람이 처리 환불이 한 차례 수만큼 있어도 그 차례에 나간다")
+	@DisplayName("완료 알림이 남은 환불은 알린 적 없는 운영자 환불 대상이 한 차례 수만큼 있어도 그 차례에 나간다")
 	@Test
 	void notifyStalled_whenNeverNotifiedFillBatch_stillSendsCompletionFirst() {
 		Payment payment = savePayment();
 		manualReviews(payment, BATCH_SIZE, null);
-		Refund completed = completedByPg(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
+		Refund completed = duplicateCanceled(payment, RefundReviewCode.UNSETTLED_TOO_LONG);
 		refundPersistence.moveLastNotifyAt(completed.getId(), LocalDateTime.now().minusHours(2));
 
 		notifyRefundUseCase.notifyStalled();
@@ -316,7 +342,13 @@ class NotifyRefundUseCaseIntegrationTest {
 		return reload(refund);
 	}
 
-	/** 사람이 처리하는 환불을 여럿 쌓는다. 마지막으로 알린 시각이 비었으면 알린 적 없는 환불이다 */
+	private Refund manualReview(Payment payment, RefundReviewCode reviewCode, String rejectReason) {
+		Refund refund = openRefund(payment);
+		refundPersistence.overrideManualReview(refund.getId(), reviewCode, rejectReason);
+		return reload(refund);
+	}
+
+	/** 운영자 환불 대상을 여럿 쌓는다. 마지막으로 알린 시각이 비었으면 알린 적 없는 환불이다 */
 	private void manualReviews(Payment payment, int count, LocalDateTime lastNotifyAt) {
 		IntStream.range(0, count).forEach(ignored -> {
 			Refund refund = openRefund(payment);
@@ -330,6 +362,13 @@ class NotifyRefundUseCaseIntegrationTest {
 	private Refund completedByPg(Payment payment, RefundReviewCode reviewCode) {
 		Refund refund = openRefund(payment);
 		refundPersistence.overrideCompletedByPg(refund.getId(), "cancel-tx-" + refund.getId(), reviewCode);
+		return reload(refund);
+	}
+
+	/** 결제사에서 두 번 취소된 채 완료된 환불. 운영자 환불 대상을 거쳤으면 그 까닭이 남는다 */
+	private Refund duplicateCanceled(Payment payment, RefundReviewCode reviewCode) {
+		Refund refund = completedByPg(payment, reviewCode);
+		refundPersistence.overridePgDuplicateCancel(refund.getId());
 		return reload(refund);
 	}
 }

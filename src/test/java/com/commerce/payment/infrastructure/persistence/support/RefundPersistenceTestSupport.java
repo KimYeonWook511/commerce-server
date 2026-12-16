@@ -56,6 +56,18 @@ public class RefundPersistenceTestSupport implements PersistenceTestSupport {
 			reviewCode.name(), refundId);
 	}
 
+	/** 운영자 환불 대상인 상태와 그 까닭, 환불 거절 사유를 담는다 */
+	public void overrideManualReview(Long refundId, RefundReviewCode reviewCode, String rejectReason) {
+		jdbcTemplate.update(
+			"UPDATE tbl_refund SET status = 'MANUAL_REVIEW', review_code = ?, reject_reason = ? WHERE id = ?",
+			reviewCode.name(), rejectReason, refundId);
+	}
+
+	/** 결제사 취소가 둘 이상이었다고 담는다 */
+	public void overridePgDuplicateCancel(Long refundId) {
+		jdbcTemplate.update("UPDATE tbl_refund SET pg_duplicate_cancel = true WHERE id = ?", refundId);
+	}
+
 	/** 결제사 취소로 완료된 상태를 담는다. 사람이 처리를 거쳤으면 그 까닭이 남는다 */
 	public void overrideCompletedByPg(Long refundId, String pgTransactionId, RefundReviewCode reviewCode) {
 		jdbcTemplate.update(

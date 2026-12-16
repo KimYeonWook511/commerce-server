@@ -260,12 +260,13 @@ class OrderCancelRecoveryApiIntegrationTest {
 		assertThat(pgCancels(base)).hasSize(1);
 	}
 
-	@DisplayName("결제사에서 취소될 수 없는 결제면 진행 중으로 답하고 수량이 취소되고 재고가 돌아오며, 배치가 1시간 넘게 돌아도 새 취소가 없다")
+	@DisplayName("결제사에서 취소될 수 없는 결제면 진행 중으로 답하고 수량이 취소되고 재고가 돌아오며, 그 차례에 넘어가 거절 이유와 결제사 문구가 실린 알림이 가고, 배치가 1시간 넘게 돌아도 새 취소가 없다")
 	@Test
 	void cancel_whenPgCannotCancel_staysPendingWithoutNewCancelForAnHour() throws Exception {
 		BaseOrder base = baseOrder();
 		pg.answerCancel(CancelReply.answer(FakePaymentGateway.cancelError("EXCEED_MAX_REFUND_DUE",
-			PgCancelAnswer.notCancelable(RefundReviewCode.CANCEL_DEADLINE_EXPIRED), false)));
+			"환불 가능한 기간이 초과했습니다.", PgCancelAnswer.notCancelable(RefundReviewCode.CANCEL_DEADLINE_EXPIRED),
+			false)));
 
 		JsonNode first = accepted(base, "cannot-cancel", items(line(base.appleItemId(), 1)));
 
@@ -273,7 +274,13 @@ class OrderCancelRecoveryApiIntegrationTest {
 		assertThat(orderPersistence.getCancelledQuantity(base.appleItemId())).isEqualTo(1);
 		await().atMost(Duration.ofSeconds(5))
 			.untilAsserted(() -> assertThat(stockOf(base.appleProductId())).isEqualTo(1));
-		assertThat(singleRefund().getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		Refund refund = singleRefund();
+		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+
+		notifyRefundUseCase.notifyStalled();
+		then(notificationPort).should().notifyManualReviewRequired(eq(base.orderId()), anyString(),
+			argThat(reason -> reason.contains("운영자 환불") && reason.contains("환불 번호: " + refund.getId())
+				&& reason.contains("이유: PG_REJECTED") && reason.contains("환불 거절 사유: 환불 가능한 기간이 초과했습니다.")));
 
 		roundsFor(Duration.ofMinutes(61));
 
@@ -403,7 +410,8 @@ class OrderCancelRecoveryApiIntegrationTest {
 
 		notifyRefundUseCase.notifyStalled();
 		then(notificationPort).should().notifyManualReviewRequired(eq(base.orderId()), anyString(),
-			argThat(reason -> reason.contains(refund.getRefundKey()) && reason.contains("상점관리자")));
+			argThat(reason -> reason.contains("운영자 환불") && reason.contains("환불 번호: " + refund.getId())
+				&& reason.contains("이유: NOT_COMPLETED") && !reason.contains("상점관리자")));
 	}
 
 	@DisplayName("결제사가 처리한 뒤 응답이 끊기고 조회도 실패해 1시간에 운영자 환불 대상으로 넘어가면, 조회가 살아나도 배치는 그 환불을 집지 않고 결제사를 부르지 않는다")

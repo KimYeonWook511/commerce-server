@@ -649,11 +649,22 @@ class RefundTest {
 	@DisplayName("완료 알림")
 	class CompletionNotice {
 
-		@DisplayName("사람이 처리를 거쳐 결제사 취소로 완료된 환불은 완료 알림을 보내야 하고, 보낸 뒤에는 아니다")
+		@DisplayName("운영자 환불 대상을 거쳐 한 번 취소로 완료된 환불은 완료 알림을 보내지 않는다")
 		@Test
-		void needsCompletionNotice_whenReviewedThenConfirmed_isTrueUntilRecorded() {
+		void needsCompletionNotice_whenReviewedThenConfirmedOnce_isFalse() {
 			Refund refund = manualReviewRefund();
 			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW);
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.needsCompletionNotice()).isFalse();
+		}
+
+		@DisplayName("결제사에서 두 번 취소된 채 완료된 환불은 완료 알림을 보내야 하고, 보낸 뒤에는 아니다")
+		@Test
+		void needsCompletionNotice_whenDuplicateCancel_isTrueUntilRecorded() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT), cancel("tx-2", OPENED_AT.plusSeconds(1))),
+				refund.basis(), RefundStatus.IN_PROGRESS);
 
 			assertThat(refund.needsCompletionNotice()).isTrue();
 
@@ -662,12 +673,12 @@ class RefundTest {
 			assertThat(refund.needsCompletionNotice()).isFalse();
 		}
 
-		@DisplayName("결제사에서 두 번 취소된 채 완료된 환불은 사람이 처리를 거치지 않았어도 완료 알림을 보내야 한다")
+		@DisplayName("운영자 환불 대상을 거쳐 두 번 취소된 채 완료된 환불은 완료 알림을 보내야 한다")
 		@Test
-		void needsCompletionNotice_whenDuplicateCancel_isTrue() {
-			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+		void needsCompletionNotice_whenReviewedThenDuplicateCancel_isTrue() {
+			Refund refund = manualReviewRefund();
 			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT), cancel("tx-2", OPENED_AT.plusSeconds(1))),
-				refund.basis(), RefundStatus.IN_PROGRESS);
+				refund.basis(), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(refund.needsCompletionNotice()).isTrue();
 		}
