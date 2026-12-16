@@ -1,0 +1,736 @@
+{
+  "generated_at": "2026-12-16T00:00:00+09:00",
+  "closed_at": "2026-12-17T02:30:44.955416+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "access": [
+      "취소 엔드포인트 변경 없음",
+      "새 공개 경로 없음",
+      "역할 확인이 경로 변수·페이지 번호 변환보다 먼저 돈다"
+    ],
+    "traceability": [
+      "step·AC 없음",
+      "화면 시나리오는 웹 몫"
+    ],
+    "clarity": [
+      "계약 오류·상태값 모두 낼 수 있음"
+    ],
+    "domain": [
+      "새 엔티티·애그리거트 경계 변화 없음",
+      "RESEND_TOO_SOON·NO_ANSWER·처리 도중 멈춤 모두 완료로 가는 길이 있어 F02-v8의 '되풀이하면 결국 완료'를 만족한다"
+    ],
+    "concurrency": [
+      "목록은 읽기 전용이라 경합이 없다",
+      "자동 흐름과 운영자 환불은 상태로 갈린다",
+      "F02-v8 용어 변경은 상태 전이·경계 시각·근거 대조를 바꾸지 않는다",
+      "90초 안 다시 누름과 오류 답 분실의 진행 중은 F02-FR-016이 허용한다"
+    ],
+    "rules": [
+      "옛 이름은 spec.md 변경 요청 기록에만 남는다",
+      "R4 수정은 optimistic-lock.md의 결제사를 부르기 직전의 전이를 지킨다",
+      "환경 전제 1·2는 FOREIGN_CANCEL_EXISTS·P-FR-006·ADR-L1과 같은 내용, 3은 기존 @RequireRole 그대로, 4는 관계없음"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "b68fee67d882",
+    "verification.md": "6dc99a0d8951",
+    "plan.md": "7e74a7642bd6",
+    "architecture.md": "5821dc0aef3c",
+    "data-model.md": "a60217c80dbc",
+    "db-schema.md": "3ad59972e1a6",
+    "adr.md": "1a44a9f95b52",
+    "upstream/contract.md": "a870e9eba9a5",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "81b9cad6a813",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "7ace1e4a7e40",
+    "upstream/spec.md": "f670a2a0c241"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "R1",
+          "category": "동시성/충돌 패배 처리",
+          "severity": "CRITICAL",
+          "location": "architecture.md#다시 환불의 흐름",
+          "summary": "다시 환불의 집기·보내기 직전 재확인이 낙관 락 경합(알린 시각 기록 등)에 지면 처음부터 다시 판정하지 않고 지난 이유를 돌려준다. 보내기 직전 경합의 처리는 정하지 않았다",
+          "scenario": "알림 배치가 lastNotifyAt을 커밋하는 순간 집기가 져 토스 확인 없이 PENDING·지난 이유를 돌려준다",
+          "recommendation": "토스 호출 전 전이가 경합에 지면 ContentionRetry로 새로 읽어 처음부터 판정한다(optimistic-lock.md 4장). 다른 다시 환불이 1분 안에 집었을 때만 지금 상태를 돌려준다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 토스 호출 전 집기·보내기 직전 확인이 경합에 지면 새로 읽어 처음부터 판정한다(optimistic-lock.md 규칙 그대로). P-FR-005, architecture.md 흐름, ADR-L3, P-SCN-013"
+          }
+        },
+        {
+          "id": "CF1",
+          "category": "동시성/멱등 키 교체",
+          "severity": "HIGH",
+          "location": "spec.md#P-FR-005, adr.md#ADR-L3·L4",
+          "summary": "보내기 직전 재확인 뒤 멈춘 다시 환불이 늦게 옛 키로 보낼 때, 그사이 새 키 취소가 성립했으면 이중 취소를 막는 근거가 토스의 오류 답 되풀이뿐이다",
+          "scenario": "A가 재확인 뒤 멈춤 → B가 1분 뒤 같은 키로 보내 오류 답 → C가 새 키로 성립 → A가 깨어나 옛 키로 보내 토스가 새 요청으로 처리하면 두 번 취소",
+          "recommendation": "새 키는 마지막으로 보낸 지 보낸 뒤 유예(90초)가 지났을 때만 쓰거나, 위험을 받아들여 문장을 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다(사용자 결정 2026-12-16): 새 키는 마지막으로 보낸 지 보낸 뒤 유예 90초가 지났을 때만 쓴다. 자동 환불과 같은 기준. 90초보다 긴 멈춤은 자동 환불과 같은 한계로 ADR-L4 결과에 적는다"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "상태별 데이터 표현",
+          "severity": "HIGH",
+          "location": "data-model.md#넘어간 까닭과 사람이 처리하는 이유",
+          "summary": "완료된 환불의 이유·거절 사유를 null로 돌려주는 규칙이 없다",
+          "scenario": "",
+          "recommendation": "이유와 환불 거절 사유는 MANUAL_REVIEW일 때만 보인다고 도메인 한 곳에서 지킨다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 이유와 환불 거절 사유는 MANUAL_REVIEW일 때만 보인다(계약 그대로)"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "상태 전이 값 미정",
+          "severity": "MEDIUM",
+          "location": "data-model.md#다시 환불의 집기 settleRetry, architecture.md 3·7단계",
+          "summary": "토스에 보내지 않은 다시 환불이 마지막 답의 뜻을 덮어쓸 수 있고, 다시 환불이 보낸 취소의 답 분류마다 까닭·거절 사유·마지막 답의 뜻이 정해지지 않았다",
+          "scenario": "",
+          "recommendation": "보내지 않은 다시 환불은 마지막 답의 뜻을 바꾸지 않는다. 다시 환불 답 분류표를 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 보내지 않은 다시 환불은 마지막 답의 뜻을 바꾸지 않고, 다시 환불이 받은 답 표를 더했다"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "불변 시나리오 충족",
+          "severity": "MEDIUM",
+          "location": "data-model.md#마지막 답의 뜻, verification.md F02-SCN-039",
+          "summary": "토스가 오류로 답했지만 응답을 잃은 채 1시간에 넘어간 환불은 회복 뒤 첫 다시 환불이 저장된 오류만 받아 두 번째에 완료된다",
+          "scenario": "",
+          "recommendation": "받아들인 위험으로 ADR-L4 결과와 검증에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다(사용자 결정 2026-12-16): 받아들인 위험으로 ADR-L4 결과와 F02-SCN-039 검증에 적는다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "ADR 대체",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1·L2",
+          "summary": "대체하는 루트 ADR의 남는 결정을 staging에 다 옮기지 않았다",
+          "scenario": "",
+          "recommendation": "대체마다 남는 결정을 다 적고, 바뀌는 결정이 없는 ADR은 대체 목록에서 뺀다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 대체마다 바뀌는 결정과 옮길 절을 적고(L1·L2·L7·L8·L9), 결정이 바뀌지 않는 refund-policy-split은 대체 목록에서 뺐다"
+          }
+        },
+        {
+          "id": "X1",
+          "category": "도메인 캡슐화",
+          "severity": "MEDIUM",
+          "location": "data-model.md#다시 환불의 집기",
+          "summary": "보낼 키를 usecase가 넘기고, 환불 거절 사유를 완성된 값으로 넘기며, MANUAL_REVIEW 완료가 다시 환불 집기를 요구하지 않는다",
+          "scenario": "",
+          "recommendation": "prepareRetrySend가 키를 스스로 정하고, 전이는 토스 message만 받아 한 관문에서 거절 사유를 정하며, MANUAL_REVIEW 완료는 다시 환불 시작 시각이 근거와 같을 때만 한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. prepareRetrySend가 키를 정하고, 관문 하나가 환불 거절 사유를 정하며, MANUAL_REVIEW 완료는 다시 환불 시작 시각을 요구한다"
+          }
+        },
+        {
+          "id": "X2",
+          "category": "도메인 표현",
+          "severity": "LOW",
+          "location": "data-model.md, architecture.md",
+          "summary": "집기 결과를 값으로 돌려주지 않음, 넘길 때 마지막 답의 뜻 규칙 불일치, 서버가 보내지 않은 취소 판정이 어댑터에만 있음, 용어(거절 사유·이름 셋), claimRetry가 정책을 받지 않음·정밀도, prepareRetrySend가 새 근거를 돌려주는지",
+          "scenario": "",
+          "recommendation": "각각 문서에 적어 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. RetryClaim 결과, 마지막 답의 뜻 규칙 하나, Refund.isSentByServer, 용어 통일, claimRetry(now, policy)와 정밀도, prepareRetrySend가 새 근거를 돌려줌"
+          }
+        },
+        {
+          "id": "CF3",
+          "category": "검증 수단",
+          "severity": "LOW",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "경합 플랫폼 시나리오의 확인 방법이 없다",
+          "scenario": "",
+          "recommendation": "실제 DB 동시성·통합 테스트로 확인한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 경합 플랫폼 시나리오는 실제 DB 동시성 테스트로 확인한다고 적었다"
+          }
+        },
+        {
+          "id": "TR1",
+          "category": "검증 매핑",
+          "severity": "LOW",
+          "location": "verification.md#머리말",
+          "summary": "화면 시나리오 035~037을 서버 기존 테스트가 확인한다고 적었다",
+          "scenario": "",
+          "recommendation": "웹이 확인한다고 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다"
+          }
+        },
+        {
+          "id": "TR2",
+          "category": "검증 가능성",
+          "severity": "LOW",
+          "location": "architecture.md#토스 호출",
+          "summary": "테스트 대역이 서버가 보내지 않은 취소를 싣는 방식이 없다",
+          "scenario": "",
+          "recommendation": "FakePaymentGateway 변경을 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다"
+          }
+        },
+        {
+          "id": "AC1",
+          "category": "판정 순서 검증",
+          "severity": "LOW",
+          "location": "verification.md F02-SCN-044",
+          "summary": "권한 확인이 입력 검사보다 먼저인지 확인하지 않는다",
+          "scenario": "",
+          "recommendation": "잘못된 번호 + 비운영자 → 403/401을 검증에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "측정 기준",
+          "severity": "LOW",
+          "location": "plan.md#기술 맥락",
+          "summary": "30초 안에 끝난다는 문장을 확인하지 않는다",
+          "scenario": "",
+          "recommendation": "설계 근거로만 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다. 설계 근거로만 적었다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "닫기 전 회차와 이어 보기",
+      "findings": [
+        {
+          "id": "R3",
+          "category": "가져온 불변 시나리오와 다른 결과",
+          "severity": "CRITICAL",
+          "location": "spec.md#P-FR-004, adr.md#ADR-L4, verification.md F02-SCN-039",
+          "summary": "보낸 뒤 유예 90초 안의 다시 환불과 오류 답을 잃은 환불의 첫 다시 환불이 가져온 불변 F02-SCN-039·F02-SC-008과 다른 결과를 내는데 기능 spec 저장소에 변경을 요청하지 않았다",
+          "scenario": "10:00:00 다시 환불이 장애 오류 코드를 받음 → 10:00:30 토스 회복 → 10:00:50 다시 누르면 RESEND_TOO_SOON으로 PENDING. F02-SCN-039는 완료를 약속한다",
+          "recommendation": "기능 spec 저장소에 예외를 더하는 변경을 요청하고 새 버전을 받는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": "D3 이전 처리: 받아들인 위험으로 적는다(사용자 결정 2026-12-16)",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-16) A로 기능 spec 변경을 요청했고 F02-v8이 F02-FR-016·F02-SC-008·F02-SCN-039를 '회복 뒤에도 진행 중일 수 있지만 되풀이하면 결국 완료'로 바꿨다. F02-v8을 다시 가져와 P-FR-004·ADR-L4·data-model·verification의 받아들인 위험 표기를 이 약속으로 고쳤다"
+          }
+        },
+        {
+          "id": "D4",
+          "category": "경합 패배 뒤 다시 판정",
+          "severity": "HIGH",
+          "location": "architecture.md#다시 환불의 흐름, data-model.md#다시 환불의 전이",
+          "summary": "보내기 직전 확인이 경합에 져 처음부터 판정하면 자기 집기를 남의 집기(BUSY)로 본다",
+          "scenario": "집기 커밋 → 조회 → 보내기 직전 확인 커밋 직전 알림 배치가 lastNotifyAt 커밋 → claimRetry부터 다시 하면 BUSY",
+          "recommendation": "그 전이를 새로 읽은 행으로 다시 하고, 보내기 직전 확인은 자기 집기 근거로 대조한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "집기는 그대로 다시, 보내기 직전 확인은 집기 근거로 다시 하고 그대로면 이어 간다. P-FR-005·ADR-L3·architecture.md·plan.md·P-SCN-013을 맞췄다"
+          }
+        }
+      ],
+      "followup": {
+        "concurrency": {
+          "resolved": [
+            "CF4"
+          ],
+          "findings": []
+        },
+        "domain": {
+          "resolved": [
+            "D4"
+          ],
+          "findings": []
+        },
+        "rules": {
+          "resolved": [
+            "R3",
+            "R4"
+          ],
+          "findings": []
+        },
+        "traceability": {
+          "findings": []
+        },
+        "clarity": {
+          "findings": []
+        },
+        "access": {
+          "resolved": [
+            "AC1"
+          ],
+          "findings": []
+        }
+      }
+    },
+    {
+      "round": 3,
+      "kind": "문장 다듬기 뒤 이어 보기",
+      "findings": [
+        {
+          "id": "P1",
+          "category": "사실과 다른 배경",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1 배경",
+          "summary": "ADR-L1 배경이 지금 서버에 운영자 완료 기록이 있는 것처럼 적었지만 코드에 없고, spec.md는 v6 구현에도 없었다고 적는다",
+          "scenario": "루트 ADR로 옮겨진 뒤 읽는 사람이 운영자 완료 기록 기능이 있다가 이 PR에서 없어졌다고 잘못 안다",
+          "recommendation": "배경의 뒷절을 지운다",
+          "reported_by": [
+            {
+              "inspector": "doc-polisher",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17) A: 문장 다듬기에서 뜻이 바뀌는 줄로 나와, 코드에 운영자 완료 기록이 없음을 확인하고 뒷절을 지웠다"
+          }
+        }
+      ],
+      "followup": {
+        "rules": {
+          "resolved": [
+            "P1"
+          ],
+          "findings": []
+        }
+      }
+    },
+    {
+      "round": 4,
+      "kind": "다시 열기: 운영자 환불 취소 요청에 조회 잔액(refundableAmount)을 싣는다",
+      "reason": "사용자 결정(2026-12-17): 운영자 환불 취소 요청에 조회한 잔액을 refundableAmount로 싣는다(Analyze의 CF2·R4). 6차 측정 뒤 설계를 바꿔 설계 검사를 다시 열었다",
+      "findings": [
+        {
+          "id": "RD1",
+          "category": "테스트 규약(결제사 sandbox 확인)",
+          "severity": "CRITICAL",
+          "location": "phases/1-foundation/step3.md, verification.md#P-SCN-014, plan.md",
+          "summary": "TossClient에 refundableAmount를 싣게 바꾸는데 testing.md가 요구하는 결제사 sandbox 테스트를 계획에 넣지 않았다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. step3에 sandbox 테스트 두 갈래(맞는 잔액 성립, 옛 잔액 CLAIMED_CANCELED)와 직접 보낸 취소의 판별을 더하고, plan.md에 phase 1 뒤 사용자 확인을 받아 sandboxTest를 돌린다고 적었다. P-SCN-014 확인 방법에 sandbox를 더했다"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "검증 없는 약속",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L10 결과, verification.md#P-SCN-014",
+          "summary": "같은 결제의 다른 환불이 끼어들어 거절된 뒤 90초 뒤 완료된다는 동작을 확인하는 시나리오가 없다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. P-SCN-014와 phase 2 step2 검증 대상에 같은 결제의 다른 환불을 서버가 보낸 취소가 끼어드는 경우를 더했다"
+          }
+        },
+        {
+          "id": "CL5",
+          "category": "문서 사이 어긋남/두 해석",
+          "severity": "MEDIUM",
+          "location": "data-model.md, adr.md, verification.md#P-SCN-014",
+          "summary": "끼어드는 취소를 상점관리자 취소로만 적어 같은 결제의 다른 환불 취소일 때 다음 운영자 환불의 결과가 두 갈래로 읽힌다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. data-model.md·ADR-L10·P-SCN-014에서 서버가 보내지 않은 취소면 보내지 않고, 서버가 보낸 취소면 90초 뒤 새 키·새 잔액으로 보낸다고 갈랐다"
+          }
+        },
+        {
+          "id": "CL6",
+          "category": "대상 범위가 좁은 근거",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L10 근거·결과",
+          "summary": "잔액 확인 값을 카드와 토스페이로만 쟀는데 모든 운영자 환불에 싣는다",
+          "recommendation_kind": "weaken",
+          "external": "가정",
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. ADR-L10 근거에 잰 범위와 다른 간편결제는 가정임을, 결과에 맞는 잔액도 거절되면 완료되지 못하고 목록에 남는다는 한계를 적었다"
+          }
+        },
+        {
+          "id": "RD2",
+          "category": "결제사 측정 기록 절차",
+          "severity": "MEDIUM",
+          "location": "plan.md, docs/payment-gateway/toss-sandbox.md",
+          "summary": "6차 측정 원본만 더하고 toss-sandbox.md에 더한다는 계획이 없다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. plan.md에 Root Sync에서 toss-sandbox.md에 2026-12-17 측정을 더한다고 적었다"
+          }
+        },
+        {
+          "id": "RD3",
+          "category": "ADR 형식",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L5",
+          "summary": "ADR-L5 하나에 두 결정을 담았다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. 잔액 확인 값 결정을 ADR-L10으로 떼고 대안·측정 근거를 옮겼다. ADR-L5에는 이 판별만으로 가리지 못하는 틈을 ADR-L10이 막는다는 결과만 남겼다"
+          }
+        },
+        {
+          "id": "RD4",
+          "category": "ADR 인용",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L5 고려한 대안",
+          "summary": "루트 ADR에 없는 PR#454 결정을 인용한다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. 인용을 지우고 ADR-L10 결정 내용에 자동 흐름은 싣지 않는다를 근거(고려한 대안)와 함께 적었다"
+          }
+        },
+        {
+          "id": "CF5",
+          "category": "테스트 대역의 확인 순서",
+          "severity": "LOW",
+          "location": "architecture.md#토스 호출, phases/1-foundation/step3.md",
+          "summary": "테스트용 결제사가 같은 키의 처음 답과 잔액 확인 중 무엇을 먼저 하는지 적혀 있지 않다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 모두 고친다. architecture.md와 step3에 같은 키면 잔액을 보기 전에 처음 답을 돌려준다고 적었다"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "검증 대상과 AC 불일치",
+          "severity": "MEDIUM",
+          "location": "phases/1-foundation/step3.md#검증 대상, plan.md",
+          "summary": "step3의 sandbox 확인을 AC가 돌리지 않고 phase 2 전 사용자 확인 게이트가 step에 없다",
+          "recommendation_kind": "add",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 결정(2026-12-17): 고친다. step3 검증 대상에 AC 밖이고 phase 1 뒤 사용자가 돌려 통과하기 전에는 phase 2를 시작하지 않는다고 적고, plan.md에 같은 게이트를 더했다"
+          }
+        }
+      ],
+      "followup": {
+        "rules": {
+          "resolved": [
+            "RD1",
+            "RD2",
+            "RD3",
+            "RD4"
+          ],
+          "findings": []
+        },
+        "clarity": {
+          "resolved": [
+            "CL5",
+            "CL6"
+          ],
+          "findings": []
+        },
+        "traceability": {
+          "resolved": [
+            "T2"
+          ],
+          "findings": [
+            "T3"
+          ]
+        },
+        "concurrency": {
+          "resolved": [
+            "CF5"
+          ],
+          "findings": []
+        },
+        "access": {
+          "resolved": [],
+          "findings": []
+        },
+        "domain": {
+          "resolved": [],
+          "findings": []
+        },
+        "domain-expert": {
+          "resolved": [],
+          "findings": []
+        }
+      },
+      "resolved_from_analyze": {
+        "concurrency": [
+          "CF2"
+        ],
+        "rules": [
+          "R4"
+        ]
+      },
+      "notes": [
+        "domain-expert의 '전액환불만 해 같은 결제에 살아 있는 환불이 둘일 수 없다'는 틀렸다: CancelPaidOrderService가 품목별 부분 취소로 환불을 연다"
+      ]
+    },
+    {
+      "round": 5,
+      "kind": "닫기 전 회차(새 검사관 7)",
+      "findings": [],
+      "followup": {},
+      "notes": [
+        "concurrency·domain: 잔액 확인 값 없이 보낸 키에 값을 실어 같은 키로 다시 보내는 경우가 측정되지 않았다(external 가정, MEDIUM 이하라 발견으로 올리지 않음). 사용자 결정(2026-12-17): phase 1 step3의 sandbox 테스트에 이 갈래를 더한다",
+        "clarity: architecture.md '토스 호출'에 PgRefundLookup의 잔액을 쓴다는 문장이 없다(MEDIUM 이하). PgRefundLookup은 이미 balanceAmount를 갖고 ADR-L10이 그 값으로 정해 고치지 않았다",
+        "concurrency·domain: ADR-L4 결과의 90초 초과 멈춤 한계가 잔액 확인 값으로 실제로는 좁아졌다(실패 시나리오 없음)"
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-17T02:30:44.948779+09:00"
+  }
+}
