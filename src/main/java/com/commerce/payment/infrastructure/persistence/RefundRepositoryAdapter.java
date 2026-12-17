@@ -17,6 +17,7 @@ import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.payment.domain.repository.RefundTarget;
+import com.commerce.payment.domain.repository.ReviewRefundRow;
 
 import lombok.RequiredArgsConstructor;
 
@@ -121,5 +122,15 @@ public class RefundRepositoryAdapter implements RefundRepository {
 	@Override
 	public List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore) {
 		return jpaRefundRepository.findHandOverTargets(handOverOpenedAtOrBefore);
+	}
+
+	@Override
+	public List<ReviewRefundRow> findReviewRefunds(Pageable pageable) {
+		return jpaRefundRepository.findReviewRefunds(pageable);
+	}
+
+	@Override
+	public long countReviewRefunds() {
+		return jpaRefundRepository.countReviewRefunds();
 	}
 }

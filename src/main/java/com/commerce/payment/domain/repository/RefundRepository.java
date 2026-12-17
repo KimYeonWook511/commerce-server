@@ -82,4 +82,10 @@ public interface RefundRepository {
 	 * @param handOverOpenedAtOrBefore 열린 시각이 이 값과 같거나 앞서야 한다
 	 */
 	List<RefundTarget> findHandOverTargets(LocalDateTime handOverOpenedAtOrBefore);
+
+	/** 운영자 환불 대상 목록의 한 쪽. 열린 순서이고 같은 때에 열렸으면 식별자 순이다 */
+	List<ReviewRefundRow> findReviewRefunds(Pageable pageable);
+
+	/** 운영자 환불 대상의 수 */
+	long countReviewRefunds();
 }

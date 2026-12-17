@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.repository.RefundTarget;
+import com.commerce.payment.domain.repository.ReviewRefundRow;
 
 public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 
@@ -96,4 +97,17 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 	List<RefundTarget> findHandOverTargets(
 		@Param("handOverOpenedAtOrBefore") LocalDateTime handOverOpenedAtOrBefore
 	);
+
+	@Query("""
+		SELECT new com.commerce.payment.domain.repository.ReviewRefundRow(
+		    r.id, p.orderId, p.paymentNumber, r.amount, r.createdAt, r.reviewCode, r.rejectReason)
+		FROM Refund r
+		JOIN Payment p ON p.id = r.paymentId
+		WHERE r.status = 'MANUAL_REVIEW'
+		ORDER BY r.createdAt ASC, r.id ASC
+		""")
+	List<ReviewRefundRow> findReviewRefunds(Pageable pageable);
+
+	@Query("SELECT COUNT(r) FROM Refund r WHERE r.status = 'MANUAL_REVIEW'")
+	long countReviewRefunds();
 }
