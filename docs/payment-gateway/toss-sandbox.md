@@ -15,6 +15,7 @@
 | 3차 | 2026-12-01 22:53~22:54 | 토스페이 | [2026-12-01-third.jsonl](toss-sandbox/2026-12-01-third.jsonl) (18건) |
 | 4차 | 2026-12-01 23:10~12-02 00:20 | 토스페이, 카드 | [2026-12-01-fourth.jsonl](toss-sandbox/2026-12-01-fourth.jsonl) (1,510건) |
 | 5차 | 2026-12-04 18:28~18:47 | 카드, 토스페이 | [2026-12-04-fifth.jsonl](toss-sandbox/2026-12-04-fifth.jsonl) (40건) |
+| 6차 | 2026-12-17 01:02~01:03 | 카드, 토스페이 | [2026-12-17-sixth.jsonl](toss-sandbox/2026-12-17-sixth.jsonl) (28건) |
 
 - **조건**: 결제창형 연동 키(`test_gck`·`test_gsk`로 시작하는 키), 상점 `mId`는 `tgen_docs`. 여러 사람이 함께 쓰는 상점으로 보인다. 상점관리자는 보지 못해 API 응답으로만 확인했다.
 - **부른 API**: 조회 `GET /v1/payments/{paymentKey}`와 `GET /v1/payments/orders/{orderId}`, 승인 요청 `POST /v1/payments/confirm`, 취소 `POST /v1/payments/{paymentKey}/cancel`, 거래 조회 `GET /v1/transactions`. 이 문서에서 '조회'는 따로 적지 않으면 결제 키로 조회한 것이다.
@@ -228,6 +229,21 @@
 
 헤더 없이 보낸 2·4·6·7도 처음 오류가 그대로 돌아왔고, 매번 이어서 조회한 `cancels[]`에 K6·K7의 취소는 없었다. 헤더로 만든 거절이라, 결제사에 실제 장애가 났을 때도 같은 멱등키에 처음 오류가 그대로 돌아오는지는 모른다.
 
+### 잔액 확인 값(`refundableAmount`)을 실어 취소한다
+
+6차. 카드와 토스페이로 1건씩(1,000원) 같은 순서로 보냈고, 두 결제의 답이 같았다. 취소마다 이어서 조회했다.
+
+| 순서 | 한 것 | 응답 | 그 뒤 남은 금액 |
+| --- | --- | --- | --- |
+| 1 | K1, 300원, `refundableAmount` 1,000 (맞는 잔액) | ✅ 200 `PARTIAL_CANCELED` | 700원 |
+| 2 | K2, 200원, `refundableAmount` 1,000 (1 전의 잔액) | ❌ 400 `NOT_MATCHES_REFUNDABLE_AMOUNT` "잔액 결과가 일치하지 않습니다." | 700원, `cancels[]`는 K1 하나 |
+| 3 | K1, `refundableAmount`만 700으로 바꿔 다시 | ✅ 200, 1의 취소 그대로(거래 키가 같다) | 700원 |
+| 4 | K2, `refundableAmount`를 700으로 바꿔 다시 | ❌ 400, 2와 같은 응답 | 700원 |
+| 5 | 새 멱등키 K3, 200원, `refundableAmount` 700 | ✅ 200 `PARTIAL_CANCELED` | 500원 |
+| 6 | 새 멱등키로 남은 500원, `refundableAmount` 없이 | ✅ 200 | 0원 |
+
+같은 멱등키로 다시 보내면 `refundableAmount`가 달라도 처음 답이 그대로 돌아왔다. 응답의 `cancels[].refundableAmount`는 그 취소 뒤에 남은 금액이었다.
+
 ## `orderId`로 조회하거나 거래를 조회할 때
 
 | 결제 | 결제 키로 조회 | `orderId`로 조회 | 잰 것 |
@@ -363,6 +379,7 @@ na1~na5의 승인 요청은 인증 뒤 0.2~2.4초에 보냈다. ra2-1은 카드�
 - **즉시 할인이 붙은 승인**: 퀵계좌이체에 할인 안내가 있었지만 잰 결제에는 붙지 않았다(`discount` 없음).
 - **일시적으로 거절된 취소를 5분 넘게 지나** 같은 멱등키로 다시 보내는 것: 5차에서 헤더로 만든 거절을 5분 24초까지 쟀다
 - **한 번에 전액 취소된 결제(`CANCELED`)를 새 멱등키로 다시 취소**하는 것
+- **카드·토스페이 밖의 결제수단에 `refundableAmount`를 실은 취소**
 - **승인이 조회에 보이기까지 걸리는 시간의 상한**
 - **드문 경우**: 건수가 적다. 늦은 승인은 시각마다 1~3건, 끊은 시간마다 2건이다.
 
@@ -374,6 +391,7 @@ na1~na5의 승인 요청은 인증 뒤 0.2~2.4초에 보냈다. ra2-1은 카드�
 - **2차**: `order_match`는 응답의 `orderId`가 보낸 것과 같은지, `total`은 `totalAmount`, `balance`는 `balanceAmount`, `failure`는 `failure.code`다. 동시 조회의 `started_ms`는 그 조회를 시작한 때, `ms`는 응답까지 걸린 시간이다.
 - **3차**: 2차와 같은 모양이다. `what`이 `orderId 조회`로 시작하는 것만 `orderId`로 조회한 것이다.
 - **5차**: 1차처럼 호출마다 요청과 응답을 적었다. 결제 키·`orderId`·멱등키·거래 키는 `P1`·`O1`·`K1`·`T1`처럼 바꿨고, 같은 이름은 같은 값이다. `sent.testCode`는 `TossPayments-Test-Code` 헤더 값, `cancels[].other_fields`는 그 취소 항목에 더 있던 칸의 이름이다.
+- **6차**: 5차와 같은 모양이다. `sent.refundableAmount`가 보낸 잔액 확인 값이고, `null`이면 싣지 않았다. 취소 사유는 `[K1] 측정 취소`처럼 바꾼 멱등키로 적었다.
 - **4차**: 2차와 같은 모양에 더해, `pay`는 측정한 사람이 인증 때 고른 결제수단, `elapsed_from_auth`는 인증부터 승인을 보낸 때까지의 초, `sent_amount`는 승인 요청에 보낸 금액, `header`는 `TossPayments-Test-Code` 헤더 값, `failure_message`는 `failure.message`다. `H`는 1차의 H를 다시 조회한 것이고 `rejected_at`은 1차에서 그 승인이 거절된 때다.
 
 ## 다시 재는 법
