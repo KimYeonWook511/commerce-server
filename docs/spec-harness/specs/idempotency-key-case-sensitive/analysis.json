@@ -1,0 +1,437 @@
+{
+  "generated_at": "2026-12-17T23:27:15+09:00",
+  "closed_at": "2026-12-18T00:36:48.881280+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert(ddd review)"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "SCN-014(FR-006·SC-003)는 Root Sync에서 처리해 step이 없는 것이 정상",
+      "출시 후 지표인 완료 기준 없음"
+    ],
+    "domain": [
+      "상태 전이 변경 없음",
+      "기존 데이터 유일성: 바이트 비교가 더 잘게 갈라 겹치지 않음",
+      "시스템 환불은 enum 이름을 넣고 요청자로 조회해 영향 없음",
+      "배포 전후 재요청에서 결제·취소는 활성 시도 조회와 주문 행 잠금이 두 번째 돈 이동을 막음"
+    ],
+    "concurrency": [
+      "외부 호출을 더하거나 옮기지 않음",
+      "주문 생성 동시 요청은 concurrencyTest가 실제 MySQL·Redis로 재현",
+      "마이그레이션 중 쓰기 경합: 배포가 앱을 내린 뒤 적용"
+    ],
+    "access": [
+      "호출 주체·인증·응답 형식 변경 없음",
+      "멱등 키 조회는 모두 회원 번호로 범위가 묶이고 바이트 비교로 찾는 행이 줄 뿐 늘지 않음"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 변경 없음",
+      "persistence.md: 새 V21, 엔티티 변경 없음",
+      "testing.md: 마이그레이션 전용 컨테이너는 허용된 예외"
+    ],
+    "clarity": [
+      "미해소 표시 없음",
+      "요구 간 충돌 없음",
+      "step 순서 맞음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-008",
+        "SCN-013"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-003"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-004"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-005",
+      "scenarios": [
+        "SCN-005",
+        "SCN-006",
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-006",
+      "scenarios": [
+        "SCN-014"
+      ],
+      "steps": [],
+      "note": "Root Sync에서 처리"
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-005",
+        "SCN-006",
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-014"
+      ],
+      "steps": [],
+      "note": "Root Sync에서 처리"
+    }
+  ],
+  "clarify_decisions": [
+    {
+      "id": "CL1",
+      "summary": "멱등 키 컬럼 비교 방식을 utf8mb4_0900_bin으로 한다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "주문·결제·환불의 idempotency_key 비교 방식을 utf8mb4_0900_bin으로 한다",
+        "reason": "utf8mb4_bin은 끝 공백을 무시해 Redis 키·Java equals와 어긋난다",
+        "evidence": [
+          {
+            "source": "spec.md:120",
+            "quote": "정한 것: 컬럼 비교 방식 → `utf8mb4_0900_bin`."
+          },
+          {
+            "source": "spec.md",
+            "quote": "운영 MySQL은 이 비교 방식이 생긴 8.0.17 이상이다(사용자 확인, 2026-12-18)."
+          }
+        ],
+        "relies_on": [
+          "세 컬럼의 비교가 Java String.equals와 같은 결과를 낸다",
+          "운영 MySQL이 utf8mb4_0900_bin을 지원하는 8.0.17 이상이다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-18T00:31:21+09:00",
+        "previous_challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-17T23:35:48+09:00"
+        },
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-18T00:34:40+09:00"
+        },
+        "rechecked_at": "2026-12-18T00:36:17+09:00",
+        "confirmed_at": "2026-12-18T00:36:48.802481+09:00"
+      }
+    },
+    {
+      "id": "CL2",
+      "summary": "운영 DB에 대소문자만 다른 키가 있는지 미리 확인하지 않는다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "바꾸기 전 겹치는 행 검사를 하지 않는다",
+        "reason": "바이트 비교는 지금 비교보다 더 잘게 가르므로 새로 겹치는 행이 생길 수 없고, 운영 DB에 아직 운영 데이터가 없다. PR#454 ADR의 겹치는 행 검사는 새로 겹칠 수 있는 변경을 가리켜 해당하지 않는다",
+        "evidence": [
+          {
+            "source": "spec.md",
+            "quote": "운영 DB에는 아직 운영 데이터가 없다(사용자 확인, 2026-12-18)."
+          },
+          {
+            "source": "docs/adr/20261212-pr454-member-cancel-key-unique.md",
+            "quote": "- 운영 데이터가 생긴 뒤 비슷한 제약을 바꿀 때는 겹치는 행 검사가 필요하다."
+          },
+          {
+            "source": "adr.md",
+            "quote": "그래서 회원 취소 키 유일 제약 ADR(`docs/adr/20261212-pr454-member-cancel-key-unique.md`)이 요구하는 겹치는 행 검사는 이 변경에 해당하지 않는다."
+          }
+        ],
+        "relies_on": [
+          "바이트 비교는 지금 비교보다 더 잘게 가른다",
+          "같은 키 그대로의 재요청은 바꾼 뒤에도 같은 행을 찾는다",
+          "운영 DB에 아직 운영 데이터가 없다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-18T00:08:59+09:00",
+        "previous_challenge": {
+          "verdict": "failed",
+          "found": [
+            {
+              "source": "docs/adr/20261212-pr454-member-cancel-key-unique.md:51",
+              "quote": "- 운영 데이터가 생긴 뒤 비슷한 제약을 바꿀 때는 겹치는 행 검사가 필요하다.",
+              "why": "accepted 루트 ADR이 멱등 키 유일 제약을 바꿀 때 겹치는 행 검사가 필요하다고 적는데, 이 결정은 검사하지 않기로 하고 그 ADR을 대체하거나 예외로 다루지 않는다"
+            }
+          ],
+          "at": "2026-12-17T23:35:48+09:00"
+        },
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-18T00:34:40+09:00"
+        },
+        "rechecked_at": "2026-12-18T00:36:17+09:00",
+        "confirmed_at": "2026-12-18T00:36:48.802481+09:00"
+      }
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "be82950adfe7",
+    "plan.md": "80730ae44e51",
+    "scenarios.md": "c5de01a0cda1",
+    "db-schema.md": "062d06f77278",
+    "adr.md": "f826d463d4ae",
+    "phases/1-main/step1.md": "9461475979f8",
+    "phases/1-main/step2.md": "4c5ac4341cdf"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "R1",
+          "category": "예외 처리 규약/공통 처리 기록",
+          "severity": "CRITICAL",
+          "location": "common-handling-checks.md 없음, phases/1-main/step1.md#구현 지시, phases/1-main/step2.md#구현 지시",
+          "summary": "규칙이 spec을 쓸 때 만들라고 한 common-handling-checks.md가 없고, 두 step에 공통 처리로 둔 예외를 거기에 적으라는 지시가 없다",
+          "recommendation": "빈 목록 common-handling-checks.md를 만들고 모든 step의 blocked 지시 뒤에 그 파일에 적으라고 쓴다",
+          "scenario": "step 실행 중 spec에 없는 예외로 멈춤 → 사용자가 공통 처리로 두라고 답함 → 기록할 곳이 없어 PR·머지 전 미체크 보고에 나오지 않는다",
+          "conditions": 2,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "규칙대로 빈 목록 common-handling-checks.md를 만들고 두 step의 blocked 지시 뒤에 그 파일에 적으라는 문장을 더한다",
+            "reason": "저장소 규칙이 이미 답을 정했고 추천이 하나다. 문서 한 파일과 문장 두 줄이라 되돌리기 쉽다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md:13",
+                "quote": "이 파일은 spec을 쓸 때 빈 목록으로 만들고, spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다."
+              }
+            ],
+            "relies_on": [
+              "두 step 문서 모두 공통 처리로 둔 예외를 common-handling-checks.md에 적으라고 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-17T23:27:15+09:00",
+            "rechecked_at": "2026-12-18T00:36:17+09:00",
+            "confirmed_at": "2026-12-18T00:36:48.802481+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "CLAUDE.md 문서 작성/줄 번호 참조",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "결정 기록의 근거가 다른 문서와 코드를 줄 번호(파일:줄)로 가리킨다",
+          "recommendation": "줄 번호를 빼고 파일·절 이름과 인용문으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md 근거에서 줄 번호를 빼고 파일·절 이름과 인용문으로 가리킨다. spec 문서는 저장소에 남으므로 저장소 CLAUDE.md를 따르고, 검사 기록(analysis.json)은 플러그인 형식을 쓴다"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "용어·범위 모호",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어, adr.md#결정 내용, db-schema.md#개요·변경 테이블, plan.md#Summary",
+          "summary": "tbl_refund.idempotency_key는 시스템 환불의 사유 값도 담는데, 문서가 이 컬럼을 '회원이 보낸 멱등 키 컬럼'으로만 부르고 서버가 만드는 키는 제외한다고 적어 시스템 환불 행에 닿는지 불명확하다",
+          "recommendation": "이 컬럼이 시스템 환불 사유 값도 담고 컬럼 전체가 바이트 비교로 바뀐다고 spec.md에 한 번 정하고 나머지는 그곳을 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "환불 idempotency_key가 시스템 환불 사유 값도 담고 컬럼 전체가 바이트 비교로 바뀐다는 것을 spec.md 데이터 모델에 정하고, 범위·용어·db-schema·adr·plan은 그곳을 따르게 고친다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "중복 서술",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-005·Clarifications·사용자 시나리오, plan.md#기술 맥락, db-schema.md#마이그레이션 고려사항, adr.md#결과, step1.md#구현 지시",
+          "summary": "테이블 복사·쓰기 막힘 설명과 측정값(7.3초, 100만 행, COPY/SHARED)을 여러 문서에 따로 적었고, spec.md 사용자 시나리오가 scenarios.md와 겹친다",
+          "recommendation": "측정값은 spec.md Clarifications를 정본으로 두고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "측정값과 쓰기 막힘 설명은 spec.md Clarifications를 정본으로 두고 FR-005·plan·db-schema는 그곳을 가리킨다. spec.md 사용자 시나리오는 템플릿이 요구하는 요약이라 그대로 둔다"
+          }
+        },
+        {
+          "id": "CF1",
+          "category": "중간에 끊김 / bdd has-failure-case",
+          "severity": "MEDIUM",
+          "location": "db-schema.md#마이그레이션 고려사항",
+          "summary": "V21이 세 테이블 중 일부만 바꾸고 실패했을 때 남는 상태와 되살리는 방법이 정해지지 않았다",
+          "recommendation": "테이블마다 옛 정의나 새 정의로 남고, 실패 기록을 정리해 다시 적용하면 같은 결과가 된다고 적는다. 되돌리는 스크립트 문장은 앱 코드가 그대로라 되돌릴 필요가 없다고 약하게 한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "db-schema.md 마이그레이션 고려사항에 도중 실패 시 남는 상태, flyway repair 뒤 다시 적용하면 같은 결과라는 것을 적고, 되돌리는 스크립트 문장은 앱 코드가 그대로라 스키마를 되돌리지 않는다로 바꾼다"
+          }
+        },
+        {
+          "id": "DX2",
+          "category": "aggregate 경계 서술",
+          "severity": "LOW",
+          "location": "spec.md#핵심 엔티티 / 데이터 모델",
+          "summary": "Refund를 '결제에 딸린 환불'로 적어 Payment aggregate 안의 엔티티로 읽힐 수 있다. architecture.md는 두 aggregate root로 나눈다",
+          "recommendation": "별도 aggregate 루트이고 결제를 식별자로 참조한다고 고친다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "Refund를 별도 aggregate 루트이고 결제를 식별자로 참조한다고 고친다(docs/architecture.md의 두 aggregate root와 맞춤)"
+          }
+        },
+        {
+          "id": "DX3",
+          "category": "회색지대(참고)",
+          "severity": "LOW",
+          "location": "spec.md#식별·유일성 규칙, adr.md#결과",
+          "summary": "멱등 키 동일성 규칙을 지키는 곳이 DB 비교 방식과 Redis 키뿐이라, 새 테이블이 비교 방식을 빠뜨리면 부팅·테스트가 통과한 채 같은 버그가 생긴다. ADR 결과에 이미 적혀 있다",
+          "recommendation": "이번 범위에서 바꿀 것 없음",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [],
+      "resolved": [
+        "R1",
+        "R2",
+        "C1",
+        "C2",
+        "CF1",
+        "DX2"
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": []
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "db-schema.md",
+      "phases/1-main/step1.md",
+      "plan.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-18T00:36:48.866604+09:00"
+  }
+}
