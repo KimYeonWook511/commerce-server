@@ -20,6 +20,7 @@
 - **결제사를 토스페이먼츠로 전환**: `V18__switch_payment_to_tosspayments.sql` 으로 네이버페이 결제와 그 환불·호출 기록을 상태와 상관없이 지우고, `tbl_payment` 컬럼을 토스 결제에 맞췄다 (2026-12-03, → PR#437). 운영 데이터가 없는 개발 단계라 네이버페이 행은 모두 테스트 데이터였고, 지운 행은 되살릴 수 없다. 지운 enum 값이 남은 행이 있으면 마이그레이션이 실패하도록 끝에서 센다 — `n = 0` CHECK 제약을 건 임시 테이블에 개수를 넣는다.
 - **환불을 결제사로 보내기**: `V19__add_refund_member_key_and_pg_cancel_columns.sql` 으로 `tbl_refund` 에 `member_id`·`pending_answer`·`completion_notify_at`·`pg_duplicate_cancel`·`pg_duplicate_detail` 컬럼과 `uk_refund_member_idempotency` 를, `tbl_order_item_cancellation` 에 `items_selected` 를 더했다 (2026-12-11). 운영 DB에 환불·취소 내역 행이 없어 기존 행을 채우지 않는다. `review_code` 의 enum 값도 바뀌었지만 문자열 컬럼이라 DDL은 그대로다.
 - **운영자 환불**: `V20__add_refund_retry_columns.sql` 으로 `tbl_refund` 에 `reject_reason`·`retry_started_at` 컬럼과 `idx_refund_status_created` 를 더했다 (2026-12-17). 이미 `MANUAL_REVIEW` 이고 까닭이 토스 문서에 있는 오류 코드의 답에서 온 행은 `pending_answer` 를 채운다 — 취소될 수 없다는 답(`CANCEL_DEADLINE_EXPIRED`·`CANCEL_NOT_ALLOWED`·`PG_REFUND_REJECTED`)은 `REJECTED`, `REFUNDABLE_AMOUNT_EXCEEDED` 는 `CLAIMED_CANCELED` 다. 넘길 때 지워진 이 값이 없으면 운영자 환불이 같은 키로 보내 같은 오류만 돌려받는다. `UNSETTLED_TOO_LONG` 행과 `reject_reason` 은 넘기기 전의 값을 알 수 없어 비운다. 이런 행은 운영 DB에 없다.
+- **멱등 키를 바이트 그대로 비교**: `V21__make_idempotency_keys_case_sensitive.sql` 으로 `tbl_order`·`tbl_payment`·`tbl_refund` 의 `idempotency_key` 비교 방식을 `utf8mb4_0900_bin` 으로 바꿨다 (2026-12-18). 테이블 기본값 `utf8mb4_0900_ai_ci` 는 대소문자·악센트를 무시해, 바이트 그대로 비교하는 Redis 처리 중 표시·Java 비교와 어긋났다. `utf8mb4_bin` 은 끝 공백을 무시해 쓰지 않았다. 바이트 비교가 더 잘게 가르므로 기존 행이 새로 겹치지 않는다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -124,7 +125,7 @@ COLUMNS:
 - `member_id`
 - `total_price`
 - `status`
-- `idempotency_key (NULL 허용)`
+- `idempotency_key (NULL 허용)` — 비교 방식 `utf8mb4_0900_bin` (V21)
 
 INDEX:
 - `uk_order_member_idempotency (member_id, idempotency_key) UNIQUE`
@@ -207,7 +208,7 @@ COLUMNS:
 - `order_id BIGINT NOT NULL` — 소속 Order PK 값. FK 제약 없음 (참조용 값)
 - `member_id BIGINT NOT NULL` — 소유 회원. 승인 요청의 신원 확인용
 - `payment_number VARCHAR(64) NOT NULL` — 우리가 발급하는 결제 번호. 시도마다 새로 발급하고, 결제사 승인의 주문 번호이자 승인 멱등키로 보낸다 (V18에서 `payment_key` 이름을 바꿨다)
-- `idempotency_key VARCHAR(64) NOT NULL` — 결제 시작 멱등키. 밖에서 받은 값
+- `idempotency_key VARCHAR(64) NOT NULL` — 결제 시작 멱등키. 밖에서 받은 값. 비교 방식 `utf8mb4_0900_bin` (V21)
 - `pg_payment_key VARCHAR(200) NULL` — 결제창 인증 뒤 결제사가 준 결제 키. 승인 요청 때 채워지므로 NULL 허용. 다시 확인은 이 값으로 결제사에 조회한다 (V18에서 `pg_payment_id`를 바꿨다)
 - `pg_transaction_id VARCHAR(64) NULL` — 결제사 거래 번호. 정산 대조·문의 조사용이며 판정에는 쓰지 않는다
 - `amount INT NOT NULL` — 결제 시작 시점 주문 금액의 사본
@@ -253,7 +254,7 @@ COLUMNS:
 - `payment_id BIGINT NOT NULL` — 소속 Payment PK 값. FK 제약 없음 (경계를 넘는 참조)
 - `member_id BIGINT NULL` — 회원 취소 환불의 회원 번호. 취소 멱등 키를 같은 회원 안에서 하나로 묶는 범위다. 시스템 환불은 비운다 (V19)
 - `refund_key VARCHAR(40) NOT NULL` — 환불 사건 키. `RF-` + 32자로 모두 길이가 같다. 시도 번호를 붙여 결제사 호출 멱등키를 만들고, 결제사 취소 내역에서는 취소 사유 맨 앞의 이 값으로 이 환불의 취소를 가른다. 길이가 같아 한 환불 키가 다른 환불 키의 앞부분이 되지 않는다. 파생값이 결제사 한도(64자)를 넘지 못하게 컬럼을 40자로 좁혔다
-- `idempotency_key VARCHAR(64) NOT NULL` — 환불 요청 멱등키. 회원 환불은 밖에서 받은 취소 멱등 키를, 시스템이 만드는 환불은 `reason` 값을 담는다 (비우면 유일 검사에서 빠져 DB가 중복을 못 막는다)
+- `idempotency_key VARCHAR(64) NOT NULL` — 환불 요청 멱등키. 회원 환불은 밖에서 받은 취소 멱등 키를, 시스템이 만드는 환불은 `reason` 값을 담는다 (비우면 유일 검사에서 빠져 DB가 중복을 못 막는다). 비교 방식 `utf8mb4_0900_bin` (V21)
 - `requester VARCHAR(20) NOT NULL` — enum. `MEMBER` / `SYSTEM`. 유일 제약에 들어가는 enum 이라 예외적으로 길이를 명시한다
 - `amount INT NOT NULL` — 이번 환불 금액
 - `reason VARCHAR NOT NULL` — enum. `ORDER_CANCELED` / `AMOUNT_MISMATCH` / `METHOD_NOT_ALLOWED` / `ATTEMPT_NOT_PENDING` / `ORDER_NOT_INIT`
