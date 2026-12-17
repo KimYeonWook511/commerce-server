@@ -5,6 +5,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,10 +32,14 @@ import com.commerce.common.security.filter.TokenAuthenticationFilter;
 import com.commerce.common.security.interceptor.AuthorizationInterceptor;
 import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
+import com.commerce.payment.application.dto.RefundRetryResult;
 import com.commerce.payment.application.dto.ReviewRefundPageResult;
 import com.commerce.payment.application.dto.ReviewRefundResult;
 import com.commerce.payment.application.usecase.GetReviewRefundsUseCase;
+import com.commerce.payment.application.usecase.RetryRefundUseCase;
 import com.commerce.payment.domain.RefundReviewReason;
+import com.commerce.payment.domain.exception.PaymentErrorCode;
+import com.commerce.payment.domain.exception.PaymentException;
 
 @WebMvcTest(AdminRefundController.class)
 @AutoConfigureMockMvc(addFilters = true)
@@ -54,6 +59,9 @@ class AdminRefundControllerTest {
 
 	@MockitoBean
 	private GetReviewRefundsUseCase getReviewRefundsUseCase;
+
+	@MockitoBean
+	private RetryRefundUseCase retryRefundUseCase;
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
@@ -137,6 +145,82 @@ class AdminRefundControllerTest {
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
 		then(getReviewRefundsUseCase).should(never()).get(anyLong());
+	}
+
+	@DisplayName("운영자 환불하면 완료되지 않았어도 200으로 환불 번호·환불 상태·이유·환불 거절 사유가 계약의 필드 이름으로 온다")
+	@Test
+	void retryRefund_whenAdmin_returnsResultWithContractFields() throws Exception {
+		signedInAs(Role.ROLE_ADMIN);
+		given(retryRefundUseCase.retry(7L)).willReturn(new RefundRetryResult(7L, RefundRetryResult.Status.PENDING,
+			RefundReviewReason.PG_REJECTED, "환불 가능한 기간이 초과했습니다."));
+
+		mockMvc.perform(post("/admin/refunds/7/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.refundId").value(7))
+			.andExpect(jsonPath("$.data.refundStatus").value("PENDING"))
+			.andExpect(jsonPath("$.data.reviewReason").value("PG_REJECTED"))
+			.andExpect(jsonPath("$.data.rejectReason").value("환불 가능한 기간이 초과했습니다."));
+	}
+
+	@DisplayName("운영자 환불로 완료되면 이유와 환불 거절 사유가 null로 온다")
+	@Test
+	void retryRefund_whenSucceeded_returnsNullReasons() throws Exception {
+		signedInAs(Role.ROLE_ADMIN);
+		given(retryRefundUseCase.retry(7L))
+			.willReturn(new RefundRetryResult(7L, RefundRetryResult.Status.SUCCEEDED, null, null));
+
+		mockMvc.perform(post("/admin/refunds/7/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.refundStatus").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data", Matchers.hasKey("reviewReason")))
+			.andExpect(jsonPath("$.data.reviewReason").value(Matchers.nullValue()))
+			.andExpect(jsonPath("$.data", Matchers.hasKey("rejectReason")))
+			.andExpect(jsonPath("$.data.rejectReason").value(Matchers.nullValue()));
+	}
+
+	@DisplayName("환불 번호가 1 이상의 정수가 아니면 INVALID_REQUEST이고 운영자 환불하지 않는다")
+	@ParameterizedTest(name = "refundId={0}")
+	@ValueSource(strings = {"0", "-1", "abc", "1.5", "99999999999999999999"})
+	void retryRefund_whenRefundIdInvalid_returnsInvalidRequest(String refundId) throws Exception {
+		signedInAs(Role.ROLE_ADMIN);
+
+		mockMvc.perform(post("/admin/refunds/" + refundId + "/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+		then(retryRefundUseCase).should(never()).retry(anyLong());
+	}
+
+	@DisplayName("없는 환불은 REFUND_NOT_FOUND(404), 아직 서버가 진행하는 환불은 REFUND_NOT_RETRYABLE(409)이다")
+	@Test
+	void retryRefund_whenNotFoundOrNotRetryable_returnsContractErrors() throws Exception {
+		signedInAs(Role.ROLE_ADMIN);
+		given(retryRefundUseCase.retry(8L)).willThrow(new PaymentException(PaymentErrorCode.REFUND_NOT_FOUND));
+		given(retryRefundUseCase.retry(9L)).willThrow(new PaymentException(PaymentErrorCode.REFUND_NOT_RETRYABLE));
+
+		mockMvc.perform(post("/admin/refunds/8/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("REFUND_NOT_FOUND"));
+		mockMvc.perform(post("/admin/refunds/9/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("REFUND_NOT_RETRYABLE"));
+	}
+
+	@DisplayName("로그인하지 않고 운영자 환불하면 잘못된 환불 번호여도 UNAUTHORIZED이고, 운영자가 아니면 FORBIDDEN이며 운영자 환불하지 않는다")
+	@ParameterizedTest(name = "refundId={0}")
+	@ValueSource(strings = {"7", "0", "abc"})
+	void retryRefund_whenNotAdmin_rejectsBeforeReadingRefundId(String refundId) throws Exception {
+		mockMvc.perform(post("/admin/refunds/" + refundId + "/retry"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		signedInAs(Role.ROLE_USER);
+		mockMvc.perform(post("/admin/refunds/" + refundId + "/retry").header("Authorization", "Bearer " + TOKEN))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+		then(retryRefundUseCase).should(never()).retry(anyLong());
 	}
 
 	private void signedInAs(Role role) {

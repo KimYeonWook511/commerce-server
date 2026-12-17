@@ -179,6 +179,11 @@ class RefundTest {
 		return refund;
 	}
 
+	/** 운영자 환불이 집고 그 근거를 돌려준다. 운영자 환불 대상은 운영자 환불이 집은 동안에만 완료된다 */
+	private static RefundBasis claimedForRetry(Refund refund) {
+		return refund.claimRetry(OPENED_AT.plusHours(2), POLICY).basis();
+	}
+
 	private Refund succeededRefund() {
 		Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
 		refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.IN_PROGRESS);
@@ -653,7 +658,7 @@ class RefundTest {
 		@Test
 		void needsCompletionNotice_whenReviewedThenConfirmedOnce_isFalse() {
 			Refund refund = manualReviewRefund();
-			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW);
+			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), claimedForRetry(refund), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
 			assertThat(refund.needsCompletionNotice()).isFalse();
@@ -678,7 +683,7 @@ class RefundTest {
 		void needsCompletionNotice_whenReviewedThenDuplicateCancel_isTrue() {
 			Refund refund = manualReviewRefund();
 			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT), cancel("tx-2", OPENED_AT.plusSeconds(1))),
-				refund.basis(), RefundStatus.MANUAL_REVIEW);
+				claimedForRetry(refund), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(refund.needsCompletionNotice()).isTrue();
 		}
@@ -722,7 +727,7 @@ class RefundTest {
 			refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED",
 				"환불이 거절됐습니다.");
 
-			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW);
+			refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), claimedForRetry(refund), RefundStatus.MANUAL_REVIEW);
 
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
 			assertThat(refund.reviewReason()).isNull();
@@ -799,7 +804,7 @@ class RefundTest {
 			Refund refund = manualReviewRefund();
 
 			assertThat(refund.confirmPgCancel(
-				List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.MANUAL_REVIEW)).isTrue();
+				List.of(cancel("tx-1", OPENED_AT)), claimedForRetry(refund), RefundStatus.MANUAL_REVIEW)).isTrue();
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_REFUND_REJECTED);
 			assertThat(refund.isPgDuplicateCancel()).isFalse();
 		}
@@ -831,6 +836,295 @@ class RefundTest {
 			assertThat(refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(), RefundStatus.READY))
 				.isFalse();
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.READY);
+		}
+	}
+
+	@Nested
+	@DisplayName("운영자 환불")
+	class Retry {
+
+		private static final LocalDateTime RETRY_AT = OPENED_AT.plusHours(2);
+		private static final Duration RETRY_STALE = Duration.ofMinutes(1);
+		private static final Duration SEND_GRACE = Duration.ofSeconds(90);
+
+		/** 마지막으로 보낸 지 오래된 운영자 환불 대상. 마지막 답의 뜻만 원하는 값으로 둔다 */
+		private Refund reviewedWithAnswer(RefundPendingAnswer pendingAnswer) {
+			Refund refund = manualReviewRefund();
+			ReflectionTestUtils.setField(refund, "pendingAnswer", pendingAnswer);
+			return refund;
+		}
+
+		/** 보낸 적 없이 1시간에 넘어간 운영자 환불 대상 */
+		private Refund reviewedWithoutSend() {
+			Refund refund = openedRefund();
+			refund.handOver(refund.basis(), OPENED_AT.plusHours(1), POLICY);
+			return refund;
+		}
+
+		@DisplayName("운영자 환불 대상을 집으면 시작 시각을 마이크로초로 잘라 남기고 상태는 그대로이며 그 근거를 돌려준다")
+		@Test
+		void claimRetry_whenManualReview_stampsStartAndKeepsStatus() {
+			Refund refund = manualReviewRefund();
+
+			RetryClaim claim = refund.claimRetry(RETRY_AT.withNano(999_999_999), POLICY);
+
+			assertThat(claim.outcome()).isEqualTo(RetryClaim.Outcome.CLAIMED);
+			assertThat(refund.getRetryStartedAt()).isEqualTo(RETRY_AT.withNano(999_999_000));
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+			assertThat(claim.basis()).isEqualTo(refund.basis());
+		}
+
+		@DisplayName("다른 운영자 환불이 집은 지 1분이 되기까지는 집지 않고, 1분이 지나면 멈춘 것으로 보고 새로 집는다")
+		@Test
+		void claimRetry_whenClaimedWithinOneMinute_isBusyUntilStale() {
+			Refund refund = manualReviewRefund();
+			refund.claimRetry(RETRY_AT, POLICY);
+			RefundBasis claimed = refund.basis();
+
+			assertThat(refund.claimRetry(RETRY_AT.plus(RETRY_STALE), POLICY).outcome())
+				.isEqualTo(RetryClaim.Outcome.BUSY);
+			assertThat(refund.basis()).isEqualTo(claimed);
+
+			RetryClaim again = refund.claimRetry(RETRY_AT.plus(RETRY_STALE).plus(MICRO), POLICY);
+
+			assertThat(again.outcome()).isEqualTo(RetryClaim.Outcome.CLAIMED);
+			assertThat(refund.getRetryStartedAt()).isEqualTo(RETRY_AT.plus(RETRY_STALE).plus(MICRO));
+		}
+
+		@DisplayName("완료된 환불은 집지 않고 이미 완료라고 돌려준다")
+		@Test
+		void claimRetry_whenSucceeded_isAlreadySucceeded() {
+			Refund refund = succeededRefund();
+			RefundBasis before = refund.basis();
+
+			assertThat(refund.claimRetry(RETRY_AT, POLICY).outcome()).isEqualTo(RetryClaim.Outcome.ALREADY_SUCCEEDED);
+			assertThat(refund.basis()).isEqualTo(before);
+		}
+
+		@DisplayName("아직 서버가 진행하는 환불은 집지 않고 운영자 환불할 수 없다고 돌려준다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundStatus.class, names = {"READY", "IN_PROGRESS", "UNKNOWN"})
+		void claimRetry_whenStillInServerFlow_isNotRetryable(RefundStatus status) {
+			Refund refund = refundIn(status);
+			RefundBasis before = refund.basis();
+
+			assertThat(refund.claimRetry(RETRY_AT, POLICY).outcome()).isEqualTo(RetryClaim.Outcome.NOT_RETRYABLE);
+			assertThat(refund.basis()).isEqualTo(before);
+		}
+
+		@DisplayName("보낸 적이 없으면 처음 키로 보내고, 보낸 시각과 시작 시각을 새로 찍고 마지막 답의 뜻을 답 없음으로 둔다")
+		@Test
+		void prepareRetrySend_whenNeverSent_usesSameKey() {
+			Refund refund = reviewedWithoutSend();
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+			LocalDateTime sendAt = RETRY_AT.plusSeconds(3);
+
+			RetrySendPreparation preparation = refund.prepareRetrySend(claimed, sendAt, POLICY);
+
+			assertThat(preparation.outcome()).isEqualTo(RetrySendPreparation.Outcome.PREPARED);
+			assertThat(preparation.pgIdempotencyKey()).isEqualTo(REFUND_KEY + "-0");
+			assertThat(preparation.basis()).isEqualTo(refund.basis());
+			assertThat(refund.getAttemptSeq()).isZero();
+			assertThat(refund.getLastRequestedAt()).isEqualTo(sendAt);
+			assertThat(refund.getRetryStartedAt()).isEqualTo(sendAt);
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		}
+
+		@DisplayName("마지막으로 보낸 취소의 답이 처리했을 수 있는 뜻이면 같은 키로 보낸다")
+		@ParameterizedTest(name = "{0}")
+		@NullSource
+		@EnumSource(value = RefundPendingAnswer.class, names = {"NO_ANSWER", "IN_FLIGHT", "ANSWER_MISMATCH"})
+		void prepareRetrySend_whenMaybeProcessed_usesSameKey(RefundPendingAnswer pendingAnswer) {
+			Refund refund = reviewedWithAnswer(pendingAnswer);
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+
+			RetrySendPreparation preparation = refund.prepareRetrySend(claimed, RETRY_AT, POLICY);
+
+			assertThat(preparation.outcome()).isEqualTo(RetrySendPreparation.Outcome.PREPARED);
+			assertThat(preparation.pgIdempotencyKey()).isEqualTo(REFUND_KEY + "-0");
+			assertThat(refund.getAttemptSeq()).isZero();
+		}
+
+		@DisplayName("결제사가 처리하지 않았다고 답했고 보낸 지 90초가 지났으면 시도 번호를 올린 새 키로 보낸다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundPendingAnswer.class, names = {"REJECTED", "CLAIMED_CANCELED"})
+		void prepareRetrySend_whenSaidNotProcessedAndGracePassed_usesNewKey(RefundPendingAnswer pendingAnswer) {
+			Refund refund = reviewedWithAnswer(pendingAnswer);
+			LocalDateTime sendAt = refund.getLastRequestedAt().plus(SEND_GRACE).plus(MICRO);
+			RefundBasis claimed = refund.claimRetry(sendAt, POLICY).basis();
+
+			RetrySendPreparation preparation = refund.prepareRetrySend(claimed, sendAt, POLICY);
+
+			assertThat(preparation.outcome()).isEqualTo(RetrySendPreparation.Outcome.PREPARED);
+			assertThat(preparation.pgIdempotencyKey()).isEqualTo(REFUND_KEY + "-1");
+			assertThat(refund.getAttemptSeq()).isEqualTo(1);
+			assertThat(refund.getPgIdempotencyKey()).isEqualTo(REFUND_KEY + "-1");
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
+		}
+
+		@DisplayName("결제사가 처리하지 않았다고 답했어도 보낸 지 90초가 되기까지는 보내지 않고 아무것도 바꾸지 않는다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = RefundPendingAnswer.class, names = {"REJECTED", "CLAIMED_CANCELED"})
+		void prepareRetrySend_whenSaidNotProcessedWithinGrace_isTooSoon(RefundPendingAnswer pendingAnswer) {
+			Refund refund = reviewedWithAnswer(pendingAnswer);
+			LocalDateTime sendAt = refund.getLastRequestedAt().plus(SEND_GRACE);
+			RefundBasis claimed = refund.claimRetry(sendAt, POLICY).basis();
+
+			RetrySendPreparation preparation = refund.prepareRetrySend(claimed, sendAt, POLICY);
+
+			assertThat(preparation.outcome()).isEqualTo(RetrySendPreparation.Outcome.RESEND_TOO_SOON);
+			assertThat(refund.basis()).isEqualTo(claimed);
+			assertThat(refund.getPendingAnswer()).isEqualTo(pendingAnswer);
+			assertThat(refund.getPgIdempotencyKey()).isEqualTo(REFUND_KEY + "-0");
+		}
+
+		@DisplayName("집은 뒤 1분이 지나 다른 운영자 환불이 집었으면 보내기 직전 확인에서 물러나고 아무것도 바꾸지 않는다")
+		@Test
+		void prepareRetrySend_whenClaimedByAnother_isStale() {
+			Refund refund = manualReviewRefund();
+			RefundBasis mine = refund.claimRetry(RETRY_AT, POLICY).basis();
+			LocalDateTime otherAt = RETRY_AT.plus(RETRY_STALE).plusSeconds(1);
+			refund.claimRetry(otherAt, POLICY);
+			RefundBasis others = refund.basis();
+
+			RetrySendPreparation preparation = refund.prepareRetrySend(mine, otherAt.plusSeconds(1), POLICY);
+
+			assertThat(preparation.outcome()).isEqualTo(RetrySendPreparation.Outcome.STALE);
+			assertThat(refund.basis()).isEqualTo(others);
+		}
+
+		@DisplayName("보내지 않고 끝나면 까닭과 이유가 그 시도의 결과로 바뀌고 환불 거절 사유는 비워지며, 마지막 답의 뜻과 보낸 시각은 그대로이고 시작 시각이 비워진다")
+		@Test
+		void settleRetryWithoutSend_whenRejectedBefore_replacesReasonAndKeepsAnswer() {
+			Refund refund = inProgressRefund(OPENED_AT.plusSeconds(1));
+			refund.reviewByAnswer(refund.basis(), RefundReviewCode.PG_REFUND_REJECTED, "REFUND_REJECTED",
+				"환불이 거절됐습니다.");
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+
+			assertThat(refund.settleRetryWithoutSend(claimed, RefundReviewCode.PG_LOOKUP_UNANSWERED)).isTrue();
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_LOOKUP_UNANSWERED);
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.REJECTED);
+			assertThat(refund.getLastRequestedAt()).isEqualTo(OPENED_AT.plusSeconds(1));
+			assertThat(refund.getRetryStartedAt()).isNull();
+		}
+
+		@DisplayName("운영자 환불이 받은 답마다 까닭·환불 거절 사유·마지막 답의 뜻이 정해지고 시작 시각이 비워진다")
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(RetryAnswerCase.class)
+		void settleRetryAnswer_whenAnswered_followsAnswerTable(RetryAnswerCase answerCase) {
+			Refund refund = reviewedWithoutSend();
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+			RefundBasis sent = refund.prepareRetrySend(claimed, RETRY_AT, POLICY).basis();
+
+			assertThat(refund.settleRetryAnswer(sent, answerCase.answer, "PG_CODE", "결제사 문구")).isTrue();
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+			assertThat(refund.getReviewCode()).isEqualTo(answerCase.reviewCode);
+			assertThat(refund.getReviewDetail()).isEqualTo("PG_CODE");
+			assertThat(refund.rejectReason()).isEqualTo(answerCase.rejectReason);
+			assertThat(refund.getPendingAnswer()).isEqualTo(answerCase.pendingAnswer);
+			assertThat(refund.getRetryStartedAt()).isNull();
+		}
+
+		@DisplayName("보내기 직전 확인 뒤 근거가 바뀌었으면 답을 반영하지 않는다")
+		@Test
+		void settleRetryAnswer_whenBasisStale_doesNothing() {
+			Refund refund = manualReviewRefund();
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+			RefundBasis sent = refund.prepareRetrySend(claimed, RETRY_AT, POLICY).basis();
+			refund.claimRetry(RETRY_AT.plus(RETRY_STALE).plusSeconds(1), POLICY);
+			RefundBasis others = refund.basis();
+
+			assertThat(refund.settleRetryAnswer(sent, PgCancelAnswer.notCancelable(
+				RefundReviewCode.CANCEL_DEADLINE_EXPIRED), "EXCEED_MAX_REFUND_DUE", "기한 초과")).isFalse();
+			assertThat(refund.basis()).isEqualTo(others);
+			assertThat(refund.settleRetryWithoutSend(sent, RefundReviewCode.PG_LOOKUP_UNANSWERED)).isFalse();
+			assertThat(refund.releaseRetry(sent)).isFalse();
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.PG_REFUND_REJECTED);
+		}
+
+		@DisplayName("성립한 답은 완료 전이로 반영하므로 넘기면 부르는 쪽의 결함이다")
+		@Test
+		void settleRetryAnswer_whenSucceeded_throws() {
+			Refund refund = manualReviewRefund();
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+
+			assertThatThrownBy(() -> refund.settleRetryAnswer(
+				claimed, PgCancelAnswer.succeeded(List.of(cancel("tx-1", OPENED_AT))), null, null))
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		@DisplayName("집기를 놓으면 시작 시각만 비워진다")
+		@Test
+		void releaseRetry_whenClaimed_clearsOnlyStart() {
+			Refund refund = reviewedWithoutSend();
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+			RefundBasis sent = refund.prepareRetrySend(claimed, RETRY_AT, POLICY).basis();
+
+			assertThat(refund.releaseRetry(sent)).isTrue();
+
+			assertThat(refund.getRetryStartedAt()).isNull();
+			assertThat(refund.getLastRequestedAt()).isEqualTo(RETRY_AT);
+			assertThat(refund.getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
+		}
+
+		@DisplayName("운영자 환불이 집지 않은 운영자 환불 대상은 결제사 취소로 완료하지 않는다")
+		@Test
+		void confirmPgCancel_whenManualReviewNotClaimed_doesNothing() {
+			Refund refund = manualReviewRefund();
+
+			assertThat(refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), refund.basis(),
+				RefundStatus.MANUAL_REVIEW)).isFalse();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		}
+
+		@DisplayName("운영자 환불이 집은 동안 결제사 취소로 완료하면 시작 시각과 마지막 답의 뜻이 비워진다")
+		@Test
+		void confirmPgCancel_whenClaimedForRetry_clearsStartAndAnswer() {
+			Refund refund = reviewedWithAnswer(RefundPendingAnswer.REJECTED);
+			RefundBasis claimed = refund.claimRetry(RETRY_AT, POLICY).basis();
+
+			assertThat(refund.confirmPgCancel(List.of(cancel("tx-1", OPENED_AT)), claimed,
+				RefundStatus.MANUAL_REVIEW)).isTrue();
+
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.getRetryStartedAt()).isNull();
+			assertThat(refund.getPendingAnswer()).isNull();
+		}
+	}
+
+	/** 운영자 환불이 받은 답과 그 답으로 남는 값 */
+	enum RetryAnswerCase {
+		NOT_CANCELABLE(PgCancelAnswer.notCancelable(RefundReviewCode.CANCEL_DEADLINE_EXPIRED),
+			RefundReviewCode.CANCEL_DEADLINE_EXPIRED, "결제사 문구", RefundPendingAnswer.REJECTED),
+		AMOUNT_MISMATCH(PgCancelAnswer.amountMismatch(),
+			RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH, null, RefundPendingAnswer.ANSWER_MISMATCH),
+		UNDETERMINED_NO_ANSWER(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER),
+			RefundReviewCode.PG_CANCEL_UNDETERMINED, null, RefundPendingAnswer.NO_ANSWER),
+		UNDETERMINED_IN_FLIGHT(PgCancelAnswer.undetermined(RefundPendingAnswer.IN_FLIGHT),
+			RefundReviewCode.PG_CANCEL_UNDETERMINED, null, RefundPendingAnswer.IN_FLIGHT),
+		UNDETERMINED_REJECTED(PgCancelAnswer.undetermined(RefundPendingAnswer.REJECTED),
+			RefundReviewCode.PG_CANCEL_UNDETERMINED, null, RefundPendingAnswer.REJECTED),
+		UNDETERMINED_CLAIMED_CANCELED(PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED),
+			RefundReviewCode.PG_CANCEL_UNDETERMINED, null, RefundPendingAnswer.CLAIMED_CANCELED);
+
+		private final PgCancelAnswer answer;
+		private final RefundReviewCode reviewCode;
+		private final String rejectReason;
+		private final RefundPendingAnswer pendingAnswer;
+
+		RetryAnswerCase(PgCancelAnswer answer, RefundReviewCode reviewCode, String rejectReason,
+			RefundPendingAnswer pendingAnswer) {
+			this.answer = answer;
+			this.reviewCode = reviewCode;
+			this.rejectReason = rejectReason;
+			this.pendingAnswer = pendingAnswer;
 		}
 	}
 }

@@ -1121,19 +1121,34 @@ class PaymentTest {
 			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
 		}
 
-		@DisplayName("사람이 처리로 넘긴 환불도 넘긴 뒤의 근거로 완료하고 금액을 올린다")
+		@DisplayName("운영자 환불 대상은 운영자 환불이 집은 근거로 완료하고 금액을 올린다")
 		@Test
-		void confirmRefundByPg_whenManualReview_confirms() {
+		void confirmRefundByPg_whenManualReviewClaimedForRetry_confirms() {
+			sentRefund();
+			refund.handOver(basis, NOW.plusHours(1), POLICY);
+			RefundBasis claimed = refund.claimRetry(NOW.plusHours(2), POLICY).basis();
+
+			RefundConfirmation result = payment.confirmRefundByPg(
+				refund, List.of(cancelOf(refund, "tx-1")), claimed, RefundStatus.MANUAL_REVIEW);
+
+			assertThat(result.isConfirmed()).isTrue();
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+		}
+
+		@DisplayName("운영자 환불이 집지 않은 운영자 환불 대상은 완료하지 않고 금액도 올리지 않는다")
+		@Test
+		void confirmRefundByPg_whenManualReviewNotClaimed_isStale() {
 			sentRefund();
 			refund.handOver(basis, NOW.plusHours(1), POLICY);
 
 			RefundConfirmation result = payment.confirmRefundByPg(
 				refund, List.of(cancelOf(refund, "tx-1")), refund.basis(), RefundStatus.MANUAL_REVIEW);
 
-			assertThat(result.isConfirmed()).isTrue();
-			assertThat(refund.getStatus()).isEqualTo(RefundStatus.SUCCEEDED);
-			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
-			assertThat(payment.getRefundSucceededAmount()).isEqualTo(REFUND_AMOUNT);
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
+			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+			assertThat(payment.getRefundSucceededAmount()).isZero();
 		}
 	}
 }

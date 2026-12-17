@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.commerce.payment.domain.Refund;
+import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.JpaRefundRepository;
@@ -78,6 +79,17 @@ public class RefundPersistenceTestSupport implements PersistenceTestSupport {
 	/** 마지막으로 보낸 시각을 옮긴다 */
 	public void moveLastRequestedAt(Long refundId, LocalDateTime lastRequestedAt) {
 		jdbcTemplate.update("UPDATE tbl_refund SET last_requested_at = ? WHERE id = ?", lastRequestedAt, refundId);
+	}
+
+	/** 마지막으로 보낸 결제사 취소의 답의 뜻을 담는다. 비우려면 null을 준다 */
+	public void overridePendingAnswer(Long refundId, RefundPendingAnswer pendingAnswer) {
+		jdbcTemplate.update("UPDATE tbl_refund SET pending_answer = ? WHERE id = ?",
+			pendingAnswer == null ? null : pendingAnswer.name(), refundId);
+	}
+
+	/** 운영자 환불이 집거나 보내기 직전 확인을 커밋한 시각을 담는다. 운영자 환불이 도중에 멈춘 행을 만든다 */
+	public void overrideRetryStartedAt(Long refundId, LocalDateTime retryStartedAt) {
+		jdbcTemplate.update("UPDATE tbl_refund SET retry_started_at = ? WHERE id = ?", retryStartedAt, refundId);
 	}
 
 	/** 마지막으로 알린 시각을 옮긴다 */

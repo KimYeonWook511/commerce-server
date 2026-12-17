@@ -37,6 +37,15 @@ class RefundPostProcessPolicyTest {
 			assertThat(policy.dispatchOpenedBefore(NOW)).isEqualTo(NOW.minusSeconds(10));
 		}
 
+		@DisplayName("운영자 환불은 집거나 보내기 직전 확인을 커밋한 지 1분이 지나야 멈춘 것으로 보고, 처리 중인 운영자 환불이 없으면 지난 것이다")
+		@Test
+		void isRetryStale_whenAroundOneMinute_turnsOnlyAfterBoundary() {
+			assertThat(policy.isRetryStale(null, NOW)).isTrue();
+			assertThat(policy.isRetryStale(NOW.minusMinutes(1), NOW)).isFalse();
+			assertThat(policy.isRetryStale(NOW.minusMinutes(1).minus(TICK), NOW)).isTrue();
+			assertThat(policy.isRetryStale(NOW.minusSeconds(59), NOW)).isFalse();
+		}
+
 		@DisplayName("보낸 지 90초가 지나야 대사가 보낸 환불을 집는다")
 		@Test
 		void isPastSendGrace_whenAroundNinetySeconds_turnsOnlyAfterBoundary() {

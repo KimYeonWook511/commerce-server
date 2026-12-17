@@ -164,18 +164,21 @@ class TossPaymentGatewayAdapterCancelTest {
 				.isInstanceOf(IllegalArgumentException.class);
 		}
 
-		@DisplayName("회원 요청은 회원 요청의 읽기 제한 시간으로, 환불 배치는 더 긴 환불 배치의 읽기 제한 시간으로 끊는다")
+		@DisplayName("회원 요청과 운영자 요청은 회원 요청의 읽기 제한 시간으로, 환불 배치는 더 긴 환불 배치의 읽기 제한 시간으로 끊는다")
 		@Test
-		void cancel_whenBatch_waitsLongerThanMemberRequest() {
+		void cancel_whenBatch_waitsLongerThanMemberAndAdminRequest() {
 			String done = cancelBody(TOTAL_AMOUNT - REFUND_AMOUNT, cancel(PG_IDEMPOTENCY_KEY, "DONE", REFUND_AMOUNT));
 			long between = (READ_TIMEOUT.toMillis() + REFUND_BATCH_READ_TIMEOUT.toMillis()) / 2;
 			server.reply(Reply.of(200, done).delayed(between));
 			server.reply(Reply.of(200, done).delayed(between));
+			server.reply(Reply.of(200, done).delayed(between));
 
 			PgCancelResult member = adapter.cancel(request(), PgCallSource.MEMBER_REQUEST);
+			PgCancelResult admin = adapter.cancel(request(), PgCallSource.ADMIN_REQUEST);
 			PgCancelResult batch = adapter.cancel(request(), PgCallSource.BATCH);
 
 			assertPending(member, RefundPendingAnswer.NO_ANSWER);
+			assertPending(admin, RefundPendingAnswer.NO_ANSWER);
 			assertThat(batch.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.SUCCEEDED);
 		}
 
