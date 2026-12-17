@@ -15,8 +15,11 @@ import com.commerce.payment.domain.PgRefundLookup;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundBasis;
 import com.commerce.payment.domain.RefundConfirmation;
+import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.domain.RefundSendKey;
 import com.commerce.payment.domain.RefundStatus;
+import com.commerce.payment.domain.RetryClaim;
+import com.commerce.payment.domain.RetrySendPreparation;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.policy.RefundPostProcessPolicy;
@@ -180,6 +183,111 @@ public class RefundService {
 		if (refund.recordCompletionNotified(notifiedAt)) {
 			refundRepository.saveChecked(refund);
 		}
+	}
+
+	/**
+	 * 운영자 환불이 환불을 집어 커밋한다. 집었을 때만 저장한다.
+	 *
+	 * @throws PaymentException 환불이 없으면 {@link PaymentErrorCode#REFUND_NOT_FOUND}
+	 */
+	@Transactional
+	public RetryClaim claimRetry(Long id, LocalDateTime now) {
+		Refund refund = refundRepository.findById(id)
+			.orElseThrow(() -> new PaymentException(PaymentErrorCode.REFUND_NOT_FOUND));
+		RetryClaim claim = refund.claimRetry(now, refundPostProcessPolicy);
+		if (claim.outcome() == RetryClaim.Outcome.CLAIMED) {
+			refundRepository.saveChecked(refund);
+		}
+		return claim;
+	}
+
+	/**
+	 * 운영자 환불이 조회나 취소 답에서 확인한 이 환불의 결제사 취소로 완료한다. 집기나 보내기 직전 확인의 근거가 지금
+	 * 행과 같을 때만 바꾼다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	@Transactional
+	public boolean confirmRetry(Long id, RefundBasis basis, List<PgRefundCancel> cancels) {
+		return confirm(load(id), cancels, basis, RefundStatus.MANUAL_REVIEW);
+	}
+
+	/**
+	 * 운영자 환불이 결제사에 보내지 않고 끝난 까닭을 남긴다. 집기의 근거가 지금 행과 같을 때만 바꾼다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	@Transactional
+	public boolean settleRetryWithoutSend(Long id, RefundBasis basis, RefundReviewCode reviewCode) {
+		Refund refund = load(id);
+		if (!refund.settleRetryWithoutSend(basis, reviewCode)) {
+			return false;
+		}
+		refundRepository.saveChecked(refund);
+		log.info("운영자 환불이 보내지 않고 끝남 refundId={} reviewCode={}", id, reviewCode);
+		return true;
+	}
+
+	/**
+	 * 운영자 환불이 결제사에 보내기 직전에 집기가 그대로인지 확인하고 커밋한다. 새 키를 써야 하는데 보낸 뒤 유예가 지나지
+	 * 않았으면 보내지 않고 그 까닭을 같은 트랜잭션에서 남긴다.
+	 *
+	 * @param basis 집기가 돌려준 근거 값
+	 */
+	@Transactional
+	public RetrySendPreparation prepareRetrySend(Long id, RefundBasis basis, LocalDateTime now) {
+		Refund refund = load(id);
+		RetrySendPreparation preparation = refund.prepareRetrySend(basis, now, refundPostProcessPolicy);
+		if (preparation.outcome() == RetrySendPreparation.Outcome.PREPARED) {
+			refundRepository.saveChecked(refund);
+		} else if (preparation.outcome() == RetrySendPreparation.Outcome.RESEND_TOO_SOON) {
+			refund.settleRetryWithoutSend(basis, RefundReviewCode.RESEND_TOO_SOON);
+			refundRepository.saveChecked(refund);
+			log.info("운영자 환불이 보낸 뒤 유예가 지나지 않아 보내지 않음 refundId={}", id);
+		}
+		return preparation;
+	}
+
+	/**
+	 * 운영자 환불이 보낸 취소에 결제사가 한 완료되지 않은 답을 반영한다. 보내기 직전 확인의 근거가 지금 행과 같을 때만
+	 * 바꾼다.
+	 *
+	 * @param basis     보내기 직전 확인이 돌려준 근거 값
+	 * @param pgCode    결제사 코드. 기록하며 분기에 쓰지 않는다
+	 * @param pgMessage 결제사 오류 응답의 문구. 결제사 거절이면 환불 거절 사유로 남는다
+	 * @return 바꿨으면 true
+	 */
+	@Transactional
+	public boolean settleRetryAnswer(
+		Long id,
+		RefundBasis basis,
+		PgCancelAnswer answer,
+		String pgCode,
+		String pgMessage
+	) {
+		Refund refund = load(id);
+		if (!refund.settleRetryAnswer(basis, answer, pgCode, pgMessage)) {
+			return false;
+		}
+		refundRepository.saveChecked(refund);
+		log.info("운영자 환불 결제사 답 반영 refundId={} reviewCode={} pendingAnswer={}",
+			id, refund.getReviewCode(), refund.getPendingAnswer());
+		return true;
+	}
+
+	/**
+	 * 운영자 환불이 결제사를 부르지 못하고 끝나 집기를 놓는다. 근거가 지금 행과 같을 때만 바꾼다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	@Transactional
+	public boolean releaseRetry(Long id, RefundBasis basis) {
+		Refund refund = load(id);
+		if (!refund.releaseRetry(basis)) {
+			return false;
+		}
+		refundRepository.saveChecked(refund);
+		return true;
 	}
 
 	/**

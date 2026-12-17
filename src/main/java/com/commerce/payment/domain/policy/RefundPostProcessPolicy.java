@@ -10,7 +10,7 @@ import java.util.List;
  * <p>배치는 여기서 받은 경계로 대상을 고르고, 보내기 멈춤과 넘기는 때는 전이 메서드가 그 순간의 시각으로 다시
  * 묻는다. 같은 경계를 여러 곳이 따로 들면 대사와 1시간 넘기기가 같은 환불을 집는 식으로 어긋난다.
  *
- * <p>기다렸다 집는 규칙(발송 틈, 보낸 뒤 유예, 간격표, 다시 알림)은 기준 시각이 경계보다 앞서야
+ * <p>기다렸다 집는 규칙(발송 틈, 보낸 뒤 유예, 간격표, 다시 알림, 운영자 환불 멈춤)은 기준 시각이 경계보다 앞서야
  * 지난 것이고, 마감 규칙(보내기 멈춤, 넘기는 때)은 경계와 같아도 된 것이다. 마감은 "55분이 안 됐을 때만
  * 보낸다", "1시간이 된 환불을 넘긴다"이기 때문이다.
  *
@@ -36,6 +36,12 @@ public class RefundPostProcessPolicy {
 
 	/** 완료되지 않은 환불을 사람이 처리로 넘기는 때 */
 	static final Duration HAND_OVER = Duration.ofHours(1);
+
+	/**
+	 * 운영자 환불이 집거나 보내기 직전 확인을 커밋한 뒤 멈춘 것으로 보기까지의 시간. 운영자 환불의 결제사 호출 두 번의
+	 * 제한 시간 합(26초)보다 길어 살아 있는 운영자 환불을 거의 가로채지 않는다.
+	 */
+	static final Duration RETRY_STALE = Duration.ofMinutes(1);
 
 	/** 인증 실패가 이어지는 동안 다시 알리는 간격 */
 	static final Duration AUTH_FAILURE_REALERT = Duration.ofHours(1);
@@ -79,6 +85,14 @@ public class RefundPostProcessPolicy {
 	/** 보낸 지 유예가 지났나. 보낸 적이 없으면 기다릴 응답이 없어 지난 것이다 */
 	public boolean isPastSendGrace(LocalDateTime lastRequestedAt, LocalDateTime now) {
 		return lastRequestedAt == null || lastRequestedAt.isBefore(sendGraceRequestedBefore(now));
+	}
+
+	/**
+	 * 운영자 환불 시작 시각에서 1분이 지나 그 운영자 환불을 멈춘 것으로 볼 때인가. 시작 시각이 없으면 처리 중인 운영자
+	 * 환불이 없어 지난 것이다.
+	 */
+	public boolean isRetryStale(LocalDateTime retryStartedAt, LocalDateTime now) {
+		return retryStartedAt == null || retryStartedAt.isBefore(now.minus(RETRY_STALE));
 	}
 
 	/** 대사 횟수별 {@code UNKNOWN} 대상 조건. 기준 시각은 마지막으로 집은 때, 없으면 마지막으로 보낸 때다 */
