@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.time.Clock;
@@ -16,9 +17,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.StreamSupport;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +65,7 @@ import com.commerce.payment.application.usecase.HandOverOverdueRefundUseCase;
 import com.commerce.payment.application.usecase.NotifyRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcileRefundUseCase;
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.PgCancelAnswer;
@@ -113,6 +117,7 @@ class OrderCancelRecoveryApiIntegrationTest {
 	private static final int APPLE_QUANTITY = 3;
 	private static final int APPROVED_AMOUNT = 50_000;
 	private static final String TOKEN_PREFIX = "member-";
+	private static final String ADMIN_TOKEN = "admin";
 	/** 배치 차례 사이의 쉼 */
 	private static final Duration ROUND_DELAY = Duration.ofSeconds(10);
 
@@ -196,9 +201,12 @@ class OrderCancelRecoveryApiIntegrationTest {
 		willAnswer(invocation -> Instant.now().plus(clockOffset.get())).given(clock).instant();
 		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 		pgAuthFailureAlert.onAuthPassed();
-		willAnswer(invocation -> new AuthenticationContext(
-			Long.parseLong(invocation.<String>getArgument(0).substring(TOKEN_PREFIX.length())), Role.ROLE_USER))
-			.given(tokenValidator).validate(anyString());
+		willAnswer(invocation -> {
+			String token = invocation.getArgument(0);
+			return ADMIN_TOKEN.equals(token)
+				? new AuthenticationContext(1L, Role.ROLE_ADMIN)
+				: new AuthenticationContext(Long.parseLong(token.substring(TOKEN_PREFIX.length())), Role.ROLE_USER);
+		}).given(tokenValidator).validate(anyString());
 	}
 
 	@AfterEach
@@ -260,7 +268,7 @@ class OrderCancelRecoveryApiIntegrationTest {
 		assertThat(pgCancels(base)).hasSize(1);
 	}
 
-	@DisplayName("결제사에서 취소될 수 없는 결제면 진행 중으로 답하고 수량이 취소되고 재고가 돌아오며, 그 차례에 넘어가 거절 이유와 결제사 문구가 실린 알림이 가고, 배치가 1시간 넘게 돌아도 새 취소가 없다")
+	@DisplayName("결제사에서 취소될 수 없는 결제면 진행 중으로 답하고 수량이 취소되고 재고가 돌아오며, 그 차례에 넘어가 거절 이유와 결제사 문구가 실린 알림이 가고 목록에 결제사 거절과 결제사 문구로 보이며, 배치가 1시간 넘게 돌아도 새 취소가 없다")
 	@Test
 	void cancel_whenPgCannotCancel_staysPendingWithoutNewCancelForAnHour() throws Exception {
 		BaseOrder base = baseOrder();
@@ -276,6 +284,11 @@ class OrderCancelRecoveryApiIntegrationTest {
 			.untilAsserted(() -> assertThat(stockOf(base.appleProductId())).isEqualTo(1));
 		Refund refund = singleRefund();
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		JsonNode listed = reviewRefund(refund.getId());
+		assertThat(listed.get("orderId").asLong()).isEqualTo(base.orderId());
+		assertThat(listed.get("refundedAmount").asLong()).isEqualTo(APPLE_UNIT_PRICE);
+		assertThat(listed.get("reviewReason").asText()).isEqualTo("PG_REJECTED");
+		assertThat(listed.get("rejectReason").asText()).isEqualTo("환불 가능한 기간이 초과했습니다.");
 
 		notifyRefundUseCase.notifyStalled();
 		then(notificationPort).should().notifyManualReviewRequired(eq(base.orderId()), anyString(),
@@ -288,9 +301,10 @@ class OrderCancelRecoveryApiIntegrationTest {
 			.isEqualTo("PENDING");
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 		assertThat(pgCancels(base)).isEmpty();
+		assertThat(reviewRefund(refund.getId()).get("reviewReason").asText()).isEqualTo("PG_REJECTED");
 	}
 
-	@DisplayName("상점관리자에서 먼저 전액 취소된 결제의 주문을 취소하면 진행 중이고 배치가 돌아도 그대로이며 새 결제사 취소가 없다")
+	@DisplayName("상점관리자에서 먼저 전액 취소된 결제의 주문을 취소하면 진행 중이고 배치가 돌아도 그대로이며 목록에 보이고 새 결제사 취소가 없다")
 	@Test
 	void cancel_whenPgAlreadyFullyCanceledByOperator_staysPendingWithoutNewCancel() throws Exception {
 		BaseOrder base = baseOrder();
@@ -304,6 +318,9 @@ class OrderCancelRecoveryApiIntegrationTest {
 		Refund refund = singleRefund();
 		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
+		JsonNode listed = reviewRefund(refund.getId());
+		assertThat(listed.get("reviewReason").asText()).isEqualTo("NOT_COMPLETED");
+		assertThat(listed.get("rejectReason").isNull()).isTrue();
 		assertThat(pg.cancelCalls()).isEqualTo(1);
 		assertThat(pgCancels(base)).singleElement().extracting(FakePgCancel::refundKey).isNull();
 	}
@@ -376,7 +393,7 @@ class OrderCancelRecoveryApiIntegrationTest {
 		assertThat(pgCancels(base)).hasSize(1);
 	}
 
-	@DisplayName("결제사가 답하지 않는 동안 배치가 여러 차례 돌아도 진행 중이고 취소 수량과 재고가 그대로이며, 열린 지 1시간이 되면 사람이 처리로 넘어가 다음 통지 차례에 운영자에게 알려진다")
+	@DisplayName("결제사가 답하지 않는 동안 배치가 여러 차례 돌아도 진행 중이고 취소 수량과 재고가 그대로이며, 열린 지 1시간이 되면 운영자 환불 대상으로 넘어가 다음 통지 차례에 운영자에게 알려지고 목록에 완료되지 않음으로 보이며, 결제사가 회복돼도 새 취소가 없다")
 	@Test
 	void cancel_whenPgSilentForAnHour_handsOverAndAlertsOperator() throws Exception {
 		BaseOrder base = baseOrder();
@@ -412,6 +429,47 @@ class OrderCancelRecoveryApiIntegrationTest {
 		then(notificationPort).should().notifyManualReviewRequired(eq(base.orderId()), anyString(),
 			argThat(reason -> reason.contains("운영자 환불") && reason.contains("환불 번호: " + refund.getId())
 				&& reason.contains("이유: NOT_COMPLETED") && !reason.contains("상점관리자")));
+		JsonNode listed = reviewRefund(refund.getId());
+		assertThat(listed.get("reviewReason").asText()).isEqualTo("NOT_COMPLETED");
+		assertThat(listed.get("rejectReason").isNull()).isTrue();
+
+		int cancelCalls = pg.cancelCalls();
+		pg.answerCancel(CancelReply.process());
+		pg.answerRefundLookup((PgRefundLookupResult)null);
+		roundsFor(Duration.ofMinutes(61));
+
+		assertThat(pg.cancelCalls()).isEqualTo(cancelCalls);
+		assertThat(pgCancels(base)).isEmpty();
+		assertThat(reviewRefund(refund.getId()).get("reviewReason").asText()).isEqualTo("NOT_COMPLETED");
+	}
+
+	@DisplayName("받아들이지 않음 결제 시도의 환불도 결제사가 답하지 않으면 1시간에 넘어가 목록에 완료되지 않음으로 보이고, 결제사가 회복돼도 새 취소가 없다")
+	@Test
+	void systemRefund_whenPgSilentForAnHour_listedAsNotCompletedWithoutNewCancel() throws Exception {
+		RejectedAttempt rejected = rejectedAttempt();
+		pg.answerCancel(CancelReply.lostBeforeArrival());
+		pg.answerRefundLookup(new PgRefundLookupResult(PgRefundLookup.unanswered(), null, false, true));
+
+		roundsFor(Duration.ofMinutes(61));
+
+		Refund refund = singleRefund();
+		assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
+		assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
+		JsonNode listed = reviewRefund(refund.getId());
+		assertThat(listed.get("orderId").asLong()).isEqualTo(rejected.orderId());
+		assertThat(listed.get("paymentNumber").asText()).isEqualTo(rejected.paymentNumber());
+		assertThat(listed.get("refundedAmount").asLong()).isEqualTo(APPROVED_AMOUNT);
+		assertThat(listed.get("reviewReason").asText()).isEqualTo("NOT_COMPLETED");
+		assertThat(listed.get("rejectReason").isNull()).isTrue();
+
+		int cancelCalls = pg.cancelCalls();
+		pg.answerCancel(CancelReply.process());
+		pg.answerRefundLookup((PgRefundLookupResult)null);
+		roundsFor(Duration.ofMinutes(61));
+
+		assertThat(pg.cancelCalls()).isEqualTo(cancelCalls);
+		assertThat(pg.pgCancels(rejected.pgPaymentKey())).isEmpty();
+		assertThat(reviewRefund(refund.getId()).get("reviewReason").asText()).isEqualTo("NOT_COMPLETED");
 	}
 
 	@DisplayName("결제사가 처리한 뒤 응답이 끊기고 조회도 실패해 1시간에 운영자 환불 대상으로 넘어가면, 조회가 살아나도 배치는 그 환불을 집지 않고 결제사를 부르지 않는다")
@@ -516,6 +574,18 @@ class OrderCancelRecoveryApiIntegrationTest {
 		return json.get("data");
 	}
 
+	/** 운영자 환불 대상 목록 1쪽에서 그 환불의 줄. 목록에 없으면 실패한다 */
+	private JsonNode reviewRefund(Long refundId) throws Exception {
+		var response = mockMvc.perform(get("/admin/refunds").header("Authorization", "Bearer " + ADMIN_TOKEN))
+			.andReturn().getResponse();
+		assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+		JsonNode refunds = objectMapper.readTree(response.getContentAsString()).get("data").get("refunds");
+		return StreamSupport.stream(refunds.spliterator(), false)
+			.filter(row -> row.get("refundId").asLong() == refundId)
+			.findFirst()
+			.orElseThrow(() -> new AssertionError("목록에 환불이 없다 refundId=" + refundId));
+	}
+
 	private List<FakePgCancel> pgCancels(BaseOrder base) {
 		return pg.pgCancels(base.pgPaymentKey());
 	}
@@ -552,6 +622,25 @@ class OrderCancelRecoveryApiIntegrationTest {
 			savedOrder.getOrderItems().get(0).getId());
 	}
 
+	/**
+	 * 결제 전 주문의 결제 시도에 승인이 늦게 드러나 받아들이지 않은 시도. 그 승인 금액 전부의 시스템 환불이 접수돼 있다.
+	 */
+	private RejectedAttempt rejectedAttempt() {
+		int suffix = ++uniqueSuffix;
+		String pgPaymentKey = "pg-payment-rejected-" + suffix;
+		Long memberId = memberPersistence.save(member()).getId();
+		Long orderId = orderPersistence.saveAndFlush(Order.create(memberId)).getId();
+		Payment payment = paymentPersistence.save(Payment.start(orderId, memberId,
+			PaymentPg.TOSSPAYMENTS, "PK-rejected-" + suffix, "idem-rejected-" + suffix, APPROVED_AMOUNT));
+		payment.markInProgress(pgPaymentKey, LocalDateTime.now());
+		Optional<Refund> refund = payment.reject(PaymentCloseCode.ATTEMPT_NOT_PENDING, PgApproval.of(
+			payment.getPaymentNumber(), pgPaymentKey, APPROVED_AMOUNT, PgMethod.CARD, "pg-tx-rejected-" + suffix));
+		paymentPersistence.save(payment);
+		refundPersistence.save(refund.orElseThrow());
+		pg.registerPayment(pgPaymentKey, APPROVED_AMOUNT);
+		return new RejectedAttempt(orderId, payment.getPaymentNumber(), pgPaymentKey);
+	}
+
 	private Member member() {
 		return Member.createUser(
 			MemberEmail.from("recovery-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com"),
@@ -561,6 +650,9 @@ class OrderCancelRecoveryApiIntegrationTest {
 	private Product product(int price) {
 		return Product.create("상품-" + UUID.randomUUID().toString().substring(0, 6),
 			price, null, null, ProductStatus.ON_SALE);
+	}
+
+	record RejectedAttempt(Long orderId, String paymentNumber, String pgPaymentKey) {
 	}
 
 	record BaseOrder(Long memberId, Long orderId, String pgPaymentKey, Long appleProductId, Long appleItemId) {
