@@ -8,11 +8,14 @@ import java.time.LocalDateTime;
  *
  * <p>시각은 DB 컬럼과 같은 마이크로초까지만 담는다. 더 잘게 담으면 저장했다 다시 읽은 행과 같지 않아 대조가
  * 늘 실패한다.
+ *
+ * @param retryStartedAt 운영자 환불 시작 시각. 운영자 환불 밖의 흐름에서는 늘 비어 있다
  */
 public record RefundBasis(
 	RefundStatus status,
 	int attemptSeq,
 	int reconcileCount,
-	LocalDateTime lastRequestedAt
+	LocalDateTime lastRequestedAt,
+	LocalDateTime retryStartedAt
 ) {
 }

@@ -1,6 +1,6 @@
 # 토스를 부르는 환불 배치는 환불 전용 스레드 풀에서, 1시간 넘기기는 전용 스레드 하나에서 돈다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-refund-batch-thread-pool](20261217-pr474-refund-batch-thread-pool.md)
 - Date: 2026-12-12
 
 ## Context

@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -37,6 +38,7 @@ import com.commerce.payment.domain.PgErrorType;
 import com.commerce.payment.domain.PgMethod;
 import com.commerce.payment.domain.PgRefundCancel;
 import com.commerce.payment.domain.PgRefundLookup;
+import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundPendingAnswer;
 
 /**
@@ -49,7 +51,9 @@ import com.commerce.payment.domain.RefundPendingAnswer;
  * <p>환불 취소는 토스처럼 결제마다 취소 내역을 쌓는다. 같은 결제사 멱등 키에는 첫 답을 그대로 돌려주고, 환불 취소
  * 조회에는 쌓인 취소 내역에서 이 환불의 결제사 취소를 가려 돌려준다. 결제 금액을 알아야 잔액을 따지므로, 승인한
  * 결제나 {@link #registerPayment}로 알린 결제만 취소하고 그 밖의 결제 키는 토스처럼 그런 결제가 없다고 답한다.
- * 여러 thread가 함께 불러도 된다.
+ * 조회에는 토스 어댑터와 같은 {@link Refund#isSentByServer}로 가린 서버가 보내지 않은 취소가 있는지도 싣는다.
+ * 잔액 확인 값이 실린 새 키의 취소는 그 값이 지금 잔액과 다르면 토스처럼 취소하지 않고 거절한다. 여러 thread가 함께
+ * 불러도 된다.
  *
  * <p>같은 키의 앞 요청이 처리 중이면 처리 중이라고, 같은 결제의 다른 키 취소가 처리 중이면 이미 환불 중이라고
  * 답하는 것은 토스 문서로 확인하지 않은 가정이다.
@@ -57,6 +61,9 @@ import com.commerce.payment.domain.RefundPendingAnswer;
 public class FakePaymentGateway implements PaymentGatewayPort {
 
 	private static final long HOLD_SECONDS = 10;
+
+	/** 상점관리자에서 직접 한 취소의 사유. 서버의 표시가 없다 */
+	private static final String MERCHANT_CANCEL_REASON = "상점관리자 직접 취소";
 
 	private volatile BiFunction<Payment, Integer, PgApproveResult> approveAnswer =
 		(payment, amount) -> approved(payment.getPaymentNumber(), payment.getPgPaymentKey(), amount, PgMethod.CARD);
@@ -86,6 +93,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	private final List<PgCallSource> refundLookupSources = new CopyOnWriteArrayList<>();
 
 	private volatile Function<PgCancelRequest, CancelReply> cancelReply = request -> CancelReply.process();
+	private final AtomicReference<Runnable> beforeNextCancel = new AtomicReference<>();
 	private volatile Function<String, PgRefundLookupResult> refundLookupAnswer;
 
 	private volatile CountDownLatch holdCancel;
@@ -208,6 +216,10 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	@Override
 	public PgCancelResult cancel(PgCancelRequest request, PgCallSource source) {
+		Runnable interleaved = beforeNextCancel.getAndSet(null);
+		if (interleaved != null) {
+			interleaved.run();
+		}
 		cancelRequests.add(request);
 		cancelSources.add(source);
 		CancelReply reply = cancelReply.apply(request);
@@ -286,13 +298,15 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	}
 
 	/**
-	 * 서버가 보내지 않은 취소를 결제사 취소 내역에 넣는다. 상점관리자에서 직접 취소한 것은 환불 키를 비운다.
+	 * 이 가짜의 취소 호출을 거치지 않은 취소를 결제사 취소 내역에 넣는다. 환불 키를 주면 그 환불의 표시를 단 취소이고,
+	 * 비우면 사유가 서버의 표시로 시작하지 않는 상점관리자 직접 취소다.
 	 *
 	 * @return 그 취소의 거래 키
 	 */
 	public String addPgCancel(String pgPaymentKey, String refundKey, boolean done, long amount) {
 		synchronized (cancelLock) {
-			FakePgCancel cancel = newCancel(refundKey, done, amount);
+			String cancelReason = refundKey == null ? MERCHANT_CANCEL_REASON : "[" + refundKey + "-0] ORDER_CANCELED";
+			FakePgCancel cancel = newCancel(refundKey, cancelReason, done, amount);
 			pgCancels.computeIfAbsent(pgPaymentKey, ignored -> new ArrayList<>()).add(cancel);
 			return cancel.transactionKey();
 		}
@@ -305,6 +319,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	public void answerCancel(CancelReply reply) {
 		this.cancelReply = request -> reply;
+	}
+
+	/** 다음 취소 호출 하나가 결제사에 닿기 직전에 이 일을 한다. 조회와 취소 사이에 다른 취소를 끼워 넣을 때 쓴다 */
+	public void beforeNextCancel(Runnable action) {
+		this.beforeNextCancel.set(action);
 	}
 
 	/** 환불 취소 조회의 답을 정한다. 비우면 쌓인 취소 내역으로 답한다 */
@@ -369,11 +388,17 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 			return cancelError("NOT_FOUND_PAYMENT", PgCancelAnswer.undetermined(RefundPendingAnswer.REJECTED), false);
 		}
 		List<FakePgCancel> cancels = pgCancels.computeIfAbsent(request.pgPaymentKey(), ignored -> new ArrayList<>());
-		if (request.amount() > balance(total, cancels)) {
+		long balance = balance(total, cancels);
+		if (request.refundableAmount() != null && request.refundableAmount() != balance) {
+			return cancelError("NOT_MATCHES_REFUNDABLE_AMOUNT", "잔액 결과가 일치하지 않습니다.",
+				PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED), false);
+		}
+		if (request.amount() > balance) {
 			return cancelError("NOT_CANCELABLE_AMOUNT",
 				PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED), false);
 		}
-		cancels.add(newCancel(request.refundKey(), true, request.amount()));
+		String cancelReason = "[" + request.pgIdempotencyKey() + "] " + request.reason().name();
+		cancels.add(newCancel(request.refundKey(), cancelReason, true, request.amount()));
 		PgRefundLookup lookup = lookupOf(request.pgPaymentKey(), request.refundKey(), request.amount());
 		return cancelAnswered(PgCancelAnswer.succeeded(lookup.cancels()));
 	}
@@ -383,7 +408,11 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		List<PgRefundCancel> matched = new ArrayList<>();
 		boolean otherAmount = false;
 		boolean notDone = false;
+		boolean foreign = false;
 		for (FakePgCancel cancel : cancels) {
+			if (!Refund.isSentByServer(cancel.cancelReason())) {
+				foreign = true;
+			}
 			if (!refundKey.equals(cancel.refundKey())) {
 				continue;
 			}
@@ -397,31 +426,35 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 			}
 		}
 		long balance = balance(paymentAmounts.get(pgPaymentKey), cancels);
+		PgRefundLookup lookup;
 		if (!matched.isEmpty()) {
-			return PgRefundLookup.found(matched, balance);
+			lookup = PgRefundLookup.found(matched, balance);
+		} else if (otherAmount) {
+			lookup = PgRefundLookup.amountMismatch(balance);
+		} else {
+			lookup = notDone ? PgRefundLookup.notDone(balance) : PgRefundLookup.none(balance);
 		}
-		if (otherAmount) {
-			return PgRefundLookup.amountMismatch(balance);
-		}
-		return notDone ? PgRefundLookup.notDone(balance) : PgRefundLookup.none(balance);
+		return lookup.withForeignCancelExists(foreign);
 	}
 
 	private static long balance(long total, List<FakePgCancel> cancels) {
 		return total - cancels.stream().filter(FakePgCancel::done).mapToLong(FakePgCancel::amount).sum();
 	}
 
-	private FakePgCancel newCancel(String refundKey, boolean done, long amount) {
-		return new FakePgCancel(refundKey, done, amount, "cancel-tx-" + transactionSeq.incrementAndGet(),
-			OffsetDateTime.now());
+	private FakePgCancel newCancel(String refundKey, String cancelReason, boolean done, long amount) {
+		return new FakePgCancel(refundKey, cancelReason, done, amount,
+			"cancel-tx-" + transactionSeq.incrementAndGet(), OffsetDateTime.now());
 	}
 
 	/**
 	 * 결제사 취소 내역의 항목 하나.
 	 *
-	 * @param refundKey 취소 사유의 표시에 실린 환불 키. 상점관리자에서 직접 취소한 것은 없다
+	 * @param refundKey    취소 사유의 표시에 실린 환불 키. 상점관리자에서 직접 취소한 것은 없다
+	 * @param cancelReason 취소 사유
 	 */
 	public record FakePgCancel(
 		String refundKey,
+		String cancelReason,
 		boolean done,
 		long amount,
 		String transactionKey,
@@ -528,18 +561,28 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	/** 결제사가 받아 답한 취소 */
 	public static PgCancelResult cancelAnswered(PgCancelAnswer answer) {
-		return new PgCancelResult(answer, null, false, false, record());
+		return new PgCancelResult(answer, null, null, false, false, record());
 	}
 
-	/** 결제사가 오류 코드로 답한 취소 */
+	/** 결제사가 문구 없이 오류 코드로 답한 취소 */
 	public static PgCancelResult cancelError(String pgCode, PgCancelAnswer answer, boolean authFailure) {
-		return new PgCancelResult(answer, pgCode, authFailure, false,
+		return cancelError(pgCode, null, answer, authFailure);
+	}
+
+	/** 결제사가 오류 코드와 문구로 답한 취소 */
+	public static PgCancelResult cancelError(
+		String pgCode,
+		String pgMessage,
+		PgCancelAnswer answer,
+		boolean authFailure
+	) {
+		return new PgCancelResult(answer, pgCode, pgMessage, authFailure, false,
 			new PgCallRecord(PgErrorType.HTTP, pgCode, 400, "{}"));
 	}
 
 	/** 읽기 시간이 초과돼 답을 받지 못한 취소 */
 	public static PgCancelResult cancelNoAnswer() {
-		return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, false, true,
+		return new PgCancelResult(PgCancelAnswer.undetermined(RefundPendingAnswer.NO_ANSWER), null, null, false, true,
 			new PgCallRecord(PgErrorType.TIMEOUT, null, null, "READ_TIMEOUT"));
 	}
 

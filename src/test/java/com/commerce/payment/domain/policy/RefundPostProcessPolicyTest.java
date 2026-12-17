@@ -37,6 +37,15 @@ class RefundPostProcessPolicyTest {
 			assertThat(policy.dispatchOpenedBefore(NOW)).isEqualTo(NOW.minusSeconds(10));
 		}
 
+		@DisplayName("운영자 환불은 집거나 보내기 직전 확인을 커밋한 지 1분이 지나야 멈춘 것으로 보고, 처리 중인 운영자 환불이 없으면 지난 것이다")
+		@Test
+		void isRetryStale_whenAroundOneMinute_turnsOnlyAfterBoundary() {
+			assertThat(policy.isRetryStale(null, NOW)).isTrue();
+			assertThat(policy.isRetryStale(NOW.minusMinutes(1), NOW)).isFalse();
+			assertThat(policy.isRetryStale(NOW.minusMinutes(1).minus(TICK), NOW)).isTrue();
+			assertThat(policy.isRetryStale(NOW.minusSeconds(59), NOW)).isFalse();
+		}
+
 		@DisplayName("보낸 지 90초가 지나야 대사가 보낸 환불을 집는다")
 		@Test
 		void isPastSendGrace_whenAroundNinetySeconds_turnsOnlyAfterBoundary() {
@@ -76,30 +85,6 @@ class RefundPostProcessPolicyTest {
 				NOW.minusSeconds(10), NOW.minusSeconds(30), NOW.minusMinutes(2), NOW.minusMinutes(5),
 				NOW.minusMinutes(10));
 			assertThat(windows.get(windows.size() - 1).maxReconcileCount()).isEqualTo(Integer.MAX_VALUE);
-		}
-
-		@DisplayName("넘긴 환불은 마지막으로 집은 때에서 10분이 지나야 다시 조회한다")
-		@Test
-		void isRecheckDue_whenAroundTenMinutesFromLastPick_turnsOnlyAfterBoundary() {
-			LocalDateTime requestedAt = NOW.minusHours(2);
-
-			assertThat(policy.recheckBasedBefore(NOW)).isEqualTo(NOW.minusMinutes(10));
-			assertThat(policy.isRecheckDue(NOW.minusMinutes(10), requestedAt, NOW)).isFalse();
-			assertThat(policy.isRecheckDue(NOW.minusMinutes(10).minus(TICK), requestedAt, NOW)).isTrue();
-		}
-
-		@DisplayName("넘긴 뒤 한 번도 집지 않았으면 마지막으로 보낸 때에서 10분을 잰다")
-		@Test
-		void isRecheckDue_whenNeverPicked_countsFromLastRequest() {
-			assertThat(policy.isRecheckDue(null, NOW.minusMinutes(10), NOW)).isFalse();
-			assertThat(policy.isRecheckDue(null, NOW.minusMinutes(10).minus(TICK), NOW)).isTrue();
-		}
-
-		@DisplayName("결제사에 보낸 적 없는 넘긴 환불은 결제사 취소가 생길 수 없어 조회하지 않는다")
-		@Test
-		void isRecheckDue_whenNeverSent_isFalse() {
-			assertThat(policy.isRecheckDue(null, null, NOW)).isFalse();
-			assertThat(policy.isRecheckDue(NOW.minusDays(1), null, NOW)).isFalse();
 		}
 
 		@DisplayName("인증 실패는 처음엔 바로 알리고, 이어지면 1시간이 지나야 다시 알린다")

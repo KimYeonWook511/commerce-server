@@ -29,11 +29,14 @@ public enum PaymentErrorCode implements ErrorCode {
 	// 승인 금액이 정해지지 않으면 얼마를 돌려줘야 하는지 알 수 없다.
 	REFUND_APPROVED_AMOUNT_MISSING(ErrorCategory.CONFLICT, "PAYMENT-409-21",
 		"승인 금액이 정해지지 않아 환불할 수 없습니다"),
+	// 아직 서버가 진행하는 환불이다. 운영자 환불 대상이 되기 전에는 서버가 스스로 결제사에 보내고 확인한다.
+	REFUND_NOT_RETRYABLE(ErrorCategory.CONFLICT, "REFUND_NOT_RETRYABLE", "운영자 환불할 수 없는 환불입니다"),
 
 	// 남의 결제 번호여도 같은 답이다.
 	PAYMENT_NOT_FOUND(ErrorCategory.NOT_FOUND, "PAYMENT_NOT_FOUND", "결제를 찾을 수 없습니다"),
 	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
 	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
+	REFUND_NOT_FOUND(ErrorCategory.NOT_FOUND, "REFUND_NOT_FOUND", "환불을 찾을 수 없습니다"),
 
 	PAYMENT_PG_NOT_SUPPORTED(ErrorCategory.INVALID, "PAYMENT_PG_NOT_SUPPORTED", "지원하지 않는 결제 방식입니다"),
 	REFUND_AMOUNT_INVALID(ErrorCategory.INVALID, "PAYMENT-400-20", "환불 금액은 0보다 커야 합니다"),

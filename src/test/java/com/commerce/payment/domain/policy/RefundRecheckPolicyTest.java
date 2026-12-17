@@ -235,49 +235,102 @@ class RefundRecheckPolicyTest {
 		}
 	}
 
+	@DisplayName("조회 판정은 결과를 모르는 환불 밖의 상태를 그대로 둔다. 운영자 환불 대상으로 넘긴 환불도 완료하지도 다시 보내지도 않는다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = RefundStatus.class, names = "UNKNOWN", mode = EnumSource.Mode.EXCLUDE)
+	void decideOnLookup_whenOtherStatus_leaves(RefundStatus status) {
+		assertThat(RefundRecheckPolicy.decideOnLookup(
+			status, RefundPendingAnswer.NO_ANSWER, AMOUNT, PgRefundLookup.found(CANCELS, 0L), false).action())
+			.isEqualTo(Action.LEAVE);
+		assertThat(RefundRecheckPolicy.decideOnLookup(
+			status, RefundPendingAnswer.REJECTED, AMOUNT, PgRefundLookup.none(AMOUNT), false).action())
+			.isEqualTo(Action.LEAVE);
+	}
+
 	@Nested
-	@DisplayName("사람이 처리로 넘긴 환불의 조회")
-	class OnLookupForManualReview {
+	@DisplayName("운영자 환불")
+	class OnRetry {
 
-		private RefundRecheckDecision decide(PgRefundLookup lookup) {
-			return RefundRecheckPolicy.decideOnLookup(RefundStatus.MANUAL_REVIEW, null, AMOUNT, lookup, false);
-		}
-
-		@DisplayName("이 환불의 결제사 취소가 있으면 완료한다")
+		@DisplayName("조회에 이 환불의 결제사 취소가 있으면 서버가 보내지 않은 취소가 있어도 그 취소로 완료한다")
 		@Test
-		void decideOnLookup_whenFound_succeeds() {
-			RefundRecheckDecision decision = decide(PgRefundLookup.found(CANCELS, 0L));
+		void decideOnRetryLookup_whenFound_succeeds() {
+			RefundRetryDecision decision = RefundRecheckPolicy.decideOnRetryLookup(
+				PgRefundLookup.found(CANCELS, 0L).withForeignCancelExists(true));
 
-			assertThat(decision.action()).isEqualTo(Action.SUCCEED);
+			assertThat(decision.action()).isEqualTo(RefundRetryDecision.Action.SUCCEED);
 			assertThat(decision.cancels()).isEqualTo(CANCELS);
 		}
 
-		@DisplayName("금액이 다르거나, 표시가 붙은 취소가 없거나 끝나지 않았거나, 답을 못 받으면 새 취소 없이 그대로 둔다")
+		@DisplayName("조회가 답을 받지 못하면 보내지 않고 조회 실패로 끝낸다")
 		@Test
-		void decideOnLookup_whenAnythingElse_leavesWithoutSending() {
-			assertThat(decide(PgRefundLookup.amountMismatch(0L)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.notDone(0L)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.none(0)).action()).isEqualTo(Action.LEAVE);
-			assertThat(decide(PgRefundLookup.unanswered()).action()).isEqualTo(Action.LEAVE);
+		void decideOnRetryLookup_whenUnanswered_settlesAsLookupUnanswered() {
+			RefundRetryDecision decision = RefundRecheckPolicy.decideOnRetryLookup(PgRefundLookup.unanswered());
+
+			assertThat(decision.action()).isEqualTo(RefundRetryDecision.Action.SETTLE);
+			assertThat(decision.reviewCode()).isEqualTo(RefundReviewCode.PG_LOOKUP_UNANSWERED);
+			assertThat(decision.errorLog()).isFalse();
 		}
 
-		@DisplayName("처리하지 않았다는 답을 보류한 채 넘어갔어도 새 키로 보내지 않는다")
+		@DisplayName("이 환불 표시가 붙은 취소의 금액이 다르거나 끝나지 않았으면 보내지 않고 에러 로그 대상이다")
 		@Test
-		void decideOnLookup_whenRejectedBeforeHandOver_neverResends() {
-			RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(
-				RefundStatus.MANUAL_REVIEW, RefundPendingAnswer.REJECTED, AMOUNT, PgRefundLookup.none(AMOUNT), false);
+		void decideOnRetryLookup_whenMarkedCancelMismatches_settlesWithErrorLog() {
+			RefundRetryDecision mismatch = RefundRecheckPolicy.decideOnRetryLookup(PgRefundLookup.amountMismatch(0L));
+			RefundRetryDecision notDone = RefundRecheckPolicy.decideOnRetryLookup(PgRefundLookup.notDone(0L));
 
-			assertThat(decision.action()).isEqualTo(Action.LEAVE);
+			assertThat(mismatch.action()).isEqualTo(RefundRetryDecision.Action.SETTLE);
+			assertThat(mismatch.reviewCode()).isEqualTo(RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH);
+			assertThat(mismatch.errorLog()).isTrue();
+			assertThat(notDone.action()).isEqualTo(RefundRetryDecision.Action.SETTLE);
+			assertThat(notDone.reviewCode()).isEqualTo(RefundReviewCode.PG_CANCEL_NOT_DONE);
+			assertThat(notDone.errorLog()).isTrue();
 		}
-	}
 
-	@DisplayName("조회 판정은 결과를 모르는 환불과 넘긴 환불 밖의 상태는 그대로 둔다")
-	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = RefundStatus.class, names = {"READY", "IN_PROGRESS", "SUCCEEDED"})
-	void decideOnLookup_whenOtherStatus_leaves(RefundStatus status) {
-		RefundRecheckDecision decision = RefundRecheckPolicy.decideOnLookup(
-			status, RefundPendingAnswer.NO_ANSWER, AMOUNT, PgRefundLookup.found(CANCELS, 0L), false);
+		@DisplayName("이 환불의 취소가 없어도 그 결제에 서버가 보내지 않은 취소가 있으면 보내지 않는다")
+		@Test
+		void decideOnRetryLookup_whenNoneWithForeignCancel_settlesWithoutSend() {
+			RefundRetryDecision decision = RefundRecheckPolicy.decideOnRetryLookup(
+				PgRefundLookup.none(AMOUNT).withForeignCancelExists(true));
 
-		assertThat(decision.action()).isEqualTo(Action.LEAVE);
+			assertThat(decision.action()).isEqualTo(RefundRetryDecision.Action.SETTLE);
+			assertThat(decision.reviewCode()).isEqualTo(RefundReviewCode.FOREIGN_CANCEL_EXISTS);
+		}
+
+		@DisplayName("이 환불의 취소가 없고 서버가 보내지 않은 취소도 없으면 보낸다")
+		@Test
+		void decideOnRetryLookup_whenNoneWithoutForeignCancel_sends() {
+			RefundRetryDecision decision = RefundRecheckPolicy.decideOnRetryLookup(
+				PgRefundLookup.none(AMOUNT).withForeignCancelExists(false));
+
+			assertThat(decision.action()).isEqualTo(RefundRetryDecision.Action.SEND);
+		}
+
+		@DisplayName("보낸 취소의 답에 이 환불의 결제사 취소가 있으면 그 취소로 완료한다")
+		@Test
+		void decideOnRetryAnswer_whenSucceeded_succeeds() {
+			RefundRetryDecision decision = RefundRecheckPolicy.decideOnRetryAnswer(PgCancelAnswer.succeeded(CANCELS));
+
+			assertThat(decision.action()).isEqualTo(RefundRetryDecision.Action.SUCCEED);
+			assertThat(decision.cancels()).isEqualTo(CANCELS);
+		}
+
+		@DisplayName("완료되지 않은 답은 답을 남긴 채 운영자 환불 대상으로 두고, 처리했다는데 이 환불의 취소가 맞지 않는 답만 에러 로그 대상이다")
+		@Test
+		void decideOnRetryAnswer_whenNotSucceeded_settles() {
+			assertThat(RefundRecheckPolicy.decideOnRetryAnswer(
+				PgCancelAnswer.notCancelable(RefundReviewCode.PG_REFUND_REJECTED)))
+				.extracting(RefundRetryDecision::action, RefundRetryDecision::errorLog)
+				.containsExactly(RefundRetryDecision.Action.SETTLE, false);
+			assertThat(RefundRecheckPolicy.decideOnRetryAnswer(PgCancelAnswer.amountMismatch()))
+				.extracting(RefundRetryDecision::action, RefundRetryDecision::errorLog)
+				.containsExactly(RefundRetryDecision.Action.SETTLE, true);
+			assertThat(RefundRecheckPolicy.decideOnRetryAnswer(
+				PgCancelAnswer.undetermined(RefundPendingAnswer.ANSWER_MISMATCH)))
+				.extracting(RefundRetryDecision::action, RefundRetryDecision::errorLog)
+				.containsExactly(RefundRetryDecision.Action.SETTLE, true);
+			assertThat(RefundRecheckPolicy.decideOnRetryAnswer(
+				PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED)))
+				.extracting(RefundRetryDecision::action, RefundRetryDecision::errorLog)
+				.containsExactly(RefundRetryDecision.Action.SETTLE, false);
+		}
 	}
 }

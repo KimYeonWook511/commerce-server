@@ -22,7 +22,8 @@ public record RefundTarget(
 	LocalDateTime lastRequestedAt
 ) {
 
+	/** 환불 배치가 고르는 행은 운영자 환불이 집지 않은 행이라 운영자 환불 시작 시각이 비어 있다 */
 	public RefundBasis basis() {
-		return new RefundBasis(status, attemptSeq, reconcileCount, lastRequestedAt);
+		return new RefundBasis(status, attemptSeq, reconcileCount, lastRequestedAt, null);
 	}
 }

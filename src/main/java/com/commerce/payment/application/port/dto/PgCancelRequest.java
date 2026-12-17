@@ -10,13 +10,15 @@ import com.commerce.payment.domain.RefundReason;
  * @param pgIdempotencyKey 결제사 멱등 키. 환불 키에서 파생한 값이어야 한다
  * @param reason           환불 사유
  * @param amount           환불 금액
+ * @param refundableAmount 잔액 확인 값. 결제사가 가진 잔액과 다르면 결제사가 취소하지 않는다. 없으면 싣지 않는다
  */
 public record PgCancelRequest(
 	String pgPaymentKey,
 	String refundKey,
 	String pgIdempotencyKey,
 	RefundReason reason,
-	long amount
+	long amount,
+	Long refundableAmount
 ) {
 
 	/**

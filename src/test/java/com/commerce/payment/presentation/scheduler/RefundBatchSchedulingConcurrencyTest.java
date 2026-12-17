@@ -41,7 +41,6 @@ import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgRefundLookupResult;
 import com.commerce.payment.application.usecase.DispatchRefundUseCase;
 import com.commerce.payment.application.usecase.HandOverOverdueRefundUseCase;
-import com.commerce.payment.application.usecase.RecheckReviewedRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcileRefundUseCase;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentPg;
@@ -91,11 +90,10 @@ class RefundBatchSchedulingConcurrencyTest {
 		RefundBatchScheduler refundBatchScheduler(
 			DispatchRefundUseCase dispatchRefundUseCase,
 			ReconcileRefundUseCase reconcileRefundUseCase,
-			RecheckReviewedRefundUseCase recheckReviewedRefundUseCase,
 			HandOverOverdueRefundUseCase handOverOverdueRefundUseCase
 		) {
 			return new RefundBatchScheduler(dispatchRefundUseCase, reconcileRefundUseCase,
-				recheckReviewedRefundUseCase, handOverOverdueRefundUseCase);
+				handOverOverdueRefundUseCase);
 		}
 	}
 

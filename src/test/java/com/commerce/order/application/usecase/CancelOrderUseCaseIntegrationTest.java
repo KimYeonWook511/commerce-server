@@ -155,6 +155,7 @@ class CancelOrderUseCaseIntegrationTest {
 		assertThat(pg.cancelRequests()).singleElement().satisfies(request -> {
 			assertThat(request.pgIdempotencyKey()).isEqualTo(refund.getRefundKey() + "-0");
 			assertThat(request.amount()).isEqualTo(UNIT_PRICE);
+			assertThat(request.refundableAmount()).isNull();
 		});
 		assertThat(pg.cancelSources()).containsExactly(PgCallSource.MEMBER_REQUEST);
 		assertThat(pgCallLogPersistence.findAll()).singleElement().satisfies(callLog -> {

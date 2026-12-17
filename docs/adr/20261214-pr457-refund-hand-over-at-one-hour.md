@@ -1,6 +1,6 @@
 # 1시간이 된 환불은 토스를 부르지 않고 넘기고, 55분부터 새 취소를 멈추며, 넘긴 뒤에는 보낸 적 있는 환불만 10분마다 조회한다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-refund-hand-over-no-recheck](20261217-pr474-refund-hand-over-no-recheck.md)
 - Date: 2026-12-14
 
 ## Context

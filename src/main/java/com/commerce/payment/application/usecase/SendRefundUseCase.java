@@ -106,7 +106,7 @@ public class SendRefundUseCase {
 		Payment payment = paymentRepository.findById(refund.getPaymentId())
 			.orElseThrow(() -> new IllegalStateException("환불의 결제가 없다 refundId=" + refundId));
 		PgCancelRequest request = new PgCancelRequest(payment.getPgPaymentKey(), refund.getRefundKey(),
-			refund.getPgIdempotencyKey(), refund.getReason(), refund.getAmount());
+			refund.getPgIdempotencyKey(), refund.getReason(), refund.getAmount(), null);
 
 		PgCallLog callLog;
 		try {
@@ -152,7 +152,8 @@ public class SendRefundUseCase {
 	private void reflect(Long refundId, RefundBasis basis, PgCancelResult result) {
 		try {
 			contentionRetry.run("환불 답 반영",
-				() -> refundService.applyCancelAnswer(refundId, basis, result.answer(), result.pgCode()),
+				() -> refundService.applyCancelAnswer(
+					refundId, basis, result.answer(), result.pgCode(), result.pgMessage()),
 				SendRefundUseCase::isLoss, lastLoss -> lastLoss);
 		} catch (RuntimeException ex) {
 			if (isLoss(ex)) {

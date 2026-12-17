@@ -47,6 +47,7 @@ import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundPendingAnswer;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.RefundReviewCode;
+import com.commerce.payment.domain.RefundReviewReason;
 import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
@@ -161,14 +162,17 @@ class HandOverOverdueRefundUseCaseIntegrationTest {
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 			assertThat(refund.getReviewCode()).isEqualTo(RefundReviewCode.UNSETTLED_TOO_LONG);
 			assertThat(refund.getReviewDetail()).isNull();
+			assertThat(refund.reviewReason()).isEqualTo(RefundReviewReason.NOT_COMPLETED);
+			assertThat(refund.rejectReason()).isNull();
 		});
+		assertThat(reload(inProgress).getPendingAnswer()).isEqualTo(RefundPendingAnswer.NO_ANSWER);
 		assertThat(pg.cancelCalls()).isZero();
 		assertThat(pg.refundLookupCalls()).isZero();
 	}
 
-	@DisplayName("넘어간 환불은 다음 통지 차례에 상점관리자 확인 안내가 실린 알림으로 운영자에게 알려진다")
+	@DisplayName("넘어간 환불은 다음 통지 차례에 운영자 환불 안내와 환불 번호, 완료되지 않았다는 이유가 실린 알림으로 운영자에게 알려진다")
 	@Test
-	void handOver_thenNextNotifyRound_alertsOperatorWithGuidance() {
+	void handOver_thenNextNotifyRound_alertsOperatorWithRetryGuidance() {
 		Fixture fixture = memberRefund();
 		now.set(HAND_OVER);
 		handOverOverdueRefundUseCase.handOver();
@@ -177,8 +181,9 @@ class HandOverOverdueRefundUseCaseIntegrationTest {
 		notifyRefundUseCase.notifyStalled();
 
 		then(notificationPort).should().notifyManualReviewRequired(eq(fixture.orderId()), eq(fixture.paymentNumber()),
-			argThat(reason -> reason.contains(reload(fixture).getRefundKey())
-				&& reason.contains(RefundReviewCode.UNSETTLED_TOO_LONG.name()) && reason.contains("상점관리자")));
+			argThat(reason -> reason.contains("운영자 환불") && reason.contains("환불 번호: " + fixture.refundId())
+				&& reason.contains("이유: " + RefundReviewReason.NOT_COMPLETED.name())
+				&& !reason.contains("상점관리자") && !reason.contains("돌려줘야")));
 	}
 
 	@DisplayName("받아들이지 않은 결제 시도의 환불도 결제사가 답하지 않는 동안 배치가 여러 차례 돌아도 진행 중이고, 1시간이 되면 넘어가 다음 통지 차례에 알려진다")

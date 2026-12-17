@@ -118,7 +118,7 @@ class TossPaymentGatewayAdapterCancelTest {
 	@DisplayName("취소 요청")
 	class Request {
 
-		@DisplayName("멱등키는 토스 멱등 키, 사유는 [토스 멱등 키] 환불 사유, 금액은 환불 금액이고 남은 금액은 싣지 않는다")
+		@DisplayName("멱등키는 토스 멱등 키, 사유는 [토스 멱등 키] 환불 사유, 금액은 환불 금액이고 잔액 확인 값이 없으면 싣지 않는다")
 		@ParameterizedTest(name = "환불 금액 {0}")
 		@ValueSource(longs = {REFUND_AMOUNT, TOTAL_AMOUNT})
 		void cancel_sendsIdempotencyKeyReasonAndAmountWithoutRefundableAmount(long amount) throws Exception {
@@ -139,26 +139,46 @@ class TossPaymentGatewayAdapterCancelTest {
 			assertThat(body.has("refundableAmount")).isFalse();
 		}
 
+		@DisplayName("잔액 확인 값이 있으면 refundableAmount로 싣는다")
+		@ParameterizedTest(name = "잔액 확인 값 {0}")
+		@ValueSource(longs = {TOTAL_AMOUNT, REFUND_AMOUNT})
+		void cancel_whenRefundableAmountGiven_sendsIt(long refundableAmount) throws Exception {
+			server.reply(Reply.of(200, cancelBody(refundableAmount - REFUND_AMOUNT,
+				cancel(PG_IDEMPOTENCY_KEY, "DONE", REFUND_AMOUNT))));
+
+			adapter.cancel(new PgCancelRequest(PG_PAYMENT_KEY, REFUND_KEY, PG_IDEMPOTENCY_KEY,
+				RefundReason.ORDER_CANCELED, REFUND_AMOUNT, refundableAmount), PgCallSource.MEMBER_REQUEST);
+
+			JsonNode body = objectMapper.readTree(server.received().get(0).body());
+			assertThat(body.get("refundableAmount").isIntegralNumber()).isTrue();
+			assertThat(body.get("refundableAmount").asLong()).isEqualTo(refundableAmount);
+			assertThat(body.get("cancelAmount").asLong()).isEqualTo(REFUND_AMOUNT);
+			assertThat(body.get("cancelReason").asText()).isEqualTo("[" + PG_IDEMPOTENCY_KEY + "] ORDER_CANCELED");
+		}
+
 		@DisplayName("환불 키에서 파생하지 않은 토스 멱등 키로는 요청을 만들 수 없다")
 		@Test
 		void request_whenIdempotencyKeyNotDerivedFromRefundKey_isRejected() {
 			assertThatThrownBy(() -> new PgCancelRequest(
-					PG_PAYMENT_KEY, REFUND_KEY, OTHER_REFUND_KEY + "-0", RefundReason.ORDER_CANCELED, REFUND_AMOUNT))
+					PG_PAYMENT_KEY, REFUND_KEY, OTHER_REFUND_KEY + "-0", RefundReason.ORDER_CANCELED, REFUND_AMOUNT, null))
 				.isInstanceOf(IllegalArgumentException.class);
 		}
 
-		@DisplayName("회원 요청은 회원 요청의 읽기 제한 시간으로, 환불 배치는 더 긴 환불 배치의 읽기 제한 시간으로 끊는다")
+		@DisplayName("회원 요청과 운영자 요청은 회원 요청의 읽기 제한 시간으로, 환불 배치는 더 긴 환불 배치의 읽기 제한 시간으로 끊는다")
 		@Test
-		void cancel_whenBatch_waitsLongerThanMemberRequest() {
+		void cancel_whenBatch_waitsLongerThanMemberAndAdminRequest() {
 			String done = cancelBody(TOTAL_AMOUNT - REFUND_AMOUNT, cancel(PG_IDEMPOTENCY_KEY, "DONE", REFUND_AMOUNT));
 			long between = (READ_TIMEOUT.toMillis() + REFUND_BATCH_READ_TIMEOUT.toMillis()) / 2;
 			server.reply(Reply.of(200, done).delayed(between));
 			server.reply(Reply.of(200, done).delayed(between));
+			server.reply(Reply.of(200, done).delayed(between));
 
 			PgCancelResult member = adapter.cancel(request(), PgCallSource.MEMBER_REQUEST);
+			PgCancelResult admin = adapter.cancel(request(), PgCallSource.ADMIN_REQUEST);
 			PgCancelResult batch = adapter.cancel(request(), PgCallSource.BATCH);
 
 			assertPending(member, RefundPendingAnswer.NO_ANSWER);
+			assertPending(admin, RefundPendingAnswer.NO_ANSWER);
 			assertThat(batch.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.SUCCEEDED);
 		}
 
@@ -195,6 +215,7 @@ class TossPaymentGatewayAdapterCancelTest {
 			assertThat(result.answer().cancels()).containsExactly(new PgRefundCancel(
 				REFUND_KEY, true, REFUND_AMOUNT, "tx-own", OffsetDateTime.parse(CANCELED_AT)));
 			assertThat(result.pgCode()).isNull();
+			assertThat(result.pgMessage()).isNull();
 			assertThat(result.authFailure()).isFalse();
 			assertThat(result.gatewayFault()).isFalse();
 		}
@@ -307,6 +328,18 @@ class TossPaymentGatewayAdapterCancelTest {
 			assertThat(result.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.NOT_CANCELABLE);
 			assertThat(result.answer().reviewCode()).isEqualTo(reviewCode);
 			assertThat(result.pgCode()).isEqualTo(code);
+			assertThat(result.pgMessage()).isEqualTo("문구");
+		}
+
+		@DisplayName("오류 응답에 문구가 없으면 결제사 문구는 비어 있다")
+		@Test
+		void cancel_whenErrorWithoutMessage_hasNoMessage() {
+			server.reply(Reply.of(400, "{\"code\":\"REFUND_REJECTED\"}"));
+
+			PgCancelResult result = adapter.cancel(request(), PgCallSource.MEMBER_REQUEST);
+
+			assertThat(result.answer().outcome()).isEqualTo(PgCancelAnswer.Outcome.NOT_CANCELABLE);
+			assertThat(result.pgMessage()).isNull();
 		}
 
 		@DisplayName("이미 취소됐다거나 남은 금액이 모자란다는 코드는 판단할 수 없음이고 이미 취소됐다고 답했다고 남긴다")
@@ -419,6 +452,67 @@ class TossPaymentGatewayAdapterCancelTest {
 			server.reply(Reply.of(200, cancelBody(700, cancel(OTHER_REFUND_KEY + "-0", "DONE", REFUND_AMOUNT))));
 
 			assertThat(findRefundCancel().lookup()).isEqualTo(PgRefundLookup.none(700));
+		}
+	}
+
+	@Nested
+	@DisplayName("서버가 보내지 않은 취소 가르기")
+	class ForeignCancel {
+
+		@DisplayName("취소 내역이 모두 서버가 보낸 취소면 끝났는지와 관계없이 서버가 보내지 않은 취소가 없다")
+		@Test
+		void findRefundCancel_whenAllCancelsSentByServer_hasNoForeignCancel() {
+			server.reply(Reply.of(200, cancelBody(400,
+				cancel(OTHER_REFUND_KEY + "-0", "DONE", REFUND_AMOUNT),
+				cancel(OTHER_REFUND_KEY + "-1", "IN_PROGRESS", 200),
+				cancel(PG_IDEMPOTENCY_KEY, "DONE", REFUND_AMOUNT))));
+
+			PgRefundLookup lookup = findRefundCancel().lookup();
+
+			assertThat(lookup.outcome()).isEqualTo(PgRefundLookup.Outcome.FOUND);
+			assertThat(lookup.foreignCancelExists()).isFalse();
+		}
+
+		@DisplayName("사유가 없거나 [RF-로 시작하지 않는 취소가 상태와 관계없이 하나라도 있으면 서버가 보내지 않은 취소가 있다")
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("com.commerce.payment.infrastructure.pg.toss.TossPaymentGatewayAdapterCancelTest#foreignCancels")
+		void findRefundCancel_whenAnyCancelNotSentByServer_hasForeignCancel(String description, String foreignCancel) {
+			server.reply(Reply.of(200, cancelBody(TOTAL_AMOUNT - REFUND_AMOUNT,
+				cancel(OTHER_REFUND_KEY + "-0", "DONE", 100), foreignCancel)));
+
+			assertThat(findRefundCancel().lookup()).isEqualTo(
+				PgRefundLookup.none(TOTAL_AMOUNT - REFUND_AMOUNT).withForeignCancelExists(true));
+		}
+
+		@DisplayName("이 환불의 결제사 취소가 있어도 서버가 보내지 않은 취소가 있으면 함께 싣는다")
+		@Test
+		void findRefundCancel_whenFoundWithManualCancel_carriesBoth() {
+			server.reply(Reply.of(200, cancelBody(200,
+				cancelWithReason("구매자 요청으로 직접 취소", "DONE", 500, "tx-manual"),
+				cancel(PG_IDEMPOTENCY_KEY, "DONE", REFUND_AMOUNT, "tx-own", CANCELED_AT))));
+
+			PgRefundLookup lookup = findRefundCancel().lookup();
+
+			assertThat(lookup.outcome()).isEqualTo(PgRefundLookup.Outcome.FOUND);
+			assertThat(lookup.cancels()).extracting(PgRefundCancel::transactionKey).containsExactly("tx-own");
+			assertThat(lookup.foreignCancelExists()).isTrue();
+		}
+
+		@DisplayName("상점관리자에서 전액 취소한 결제는 이 환불의 취소가 없고 서버가 보내지 않은 취소가 있다")
+		@Test
+		void findRefundCancel_whenWhollyCanceledByMerchant_isNoneWithForeignCancel() {
+			server.reply(Reply.of(200, cancelBody(0,
+				cancelWithReason("구매자 요청으로 직접 취소", "DONE", TOTAL_AMOUNT, "tx-manual"))));
+
+			assertThat(findRefundCancel().lookup()).isEqualTo(PgRefundLookup.none(0).withForeignCancelExists(true));
+		}
+
+		@DisplayName("답을 받지 못한 조회에는 서버가 보내지 않은 취소가 있다고 싣지 않는다")
+		@Test
+		void findRefundCancel_whenUnanswered_hasNoForeignCancel() {
+			server.reply(Reply.of(404, errorBody("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다.")));
+
+			assertThat(findRefundCancel().lookup().foreignCancelExists()).isFalse();
 		}
 	}
 
@@ -695,6 +789,18 @@ class TossPaymentGatewayAdapterCancelTest {
 		);
 	}
 
+	static Stream<Arguments> foreignCancels() {
+		return Stream.of(
+			Arguments.of("끝난 직접 취소", cancelWithReason("구매자 요청으로 직접 취소", "DONE", 100, "tx-manual")),
+			Arguments.of("끝나지 않은 직접 취소", cancelWithReason("구매자 요청으로 직접 취소", "IN_PROGRESS", 100, "tx-manual")),
+			Arguments.of("사유가 없는 취소", "{\"transactionKey\":\"tx-no-reason\",\"cancelAmount\":100,"
+				+ "\"cancelStatus\":\"DONE\",\"canceledAt\":\"" + CANCELED_AT + "\"}"),
+			Arguments.of("사유가 빈 취소", cancelWithReason("", "DONE", 100, "tx-blank")),
+			Arguments.of("대괄호 없이 환불 키로 시작하는 사유",
+				cancelWithReason(OTHER_REFUND_KEY + "-0 ORDER_CANCELED", "DONE", 100, "tx-no-bracket"))
+		);
+	}
+
 	static Stream<Arguments> loggedReplies() {
 		return Stream.of(
 			Arguments.of("정상 응답", Reply.of(200, cancelBody(TOTAL_AMOUNT - REFUND_AMOUNT,
@@ -772,7 +878,8 @@ class TossPaymentGatewayAdapterCancelTest {
 	}
 
 	private static PgCancelRequest request(String pgIdempotencyKey, long amount) {
-		return new PgCancelRequest(PG_PAYMENT_KEY, REFUND_KEY, pgIdempotencyKey, RefundReason.ORDER_CANCELED, amount);
+		return new PgCancelRequest(
+			PG_PAYMENT_KEY, REFUND_KEY, pgIdempotencyKey, RefundReason.ORDER_CANCELED, amount, null);
 	}
 
 	private PgRefundLookupResult findRefundCancel() {

@@ -45,7 +45,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 토스 테스트 환경을 실제로 불러, 환불 취소 요청 모양으로 전액·부분 취소와 같은 키 재전송이 성립하고 취소 내역에서 이
- * 환불의 결제사 취소가 갈리는지, 취소될 수 없음과 인증 실패 대표 코드가 정한 갈래로 나뉘는지 본다. 다른 테스트는 토스를
+ * 환불의 결제사 취소가 갈리는지, 잔액 확인 값이 지금 잔액과 다른 취소를 토스가 거절하는지, 직접 보낸 취소가 서버가
+ * 보내지 않은 취소로 갈리는지, 취소될 수 없음과 인증 실패 대표 코드가 정한 갈래로 나뉘는지 본다. 다른 테스트는 토스를
  * 흉내 낸 응답을 쓰므로, 토스가 취소 사유를 바꿔 저장하거나 문서와 다른 코드로 답하면 여기서만 드러난다.
  *
  * <p>{@code ./gradlew sandboxTest}로 손으로 돌리고 값은 git이 무시하는 {@code .env.sandbox}에서 받는다. 승인·취소를
@@ -64,6 +65,8 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 	private static final String FULL_CANCEL_ORDER_ID_ENV = "LOCAL_TOSSPAYMENTS_FULL_CANCEL_ORDER_ID";
 	private static final String PARTIAL_CANCEL_PAYMENT_KEY_ENV = "LOCAL_TOSSPAYMENTS_PARTIAL_CANCEL_PAYMENT_KEY";
 	private static final String PARTIAL_CANCEL_ORDER_ID_ENV = "LOCAL_TOSSPAYMENTS_PARTIAL_CANCEL_ORDER_ID";
+	private static final String REFUNDABLE_CANCEL_PAYMENT_KEY_ENV = "LOCAL_TOSSPAYMENTS_REFUNDABLE_CANCEL_PAYMENT_KEY";
+	private static final String REFUNDABLE_CANCEL_ORDER_ID_ENV = "LOCAL_TOSSPAYMENTS_REFUNDABLE_CANCEL_ORDER_ID";
 
 	private static final String BASE_URL = "https://api.tosspayments.com";
 
@@ -79,6 +82,11 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 	private static final int APPROVED_AMOUNT = 1_000;
 	private static final long FIRST_PARTIAL_AMOUNT = 300;
 	private static final long SECOND_PARTIAL_AMOUNT = APPROVED_AMOUNT - FIRST_PARTIAL_AMOUNT;
+	private static final long STALE_BALANCE_CANCEL_AMOUNT = 200;
+	private static final long SMALL_CANCEL_AMOUNT = 100;
+
+	/** 사유가 서버의 표시로 시작하지 않는 취소. 상점관리자에서 직접 한 취소를 흉내 낸다 */
+	private static final String MERCHANT_CANCEL_REASON = "상점관리자 직접 취소";
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -140,6 +148,55 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 		assertThat(secondLookup.lookup().balanceAmount()).isZero();
 		assertThat(cancelReasons(secretKey, pgPaymentKey))
 			.containsExactly(cancelReason(firstRequest), cancelReason(secondRequest));
+	}
+
+	@DisplayName("잔액 확인 값은 맞으면 성립하고 옛 값이면 잔액과 취소 내역을 바꾸지 않고 거절되며, 값 없이 성립한 키에 값을 실어 "
+		+ "다시 보내면 처음 답이 돌아오고, 직접 보낸 취소는 서버가 보내지 않은 취소로 나온다")
+	@Test
+	void cancel_withRefundableAmount_isCheckedAgainstBalanceAndDirectCancelIsForeign() {
+		String secretKey = requiredTestSecretKey();
+		requireCancelSwitchOn();
+		String pgPaymentKey = shortLivedValue(REFUNDABLE_CANCEL_PAYMENT_KEY_ENV);
+		String orderId = shortLivedValue(REFUNDABLE_CANCEL_ORDER_ID_ENV);
+		TossPaymentGatewayAdapter adapter = adapter(secretKey);
+		approveCard(adapter, pgPaymentKey, orderId);
+		long balanceAfterFirst = APPROVED_AMOUNT - FIRST_PARTIAL_AMOUNT;
+
+		PgCancelRequest matching = firstCancel(pgPaymentKey, FIRST_PARTIAL_AMOUNT, (long)APPROVED_AMOUNT);
+		PgRefundCancel matchingCancel =
+			onlySucceededCancel(adapter.cancel(matching, PgCallSource.BATCH), FIRST_PARTIAL_AMOUNT);
+
+		PgCancelRequest stale = firstCancel(pgPaymentKey, STALE_BALANCE_CANCEL_AMOUNT, (long)APPROVED_AMOUNT);
+		PgCancelResult rejected = adapter.cancel(stale, PgCallSource.BATCH);
+		assertThat(rejected.pgCode()).isEqualTo("NOT_MATCHES_REFUNDABLE_AMOUNT");
+		assertThat(rejected.answer()).isEqualTo(PgCancelAnswer.undetermined(RefundPendingAnswer.CLAIMED_CANCELED));
+		assertThat(adapter.findRefundCancel(
+			pgPaymentKey, stale.refundKey(), STALE_BALANCE_CANCEL_AMOUNT, PgCallSource.BATCH).lookup())
+			.isEqualTo(PgRefundLookup.none(balanceAfterFirst));
+		PgRefundLookup matchingLookup = adapter.findRefundCancel(
+			pgPaymentKey, matching.refundKey(), FIRST_PARTIAL_AMOUNT, PgCallSource.BATCH).lookup();
+		assertThat(matchingLookup.cancels()).extracting(PgRefundCancel::transactionKey)
+			.containsExactly(matchingCancel.transactionKey());
+		assertThat(matchingLookup.balanceAmount()).isEqualTo(balanceAfterFirst);
+		assertThat(matchingLookup.foreignCancelExists()).isFalse();
+
+		PgCancelRequest withoutBalance = firstCancel(pgPaymentKey, SMALL_CANCEL_AMOUNT, null);
+		PgRefundCancel withoutBalanceCancel =
+			onlySucceededCancel(adapter.cancel(withoutBalance, PgCallSource.BATCH), SMALL_CANCEL_AMOUNT);
+		// 지금 잔액을 실어, 토스가 값을 새로 따졌다면 두 번째 취소가 성립해 드러나게 한다.
+		long balanceNow = balanceAfterFirst - SMALL_CANCEL_AMOUNT;
+		PgCancelResult resent = adapter.cancel(withRefundableAmount(withoutBalance, balanceNow), PgCallSource.BATCH);
+		assertThat(onlySucceededCancel(resent, SMALL_CANCEL_AMOUNT).transactionKey())
+			.isEqualTo(withoutBalanceCancel.transactionKey());
+		assertThat(cancelReasons(secretKey, pgPaymentKey))
+			.containsExactly(cancelReason(matching), cancelReason(withoutBalance));
+
+		cancelDirectly(secretKey, pgPaymentKey, SMALL_CANCEL_AMOUNT);
+		PgRefundLookup afterDirect = adapter.findRefundCancel(
+			pgPaymentKey, matching.refundKey(), FIRST_PARTIAL_AMOUNT, PgCallSource.BATCH).lookup();
+		assertThat(afterDirect.outcome()).isEqualTo(PgRefundLookup.Outcome.FOUND);
+		assertThat(afterDirect.foreignCancelExists()).isTrue();
+		assertThat(afterDirect.balanceAmount()).isEqualTo(balanceNow - SMALL_CANCEL_AMOUNT);
 	}
 
 	@DisplayName("틀린 시크릿 키로 취소하면 인증 실패이고 새 키로 보낼 수 있는 판단할 수 없음이다")
@@ -226,8 +283,36 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 
 	/** 새 환불의 첫 취소 요청. 환불 키는 서버가 발급하는 것과 같은 모양이다 */
 	private static PgCancelRequest firstCancel(String pgPaymentKey, long amount) {
+		return firstCancel(pgPaymentKey, amount, null);
+	}
+
+	private static PgCancelRequest firstCancel(String pgPaymentKey, long amount, Long refundableAmount) {
 		String refundKey = "RF-" + UUID.randomUUID().toString().replace("-", "");
-		return new PgCancelRequest(pgPaymentKey, refundKey, refundKey + "-0", RefundReason.ORDER_CANCELED, amount);
+		return new PgCancelRequest(
+			pgPaymentKey, refundKey, refundKey + "-0", RefundReason.ORDER_CANCELED, amount, refundableAmount);
+	}
+
+	/** 같은 토스 멱등 키로 잔액 확인 값만 바꾼 요청 */
+	private static PgCancelRequest withRefundableAmount(PgCancelRequest request, long refundableAmount) {
+		return new PgCancelRequest(request.pgPaymentKey(), request.refundKey(), request.pgIdempotencyKey(),
+			request.reason(), request.amount(), refundableAmount);
+	}
+
+	/** 상점관리자에서 직접 취소한 것처럼, 서버의 표시가 없는 사유로 토스에 바로 취소를 보낸다 */
+	private static void cancelDirectly(String secretKey, String pgPaymentKey, long amount) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("cancelReason", MERCHANT_CANCEL_REASON);
+		body.put("cancelAmount", amount);
+
+		HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + "/v1/payments/" + pgPaymentKey + "/cancel"))
+			.timeout(Duration.ofSeconds(10))
+			.header("Authorization", authorization(secretKey))
+			.header("Idempotency-Key", "direct-" + UUID.randomUUID())
+			.header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofString(toJson(body)))
+			.build();
+		HttpResponse<String> response = send(request);
+		assertThat(response.statusCode()).as("직접 보낸 취소의 응답 상태").isEqualTo(200);
 	}
 
 	private static String cancelReason(PgCancelRequest request) {

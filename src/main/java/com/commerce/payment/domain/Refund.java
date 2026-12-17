@@ -54,7 +54,8 @@ import org.hibernate.type.SqlTypes;
 	indexes = {
 		@Index(name = "idx_refund_payment", columnList = "payment_id"),
 		@Index(name = "idx_refund_status_reconcile",
-			columnList = "status, reconcile_count, last_reconcile_at")
+			columnList = "status, reconcile_count, last_reconcile_at"),
+		@Index(name = "idx_refund_status_created", columnList = "status, created_at, id")
 	}
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -64,6 +65,8 @@ public class Refund extends BaseTimeEntity {
 	/** 결제사 취소 둘 이상의 거래 키를 남기는 컬럼 길이 */
 	private static final int PG_DUPLICATE_DETAIL_LENGTH = 500;
 
+	private static final int REJECT_REASON_LENGTH = 255;
+
 	private static final String REFUND_KEY_PREFIX = "RF-";
 
 	/**
@@ -71,6 +74,9 @@ public class Refund extends BaseTimeEntity {
 	 * 다르면 한 환불 키가 다른 환불 키의 앞부분이 될 수 있다.
 	 */
 	private static final int REFUND_KEY_LENGTH = REFUND_KEY_PREFIX.length() + 32;
+
+	/** 서버가 보내는 결제사 취소 사유는 맨 앞에 환불 키에서 파생한 결제사 멱등 키를 대괄호로 싣는다 */
+	private static final String SERVER_CANCEL_REASON_PREFIX = "[" + REFUND_KEY_PREFIX;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -141,17 +147,25 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "pg_duplicate_detail", length = PG_DUPLICATE_DETAIL_LENGTH)
 	private String pgDuplicateDetail;
 
-	/** 사람이 처리로 간 까닭. 완료돼도 지우지 않는다 */
+	/** 운영자 환불 대상으로 남아 있는 까닭. 넘길 때마다 덮어쓰고 완료돼도 지우지 않는다 */
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "review_code")
 	private RefundReviewCode reviewCode;
 
-	/** 결제사 취소 답으로 사람이 처리로 갔을 때 그 결제사 코드. 조회나 1시간 넘기기로 갔으면 비어 있다 */
+	/** 결제사 취소 답으로 운영자 환불 대상이 됐을 때 그 결제사 코드. 조회나 1시간 넘기기로 갔으면 비어 있다 */
 	@Column(name = "review_detail")
 	private String reviewDetail;
 
-	/** 결과를 모르게 된 까닭인 결제사 답의 뜻. 결과를 모르는 동안만 있다 */
+	/** 환불 거절 사유. 까닭이 결제사 거절일 때 결제사가 준 문구다. 읽을 때는 {@link #rejectReason()}을 쓴다 */
+	@Getter(AccessLevel.NONE)
+	@Column(name = "reject_reason", length = REJECT_REASON_LENGTH)
+	private String rejectReason;
+
+	/**
+	 * 마지막으로 보낸 결제사 취소의 답의 뜻. 운영자 환불 대상으로 넘어간 뒤에도 남아 다음에 보낼 키를 정한다.
+	 * 보내지 않은 전이는 바꾸지 않는다
+	 */
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "pending_answer")
@@ -161,7 +175,7 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "last_requested_at")
 	private LocalDateTime lastRequestedAt;
 
-	/** 마지막으로 대사나 넘긴 뒤 조회가 이 건을 집은 시각 */
+	/** 마지막으로 대사가 이 건을 집은 시각 */
 	@Column(name = "last_reconcile_at")
 	private LocalDateTime lastReconcileAt;
 
@@ -173,9 +187,13 @@ public class Refund extends BaseTimeEntity {
 	@Column(name = "completion_notify_at")
 	private LocalDateTime completionNotifyAt;
 
-	/** 대사나 넘긴 뒤 조회가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓰고 되돌리지 않는다 */
+	/** 대사가 이 건을 집은 횟수. 다시 집는 간격을 고르는 데 쓰고 되돌리지 않는다 */
 	@Column(name = "reconcile_count", nullable = false)
 	private int reconcileCount;
+
+	/** 운영자 환불이 이 환불을 집거나 보내기 직전 확인을 커밋한 시각. 운영자 환불이 처리하지 않을 때는 비어 있다 */
+	@Column(name = "retry_started_at")
+	private LocalDateTime retryStartedAt;
 
 	private Refund(
 		Long paymentId,
@@ -232,6 +250,14 @@ public class Refund extends BaseTimeEntity {
 	}
 
 	/**
+	 * 결제사 취소 내역의 취소 사유로 서버가 보낸 취소인지 가린다. 사유가 없거나 서버의 표시로 시작하지 않으면 상점관리자
+	 * 직접 취소처럼 서버가 보내지 않은 취소다.
+	 */
+	public static boolean isSentByServer(String cancelReason) {
+		return cancelReason != null && cancelReason.startsWith(SERVER_CANCEL_REASON_PREFIX);
+	}
+
+	/**
 	 * 같은 요청 키로 다시 온 요청이 이 사건을 만든 그 요청과 같은지 확인한다. 다르면 이 사건을 돌려주지
 	 * 않고 거절한다 — 그러면 요청한 환불이 실행되지 않았는데 성공 응답이 나간다.
 	 *
@@ -251,7 +277,7 @@ public class Refund extends BaseTimeEntity {
 
 	/** 지금 행의 근거 값. 대상을 고를 때 본 값으로 집기에 넘긴다 */
 	public RefundBasis basis() {
-		return new RefundBasis(status, attemptSeq, reconcileCount, lastRequestedAt);
+		return new RefundBasis(status, attemptSeq, reconcileCount, lastRequestedAt, retryStartedAt);
 	}
 
 	/**
@@ -315,21 +341,27 @@ public class Refund extends BaseTimeEntity {
 	}
 
 	/**
-	 * 보낸 취소의 결제사 답이 취소될 수 없음이거나 금액이 다름이라 사람이 처리로 넘긴다.
+	 * 보낸 취소의 결제사 답이 취소될 수 없음이거나 금액이 다름이라 운영자 환불 대상으로 넘긴다. 그 답의 뜻을 남겨
+	 * 운영자 환불이 보낼 키를 정하게 한다.
 	 *
-	 * @param pgCode 결제사 코드. 기록용이고 분기에 쓰지 않는다
+	 * @param reviewCode 취소될 수 없다는 답의 까닭이거나 {@link RefundReviewCode#PG_CANCEL_AMOUNT_MISMATCH}
+	 * @param pgCode     결제사 코드. 기록용이고 분기에 쓰지 않는다
+	 * @param pgMessage  결제사 오류 응답의 문구. 없을 수 있다
 	 * @return 바꿨으면 true
+	 * @throws IllegalArgumentException 결제사 답으로 갈 수 없는 까닭일 때. 부르는 쪽의 결함이다
 	 */
-	public boolean reviewByAnswer(RefundBasis basis, RefundReviewCode reviewCode, String pgCode) {
+	public boolean reviewByAnswer(RefundBasis basis, RefundReviewCode reviewCode, String pgCode, String pgMessage) {
+		RefundPendingAnswer answer = answerOf(reviewCode);
 		if (!matches(basis, RefundStatus.IN_PROGRESS)) {
 			return false;
 		}
-		toManualReview(reviewCode, pgCode);
+		this.pendingAnswer = answer;
+		toManualReview(reviewCode, pgCode, pgMessage);
 		return true;
 	}
 
 	/**
-	 * 결과를 모르는 환불을 조회한 결과로 사람이 처리로 넘긴다.
+	 * 결과를 모르는 환불을 조회한 결과로 운영자 환불 대상으로 넘긴다. 보낸 것이 아니라 마지막 답의 뜻은 그대로 둔다.
 	 *
 	 * @return 바꿨으면 true
 	 */
@@ -337,13 +369,13 @@ public class Refund extends BaseTimeEntity {
 		if (!matches(basis, RefundStatus.UNKNOWN)) {
 			return false;
 		}
-		toManualReview(reviewCode, null);
+		toManualReview(reviewCode, null, null);
 		return true;
 	}
 
 	/**
-	 * 열린 지 1시간이 되도록 완료되지 않아 결제사를 부르지 않고 사람이 처리로 넘긴다. 고를 때 본 값이 그대로이고
-	 * 지금 시각으로도 1시간이 됐을 때만 바꾼다.
+	 * 열린 지 1시간이 되도록 완료되지 않아 결제사를 부르지 않고 운영자 환불 대상으로 넘긴다. 고를 때 본 값이
+	 * 그대로이고 지금 시각으로도 1시간이 됐을 때만 바꾼다. 답을 기다리던 중이었으면 답을 받지 못한 것으로 남긴다.
 	 *
 	 * @return 바꿨으면 true
 	 */
@@ -354,7 +386,10 @@ public class Refund extends BaseTimeEntity {
 		if (!unsettled || !matches(observed, status) || !policy.isHandOverDue(getCreatedAt(), now)) {
 			return false;
 		}
-		toManualReview(RefundReviewCode.UNSETTLED_TOO_LONG, null);
+		if (status == RefundStatus.IN_PROGRESS) {
+			this.pendingAnswer = RefundPendingAnswer.NO_ANSWER;
+		}
+		toManualReview(RefundReviewCode.UNSETTLED_TOO_LONG, null, null);
 		return true;
 	}
 
@@ -387,20 +422,128 @@ public class Refund extends BaseTimeEntity {
 	}
 
 	/**
-	 * 넘긴 뒤 조회가 조회하기 전에 집는다. 결제사에 보낸 적 없는 환불은 결제사 취소가 생길 수 없어 집지 않는다.
+	 * 운영자 환불이 이 환불을 집는다. 부르기 전에 따로 커밋해, 처리하는 동안 온 운영자 환불이 결제사를 부르지 않게 한다.
+	 * 상태는 처리하는 동안에도 운영자 환불 대상 그대로다.
 	 *
-	 * @return 집었으면 조회 뒤의 완료가 대조할 근거 값, 집지 않았으면 비어 있다
+	 * <p>다른 운영자 환불이 집은 지 1분이 지났으면 그 운영자 환불은 멈춘 것으로 보고 새로 집는다.
 	 */
-	public Optional<RefundBasis> claimForRecheck(RefundBasis observed, LocalDateTime now) {
-		if (lastRequestedAt == null || !matches(observed, RefundStatus.MANUAL_REVIEW)) {
-			return Optional.empty();
-		}
-		recordPicked(now);
-		return Optional.of(basis());
+	public RetryClaim claimRetry(LocalDateTime now, RefundPostProcessPolicy policy) {
+		return switch (status) {
+			case SUCCEEDED -> RetryClaim.of(RetryClaim.Outcome.ALREADY_SUCCEEDED);
+			case READY, IN_PROGRESS, UNKNOWN -> RetryClaim.of(RetryClaim.Outcome.NOT_RETRYABLE);
+			case MANUAL_REVIEW -> {
+				if (!policy.isRetryStale(retryStartedAt, now)) {
+					yield RetryClaim.of(RetryClaim.Outcome.BUSY);
+				}
+				this.retryStartedAt = toColumnPrecision(now);
+				yield RetryClaim.claimed(basis());
+			}
+		};
 	}
 
 	/**
-	 * 결제사 취소로 완료한다. 결제 행의 돌려준 금액과 따로 놀지 않도록 결제만 부른다.
+	 * 운영자 환불이 결제사에 취소를 보내기 직전에 집기가 그대로인지 확인하고 보낸다고 남긴다. 운영자 환불 시작 시각을
+	 * 새로 찍어 보내는 동안 다른 운영자 환불이 집지 못하게 하고, 마지막 답의 뜻은 답을 받기 전이라 답 없음으로 둔다.
+	 *
+	 * @param basis 집기가 돌려준 근거 값
+	 */
+	public RetrySendPreparation prepareRetrySend(RefundBasis basis, LocalDateTime now, RefundPostProcessPolicy policy) {
+		if (!matches(basis, RefundStatus.MANUAL_REVIEW)) {
+			return RetrySendPreparation.of(RetrySendPreparation.Outcome.STALE);
+		}
+		Optional<RefundSendKey> key = retrySendKey(now, policy);
+		if (key.isEmpty()) {
+			return RetrySendPreparation.of(RetrySendPreparation.Outcome.RESEND_TOO_SOON);
+		}
+		if (key.get() == RefundSendKey.NEW) {
+			this.attemptSeq++;
+			this.pgIdempotencyKey = pgIdempotencyKeyOf(refundKey, attemptSeq);
+		}
+		LocalDateTime at = toColumnPrecision(now);
+		this.lastRequestedAt = at;
+		this.retryStartedAt = at;
+		this.pendingAnswer = RefundPendingAnswer.NO_ANSWER;
+		return RetrySendPreparation.prepared(basis(), pgIdempotencyKey);
+	}
+
+	/**
+	 * 운영자 환불이 보낼 결제사 멱등 키. 마지막으로 보낸 취소에 결제사가 처리하지 않았다고 답했을 때만 새 키이고, 그
+	 * 밖에는 처리했을 수 있어 같은 키다. 새 키는 마지막으로 보낸 지 보낸 뒤 유예가 지나야 쓴다 — 보내기 직전 확인 뒤
+	 * 멈춘 운영자 환불이 아직 옛 키로 보낼 수 있고, 다른 키 둘은 결제사에서 둘 다 성립할 수 있다.
+	 *
+	 * @return 보낼 키. 보내지 않아야 하면 비어 있다
+	 */
+	public Optional<RefundSendKey> retrySendKey(LocalDateTime now, RefundPostProcessPolicy policy) {
+		if (lastRequestedAt == null) {
+			return Optional.of(RefundSendKey.SAME);
+		}
+		boolean saidNotProcessed = pendingAnswer == RefundPendingAnswer.REJECTED
+			|| pendingAnswer == RefundPendingAnswer.CLAIMED_CANCELED;
+		if (!saidNotProcessed) {
+			return Optional.of(RefundSendKey.SAME);
+		}
+		return policy.isPastSendGrace(lastRequestedAt, now) ? Optional.of(RefundSendKey.NEW) : Optional.empty();
+	}
+
+	/**
+	 * 운영자 환불이 결제사에 보내지 않고 끝난다. 그 시도의 까닭으로 바꾸고 운영자 환불 시작 시각을 비운다. 보내지 않았으므로
+	 * 마지막 답의 뜻은 그대로다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean settleRetryWithoutSend(RefundBasis basis, RefundReviewCode reviewCode) {
+		if (!matches(basis, RefundStatus.MANUAL_REVIEW)) {
+			return false;
+		}
+		toManualReview(reviewCode, null, null);
+		this.retryStartedAt = null;
+		return true;
+	}
+
+	/**
+	 * 운영자 환불이 보낸 취소에 결제사가 완료되지 않은 답을 했다. 답마다 까닭과 마지막 답의 뜻을 정하고 운영자 환불 시작
+	 * 시각을 비운다. 이 환불의 결제사 취소가 실린 답은 결제를 거쳐 완료하므로 여기로 오지 않는다.
+	 *
+	 * @param basis     보내기 직전 확인이 돌려준 근거 값
+	 * @param pgCode    결제사 코드. 기록용이고 분기에 쓰지 않는다
+	 * @param pgMessage 결제사 오류 응답의 문구. 없을 수 있다
+	 * @return 바꿨으면 true
+	 * @throws IllegalArgumentException 성립한 답일 때. 부르는 쪽의 결함이다
+	 */
+	public boolean settleRetryAnswer(RefundBasis basis, PgCancelAnswer answer, String pgCode, String pgMessage) {
+		RefundReviewCode reviewCode = switch (answer.outcome()) {
+			case SUCCEEDED -> throw new IllegalArgumentException("성립한 답은 결제사 취소로 완료한다");
+			case NOT_CANCELABLE -> answer.reviewCode();
+			case AMOUNT_MISMATCH -> RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH;
+			case UNDETERMINED -> RefundReviewCode.PG_CANCEL_UNDETERMINED;
+		};
+		if (!matches(basis, RefundStatus.MANUAL_REVIEW)) {
+			return false;
+		}
+		this.pendingAnswer = answer.outcome() == PgCancelAnswer.Outcome.UNDETERMINED
+			? answer.pendingAnswer() : answerOf(reviewCode);
+		toManualReview(reviewCode, pgCode, pgMessage);
+		this.retryStartedAt = null;
+		return true;
+	}
+
+	/**
+	 * 운영자 환불이 결제사를 부르지 못하고 끝나 운영자 환불 시작 시각만 비운다. 다음 운영자 환불이 1분을 기다리지 않고
+	 * 집을 수 있게 한다.
+	 *
+	 * @return 바꿨으면 true
+	 */
+	public boolean releaseRetry(RefundBasis basis) {
+		if (!matches(basis, RefundStatus.MANUAL_REVIEW)) {
+			return false;
+		}
+		this.retryStartedAt = null;
+		return true;
+	}
+
+	/**
+	 * 결제사 취소로 완료한다. 결제 행의 돌려준 금액과 따로 놀지 않도록 결제만 부른다. 운영자 환불 대상은 운영자 환불이
+	 * 집은 동안에만 완료한다 — 운영자 환불 대상에서 나가는 길은 운영자 환불뿐이다.
 	 *
 	 * @param cancels 이 환불의 결제사 취소. 결제가 하나하나 대조한 뒤 넘긴다
 	 * @return 바꿨으면 true, 기대 상태가 아니거나 근거가 낡았으면 false
@@ -408,7 +551,7 @@ public class Refund extends BaseTimeEntity {
 	boolean confirmPgCancel(List<PgRefundCancel> cancels, RefundBasis basis, RefundStatus expectedStatus) {
 		boolean acceptable = expectedStatus == RefundStatus.IN_PROGRESS
 			|| expectedStatus == RefundStatus.UNKNOWN
-			|| expectedStatus == RefundStatus.MANUAL_REVIEW;
+			|| (expectedStatus == RefundStatus.MANUAL_REVIEW && retryStartedAt != null);
 		if (!acceptable || !matches(basis, expectedStatus)) {
 			return false;
 		}
@@ -424,20 +567,31 @@ public class Refund extends BaseTimeEntity {
 				PG_DUPLICATE_DETAIL_LENGTH);
 		}
 		this.pendingAnswer = null;
+		this.retryStartedAt = null;
 		this.status = RefundStatus.SUCCEEDED;
 		return true;
 	}
 
+	/** 운영자 환불 대상인 이유. 운영자 환불 대상이 아니면 없다 */
+	public RefundReviewReason reviewReason() {
+		return status == RefundStatus.MANUAL_REVIEW && reviewCode != null ? reviewCode.reason() : null;
+	}
+
+	/** 환불 거절 사유. 운영자 환불 대상이 아니면 없다 */
+	public String rejectReason() {
+		return status == RefundStatus.MANUAL_REVIEW ? rejectReason : null;
+	}
+
 	/**
-	 * 운영자에게 완료 알림을 보내야 하나. 사람이 처리를 거쳤거나 결제사에서 두 번 취소된 채 결제사 취소로 완료돼,
-	 * 운영자가 직접 돌려준 몫이나 한 번 몫을 돌려받아야 할 수 있는 환불이다. 대상을 고를 때와 보내기 직전에 이
-	 * 판정 하나로 본다.
+	 * 운영자에게 완료 알림을 보내야 하나. 결제사에서 두 번 취소된 채 완료돼 운영자가 한 번 몫을 돌려받아야 하는
+	 * 환불이다. 운영자는 결제사 밖에서 돌려주지 않으므로 운영자 환불 대상을 거쳤다는 것만으로는 고르지 않는다. 대상을
+	 * 고를 때와 보내기 직전에 이 판정 하나로 본다.
 	 */
 	public boolean needsCompletionNotice() {
 		return status == RefundStatus.SUCCEEDED
 			&& pgTransactionId != null
 			&& completionNotifyAt == null
-			&& (reviewCode != null || pgDuplicateCancel);
+			&& pgDuplicateCancel;
 	}
 
 	/**
@@ -459,7 +613,8 @@ public class Refund extends BaseTimeEntity {
 			&& basis.status() == expectedStatus
 			&& basis.attemptSeq() == attemptSeq
 			&& basis.reconcileCount() == reconcileCount
-			&& Objects.equals(basis.lastRequestedAt(), lastRequestedAt);
+			&& Objects.equals(basis.lastRequestedAt(), lastRequestedAt)
+			&& Objects.equals(basis.retryStartedAt(), retryStartedAt);
 	}
 
 	private void recordPicked(LocalDateTime now) {
@@ -467,11 +622,27 @@ public class Refund extends BaseTimeEntity {
 		this.lastReconcileAt = toColumnPrecision(now);
 	}
 
-	private void toManualReview(RefundReviewCode reviewCode, String reviewDetail) {
+	/**
+	 * 운영자 환불 대상으로 가거나 머무는 전이가 모두 거치는 관문. 환불 거절 사유는 결제사 거절이고 결제사가 문구를
+	 * 줬을 때만 남긴다. 마지막 답의 뜻은 보낸 전이만 바꾸므로 여기서 건드리지 않는다.
+	 */
+	private void toManualReview(RefundReviewCode reviewCode, String reviewDetail, String pgMessage) {
 		this.reviewCode = Objects.requireNonNull(reviewCode);
 		this.reviewDetail = reviewDetail;
-		this.pendingAnswer = null;
+		this.rejectReason = reviewCode.reason() == RefundReviewReason.PG_REJECTED && pgMessage != null
+			&& !pgMessage.isBlank() ? truncate(pgMessage, REJECT_REASON_LENGTH) : null;
 		this.status = RefundStatus.MANUAL_REVIEW;
+	}
+
+	/** 결제사 답으로 넘길 때 남길 그 답의 뜻 */
+	private static RefundPendingAnswer answerOf(RefundReviewCode reviewCode) {
+		if (reviewCode.reason() == RefundReviewReason.PG_REJECTED) {
+			return RefundPendingAnswer.REJECTED;
+		}
+		if (reviewCode == RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH) {
+			return RefundPendingAnswer.ANSWER_MISMATCH;
+		}
+		throw new IllegalArgumentException("결제사 취소 답으로 갈 수 없는 까닭이다 reviewCode=" + reviewCode);
 	}
 
 	private static String pgIdempotencyKeyOf(String refundKey, int attemptSeq) {

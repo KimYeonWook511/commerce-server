@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundRequester;
 import com.commerce.payment.domain.repository.RefundTarget;
+import com.commerce.payment.domain.repository.ReviewRefundRow;
 
 public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 
@@ -26,7 +27,7 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 		WHERE (r.status = 'SUCCEEDED'
 		    AND r.pgTransactionId IS NOT NULL
 		    AND r.completionNotifyAt IS NULL
-		    AND (r.reviewCode IS NOT NULL OR r.pgDuplicateCancel = true))
+		    AND r.pgDuplicateCancel = true)
 		  OR (r.status = 'MANUAL_REVIEW'
 		    AND (r.lastNotifyAt IS NULL OR r.lastNotifyAt < :notifiedBefore))
 		ORDER BY
@@ -98,14 +99,15 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 	);
 
 	@Query("""
-		SELECT new com.commerce.payment.domain.repository.RefundTarget(
-		    r.id, r.status, r.attemptSeq, r.reconcileCount, r.lastRequestedAt)
+		SELECT new com.commerce.payment.domain.repository.ReviewRefundRow(
+		    r.id, p.orderId, p.paymentNumber, r.amount, r.createdAt, r.reviewCode, r.rejectReason)
 		FROM Refund r
+		JOIN Payment p ON p.id = r.paymentId
 		WHERE r.status = 'MANUAL_REVIEW'
-		  AND r.lastRequestedAt IS NOT NULL
-		  AND (r.lastReconcileAt < :basedBefore
-		    OR (r.lastReconcileAt IS NULL AND r.lastRequestedAt < :basedBefore))
-		ORDER BY r.id ASC
+		ORDER BY r.createdAt ASC, r.id ASC
 		""")
-	List<RefundTarget> findRecheckTargets(@Param("basedBefore") LocalDateTime basedBefore);
+	List<ReviewRefundRow> findReviewRefunds(Pageable pageable);
+
+	@Query("SELECT COUNT(r) FROM Refund r WHERE r.status = 'MANUAL_REVIEW'")
+	long countReviewRefunds();
 }

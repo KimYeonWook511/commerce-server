@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import org.springframework.stereotype.Component;
 
 import com.commerce.payment.application.port.NotificationPort;
-import com.commerce.payment.domain.RefundReviewCode;
 import com.commerce.payment.infrastructure.notification.SlackNotificationProperties.AlertKind;
 
 import lombok.RequiredArgsConstructor;
@@ -53,25 +52,10 @@ public class SlackNotificationAdapter implements NotificationPort {
 	}
 
 	@Override
-	public void notifyRefundCompleted(
-		Long orderId,
-		String paymentNumber,
-		String refundKey,
-		RefundReviewCode reviewCode,
-		boolean duplicateCancel
-	) {
-		StringBuilder text = new StringBuilder("환불이 결제사 취소로 완료됐다")
-			.append("\n주문 식별자: ").append(orderId)
-			.append("\n결제 번호: ").append(paymentNumber)
-			.append("\n환불 키: ").append(refundKey);
-		if (reviewCode != null) {
-			text.append("\n까닭: ").append(reviewCode)
-				.append("\n결제사 취소가 확인돼 완료됐다. 직접 돌려주지 말고, 이미 돌려줬으면 구매자에게서 돌려받아야 한다");
-		}
-		if (duplicateCancel) {
-			text.append("\n결제사에서 두 번 취소됐다. 구매자에게서 한 번 몫을 돌려받아야 한다");
-		}
-		if (send(AlertKind.MANUAL_REVIEW, text.toString())) {
+	public void notifyRefundCompleted(Long orderId, String paymentNumber, String refundKey) {
+		String text = "환불이 결제사에서 두 번 취소된 채 완료됐다\n주문 식별자: " + orderId + "\n결제 번호: " + paymentNumber
+			+ "\n환불 키: " + refundKey + "\n구매자에게서 한 번 몫을 돌려받아야 한다";
+		if (send(AlertKind.MANUAL_REVIEW, text)) {
 			log.info("Slack 알림 전송 key={} orderId={} paymentNumber={} refundKey={}",
 				AlertKind.MANUAL_REVIEW.key(), orderId, paymentNumber, refundKey);
 		}

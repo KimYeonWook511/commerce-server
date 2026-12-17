@@ -18,7 +18,6 @@ class RefundBatchSchedulerTest {
 	private static final Map<String, String> EXPECTED_SCHEDULERS = Map.of(
 		"dispatch", PaymentSchedulerConfig.REFUND_SCHEDULER_BEAN,
 		"reconcile", PaymentSchedulerConfig.REFUND_SCHEDULER_BEAN,
-		"recheck", PaymentSchedulerConfig.REFUND_SCHEDULER_BEAN,
 		"handOver", PaymentSchedulerConfig.REFUND_HAND_OVER_SCHEDULER_BEAN);
 
 	@DisplayName("결제사를 부르는 환불 배치는 환불 풀에서, 1시간 넘기기는 자기 스레드에서 돈다")
@@ -35,7 +34,7 @@ class RefundBatchSchedulerTest {
 			.isEqualTo(EXPECTED_SCHEDULERS.get(method.getName())));
 	}
 
-	@DisplayName("네 배치 모두 앞 차례가 끝난 뒤 10초 쉬고 다시 돈다")
+	@DisplayName("세 배치 모두 앞 차례가 끝난 뒤 10초 쉬고 다시 돈다")
 	@Test
 	void scheduledMethods_whenDeclared_runWithTenSecondFixedDelay() {
 		assertThat(scheduledMethods()).allSatisfy(method -> {

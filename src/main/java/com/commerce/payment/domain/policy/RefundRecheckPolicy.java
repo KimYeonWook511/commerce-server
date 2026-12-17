@@ -8,8 +8,9 @@ import com.commerce.payment.domain.RefundSendKey;
 import com.commerce.payment.domain.RefundStatus;
 
 /**
- * 결제사 취소 답과 조회 결과로 환불의 다음 행동을 정한다. 돈이 두 번 나가느냐가 이 판정에 걸려 있어 한 자리에
- * 모으고, 표마다 위에서부터 처음 맞는 줄이 답이다. 시도 번호를 올릴지도 이 판정으로만 정한다.
+ * 결제사 취소 답과 조회 결과로 환불의 다음 행동을 정한다. 자동 흐름과 운영자 환불이 각자의 표를 쓴다. 돈이 두 번
+ * 나가느냐가 이 판정에 걸려 있어 한 자리에 모으고, 표마다 위에서부터 처음 맞는 줄이 답이다. 자동 흐름이 시도 번호를
+ * 올릴지도 이 판정으로만 정한다.
  */
 public final class RefundRecheckPolicy {
 
@@ -38,8 +39,8 @@ public final class RefundRecheckPolicy {
 	}
 
 	/**
-	 * 결제 키로 조회한 결과로 정한다. 결과를 모르는 환불은 결과를 모르게 된 까닭(보류한 답)과 함께 보고, 사람이
-	 * 처리하는 환불은 이 환불의 결제사 취소가 있을 때만 완료로 하며 새 취소는 보내지 않는다.
+	 * 결제 키로 조회한 결과로 정한다. 결과를 모르는 환불만 결과를 모르게 된 까닭(보류한 답)과 함께 보고, 그 밖의
+	 * 상태면 그대로 둔다.
 	 *
 	 * @param status        지금 환불 상태
 	 * @param pendingAnswer 결과를 모르게 된 까닭. 결과를 모르는 환불에만 있다
@@ -56,10 +57,39 @@ public final class RefundRecheckPolicy {
 	) {
 		return switch (status) {
 			case UNKNOWN -> decideUnknown(pendingAnswer, refundAmount, lookup, sendStopped);
-			case MANUAL_REVIEW -> lookup.outcome() == PgRefundLookup.Outcome.FOUND
-				? RefundRecheckDecision.succeed(lookup.cancels())
-				: RefundRecheckDecision.leave();
-			case READY, IN_PROGRESS, SUCCEEDED -> RefundRecheckDecision.leave();
+			case READY, IN_PROGRESS, MANUAL_REVIEW, SUCCEEDED -> RefundRecheckDecision.leave();
+		};
+	}
+
+	/**
+	 * 운영자 환불이 결제 키로 조회한 결과로 정한다. 이 환불의 결제사 취소가 없음을 확인했고 그 결제에 서버가 보내지 않은
+	 * 취소가 없을 때만 보낸다. 상점관리자에서 직접 한 취소 위에 서버가 또 보내면 돈이 두 번 나갈 수 있다.
+	 */
+	public static RefundRetryDecision decideOnRetryLookup(PgRefundLookup lookup) {
+		return switch (lookup.outcome()) {
+			case FOUND -> RefundRetryDecision.succeed(lookup.cancels());
+			case UNANSWERED -> RefundRetryDecision.settleWithoutSend(RefundReviewCode.PG_LOOKUP_UNANSWERED, false);
+			case AMOUNT_MISMATCH -> RefundRetryDecision.settleWithoutSend(
+				RefundReviewCode.PG_CANCEL_AMOUNT_MISMATCH, true);
+			case NOT_DONE -> RefundRetryDecision.settleWithoutSend(RefundReviewCode.PG_CANCEL_NOT_DONE, true);
+			case NONE -> lookup.foreignCancelExists()
+				? RefundRetryDecision.settleWithoutSend(RefundReviewCode.FOREIGN_CANCEL_EXISTS, false)
+				: RefundRetryDecision.send();
+		};
+	}
+
+	/**
+	 * 운영자 환불이 보낸 취소에 결제사가 한 답으로 정한다. 이 환불의 결제사 취소가 실린 답만 완료이고, 그 밖에는 답의
+	 * 뜻을 남긴 채 운영자 환불 대상으로 둔다.
+	 */
+	public static RefundRetryDecision decideOnRetryAnswer(PgCancelAnswer answer) {
+		return switch (answer.outcome()) {
+			case SUCCEEDED -> RefundRetryDecision.succeed(answer.cancels());
+			case AMOUNT_MISMATCH -> RefundRetryDecision.settleAnswer(true);
+			case NOT_CANCELABLE -> RefundRetryDecision.settleAnswer(false);
+			// 결제사가 처리했다고 답했는데 이 환불의 취소가 안 보이면 가르는 코드의 결함일 수 있어 알린다.
+			case UNDETERMINED -> RefundRetryDecision.settleAnswer(
+				answer.pendingAnswer() == RefundPendingAnswer.ANSWER_MISMATCH);
 		};
 	}
 

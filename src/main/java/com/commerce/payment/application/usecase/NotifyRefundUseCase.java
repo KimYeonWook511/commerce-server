@@ -23,11 +23,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 운영자가 손대야 할 환불을 알린다. 사람이 처리하는 환불과, 결제사 취소로 완료됐지만 운영자가 돌려받을 몫이 있을 수
- * 있는 환불이다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
+ * 운영자가 손대야 할 환불을 알린다. 운영자 환불 대상인 환불과, 결제사에서 두 번 취소된 채 완료돼 운영자가 한 번 몫을
+ * 돌려받아야 하는 환불이다. 주기 실행으로만 돌고 밖에서 부를 수 있는 경로가 없다.
  *
- * <p>사람이 처리하는 환불은 그 상태가 이어지는 동안 간격마다 다시 알린다. 알림이 계속 온다는 것이 곧 아직 아무도
- * 처리하지 않았다는 사실이다. 완료 알림은 보내는 데 성공할 때까지 차례마다 다시 보낸다.
+ * <p>운영자 환불 대상은 그 상태가 이어지는 동안 간격마다 다시 알린다. 알림이 계속 온다는 것이 곧 아직 운영자 환불로
+ * 완료되지 않았다는 사실이다. 완료 알림은 보내는 데 성공할 때까지 차례마다 다시 보낸다.
  */
 @Slf4j
 @Component
@@ -61,8 +61,8 @@ public class NotifyRefundUseCase {
 	}
 
 	/**
-	 * 보내기 직전에 환불을 다시 읽어 고를 때와 달라졌으면 보내지 않는다. 넘긴 뒤 조회가 그사이 완료로 바꾼 환불에
-	 * 돌려줘야 한다는 알림이 늦게 나가지 않게 한다.
+	 * 보내기 직전에 환불을 다시 읽어 고를 때와 달라졌으면 보내지 않는다. 그사이 완료로 바뀐 환불에 운영자 환불하라는
+	 * 알림이 늦게 나가지 않게 한다.
 	 *
 	 * <p>보낸 뒤에 시각을 남긴다. 먼저 남기고 보내다 실패하면 알림이 한 번도 안 나갔는데 다시 대상이 되지 않는다.
 	 * 대가로 동시에 도는 차례 둘이 각자 보낼 수 있지만, 돈이 얽힌 건은 알림이 안 가는 것보다 두 번 가는 것이 낫다.
@@ -81,7 +81,7 @@ public class NotifyRefundUseCase {
 
 		if (completion) {
 			notificationPort.notifyRefundCompleted(payment.getOrderId(), payment.getPaymentNumber(),
-				refund.getRefundKey(), refund.getReviewCode(), refund.isPgDuplicateCancel());
+				refund.getRefundKey());
 			refundService.recordCompletionNotified(refund.getId(), LocalDateTime.now(clock));
 			return;
 		}
@@ -97,11 +97,15 @@ public class NotifyRefundUseCase {
 		return selected.getStatus() == RefundStatus.MANUAL_REVIEW && current.getStatus() == RefundStatus.MANUAL_REVIEW;
 	}
 
-	/** 결제사 상점관리자를 먼저 보게 한다. 넘긴 뒤에도 서버가 보낸 취소가 결제사에서 성립했을 수 있다 */
+	/** 운영자 환불은 관리자 화면에서 환불 번호로 찾아 요청하므로 환불 번호를 싣는다 */
 	private static String manualReviewReason(Refund refund) {
-		return "환불을 자동으로 더 진행할 수 없어 사람이 돌려줘야 한다"
-			+ "\n환불 키: " + refund.getRefundKey()
-			+ "\n까닭: " + refund.getReviewCode()
-			+ "\n돌려주기 전에 결제사 상점관리자에서 이 결제의 취소 내역을 확인해야 한다";
+		return "환불을 자동으로 더 진행할 수 없어 관리자 화면에서 운영자 환불해야 한다"
+			+ "\n환불 번호: " + refund.getId()
+			+ "\n이유: " + orNone(refund.reviewReason())
+			+ "\n환불 거절 사유: " + orNone(refund.rejectReason());
+	}
+
+	private static String orNone(Object value) {
+		return value == null ? "없음" : value.toString();
 	}
 }

@@ -37,7 +37,7 @@ public class PaymentSchedulerConfig {
 	public static final String RECONCILE_SCHEDULER_BEAN = "paymentReconcileTaskScheduler";
 
 	/**
-	 * 결제사를 부르는 환불 배치(발송·대사·넘긴 뒤 조회)의 풀. 결제사가 느리면 이 배치들이 스레드를 오래 잡으므로
+	 * 결제사를 부르는 환불 배치(발송·대사)의 풀. 결제사가 느리면 이 배치들이 스레드를 오래 잡으므로
 	 * 통지 풀과 결제 대사 풀에서 떼어 낸다.
 	 */
 	public static final String REFUND_SCHEDULER_BEAN = "refundTaskScheduler";
