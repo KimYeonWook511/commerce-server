@@ -1,6 +1,6 @@
 # 사람이 처리하는 환불로는 새 취소를 보내지 않고, 나가는 길은 결제사 취소 확인과 운영자의 완료 기록 둘이다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-operator-refund-only-exit](20261217-pr474-operator-refund-only-exit.md)
 - Date: 2026-12-12
 
 ## Context

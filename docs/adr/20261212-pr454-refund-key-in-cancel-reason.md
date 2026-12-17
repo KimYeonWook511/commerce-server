@@ -1,6 +1,6 @@
 # 토스 취소 사유 맨 앞에 토스 멱등 키를 싣고 그 키로 취소 내역에서 이 환불의 취소를 가린다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-foreign-cancel-by-reason-prefix](20261217-pr474-foreign-cancel-by-reason-prefix.md)
 - Date: 2026-12-12
 
 ## Context

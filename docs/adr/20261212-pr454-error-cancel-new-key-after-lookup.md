@@ -1,6 +1,6 @@
 # 토스가 오류 코드로 답한 취소는 조회로 이 환불의 취소가 없음을 확인한 뒤에만 새 토스 멱등 키로 보낸다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-refund-key-from-last-answer](20261217-pr474-refund-key-from-last-answer.md)
 - Date: 2026-12-12
 
 ## Context

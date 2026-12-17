@@ -1,6 +1,6 @@
 # 환불의 시간 규칙은 `RefundPostProcessPolicy`에, 다음 행동 판정은 `RefundRecheckPolicy`에 둔다
 
-- Status: accepted
+- Status: superseded by [20261217-pr474-refund-policy-split](20261217-pr474-refund-policy-split.md)
 - Date: 2026-12-12
 
 ## Context
