@@ -266,6 +266,67 @@ class OrderCreateUseCaseIdempotencyTest {
 		verify(orderIdempotencyStore, never()).clear(anyLong(), anyString());
 	}
 
+	@DisplayName("대소문자만 다른 멱등키로 차례로 요청하면 주문이 따로 생긴다")
+	@Test
+	void createOrder_whenKeyDiffersOnlyInCase_createsAnotherOrder() {
+		// given
+		Member member = memberPersistence.save(createMember("order-case-only"));
+		Product product = productPersistence.save(createProduct("product-case-only", 1000));
+		stockPersistence.save(createStock(product, 10));
+		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcDEF"));
+
+		// when
+		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
+
+		// then
+		assertThat(second.getOrderId()).isNotEqualTo(first.getOrderId());
+		assertThat(orderPersistence.count()).isEqualTo(2);
+	}
+
+	@DisplayName("악센트만 다른 멱등키로 차례로 요청하면 주문이 따로 생긴다")
+	@Test
+	void createOrder_whenKeyDiffersOnlyInAccent_createsAnotherOrder() {
+		// given
+		Member member = memberPersistence.save(createMember("order-accent-only"));
+		Product product = productPersistence.save(createProduct("product-accent-only", 1000));
+		stockPersistence.save(createStock(product, 10));
+		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
+
+		// when
+		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdéf"));
+
+		// then
+		assertThat(second.getOrderId()).isNotEqualTo(first.getOrderId());
+		assertThat(orderPersistence.count()).isEqualTo(2);
+	}
+
+	@DisplayName("Redis 장애 중에도 대소문자만 다른 멱등키로 요청하면 DB 경로에서 주문이 따로 생긴다")
+	@Test
+	void createOrder_whenStoreUnavailableAndKeyDiffersOnlyInCase_createsAnotherOrder() {
+		// given
+		Member member = memberPersistence.save(createMember("order-case-only-fallback"));
+		Product product = productPersistence.save(createProduct("product-case-only-fallback", 1000));
+		stockPersistence.save(createStock(product, 10));
+		willThrow(new OrderIdempotencyStoreUnavailableException(new QueryTimeoutException("redis down")))
+			.given(orderIdempotencyStore).reserve(anyLong(), anyString(), any(Duration.class));
+		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcDEF"));
+
+		// when
+		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
+
+		// then
+		assertThat(second.getOrderId()).isNotEqualTo(first.getOrderId());
+		assertThat(orderPersistence.count()).isEqualTo(2);
+	}
+
+	private OrderCreateCommand createCommand(Member member, Product product, String idempotencyKey) {
+		return OrderCreateCommand.builder()
+			.memberId(member.getId())
+			.idempotencyKey(idempotencyKey)
+			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(1).build()))
+			.build();
+	}
+
 	private Member createMember(String emailPrefix) {
 		return Member.createUser(MemberEmail.from(emailPrefix + "@example.com"), "password123", MemberUsername.from("uorder"));
 	}

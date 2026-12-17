@@ -236,6 +236,24 @@ class CancelOrderUseCaseIntegrationTest {
 			.isZero();
 	}
 
+	@DisplayName("대소문자만 다른 취소 멱등 키로 다른 주문을 취소하면 거절되지 않고 그 결제에 새 환불이 생긴다")
+	@Test
+	void cancel_whenKeyDiffersOnlyInCaseForAnotherOrder_opensNewRefund() {
+		Fixture first = paidOrder();
+		Fixture second = paidOrderFor(first.memberId());
+		cancelOrderUseCase.cancel(first.memberId(), first.orderId(), "abcDEF", List.of());
+
+		OrderCancelResult secondResult = cancelOrderUseCase.cancel(
+			second.memberId(), second.orderId(), "abcdef", List.of());
+
+		assertThat(secondResult.getOrderId()).isEqualTo(second.orderId());
+		assertThat(secondResult.getStatus()).isEqualTo(OrderStatus.CANCELED);
+		assertThat(refundPersistence.findAll())
+			.filteredOn(refund -> refund.getPaymentId().equals(second.paymentId()))
+			.singleElement()
+			.satisfies(refund -> assertThat(refund.getIdempotencyKey()).isEqualTo("abcdef"));
+	}
+
 	@DisplayName("남의 주문 번호로는 취소할 수 없고 환불도 생기지 않는다")
 	@Test
 	void cancel_whenOrderBelongsToAnotherMember_rejects() {

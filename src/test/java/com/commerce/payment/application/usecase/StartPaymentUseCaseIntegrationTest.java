@@ -284,6 +284,23 @@ class StartPaymentUseCaseIntegrationTest {
 		assertThat(paymentPersistence.findActiveByOrderId(second.getId())).isEmpty();
 	}
 
+	@DisplayName("대소문자만 다른 멱등키로 다른 주문의 결제를 시작하면 거절되지 않고 그 주문의 새 시도가 생긴다")
+	@Test
+	void start_whenKeyDiffersOnlyInCaseForAnotherOrder_createsNewAttempt() {
+		Member member = saveMember();
+		Order first = saveOrder(member, 1);
+		Order second = saveOrder(member, 1);
+		PaymentView firstResult = startPaymentUseCase.start(command(member, first, "abcDEF"));
+
+		PaymentView secondResult = startPaymentUseCase.start(command(member, second, "abcdef"));
+
+		assertThat(secondResult.paymentNumber()).isNotEqualTo(firstResult.paymentNumber());
+		Payment secondPayment = paymentPersistence.findByPaymentNumber(secondResult.paymentNumber()).orElseThrow();
+		assertThat(secondPayment.getOrderId()).isEqualTo(second.getId());
+		assertThat(secondPayment.getIdempotencyKey()).isEqualTo("abcdef");
+		assertThat(secondPayment.getActiveOrderKey()).isEqualTo(second.getId());
+	}
+
 	@DisplayName("결과를 확인 중인 시도가 있는 주문에 새 결제 시작을 보내면 결과 확인 중이라는 거부를 받는다")
 	@Test
 	void start_whenApprovalInProgress_rejectsWithResultPending() {
