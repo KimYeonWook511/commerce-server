@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -30,6 +32,7 @@ import com.commerce.order.application.port.OrderPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
 import com.commerce.order.application.port.dto.OrderPaymentSummary;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderLine;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -86,8 +89,7 @@ class OrderQueryServiceTest {
 	@DisplayName("목록의 한 줄은 첫 품목의 상품 이름과 품목 수, 마지막 결제 상태를 담는다")
 	@Test
 	void getMyOrders_summarizesItemsAndPayment() {
-		Order order = order(10L);
-		order.addOrderItem(200L, 1, 3_000);
+		Order order = order(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
 		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21)).willReturn(List.of(order));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
@@ -116,8 +118,7 @@ class OrderQueryServiceTest {
 	@DisplayName("주문 상세는 품목을 담은 순서대로 상품 이름과 함께 준다")
 	@Test
 	void getMyOrder_returnsItemsInOrder() {
-		Order order = order(10L);
-		order.addOrderItem(200L, 1, 3_000);
+		Order order = order(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", 5L);
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
 		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(order));
@@ -175,8 +176,11 @@ class OrderQueryServiceTest {
 	}
 
 	private static Order order(Long orderId) {
-		Order order = Order.create(MEMBER_ID);
-		order.addOrderItem(100L, 2, 5_000);
+		return order(orderId, line(100L, 2, 5_000));
+	}
+
+	private static Order order(Long orderId, OrderLine... lines) {
+		Order order = directOrder(MEMBER_ID, lines);
 		ReflectionTestUtils.setField(order, "id", orderId);
 		ReflectionTestUtils.setField(order, "createdAt", LocalDateTime.now());
 		ReflectionTestUtils.setField(order.getOrderItems().getFirst(), "id", 1L);

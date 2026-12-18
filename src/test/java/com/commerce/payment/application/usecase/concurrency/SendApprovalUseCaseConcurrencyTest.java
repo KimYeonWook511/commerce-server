@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.declined;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
 import static com.commerce.payment.application.port.FakePaymentGateway.undetermined;
@@ -271,8 +273,7 @@ class SendApprovalUseCaseConcurrencyTest {
 			Member.createUser(MemberEmail.from("send-approval-race-" + uniqueSuffix.incrementAndGet() + "@example.com"), "password123", MemberUsername.from("send-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + uniqueSuffix.incrementAndGet(), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Long orderId = orderPersistence.saveAndFlush(order).getId();
 		Long paymentId = paymentPersistence.findByPaymentNumber(start(member.getId(), orderId)).orElseThrow().getId();
 		paymentService.markInProgress(paymentId, "pg-key-" + uniqueSuffix.incrementAndGet(), LocalDateTime.now());

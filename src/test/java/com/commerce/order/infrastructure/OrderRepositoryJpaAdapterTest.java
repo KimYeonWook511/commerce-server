@@ -1,5 +1,7 @@
 package com.commerce.order.infrastructure;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -51,8 +53,7 @@ class OrderRepositoryJpaAdapterTest {
 		// given
 		Member member = memberRepository.save(createMember());
 		Product product = productRepository.save(createProduct());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 2, product.getPrice());
+		Order order = directOrder(member.getId(), line(product.getId(), 2, product.getPrice()));
 		Order saved = orderRepository.save(order);
 		entityManager.flush();
 		entityManager.clear();
@@ -71,11 +72,13 @@ class OrderRepositoryJpaAdapterTest {
 	@Test
 	void findExpiredOrdersAfterId_whenConditionMatches_returnExpiredOrders() {
 		// given
+		// 한 회원에게 결제 전 주문은 하나라 결제 전 주문마다 회원을 나눈다.
 		Member member = memberRepository.save(createMember());
+		Member secondMember = memberRepository.save(createMember());
 		Product product = productRepository.save(createProduct());
 
 		Order first = createInitOrder(member, product);
-		Order second = createInitOrder(member, product);
+		Order second = createInitOrder(secondMember, product);
 		Order canceled = createInitOrder(member, product);
 		canceled.cancelBeforePayment();
 
@@ -125,8 +128,12 @@ class OrderRepositoryJpaAdapterTest {
 	}
 
 	private Order createInitOrder(Member member, Product product) {
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, product.getPrice());
+		return directOrder(member.getId(), line(product.getId(), 1, product.getPrice()));
+	}
+
+	private Order createPaidOrder(Member member, Product product) {
+		Order order = createInitOrder(member, product);
+		order.completePayment();
 		return order;
 	}
 
@@ -137,8 +144,8 @@ class OrderRepositoryJpaAdapterTest {
 		Member member = memberRepository.save(createMember());
 		Member other = memberRepository.save(createMember());
 		Product product = productRepository.save(createProduct());
-		Order first = orderRepository.save(createInitOrder(member, product));
-		Order second = orderRepository.save(createInitOrder(member, product));
+		Order first = orderRepository.save(createPaidOrder(member, product));
+		Order second = orderRepository.save(createPaidOrder(member, product));
 		Order third = orderRepository.save(createInitOrder(member, product));
 		orderRepository.save(createInitOrder(other, product));
 		entityManager.flush();

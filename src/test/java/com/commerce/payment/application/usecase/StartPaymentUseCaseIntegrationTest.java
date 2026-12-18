@@ -1,11 +1,14 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -272,9 +275,10 @@ class StartPaymentUseCaseIntegrationTest {
 	void start_whenSameKeyCarriesAnotherOrder_rejects() {
 		Member member = saveMember();
 		Order first = saveOrder(member, 1);
-		Order second = saveOrder(member, 1);
-
 		startPaymentUseCase.start(command(member, first, "idem-1"));
+		// 한 회원에게 결제 전 주문은 하나라 다음 주문 전에 앞 주문을 결제 완료로 내보낸다.
+		orderPersistence.completePayment(first.getId());
+		Order second = saveOrder(member, 1);
 
 		assertThatThrownBy(() -> startPaymentUseCase.start(command(member, second, "idem-1")))
 			.isInstanceOfSatisfying(PaymentException.class,
@@ -289,8 +293,10 @@ class StartPaymentUseCaseIntegrationTest {
 	void start_whenKeyDiffersOnlyInCaseForAnotherOrder_createsNewAttempt() {
 		Member member = saveMember();
 		Order first = saveOrder(member, 1);
-		Order second = saveOrder(member, 1);
 		PaymentView firstResult = startPaymentUseCase.start(command(member, first, "abcDEF"));
+		// 한 회원에게 결제 전 주문은 하나라 다음 주문 전에 앞 주문을 결제 완료로 내보낸다.
+		orderPersistence.completePayment(first.getId());
+		Order second = saveOrder(member, 1);
 
 		PaymentView secondResult = startPaymentUseCase.start(command(member, second, "abcdef"));
 
@@ -376,16 +382,18 @@ class StartPaymentUseCaseIntegrationTest {
 	@DisplayName("남의 주문이 결제 완료·결제 대기·확인 중·만료여도 주문 없음을 받고 그 주문의 시도는 그대로다")
 	@Test
 	void start_whenOrderOfAnotherMemberInAnyState_rejectsWithOrderNotFoundAndKeepsAttempts() {
+		// 한 회원에게 결제 전 주문은 하나라 결제 대기와 확인 중인 주문은 주인을 나눈다.
 		Member owner = saveMember();
+		Member pendingOwner = saveMember();
 		Member stranger = saveMember();
 		Order paid = savePaidOrder(owner);
-		Order ready = saveOrder(owner, 1);
-		PaymentView readyAttempt = startPaymentUseCase.start(command(owner, ready, "owner-ready"));
-		Order pending = saveOrder(owner, 1);
-		Payment pendingAttempt = saveInProgressPayment(owner, pending, "owner-pending");
 		Order expired = saveOrder(owner, 1);
 		startPaymentUseCase.start(command(owner, expired, "owner-expired"));
 		expireOrderService.expireOrder(expired.getId(), orderPaymentDeadline.expiresAt(LocalDateTime.now()));
+		Order ready = saveOrder(owner, 1);
+		PaymentView readyAttempt = startPaymentUseCase.start(command(owner, ready, "owner-ready"));
+		Order pending = saveOrder(pendingOwner, 1);
+		Payment pendingAttempt = saveInProgressPayment(pendingOwner, pending, "owner-pending");
 
 		for (Order target : List.of(paid, ready, pending, expired)) {
 			assertThatThrownBy(() -> startPaymentUseCase.start(command(stranger, target, "stranger-" + target.getId())))
@@ -518,15 +526,18 @@ class StartPaymentUseCaseIntegrationTest {
 	@DisplayName("같은 멱등키로 다시 보냈을 때 그 시도가 확인 중·받아들이지 않음·새 결제 시작으로 중단이면 거부가 아니라 결제 상태 조회와 같은 상태를 받는다")
 	@Test
 	void start_whenSameKeyRepeatedForPendingRejectedOrSupersededAttempt_returnsCurrentState() {
+		// 한 회원에게 결제 전 주문은 하나라 시도마다 회원을 나눈다.
 		Member member = saveMember();
+		Member rejectedMember = saveMember();
+		Member supersededMember = saveMember();
 		Order pendingOrder = saveOrder(member, 1);
 		PaymentView pending = startPaymentUseCase.start(command(member, pendingOrder, "idem-pending"));
 		Payment pendingAttempt = paymentPersistence.findByPaymentNumber(pending.paymentNumber()).orElseThrow();
 		pendingAttempt.markInProgress("pg-key-pending", LocalDateTime.now());
 		paymentPersistence.save(pendingAttempt);
 
-		Order rejectedOrder = saveOrder(member, 1);
-		PaymentView rejected = startPaymentUseCase.start(command(member, rejectedOrder, "idem-rejected"));
+		Order rejectedOrder = saveOrder(rejectedMember, 1);
+		PaymentView rejected = startPaymentUseCase.start(command(rejectedMember, rejectedOrder, "idem-rejected"));
 		Payment rejectedAttempt = paymentPersistence.findByPaymentNumber(rejected.paymentNumber()).orElseThrow();
 		rejectedAttempt.markInProgress("pg-key-rejected", LocalDateTime.now());
 		int approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
@@ -534,21 +545,25 @@ class StartPaymentUseCaseIntegrationTest {
 			approvalOf(rejectedAttempt, approvedAmount, "pg-tx-rejected"));
 		paymentPersistence.save(rejectedAttempt);
 
-		Order supersededOrder = saveOrder(member, 1);
-		PaymentView superseded = startPaymentUseCase.start(command(member, supersededOrder, "idem-superseded"));
-		startPaymentUseCase.start(command(member, supersededOrder, "idem-current"));
+		Order supersededOrder = saveOrder(supersededMember, 1);
+		PaymentView superseded = startPaymentUseCase.start(
+			command(supersededMember, supersededOrder, "idem-superseded"));
+		startPaymentUseCase.start(command(supersededMember, supersededOrder, "idem-current"));
 		long attemptsBefore = paymentPersistence.count();
 
 		PaymentView repeatedPending = startPaymentUseCase.start(command(member, pendingOrder, "idem-pending"));
-		PaymentView repeatedRejected = startPaymentUseCase.start(command(member, rejectedOrder, "idem-rejected"));
-		PaymentView repeatedSuperseded = startPaymentUseCase.start(command(member, supersededOrder, "idem-superseded"));
+		PaymentView repeatedRejected = startPaymentUseCase.start(command(rejectedMember, rejectedOrder, "idem-rejected"));
+		PaymentView repeatedSuperseded = startPaymentUseCase.start(
+			command(supersededMember, supersededOrder, "idem-superseded"));
 
 		assertThat(repeatedPending.status()).isEqualTo(VisibleState.Status.PENDING);
 		assertThat(repeatedRejected.status()).isEqualTo(VisibleState.Status.REJECTED);
 		assertThat(repeatedRejected.refundAmount()).isEqualTo(approvedAmount);
 		assertThat(repeatedSuperseded.status()).isEqualTo(VisibleState.Status.EXPIRED);
+		Map<PaymentView, Member> owners = Map.of(
+			repeatedPending, member, repeatedRejected, rejectedMember, repeatedSuperseded, supersededMember);
 		for (PaymentView repeated : List.of(repeatedPending, repeatedRejected, repeatedSuperseded)) {
-			PaymentView viewed = getPaymentUseCase.get(member.getId(), repeated.paymentNumber());
+			PaymentView viewed = getPaymentUseCase.get(owners.get(repeated).getId(), repeated.paymentNumber());
 			assertThat(repeated.status()).isEqualTo(viewed.status());
 			assertThat(repeated.failureReason()).isEqualTo(viewed.failureReason());
 			assertThat(repeated.refundAmount()).isEqualTo(viewed.refundAmount());
@@ -587,8 +602,7 @@ class StartPaymentUseCaseIntegrationTest {
 	private Order saveOrder(Member member, int quantity) {
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), quantity, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), quantity, UNIT_PRICE));
 		return orderPersistence.saveAndFlush(order);
 	}
 }

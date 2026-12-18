@@ -1,5 +1,7 @@
 package com.commerce.order.presentation.http;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -28,6 +31,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.mockito.ArgumentCaptor;
 
 import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.Role;
@@ -36,6 +41,7 @@ import com.commerce.common.security.config.SecurityWebMvcConfig;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.application.dto.OrderCreateCommand;
+import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.dto.OrderCreateResult;
@@ -50,6 +56,7 @@ import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.OrderCancelLine;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.common.security.filter.TokenAuthenticationFilter;
 import com.commerce.common.security.interceptor.AuthorizationInterceptor;
@@ -65,6 +72,10 @@ import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolv
 	TokenAuthenticationFilter.class
 })
 class OrderControllerTest {
+
+	private static final String VALID_CREATE_BODY = """
+		{"items": [{"productId": 1, "quantity": 1}], "expectedAmount": 1000, "orderSource": "DIRECT"}
+		""";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -165,7 +176,7 @@ class OrderControllerTest {
 			.andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
 	}
 
-	@DisplayName("유효한 주문 생성 요청이면 201을 반환한다")
+	@DisplayName("유효한 주문 생성 요청이면 본 금액·주문 경로·실린 순서의 품목을 유스케이스에 넘기고 201을 반환한다")
 	@Test
 	void createOrder_whenValidRequest_returnCreated() throws Exception {
 		stubForToken();
@@ -176,67 +187,130 @@ class OrderControllerTest {
 				.status(OrderStatus.INIT)
 				.build());
 
-		mockMvc.perform(post("/orders")
-				.header("Authorization", "Bearer access-token")
-				.header("Idempotency-Key", "unique-key-1")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"items": [{"productId": 1, "quantity": 2}]}
-					"""))
+		mockMvc.perform(createRequest("unique-key-1", """
+				{"items": [{"productId": 2, "quantity": 1}, {"productId": 1, "quantity": 99}],
+				 "expectedAmount": 3000000000, "orderSource": "CART"}
+				"""))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
 			.andExpect(jsonPath("$.data.orderId").value(1))
 			.andExpect(jsonPath("$.data.totalPrice").value(10000))
 			.andExpect(jsonPath("$.data.status").value("INIT"));
+
+		ArgumentCaptor<OrderCreateCommand> captor = ArgumentCaptor.forClass(OrderCreateCommand.class);
+		then(createOrderUseCase).should().createOrder(captor.capture());
+		OrderCreateCommand command = captor.getValue();
+		assertThat(command.getMemberId()).isEqualTo(1L);
+		assertThat(command.getIdempotencyKey()).isEqualTo("unique-key-1");
+		assertThat(command.getExpectedAmount()).isEqualTo(3_000_000_000L);
+		assertThat(command.getOrderSource()).isEqualTo(OrderSource.CART);
+		assertThat(command.getItems())
+			.extracting(OrderCreateItem::getProductId, OrderCreateItem::getQuantity)
+			.containsExactly(tuple(2L, 1), tuple(1L, 99));
 	}
 
-	@DisplayName("Idempotency-Key 헤더가 없으면 400을 반환한다")
-	@Test
-	void createOrder_whenMissingIdempotencyKey_returnBadRequest() throws Exception {
+	@DisplayName("주문 생성 본문이 입력 제약을 어기면 유스케이스에 닿지 않고 INVALID_REQUEST로 답한다")
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = {
+		"상품 목록 없음|{\"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 목록 빈 배열|{\"items\": [], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 null 원소|{\"items\": [null], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"같은 상품 두 줄|{\"items\": [{\"productId\": 1, \"quantity\": 1}, {\"productId\": 1, \"quantity\": 2}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 번호 없음|{\"items\": [{\"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 번호 0|{\"items\": [{\"productId\": 0, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 번호 음수|{\"items\": [{\"productId\": -1, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 번호 소수|{\"items\": [{\"productId\": 1.5, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"상품 번호 문자열|{\"items\": [{\"productId\": \"1\", \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"수량 없음|{\"items\": [{\"productId\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"수량 0|{\"items\": [{\"productId\": 1, \"quantity\": 0}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"수량 100|{\"items\": [{\"productId\": 1, \"quantity\": 100}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"수량 소수|{\"items\": [{\"productId\": 1, \"quantity\": 1.5}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"수량 문자열|{\"items\": [{\"productId\": 1, \"quantity\": \"1\"}], \"expectedAmount\": 1000, \"orderSource\": \"DIRECT\"}",
+		"본 금액 없음|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"orderSource\": \"DIRECT\"}",
+		"본 금액 0|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 0, \"orderSource\": \"DIRECT\"}",
+		"본 금액 음수|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": -1, \"orderSource\": \"DIRECT\"}",
+		"본 금액 소수|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 1000.5, \"orderSource\": \"DIRECT\"}",
+		"본 금액 문자열|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": \"1000\", \"orderSource\": \"DIRECT\"}",
+		"본 금액 64비트 초과|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 9223372036854775808, \"orderSource\": \"DIRECT\"}",
+		"주문 경로 없음|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 1000}",
+		"주문 경로 모르는 값|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"SHOP\"}",
+		"주문 경로 소문자|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": \"cart\"}",
+		"주문 경로 순번|{\"items\": [{\"productId\": 1, \"quantity\": 1}], \"expectedAmount\": 1000, \"orderSource\": 0}"
+	})
+	void createOrder_whenBodyBreaksInputConstraint_returnInvalidRequest(String description, String body)
+		throws Exception {
 		stubForToken();
 
-		mockMvc.perform(post("/orders")
-				.header("Authorization", "Bearer access-token")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"items": [{"productId": 1, "quantity": 2}]}
-					"""))
+		mockMvc.perform(createRequest("create-key-input", body))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+		then(createOrderUseCase).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("주문 상품 목록에 null 원소가 있으면 400으로 거절한다")
-	@Test
-	void createOrder_whenItemIsNull_returnBadRequest() throws Exception {
+	@DisplayName("Idempotency-Key가 없거나 1~64자가 아니면 유스케이스에 닿지 않고 INVALID_REQUEST로 답한다")
+	@ParameterizedTest(name = "[{index}] 길이 {0}")
+	@NullSource
+	@ValueSource(ints = {0, 65})
+	void createOrder_whenIdempotencyKeyBreaksInputConstraint_returnInvalidRequest(Integer keyLength)
+		throws Exception {
 		stubForToken();
+		MockHttpServletRequestBuilder request = post("/orders")
+			.header("Authorization", "Bearer access-token")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(VALID_CREATE_BODY);
+		if (keyLength != null) {
+			request.header("Idempotency-Key", "k".repeat(keyLength));
+		}
 
-		mockMvc.perform(post("/orders")
-				.header("Authorization", "Bearer access-token")
-				.header("Idempotency-Key", "create-key-null")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"items": [null]}
-					"""))
+		mockMvc.perform(request)
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
-		then(createOrderUseCase).should(never()).createOrder(any());
+		then(createOrderUseCase).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("items가 비어있으면 400을 반환한다")
-	@Test
-	void createOrder_whenEmptyItems_returnBadRequest() throws Exception {
+	@DisplayName("1자와 64자인 Idempotency-Key는 받아들인다")
+	@ParameterizedTest(name = "길이 {0}")
+	@ValueSource(ints = {1, 64})
+	void createOrder_whenIdempotencyKeyAtBounds_passesToUseCase(int keyLength) throws Exception {
 		stubForToken();
+		given(createOrderUseCase.createOrder(any(OrderCreateCommand.class)))
+			.willReturn(OrderCreateResult.builder().orderId(1L).totalPrice(1000).status(OrderStatus.INIT).build());
 
+		mockMvc.perform(createRequest("k".repeat(keyLength), VALID_CREATE_BODY))
+			.andExpect(status().isCreated());
+	}
+
+	@DisplayName("로그인하지 않은 주문 생성은 본문이 잘못돼도 UNAUTHORIZED를 받고 유스케이스에 닿지 않는다")
+	@Test
+	void createOrder_whenNotLoggedIn_returnsUnauthorized() throws Exception {
 		mockMvc.perform(post("/orders")
-				.header("Authorization", "Bearer access-token")
-				.header("Idempotency-Key", "unique-key-2")
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"items": []}
-					"""))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+				.content("{\"items\": []}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(createOrderUseCase).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("주문 생성의 거부는 계약의 오류 코드와 상태로 답한다")
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({
+		"ORDER_IDEMPOTENCY_KEY_CONFLICT, 409, ORDER_IDEMPOTENCY_KEY_CONFLICT",
+		"ORDER_PRODUCT_NOT_ORDERABLE, 409, ORDER_PRODUCT_NOT_ORDERABLE",
+		"ORDER_OUT_OF_STOCK, 409, ORDER_OUT_OF_STOCK",
+		"ORDER_AMOUNT_CHANGED, 409, ORDER_AMOUNT_CHANGED",
+		"ORDER_AMOUNT_OVERFLOW, 500, INTERNAL_ERROR"
+	})
+	void createOrder_whenRejected_answersContractCode(OrderErrorCode errorCode, int httpStatus, String code)
+		throws Exception {
+		stubForToken();
+		given(createOrderUseCase.createOrder(any(OrderCreateCommand.class))).willThrow(new OrderException(errorCode));
+
+		mockMvc.perform(createRequest("create-key-rejected", VALID_CREATE_BODY))
+			.andExpect(status().is(httpStatus))
+			.andExpect(jsonPath("$.code").value(code));
 	}
 
 	@DisplayName("유효한 주문 취소 요청이면 200과 함께 이번 환불액·남은 취소 가능 금액을 돌려준다")
@@ -503,6 +577,14 @@ class OrderControllerTest {
 					"""))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	private static MockHttpServletRequestBuilder createRequest(String idempotencyKey, String body) {
+		return post("/orders")
+			.header("Authorization", "Bearer access-token")
+			.header("Idempotency-Key", idempotencyKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body);
 	}
 
 	private void stubForToken() {

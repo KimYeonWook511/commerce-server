@@ -83,6 +83,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 	void createOrderWithPessimisticLockBatch_whenOrderItemSequenceDiffers_keepStockConsistency() throws Exception {
 		// given
 		Member member = memberPersistence.save(createMember());
+		Member otherMember = memberPersistence.save(createMember());
 		Product product1 = productPersistence.save(createProduct("mysql-order-product-1", 1000));
 		Product product2 = productPersistence.save(createProduct("mysql-order-product-2", 1100));
 		Product product3 = productPersistence.save(createProduct("mysql-order-product-3", 1200));
@@ -102,7 +103,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 			product1.getId(), product2.getId(), product3.getId(), product4.getId(),
 			product5.getId(), product6.getId(), product7.getId(), product8.getId()
 		));
-		OrderCreateCommand requestB = createRequest(member.getId(), List.of(
+		OrderCreateCommand requestB = createRequest(otherMember.getId(), List.of(
 			product8.getId(), product7.getId(), product6.getId(), product5.getId(),
 			product4.getId(), product3.getId(), product2.getId(), product1.getId()
 		));
@@ -134,7 +135,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 	void createOrderWithPessimisticLockBatch_whenRepeatedConcurrency_keepStockConsistency() throws Exception {
 		// given
 		int threadCount = 20;
-		Member member = memberPersistence.save(createMember());
+		List<Long> memberIds = saveMembers(threadCount);
 		List<Product> products = List.of(
 			productPersistence.save(createProduct("mysql-order-batch-1", 1000)),
 			productPersistence.save(createProduct("mysql-order-batch-2", 1100)),
@@ -158,7 +159,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 		runConcurrent(threadCount, () -> {
 			int index = sequence.getAndIncrement();
 			List<Long> productIds = (index % 2 == 0) ? orderedIds : reversedIds;
-			OrderCreateCommand command = createRequest(member.getId(), productIds);
+			OrderCreateCommand command = createRequest(memberIds.get(index), productIds);
 			orderCreateConcurrencyService.createOrderWithPessimisticLockBatch(command);
 		}, errors);
 
@@ -176,7 +177,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 	void createOrderWithPessimisticLockBatch_whenMixedOrders_keepStockConsistency() throws Exception {
 		// given
 		int threadCount = 16;
-		Member member = memberPersistence.save(createMember());
+		List<Long> memberIds = saveMembers(threadCount);
 		List<Product> products = List.of(
 			productPersistence.save(createProduct("mysql-order-mixed-1", 1000)),
 			productPersistence.save(createProduct("mysql-order-mixed-2", 1100)),
@@ -204,7 +205,7 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 		runConcurrent(threadCount, () -> {
 			int index = sequence.getAndIncrement();
 			List<Long> productIds = orders.get(index % orders.size());
-			OrderCreateCommand command = createRequest(member.getId(), productIds);
+			OrderCreateCommand command = createRequest(memberIds.get(index), productIds);
 			orderCreateConcurrencyService.createOrderWithPessimisticLockBatch(command);
 		}, errors);
 
@@ -253,6 +254,15 @@ class OrderConcurrencyServiceDeadlockMysqlTest {
 				executor.shutdownNow();
 			}
 		}
+	}
+
+	/** 한 회원에게 결제 전 주문은 하나라 요청마다 다른 회원을 쓴다 */
+	private List<Long> saveMembers(int count) {
+		List<Long> memberIds = new ArrayList<>(count);
+		for (int i = 0; i < count; i++) {
+			memberIds.add(memberPersistence.save(createMember()).getId());
+		}
+		return memberIds;
 	}
 
 	private Member createMember() {

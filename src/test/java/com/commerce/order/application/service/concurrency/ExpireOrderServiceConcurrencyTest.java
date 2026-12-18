@@ -1,5 +1,7 @@
 package com.commerce.order.application.service.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -377,8 +379,7 @@ class ExpireOrderServiceConcurrencyTest {
 	}
 
 	private Order saveOrder() {
-		Order order = Order.create(MEMBER_ID);
-		order.addOrderItem(10L, 2, 1000);
+		Order order = directOrder(MEMBER_ID, line(10L, 2, 1000));
 		return orderPersistence.saveAndFlush(order);
 	}
 

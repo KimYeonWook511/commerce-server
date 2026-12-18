@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -286,9 +288,11 @@ class StartPaymentUseCaseConcurrencyTest {
 	@Test
 	void start_whenSameKeyOtherOrderLoserReadBeforeWinnerCommit_rejectsAndKeepsReady() throws InterruptedException {
 		Member member = saveMember();
-		Order winnerOrder = saveOrder(member);
+		// 한 회원의 결제할 수 있는 주문 둘은 마이그레이션 전에 만든 결제 전 주문이 남았을 때만 생긴다.
 		Order loserOrder = saveOrder(member);
 		PaymentView loserReady = start(member, loserOrder, "loser-order-first");
+		orderPersistence.leaveAsOlderInitOrderOfMigration(loserOrder.getId());
+		Order winnerOrder = saveOrder(member);
 
 		Race race = raceWithLoserReadingFirst(
 			() -> start(member, winnerOrder, "shared-key"),
@@ -301,9 +305,11 @@ class StartPaymentUseCaseConcurrencyTest {
 	@Test
 	void start_whenSameKeyOtherOrderLoserReadAfterWinnerCommit_rejectsAndKeepsReady() {
 		Member member = saveMember();
-		Order winnerOrder = saveOrder(member);
+		// 한 회원의 결제할 수 있는 주문 둘은 마이그레이션 전에 만든 결제 전 주문이 남았을 때만 생긴다.
 		Order loserOrder = saveOrder(member);
 		PaymentView loserReady = start(member, loserOrder, "loser-order-first");
+		orderPersistence.leaveAsOlderInitOrderOfMigration(loserOrder.getId());
+		Order winnerOrder = saveOrder(member);
 
 		Race race = raceWithWinnerCommittingFirst(
 			() -> start(member, winnerOrder, "shared-key"),
@@ -577,8 +583,7 @@ class StartPaymentUseCaseConcurrencyTest {
 	private Order saveOrder(Member member) {
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		return orderPersistence.saveAndFlush(order);
 	}
 

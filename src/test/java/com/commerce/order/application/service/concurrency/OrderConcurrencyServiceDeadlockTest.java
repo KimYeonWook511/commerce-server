@@ -86,7 +86,9 @@ class OrderConcurrencyServiceDeadlockTest {
 	@Test
 	void createOrderWithPessimisticLock_whenOppositeOrder_mayFailWithLockTimeout() throws Exception {
 		// given
+		// 한 회원에게 결제 전 주문은 하나라 두 요청의 회원을 나눈다.
 		Member member = memberPersistence.save(createMember());
+		Member otherMember = memberPersistence.save(createMember());
 		Product product1 = productPersistence.save(createProduct("order-product-pessimistic-1", 1000));
 		Product product2 = productPersistence.save(createProduct("order-product-pessimistic-2", 1500));
 		stockPersistence.save(createStock(product1, 2));
@@ -100,7 +102,7 @@ class OrderConcurrencyServiceDeadlockTest {
 			))
 			.build();
 		OrderCreateCommand requestB = OrderCreateCommand.builder()
-			.memberId(member.getId())
+			.memberId(otherMember.getId())
 			.items(List.of(
 				OrderCreateItem.builder().productId(product2.getId()).quantity(1).build(),
 				OrderCreateItem.builder().productId(product1.getId()).quantity(1).build()
@@ -149,7 +151,9 @@ class OrderConcurrencyServiceDeadlockTest {
 	@Test
 	void createOrderWithPessimisticLockOrdered_whenOppositeOrder_avoidDeadlock() throws Exception {
 		// given
+		// 한 회원에게 결제 전 주문은 하나라 두 요청의 회원을 나눈다.
 		Member member = memberPersistence.save(createMember());
+		Member otherMember = memberPersistence.save(createMember());
 		Product product1 = productPersistence.save(createProduct("order-product-pessimistic-ordered-1", 1000));
 		Product product2 = productPersistence.save(createProduct("order-product-pessimistic-ordered-2", 1500));
 		Product product3 = productPersistence.save(createProduct("order-product-pessimistic-ordered-3", 2000));
@@ -168,7 +172,7 @@ class OrderConcurrencyServiceDeadlockTest {
 			))
 			.build();
 		OrderCreateCommand requestB = OrderCreateCommand.builder()
-			.memberId(member.getId())
+			.memberId(otherMember.getId())
 			.items(List.of(
 				OrderCreateItem.builder().productId(product4.getId()).quantity(1).build(),
 				OrderCreateItem.builder().productId(product2.getId()).quantity(1).build(),

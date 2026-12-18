@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupAwaitingApproval;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupNotApprovable;
@@ -527,8 +529,7 @@ class ResolveLookupUseCaseIntegrationTest {
 			Member.createUser(MemberEmail.from("resolve-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("resolve-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		PaymentView started = startPaymentUseCase.start(new StartPaymentCommand(
 			member.getId(), saved.getId(), PaymentPg.TOSSPAYMENTS, "idem-" + (++uniqueSuffix)));

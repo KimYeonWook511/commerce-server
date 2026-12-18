@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -239,10 +241,9 @@ class ExpireOrderServiceTest {
 	}
 
 	private Order createOrderWithItem() {
-		Order order = Order.create(10L);
+		Order order = directOrder(10L, line(1L, 2, 1000));
 		ReflectionTestUtils.setField(order, "id", 100L);
 		ReflectionTestUtils.setField(order, "createdAt", CREATED_AT);
-		order.addOrderItem(1L, 2, 1000);
 		return order;
 	}
 }

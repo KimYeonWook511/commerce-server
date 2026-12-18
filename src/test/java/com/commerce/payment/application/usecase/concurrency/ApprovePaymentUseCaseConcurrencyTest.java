@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.undetermined;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -545,8 +547,7 @@ class ApprovePaymentUseCaseConcurrencyTest {
 			Member.createUser(MemberEmail.from("approve-race-" + uniqueSuffix.incrementAndGet() + "@example.com"), "password123", MemberUsername.from("race-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + uniqueSuffix.incrementAndGet(), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		Fixture fixture = new Fixture(member, saved, null);
 		return new Fixture(member, saved, start(fixture).paymentNumber());

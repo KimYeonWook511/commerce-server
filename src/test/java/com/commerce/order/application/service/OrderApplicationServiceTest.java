@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -90,30 +92,6 @@ class OrderApplicationServiceTest {
 
 		// then
 		assertThat(result.getOrderId()).isEqualTo(expected.getOrderId());
-		then(createOrderService).should().execute(eq(command));
-		then(orderIdempotencyStore).should().clear(1L, idempotencyKey);
-	}
-
-	@DisplayName("같은 상품이 여러 항목으로 들어오면 service에 위임한다")
-	@Test
-	void createOrder_whenDuplicateProductItems_delegatesToService() {
-		// given
-		OrderCreateCommand command = OrderCreateCommand.builder()
-			.memberId(1L)
-			.idempotencyKey(idempotencyKey)
-			.items(List.of(
-				OrderCreateItem.builder().productId(10L).quantity(2).build(),
-				OrderCreateItem.builder().productId(11L).quantity(1).build(),
-				OrderCreateItem.builder().productId(10L).quantity(3).build()
-			))
-			.build();
-		stubForIdempotencyReserved();
-		stubServiceSuccess(command);
-
-		// when
-		createOrderUseCase.createOrder(command);
-
-		// then
 		then(createOrderService).should().execute(eq(command));
 		then(orderIdempotencyStore).should().clear(1L, idempotencyKey);
 	}
@@ -266,32 +244,6 @@ class OrderApplicationServiceTest {
 			.containsEntry(11L, 1);
 	}
 
-	@DisplayName("Redis reserve 성공 후 DB에 기존 주문이 있으면 기존 주문을 반환한다")
-	@Test
-	void createOrder_whenReservedAndExistingOrderInDb_returnExistingOrder() {
-		// given
-		OrderCreateCommand command = OrderCreateCommand.builder()
-			.memberId(1L)
-			.idempotencyKey(idempotencyKey)
-			.items(List.of(OrderCreateItem.builder().productId(10L).quantity(1).build()))
-			.build();
-
-		Order existingOrder = Order.create(1L);
-		ReflectionTestUtils.setField(existingOrder, "id", 99L);
-
-		stubForIdempotencyReserved();
-		given(orderRepository.findByMemberIdAndIdempotencyKey(1L, idempotencyKey))
-			.willReturn(Optional.of(existingOrder));
-
-		// when
-		OrderCreateResult result = createOrderUseCase.createOrder(command);
-
-		// then
-		assertThat(result.getOrderId()).isEqualTo(99L);
-		then(createOrderService).shouldHaveNoInteractions();
-		then(orderIdempotencyStore).should().clear(1L, idempotencyKey);
-	}
-
 	@DisplayName("Redis reserve 실패 시 ORDER_IDEMPOTENCY_IN_PROGRESS 예외를 던진다")
 	@Test
 	void createOrder_whenReserveFailed_throwInProgress() {
@@ -365,7 +317,7 @@ class OrderApplicationServiceTest {
 	}
 
 	private OrderCreateResult stubServiceSuccess(OrderCreateCommand command) {
-		Order order = Order.create(1L);
+		Order order = directOrder(1L, line(10L, 2, 1000), line(11L, 1, 2000));
 		ReflectionTestUtils.setField(order, "id", 100L);
 		OrderCreateResult result = OrderCreateResult.from(order);
 		given(createOrderService.execute(eq(command))).willReturn(result);

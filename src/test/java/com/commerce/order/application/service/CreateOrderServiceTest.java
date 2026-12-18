@@ -1,7 +1,9 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -9,38 +11,38 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.commerce.member.domain.Member;
-import com.commerce.member.domain.MemberEmail;
-import com.commerce.member.domain.MemberUsername;
-import com.commerce.member.domain.repository.MemberRepository;
-import com.commerce.member.domain.exception.MemberErrorCode;
-import com.commerce.member.domain.exception.MemberException;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
-import com.commerce.order.application.port.CartItemRemover;
 import com.commerce.order.application.dto.OrderCreateResult;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderItem;
+import com.commerce.order.domain.OrderSource;
+import com.commerce.order.domain.OrderStatus;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
-import com.commerce.product.domain.exception.ProductErrorCode;
-import com.commerce.product.domain.exception.ProductException;
 import com.commerce.stock.application.service.CheckStockService;
 import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.domain.exception.StockErrorCode;
@@ -49,8 +51,8 @@ import com.commerce.stock.domain.exception.StockException;
 @ExtendWith(MockitoExtension.class)
 class CreateOrderServiceTest {
 
-	@Mock
-	private MemberRepository memberRepository;
+	private static final Long MEMBER_ID = 1L;
+	private static final String KEY = "idem-key";
 
 	@Mock
 	private ProductRepository productRepository;
@@ -64,158 +66,171 @@ class CreateOrderServiceTest {
 	@Mock
 	private DecreaseStockService decreaseStockService;
 
-	@Mock
-	private CartItemRemover cartItemRemover;
-
 	@InjectMocks
 	private CreateOrderService createOrderService;
 
-	@DisplayName("유효한 요청이면 주문을 생성한다")
+	@DisplayName("실린 순서대로 품목을 둔 결제 전 주문을 저장하고, 그 뒤에 상품 번호 순으로 재고를 줄인다")
 	@Test
-	void execute_whenValidRequest_createOrder() {
+	void execute_whenValid_savesOrderThenDecreasesStockInProductIdOrder() {
 		// given
-		Member member = createMember(1L);
-		Product product = createProduct(10L, "product-1", 1000);
-		OrderCreateCommand command = createCommand(1L, "idem-key",
-			List.of(OrderCreateItem.builder().productId(10L).quantity(2).build()));
-
-		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
-		given(productRepository.findAllById(List.of(10L))).willReturn(List.of(product));
-		given(orderRepository.save(any(Order.class))).willAnswer(inv -> {
-			Order order = inv.getArgument(0);
-			ReflectionTestUtils.setField(order, "id", 100L);
-			return order;
-		});
+		givenProducts(product(11L, 2000, ProductStatus.ON_SALE), product(10L, 1000, ProductStatus.ON_SALE));
+		givenSaveAssignsId(100L);
+		OrderCreateCommand command = command(4000, OrderSource.CART, item(11L, 1), item(10L, 2));
 
 		// when
 		OrderCreateResult result = createOrderService.execute(command);
 
 		// then
 		assertThat(result.getOrderId()).isEqualTo(100L);
-		then(decreaseStockService).should().decrease(10L, 2);
-		then(cartItemRemover).should().removeByMemberAndProducts(1L, List.of(10L));
-	}
-
-	@DisplayName("재고는 주문 저장과 장바구니 정리 뒤에 상품 ID 순서로 차감한다")
-	@Test
-	void execute_decreaseStockLastInProductIdOrder() {
-		// given
-		Member member = createMember(1L);
-		OrderCreateCommand command = createCommand(1L, "idem-key", List.of(
-			OrderCreateItem.builder().productId(11L).quantity(1).build(),
-			OrderCreateItem.builder().productId(10L).quantity(2).build()
-		));
-		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
-		given(productRepository.findAllById(List.of(10L, 11L))).willReturn(List.of(
-			createProduct(10L, "product-1", 1000),
-			createProduct(11L, "product-2", 2000)
-		));
-
-		// when
-		createOrderService.execute(command);
-
-		// then
-		InOrder inOrder = inOrder(orderRepository, cartItemRemover, decreaseStockService);
-		inOrder.verify(orderRepository).save(any(Order.class));
-		inOrder.verify(cartItemRemover).removeByMemberAndProducts(1L, List.of(10L, 11L));
+		assertThat(result.getTotalPrice()).isEqualTo(4000);
+		assertThat(result.getStatus()).isEqualTo(OrderStatus.INIT);
+		ArgumentCaptor<Order> saved = ArgumentCaptor.forClass(Order.class);
+		InOrder inOrder = inOrder(orderRepository, decreaseStockService);
+		inOrder.verify(orderRepository).save(saved.capture());
 		inOrder.verify(decreaseStockService).decrease(10L, 2);
 		inOrder.verify(decreaseStockService).decrease(11L, 1);
+		assertThat(saved.getValue().getOrderSource()).isEqualTo(OrderSource.CART);
+		assertThat(saved.getValue().getIdempotencyKey()).isEqualTo(KEY);
+		assertThat(saved.getValue().getOrderItems())
+			.extracting(OrderItem::getProductId, OrderItem::getQuantity, OrderItem::getUnitPrice)
+			.containsExactly(tuple(11L, 1, 2000), tuple(10L, 2, 1000));
 	}
 
-	@DisplayName("잠금 없는 재고 확인에서 품절이면 주문을 저장하지 않고 재고도 잠그지 않는다")
+	@DisplayName("주문에 묶인 키로 같은 내용이 다시 오면 상품과 재고를 보지 않고 그 주문을 지금 상태로 돌려준다")
 	@Test
-	void execute_whenPreCheckFindsOutOfStock_skipOrderAndStockLock() {
+	void execute_whenKeyBoundAndSameContent_returnsBoundOrder() {
 		// given
-		Member member = createMember(1L);
-		OrderCreateCommand command = createCommand(1L, "idem-key",
-			List.of(OrderCreateItem.builder().productId(10L).quantity(2).build()));
-		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
-		given(productRepository.findAllById(List.of(10L))).willReturn(List.of(createProduct(10L, "product-1", 1000)));
-		willThrow(new StockException(StockErrorCode.OUT_OF_STOCK))
-			.given(checkStockService).ensureAvailable(10L, 2);
+		Order bound = boundOrder();
+		bound.completePayment();
+		given(orderRepository.findByMemberIdAndIdempotencyKey(MEMBER_ID, KEY)).willReturn(Optional.of(bound));
+
+		// when
+		OrderCreateResult result = createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)));
+
+		// then
+		assertThat(result.getOrderId()).isEqualTo(77L);
+		assertThat(result.getStatus()).isEqualTo(OrderStatus.PAID);
+		then(productRepository).shouldHaveNoInteractions();
+		then(checkStockService).shouldHaveNoInteractions();
+		then(decreaseStockService).shouldHaveNoInteractions();
+		then(orderRepository).should(never()).save(any());
+	}
+
+	@DisplayName("주문에 묶인 키로 다른 내용이 오면 멱등 키 충돌로 거부하고 아무것도 저장하지 않는다")
+	@Test
+	void execute_whenKeyBoundAndDifferentContent_throwsKeyConflict() {
+		// given
+		given(orderRepository.findByMemberIdAndIdempotencyKey(MEMBER_ID, KEY)).willReturn(Optional.of(boundOrder()));
 
 		// when & then
+		assertRejected(command(2000, OrderSource.CART, item(10L, 2)), OrderErrorCode.ORDER_IDEMPOTENCY_KEY_CONFLICT);
+		then(productRepository).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("없는 상품이 있으면 살 수 없는 상품으로 거부한다")
+	@Test
+	void execute_whenProductMissing_throwsNotOrderable() {
+		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
+
+		assertRejected(command(2000, OrderSource.DIRECT, item(10L, 1), item(99L, 1)),
+			OrderErrorCode.ORDER_PRODUCT_NOT_ORDERABLE);
+	}
+
+	@DisplayName("판매 중지이거나 삭제된 상품이 있으면, 다른 상품이 품절이어도 살 수 없는 상품으로 거부한다")
+	@Test
+	void execute_whenStoppedOrDeletedProduct_throwsNotOrderableBeforeStock() {
+		Product deleted = product(12L, 1000, ProductStatus.ON_SALE);
+		deleted.softDelete();
+		givenProducts(product(10L, 1000, ProductStatus.SOLD_OUT), product(11L, 1000, ProductStatus.STOPPED), deleted);
+
+		assertRejected(command(3000, OrderSource.DIRECT, item(10L, 1), item(11L, 1), item(12L, 1)),
+			OrderErrorCode.ORDER_PRODUCT_NOT_ORDERABLE);
+		then(checkStockService).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("품절 상태 상품은 재고를 보지 않고 재고 부족으로 거부한다")
+	@Test
+	void execute_whenSoldOut_throwsOutOfStock() {
+		givenProducts(product(10L, 1000, ProductStatus.SOLD_OUT));
+
+		assertRejected(command(1000, OrderSource.DIRECT, item(10L, 1)), OrderErrorCode.ORDER_OUT_OF_STOCK);
+		then(checkStockService).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("잠금 없이 읽은 재고가 모자라거나 재고 행이 없으면, 본 금액이 달라도 재고 부족으로 먼저 거부한다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = StockErrorCode.class, names = {"OUT_OF_STOCK", "STOCK_NOT_FOUND"})
+	void execute_whenPreCheckFails_throwsOutOfStockBeforeAmount(StockErrorCode stockError) {
+		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
+		willThrow(new StockException(stockError)).given(checkStockService).ensureAvailable(10L, 2);
+
+		assertRejected(command(1, OrderSource.DIRECT, item(10L, 2)), OrderErrorCode.ORDER_OUT_OF_STOCK);
+	}
+
+	@DisplayName("본 금액이 지금 가격으로 계산한 합계와 다르면 금액 변경으로 거부한다")
+	@Test
+	void execute_whenExpectedAmountDiffers_throwsAmountChanged() {
+		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
+
+		assertRejected(command(1999, OrderSource.DIRECT, item(10L, 2)), OrderErrorCode.ORDER_AMOUNT_CHANGED);
+	}
+
+	@DisplayName("잠금을 쥔 재고 차감에서 모자라면 재고 부족으로 끝낸다")
+	@Test
+	void execute_whenDecreaseFindsShortage_throwsOutOfStock() {
+		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
+		willThrow(new StockException(StockErrorCode.OUT_OF_STOCK)).given(decreaseStockService).decrease(10L, 2);
+
+		assertThatThrownBy(() -> createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2))))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK));
+	}
+
+	private void assertRejected(OrderCreateCommand command, OrderErrorCode expected) {
 		assertThatThrownBy(() -> createOrderService.execute(command))
-			.isInstanceOf(StockException.class)
-			.satisfies(ex -> assertThat(((StockException)ex).getErrorCode())
-				.isEqualTo(StockErrorCode.OUT_OF_STOCK));
-		then(orderRepository).should(never()).save(any(Order.class));
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode()).isEqualTo(expected));
+		then(orderRepository).should(never()).save(any());
 		then(decreaseStockService).should(never()).decrease(anyLong(), anyInt());
 	}
 
-	@DisplayName("회원이 존재하지 않으면 예외를 던진다")
-	@Test
-	void execute_whenMemberNotFound_throwException() {
-		// given
-		OrderCreateCommand command = createCommand(1L, "idem-key",
-			List.of(OrderCreateItem.builder().productId(10L).quantity(2).build()));
-		given(memberRepository.findById(1L)).willReturn(Optional.empty());
-
-		// when & then
-		assertThatThrownBy(() -> createOrderService.execute(command))
-			.isInstanceOf(MemberException.class)
-			.satisfies(ex -> assertThat(((MemberException)ex).getErrorCode())
-				.isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
+	/** 키 {@link #KEY}에 묶인 1천원 상품 10번 2개짜리 바로 주문 */
+	private Order boundOrder() {
+		Order order = Order.create(MEMBER_ID, KEY, OrderSource.DIRECT, List.of(line(10L, 2, 1000)), 2000);
+		ReflectionTestUtils.setField(order, "id", 77L);
+		return order;
 	}
 
-	@DisplayName("상품 일부가 존재하지 않으면 예외를 던진다")
-	@Test
-	void execute_whenProductPartiallyNotFound_throwException() {
-		// given
-		Member member = createMember(1L);
-		OrderCreateCommand command = createCommand(1L, "idem-key", List.of(
-			OrderCreateItem.builder().productId(10L).quantity(2).build(),
-			OrderCreateItem.builder().productId(99L).quantity(1).build()
-		));
-		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
-		given(productRepository.findAllById(anyList()))
-			.willReturn(List.of(createProduct(10L, "product-1", 1000)));
-
-		// when & then
-		assertThatThrownBy(() -> createOrderService.execute(command))
-			.isInstanceOf(ProductException.class)
-			.satisfies(ex -> assertThat(((ProductException)ex).getErrorCode())
-				.isEqualTo(ProductErrorCode.PRODUCT_NOT_FOUND));
+	private void givenProducts(Product... products) {
+		given(productRepository.findAllById(anyList())).willReturn(Arrays.asList(products));
 	}
 
-	@DisplayName("재고 차감에 실패하면 예외를 전파한다")
-	@Test
-	void execute_whenStockDecreaseFails_propagateException() {
-		// given
-		Member member = createMember(1L);
-		Product product = createProduct(10L, "product-1", 1000);
-		OrderCreateCommand command = createCommand(1L, "idem-key",
-			List.of(OrderCreateItem.builder().productId(10L).quantity(2).build()));
-
-		given(memberRepository.findById(1L)).willReturn(Optional.of(member));
-		given(productRepository.findAllById(List.of(10L))).willReturn(List.of(product));
-		willThrow(new StockException(StockErrorCode.STOCK_NOT_FOUND))
-			.given(decreaseStockService).decrease(10L, 2);
-
-		// when & then
-		assertThatThrownBy(() -> createOrderService.execute(command))
-			.isInstanceOf(StockException.class)
-			.satisfies(ex -> assertThat(((StockException)ex).getErrorCode())
-				.isEqualTo(StockErrorCode.STOCK_NOT_FOUND));
+	private void givenSaveAssignsId(Long orderId) {
+		given(orderRepository.save(any(Order.class))).willAnswer(invocation -> {
+			Order order = invocation.getArgument(0);
+			ReflectionTestUtils.setField(order, "id", orderId);
+			return order;
+		});
 	}
 
-	private Member createMember(Long id) {
-		Member member = Member.createUser(MemberEmail.from("test@example.com"), "password123", MemberUsername.from("user1"));
-		ReflectionTestUtils.setField(member, "id", id);
-		return member;
-	}
-
-	private Product createProduct(Long id, String name, int price) {
-		Product product = Product.create(name, price, null, null, ProductStatus.ON_SALE);
+	private static Product product(Long id, int price, ProductStatus status) {
+		Product product = Product.create("product-" + id, price, null, null, status);
 		ReflectionTestUtils.setField(product, "id", id);
 		return product;
 	}
 
-	private OrderCreateCommand createCommand(Long memberId, String idempotencyKey, List<OrderCreateItem> items) {
+	private static OrderCreateItem item(Long productId, int quantity) {
+		return OrderCreateItem.builder().productId(productId).quantity(quantity).build();
+	}
+
+	private static OrderCreateCommand command(long expectedAmount, OrderSource orderSource, OrderCreateItem... items) {
 		return OrderCreateCommand.builder()
-			.memberId(memberId)
-			.idempotencyKey(idempotencyKey)
-			.items(items)
+			.memberId(MEMBER_ID)
+			.idempotencyKey(KEY)
+			.items(List.of(items))
+			.expectedAmount(expectedAmount)
+			.orderSource(orderSource)
 			.build();
 	}
 }

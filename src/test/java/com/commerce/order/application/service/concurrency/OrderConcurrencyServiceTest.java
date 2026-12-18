@@ -8,13 +8,13 @@ import static org.mockito.BDDMockito.given;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,12 +36,13 @@ import com.commerce.member.domain.MemberUsername;
 import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateCommand;
+import com.commerce.order.domain.OrderSource;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.application.dto.OrderCreateResult;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.stock.domain.Stock;
-import com.commerce.stock.domain.exception.StockErrorCode;
-import com.commerce.stock.domain.exception.StockException;
 
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -104,14 +105,13 @@ class OrderConcurrencyServiceTest {
 	void createOrderWithoutLock_whenConcurrent_allowPartialSuccess() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-no-lock", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithoutLock(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithoutLock(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -127,14 +127,13 @@ class OrderConcurrencyServiceTest {
 	void createOrderWithSynchronizedAndTransaction_whenConcurrent_remainZero() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-sync", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithSynchronizedAndTransaction(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithSynchronizedAndTransaction(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -148,14 +147,13 @@ class OrderConcurrencyServiceTest {
 	void createOrderWithReentrantLockAndTransaction_whenConcurrent_remainZero() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-reentrant", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithReentrantLockAndTransaction(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithReentrantLockAndTransaction(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -169,14 +167,13 @@ class OrderConcurrencyServiceTest {
 	void createOrderWithOptimisticLock_whenConcurrent_allowRemainingStock() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-optimistic", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithOptimisticLock(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithOptimisticLock(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -193,14 +190,13 @@ class OrderConcurrencyServiceTest {
 	void createOrderWithPessimisticLock_whenConcurrent_remainZero() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-pessimistic", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithPessimisticLock(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithPessimisticLock(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -215,19 +211,13 @@ class OrderConcurrencyServiceTest {
 		// given
 		int threadCount = 50;
 		int stockQuantity = 30;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product", 1000));
 		stockPersistence.save(createStock(product, stockQuantity));
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		AtomicInteger sequence = new AtomicInteger(0);
-		runConcurrent(threadCount, () -> {
-			String idempotencyKey = "idempotency-" + sequence.incrementAndGet();
-			OrderCreateCommand command =
-				createRequest(member.getId(), product.getId(), 1, idempotencyKey);
-			createOrderUseCase.createOrder(command);
-		}, errors);
+		runConcurrent(threadCount, () -> createOrderUseCase.createOrder(commands.get()), errors);
 
 		// then
 		long orderCount = orderPersistence.count();
@@ -237,9 +227,8 @@ class OrderConcurrencyServiceTest {
 		assertThat(updated.getQuantity()).isZero();
 		assertThat(errors).hasSize(threadCount - stockQuantity)
 			.allSatisfy(error -> {
-				assertThat(error).isInstanceOf(StockException.class);
-				StockException stockException = (StockException) error;
-				assertThat(stockException.getErrorCode()).isEqualTo(StockErrorCode.OUT_OF_STOCK);
+				assertThat(error).isInstanceOf(OrderException.class);
+				assertThat(((OrderException)error).getErrorCode()).isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK);
 			});
 	}
 
@@ -301,24 +290,18 @@ class OrderConcurrencyServiceTest {
 		return Stock.create(product.getId(), quantity);
 	}
 
-	private OrderCreateCommand createRequest(Long memberId, Long productId, int quantity) {
-		return OrderCreateCommand.builder()
-			.memberId(memberId)
-			.items(List.of(OrderCreateItem.builder().productId(productId).quantity(quantity).build()))
-			.build();
+	/** 한 회원에게 결제 전 주문은 하나라 요청마다 다른 회원으로 1천원 상품 1개를 주문한다 */
+	private Supplier<OrderCreateCommand> commandPerMember(int count, Long productId) {
+		ConcurrentLinkedQueue<OrderCreateCommand> commands = new ConcurrentLinkedQueue<>();
+		for (int i = 0; i < count; i++) {
+			commands.add(OrderCreateCommand.builder()
+				.memberId(memberPersistence.save(createMember()).getId())
+				.idempotencyKey(UUID.randomUUID().toString())
+				.items(List.of(OrderCreateItem.builder().productId(productId).quantity(1).build()))
+				.expectedAmount(1000)
+				.orderSource(OrderSource.DIRECT)
+				.build());
+		}
+		return commands::remove;
 	}
-
-	private OrderCreateCommand createRequest(
-		Long memberId,
-		Long productId,
-		int quantity,
-		String idempotencyKey
-	) {
-		return OrderCreateCommand.builder()
-			.memberId(memberId)
-			.idempotencyKey(idempotencyKey)
-			.items(List.of(OrderCreateItem.builder().productId(productId).quantity(quantity).build()))
-			.build();
-	}
-
 }

@@ -2,6 +2,7 @@ package com.commerce.order.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.List;
 
@@ -26,12 +27,14 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.domain.OrderSource;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
 import com.commerce.stock.domain.Stock;
-import com.commerce.stock.domain.exception.StockException;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
@@ -83,9 +86,9 @@ class OrderCreateCartIntegrationTest {
 		);
 	}
 
-	@DisplayName("주문 성공 시 주문된 항목만 cart 에서 제거되고 미주문 항목은 유지된다")
+	@DisplayName("장바구니에 담은 상품을 주문해도 장바구니의 항목과 수량은 그대로다")
 	@Test
-	void createOrder_whenSuccess_removeOrderedCartItemsOnly() {
+	void createOrder_whenCartProductsOrdered_leavesCartUnchanged() {
 		// given
 		Member member = memberPersistence.save(createMember("cart-clear-success"));
 		Product productA = productPersistence.save(createProduct("product-a", 1000));
@@ -106,6 +109,8 @@ class OrderCreateCartIntegrationTest {
 				OrderCreateItem.builder().productId(productA.getId()).quantity(1).build(),
 				OrderCreateItem.builder().productId(productB.getId()).quantity(2).build()
 			))
+			.expectedAmount(5000)
+			.orderSource(OrderSource.CART)
 			.build();
 
 		// when
@@ -114,9 +119,10 @@ class OrderCreateCartIntegrationTest {
 		// then
 		assertThat(result.getOrderId()).isNotNull();
 		List<CartItem> remaining = cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(member.getId());
-		assertThat(remaining).hasSize(1);
-		assertThat(remaining.get(0).getProductId()).isEqualTo(productC.getId());
-		assertThat(remaining.get(0).getQuantity()).isEqualTo(3);
+		assertThat(remaining)
+			.extracting(CartItem::getProductId, CartItem::getQuantity)
+			.containsExactlyInAnyOrder(
+				tuple(productA.getId(), 1), tuple(productB.getId(), 2), tuple(productC.getId(), 3));
 	}
 
 	@DisplayName("cart 에 없는 productId 가 주문에 포함되어도 정상 주문되고 cart 변동이 없다")
@@ -137,6 +143,8 @@ class OrderCreateCartIntegrationTest {
 			.items(List.of(
 				OrderCreateItem.builder().productId(buyNowProduct.getId()).quantity(1).build()
 			))
+			.expectedAmount(5000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when
@@ -150,7 +158,7 @@ class OrderCreateCartIntegrationTest {
 		assertThat(remaining.get(0).getQuantity()).isEqualTo(2);
 	}
 
-	@DisplayName("주문 실패 시 cart 항목이 트랜잭션 롤백으로 그대로 유지된다")
+	@DisplayName("재고 부족으로 주문이 거부돼도 장바구니 항목이 그대로다")
 	@Test
 	void createOrder_whenStockShortage_thenCartUnchanged() {
 		// given
@@ -166,11 +174,15 @@ class OrderCreateCartIntegrationTest {
 			.items(List.of(
 				OrderCreateItem.builder().productId(product.getId()).quantity(2).build()
 			))
+			.expectedAmount(2000)
+			.orderSource(OrderSource.CART)
 			.build();
 
 		// when & then
 		assertThatThrownBy(() -> createOrderUseCase.createOrder(command))
-			.isInstanceOf(StockException.class);
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK));
 
 		List<CartItem> remaining = cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(member.getId());
 		assertThat(remaining).hasSize(1);

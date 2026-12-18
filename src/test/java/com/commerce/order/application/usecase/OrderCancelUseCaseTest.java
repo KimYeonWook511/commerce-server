@@ -1,5 +1,7 @@
 package com.commerce.order.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -285,7 +287,7 @@ class OrderCancelUseCaseTest {
 	}
 
 	private Order order(OrderStatus status) {
-		Order order = Order.create(MEMBER_ID);
+		Order order = directOrder(MEMBER_ID, line(1L, 1, 1_000));
 		ReflectionTestUtils.setField(order, "id", ORDER_ID);
 		ReflectionTestUtils.setField(order, "status", status);
 		return order;

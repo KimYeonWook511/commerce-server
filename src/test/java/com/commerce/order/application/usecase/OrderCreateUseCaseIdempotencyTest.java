@@ -38,6 +38,7 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.OrderIdempotencyStoreUnavailableException;
@@ -102,6 +103,8 @@ class OrderCreateUseCaseIdempotencyTest {
 			.memberId(member.getId())
 			.idempotencyKey("idem-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(2).build()))
+			.expectedAmount(2000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when
@@ -128,6 +131,8 @@ class OrderCreateUseCaseIdempotencyTest {
 			.memberId(member.getId())
 			.idempotencyKey("ttl-expired-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(2).build()))
+			.expectedAmount(2000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when
@@ -136,7 +141,7 @@ class OrderCreateUseCaseIdempotencyTest {
 		// Redis TTL 만료 시뮬레이션: Redis 상태를 직접 제거한다
 		orderIdempotencyStore.clear(member.getId(), "ttl-expired-key");
 
-		// TTL 만료 후 동일 키로 재요청 → DB 사전 find 로 기존 주문 발견 → 기존 주문 반환
+		// TTL 만료 후 동일 키로 재요청하면 DB에 묶인 주문을 찾아 그대로 돌려준다
 		OrderCreateResult second = createOrderUseCase.createOrder(command);
 
 		// then
@@ -160,6 +165,8 @@ class OrderCreateUseCaseIdempotencyTest {
 			.memberId(member.getId())
 			.idempotencyKey(idempotencyKey)
 			.items(List.of(OrderCreateItem.builder().productId(1L).quantity(1).build()))
+			.expectedAmount(1000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when & then
@@ -184,6 +191,8 @@ class OrderCreateUseCaseIdempotencyTest {
 			.memberId(member.getId())
 			.idempotencyKey("concurrent-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(2).build()))
+			.expectedAmount(2000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		CyclicBarrier barrier = new CyclicBarrier(2);
@@ -247,6 +256,8 @@ class OrderCreateUseCaseIdempotencyTest {
 			.memberId(member.getId())
 			.idempotencyKey("fallback-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(2).build()))
+			.expectedAmount(2000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// Redis 장애 시뮬레이션: reserve 호출 시 도메인 예외를 던지도록 stub 한다.
@@ -274,6 +285,7 @@ class OrderCreateUseCaseIdempotencyTest {
 		Product product = productPersistence.save(createProduct("product-case-only", 1000));
 		stockPersistence.save(createStock(product, 10));
 		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcDEF"));
+		orderPersistence.completePayment(first.getOrderId());
 
 		// when
 		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
@@ -291,6 +303,7 @@ class OrderCreateUseCaseIdempotencyTest {
 		Product product = productPersistence.save(createProduct("product-accent-only", 1000));
 		stockPersistence.save(createStock(product, 10));
 		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
+		orderPersistence.completePayment(first.getOrderId());
 
 		// when
 		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdéf"));
@@ -310,6 +323,7 @@ class OrderCreateUseCaseIdempotencyTest {
 		willThrow(new OrderIdempotencyStoreUnavailableException(new QueryTimeoutException("redis down")))
 			.given(orderIdempotencyStore).reserve(anyLong(), anyString(), any(Duration.class));
 		OrderCreateResult first = createOrderUseCase.createOrder(createCommand(member, product, "abcDEF"));
+		orderPersistence.completePayment(first.getOrderId());
 
 		// when
 		OrderCreateResult second = createOrderUseCase.createOrder(createCommand(member, product, "abcdef"));
@@ -319,11 +333,14 @@ class OrderCreateUseCaseIdempotencyTest {
 		assertThat(orderPersistence.count()).isEqualTo(2);
 	}
 
+	/** 수량 1개 바로 주문. 한 회원에게 결제 전 주문은 하나라 차례로 보내는 테스트는 앞 주문을 결제 완료로 내보낸다 */
 	private OrderCreateCommand createCommand(Member member, Product product, String idempotencyKey) {
 		return OrderCreateCommand.builder()
 			.memberId(member.getId())
 			.idempotencyKey(idempotencyKey)
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(1).build()))
+			.expectedAmount(1000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 	}
 

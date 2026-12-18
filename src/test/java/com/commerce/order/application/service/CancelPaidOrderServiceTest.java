@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -152,9 +154,7 @@ class CancelPaidOrderServiceTest {
 	@DisplayName("재고 복구는 상품 ID 정렬 순서로, 환불 의도를 연 뒤에 호출된다")
 	@Test
 	void cancelPaidOrder_whenPaid_restoresStockLastInProductIdOrder() {
-		Order order = Order.create(MEMBER_ID);
-		order.addOrderItem(5L, 2, 1_000);
-		order.addOrderItem(2L, 3, 500);
+		Order order = directOrder(MEMBER_ID, line(5L, 2, 1_000), line(2L, 3, 500));
 		ReflectionTestUtils.setField(order, "id", ORDER_ID);
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", ORDER_ITEM_ID);
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", ORDER_ITEM_ID + 1);
@@ -186,7 +186,7 @@ class CancelPaidOrderServiceTest {
 	@DisplayName("결제되지 않은 주문은 이 자리에서 거부한다")
 	@Test
 	void cancelPaidOrder_whenNotPaid_throws() {
-		Order order = Order.create(MEMBER_ID);
+		Order order = directOrder(MEMBER_ID, line(PRODUCT_ID, 2, 5_000));
 		ReflectionTestUtils.setField(order, "id", ORDER_ID);
 		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
 
@@ -199,7 +199,7 @@ class CancelPaidOrderServiceTest {
 	@DisplayName("결제완료가 아닌 주문은 승인 결과를 모르는 결제를 보기 전에 취소할 수 없는 주문으로 거부된다")
 	@Test
 	void cancelPaidOrder_whenNotPaidAndUnknownPaymentExists_rejectsBeforeCheckingUnknownPayment() {
-		Order order = Order.create(MEMBER_ID);
+		Order order = directOrder(MEMBER_ID, line(PRODUCT_ID, 2, 5_000));
 		ReflectionTestUtils.setField(order, "id", ORDER_ID);
 		given(orderRepository.findByIdAndMemberIdForUpdate(ORDER_ID, MEMBER_ID)).willReturn(Optional.of(order));
 
@@ -351,8 +351,7 @@ class CancelPaidOrderServiceTest {
 	}
 
 	private Order paidOrder() {
-		Order order = Order.create(MEMBER_ID);
-		order.addOrderItem(PRODUCT_ID, 2, 5_000);
+		Order order = directOrder(MEMBER_ID, line(PRODUCT_ID, 2, 5_000));
 		ReflectionTestUtils.setField(order, "id", ORDER_ID);
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", ORDER_ITEM_ID);
 		ReflectionTestUtils.setField(order, "status", OrderStatus.PAID);

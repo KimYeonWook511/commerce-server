@@ -44,6 +44,29 @@ class ProductTest {
 		assertThat(product.isPubliclyVisible()).isFalse();
 	}
 
+	@DisplayName("판매 중이거나 품절인 상품은 살 수 있는 상품이고, 품절만 품절이다")
+	@Test
+	void isOrderable_whenOnSaleOrSoldOut_returnTrue() {
+		Product onSale = createProduct(ProductStatus.ON_SALE);
+		Product soldOut = createProduct(ProductStatus.SOLD_OUT);
+
+		assertThat(onSale.isOrderable()).isTrue();
+		assertThat(onSale.isSoldOut()).isFalse();
+		assertThat(soldOut.isOrderable()).isTrue();
+		assertThat(soldOut.isSoldOut()).isTrue();
+	}
+
+	@DisplayName("판매 중지이거나 삭제된 상품은 살 수 없는 상품이다")
+	@Test
+	void isOrderable_whenStoppedOrDeleted_returnFalse() {
+		Product stopped = createProduct(ProductStatus.STOPPED);
+		Product deleted = createProduct(ProductStatus.ON_SALE);
+		deleted.softDelete();
+
+		assertThat(stopped.isOrderable()).isFalse();
+		assertThat(deleted.isOrderable()).isFalse();
+	}
+
 	@DisplayName("상품 가격은 0보다 커야 한다")
 	@Test
 	void createProduct_whenPriceIsNotPositive_throwIllegalArgumentException() {

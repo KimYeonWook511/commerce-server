@@ -1,5 +1,7 @@
 package com.commerce.order.application.service.batch;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.then;
@@ -300,12 +302,12 @@ class OrderExpirationBatchTest {
 	@Test
 	void orderExpirationJob_whenOrdersExceedChunk_processAllOrders() throws Exception {
 		// given
-		Member member = memberPersistence.save(createMember());
+		// 한 회원에게 결제 전 주문은 하나라 주문마다 회원을 나눈다.
 		Product product = productPersistence.save(createProduct());
 		int totalOrders = 120;
 		List<Order> orders = new ArrayList<>();
 		for (int i = 0; i < totalOrders; i++) {
-			orders.add(orderPersistence.save(createOrder(member, product)));
+			orders.add(orderPersistence.save(createOrder(memberPersistence.save(createMember()), product)));
 		}
 		JobParameters parameters = jobParameters(pastDeadline());
 
@@ -332,7 +334,7 @@ class OrderExpirationBatchTest {
 		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct());
 		Order order = orderPersistence.save(createOrder(member, product));
-		orderPersistence.save(createOrder(member, product, 2));
+		orderPersistence.save(createOrder(memberPersistence.save(createMember()), product, 2));
 
 		JobParameters firstParameters = jobParameters(pastDeadline());
 		JobParameters secondParameters = jobParameters(pastDeadline());
@@ -491,7 +493,7 @@ class OrderExpirationBatchTest {
 		Product product = productPersistence.save(createProduct());
 
 		Order blockedOrder = orderPersistence.save(createOrder(member, product));
-		Order normalOrder = orderPersistence.save(createOrder(member, product));
+		Order normalOrder = orderPersistence.save(createOrder(memberPersistence.save(createMember()), product));
 
 		paymentPersistence.save(unknownPayment(blockedOrder.getId(), member.getId(), "2", now));
 
@@ -559,8 +561,7 @@ class OrderExpirationBatchTest {
 	}
 
 	private Order createOrder(Member member, Product product, int quantity) {
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), quantity, product.getPrice());
+		Order order = directOrder(member.getId(), line(product.getId(), quantity, product.getPrice()));
 		return order;
 	}
 

@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.approveError;
 import static com.commerce.payment.application.port.FakePaymentGateway.approveNoAnswer;
 import static com.commerce.payment.application.port.FakePaymentGateway.approved;
@@ -909,8 +911,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 	private Order saveOrder(Member member) {
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		return orderPersistence.saveAndFlush(order);
 	}
 
