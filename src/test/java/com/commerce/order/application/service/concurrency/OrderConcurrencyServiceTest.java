@@ -1,10 +1,6 @@
 package com.commerce.order.application.service.concurrency;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.BDDMockito.given;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +13,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,14 +21,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.order.application.service.OrderCreateConcurrencyService;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
-import com.commerce.order.application.port.OrderIdempotencyStore;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.domain.OrderSource;
@@ -84,20 +77,11 @@ class OrderConcurrencyServiceTest {
 	@Autowired
 	private OrderPersistenceTestSupport orderPersistence;
 
-	@MockitoBean
-	private OrderIdempotencyStore orderIdempotencyStore;
-
 	@AfterEach
 	void tearDown() {
 		persistenceCleanup.deleteAllInBatch(
 			memberPersistence, productPersistence, stockPersistence, orderPersistence
 		);
-	}
-
-	@BeforeEach
-	void setUpIdempotencyStore() {
-		given(orderIdempotencyStore.reserve(anyLong(), anyString(), any()))
-			.willReturn(true);
 	}
 
 	@DisplayName("동시 요청 상황에서 락 없이 재고를 차감하면 일부 주문이 실패할 수 있다")

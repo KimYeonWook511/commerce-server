@@ -68,12 +68,13 @@ class ExpireOrderServiceTest {
 		Order order = createOrderWithItem();
 		LocalDateTime requestedAt = PAST_DEADLINE;
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), requestedAt);
+		boolean expired = expireOrderService.expireOrder(order.getId(), requestedAt);
 
 		// then
+		assertThat(expired).isTrue();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
 		then(paymentRepository).should(never()).save(any(Payment.class));
 		then(stockRestoreOutboxCreateService).should()
@@ -94,13 +95,14 @@ class ExpireOrderServiceTest {
 		Payment payment = startedPayment(order);
 		LocalDateTime requestedAt = PAST_DEADLINE;
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), requestedAt);
+		boolean expired = expireOrderService.expireOrder(order.getId(), requestedAt);
 
 		// then
+		assertThat(expired).isTrue();
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
 		assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_EXPIRED);
 		assertThat(payment.getActiveOrderKey()).isNull();
@@ -118,13 +120,14 @@ class ExpireOrderServiceTest {
 		payment.markInProgress("pg-payment-1", LocalDateTime.of(2026, 5, 6, 9, 0));
 		LocalDateTime requestedAt = PAST_DEADLINE;
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), requestedAt);
+		boolean expired = expireOrderService.expireOrder(order.getId(), requestedAt);
 
 		// then
+		assertThat(expired).isFalse();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.IN_PROGRESS);
 		then(paymentRepository).should(never()).save(any(Payment.class));
@@ -143,13 +146,14 @@ class ExpireOrderServiceTest {
 		payment.succeed(approvalOf(payment, payment.getAmount(), "pg-tx-1"));
 		LocalDateTime requestedAt = PAST_DEADLINE;
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), requestedAt);
+		boolean expired = expireOrderService.expireOrder(order.getId(), requestedAt);
 
 		// then
+		assertThat(expired).isFalse();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 		then(paymentRepository).should(never()).save(any(Payment.class));
@@ -164,13 +168,14 @@ class ExpireOrderServiceTest {
 		Order order = createOrderWithItem();
 		Payment payment = startedPayment(order);
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), PAST_DEADLINE.minusSeconds(1));
+		boolean expired = expireOrderService.expireOrder(order.getId(), PAST_DEADLINE.minusSeconds(1));
 
 		// then
+		assertThat(expired).isFalse();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
 		then(paymentRepository).should(never()).save(any(Payment.class));
@@ -187,13 +192,14 @@ class ExpireOrderServiceTest {
 		payment.markInProgress("pg-payment-1", CREATED_AT.plusMinutes(1));
 		payment.markUnknown(false, null);
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 		given(paymentRepository.findActiveByOrderId(order.getId())).willReturn(Optional.of(payment));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), PAST_DEADLINE);
+		boolean expired = expireOrderService.expireOrder(order.getId(), PAST_DEADLINE);
 
 		// then
+		assertThat(expired).isFalse();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
 		then(paymentRepository).should(never()).save(any(Payment.class));
@@ -206,7 +212,7 @@ class ExpireOrderServiceTest {
 	void expireOrder_whenOrderNotFound_throwException() {
 		// given
 		LocalDateTime requestedAt = PAST_DEADLINE;
-		given(orderRepository.findByIdWithItems(100L)).willReturn(Optional.empty());
+		given(orderRepository.findByIdForUpdate(100L)).willReturn(Optional.empty());
 
 		// when & then
 		assertThatThrownBy(() -> expireOrderService.expireOrder(100L, requestedAt))
@@ -223,12 +229,13 @@ class ExpireOrderServiceTest {
 		LocalDateTime requestedAt = PAST_DEADLINE;
 		ReflectionTestUtils.setField(order, "status", OrderStatus.CANCELED);
 
-		given(orderRepository.findByIdWithItems(order.getId())).willReturn(Optional.of(order));
+		given(orderRepository.findByIdForUpdate(order.getId())).willReturn(Optional.of(order));
 
 		// when
-		expireOrderService.expireOrder(order.getId(), requestedAt);
+		boolean expired = expireOrderService.expireOrder(order.getId(), requestedAt);
 
 		// then
+		assertThat(expired).isFalse();
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
 		then(paymentRepository).should(never()).save(any(Payment.class));
 		then(stockRestoreOutboxCreateService).should(never())

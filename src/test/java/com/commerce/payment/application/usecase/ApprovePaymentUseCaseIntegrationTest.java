@@ -36,6 +36,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -1146,10 +1147,23 @@ class ApprovePaymentUseCaseIntegrationTest {
 	void approve_whenConfirmTimesOutOnOrderLock_doesNotRetryAndLeavesPending() throws Exception {
 		Fixture fixture = readyAttempt();
 		Thread requester = Thread.currentThread();
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService holder = Executors.newSingleThreadExecutor();
+		AtomicReference<Future<?>> holding = new AtomicReference<>();
+		AtomicInteger requesterLocks = new AtomicInteger();
+		// 요청 스레드가 주문 행을 처음 잠그는 것은 승인 직전 쓰기다. 그 쓰기가 커밋된 뒤 승인 확정이 잠그기 직전에
+		// 다른 트랜잭션이 그 행을 먼저 쥐게 한다.
 		willAnswer(invocation -> {
-			if (Thread.currentThread() != requester) {
+			if (Thread.currentThread() != requester || requesterLocks.incrementAndGet() == 1) {
 				return invocation.callRealMethod();
 			}
+			holding.set(holder.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+				jdbcTemplate.queryForList("SELECT id FROM tbl_order WHERE id = ? FOR UPDATE", fixture.order().getId());
+				locked.countDown();
+				awaitQuietly(release);
+			})));
+			assertThat(locked.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
 			Integer previous = jdbcTemplate.queryForObject("SELECT @@SESSION.innodb_lock_wait_timeout", Integer.class);
 			jdbcTemplate.execute("SET SESSION innodb_lock_wait_timeout = 1");
 			try {
@@ -1159,22 +1173,14 @@ class ApprovePaymentUseCaseIntegrationTest {
 			}
 		}).given(orderRepository).findByIdForUpdate(any());
 
-		CountDownLatch locked = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		ExecutorService holder = Executors.newSingleThreadExecutor();
-		Future<?> holding = holder.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-			jdbcTemplate.queryForList("SELECT id FROM tbl_order WHERE id = ? FOR UPDATE", fixture.order().getId());
-			locked.countDown();
-			awaitQuietly(release);
-		}));
-		assertThat(locked.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
-
 		PaymentView result;
 		try {
 			result = approve(fixture, key(), UNIT_PRICE);
 		} finally {
 			release.countDown();
-			holding.get(WAIT_SECONDS, TimeUnit.SECONDS);
+			if (holding.get() != null) {
+				holding.get().get(WAIT_SECONDS, TimeUnit.SECONDS);
+			}
 			holder.shutdown();
 		}
 

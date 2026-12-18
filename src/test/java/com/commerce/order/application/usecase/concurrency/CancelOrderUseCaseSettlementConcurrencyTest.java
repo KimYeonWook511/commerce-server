@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -173,7 +174,7 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 
 		AtomicBoolean paused = new AtomicBoolean(true);
 		CountDownLatch resume = new CountDownLatch(1);
-		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused);
+		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused, 1);
 
 		AtomicReference<Throwable> cancelFailure = new AtomicReference<>();
 		Thread cancelling = startPausedParticipant(cancelFailure, () -> cancel(fixture));
@@ -205,7 +206,8 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 
 		AtomicBoolean paused = new AtomicBoolean(true);
 		CountDownLatch resume = new CountDownLatch(1);
-		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused);
+		// 승인은 승인 직전 쓰기와 승인 확정에서 주문 행을 잠근다. 승인 확정의 잠금에 세운다.
+		CountDownLatch orderLocked = pauseParticipantAfterOrderLocked(resume, paused, 2);
 
 		AtomicReference<PaymentView> approved = new AtomicReference<>();
 		AtomicReference<Throwable> approveFailure = new AtomicReference<>();
@@ -240,26 +242,22 @@ class CancelOrderUseCaseSettlementConcurrencyTest {
 	 * @param resume 세워 둔 참여자를 풀어 주는 신호
 	 * @param paused 창이 실제로 열렸는지. 세워 둔 참여자가 신호를 못 받고 그냥 지나가면 경합이 서지 않는데,
 	 *               그때도 단언이 순차 실행을 통과시키므로 부르는 쪽이 이 값을 함께 확인한다
+	 * @param nthLock 세워 둔 참여자가 몇 번째로 주문 행을 잠근 자리에 설지
 	 * @return 세워 둔 참여자가 주문 행을 잠그고 멈춰 섰음을 알리는 신호
 	 */
-	private CountDownLatch pauseParticipantAfterOrderLocked(CountDownLatch resume, AtomicBoolean paused) {
+	private CountDownLatch pauseParticipantAfterOrderLocked(CountDownLatch resume, AtomicBoolean paused, int nthLock) {
 		CountDownLatch reachedPause = new CountDownLatch(1);
-		willAnswer(invocation -> {
+		AtomicInteger locks = new AtomicInteger();
+		Answer<Object> lockThenPause = invocation -> {
 			Object loaded = invocation.callRealMethod();
-			if (isPausedParticipant()) {
+			if (isPausedParticipant() && locks.incrementAndGet() == nthLock) {
 				reachedPause.countDown();
 				paused.set(resume.await(WAIT_SECONDS, TimeUnit.SECONDS));
 			}
 			return loaded;
-		}).given(orderRepository).findByIdForUpdate(any());
-		willAnswer(invocation -> {
-			Object loaded = invocation.callRealMethod();
-			if (isPausedParticipant()) {
-				reachedPause.countDown();
-				paused.set(resume.await(WAIT_SECONDS, TimeUnit.SECONDS));
-			}
-			return loaded;
-		}).given(orderRepository).findByIdAndMemberIdForUpdate(any(), any());
+		};
+		willAnswer(lockThenPause).given(orderRepository).findByIdForUpdate(any());
+		willAnswer(lockThenPause).given(orderRepository).findByIdAndMemberIdForUpdate(any(), any());
 		return reachedPause;
 	}
 

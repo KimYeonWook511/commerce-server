@@ -14,8 +14,11 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -27,14 +30,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderItem;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.exception.OrderErrorCode;
@@ -53,6 +59,8 @@ class CreateOrderServiceTest {
 
 	private static final Long MEMBER_ID = 1L;
 	private static final String KEY = "idem-key";
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 18, 12, 0);
+	private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(60);
 
 	@Mock
 	private ProductRepository productRepository;
@@ -66,6 +74,15 @@ class CreateOrderServiceTest {
 	@Mock
 	private DecreaseStockService decreaseStockService;
 
+	@Mock
+	private PendingPaymentReader pendingPaymentReader;
+
+	@Mock
+	private ExpireOrderService expireOrderService;
+
+	@Spy
+	private OrderPaymentDeadline orderPaymentDeadline = new OrderPaymentDeadline(PAYMENT_WINDOW);
+
 	@InjectMocks
 	private CreateOrderService createOrderService;
 
@@ -78,7 +95,7 @@ class CreateOrderServiceTest {
 		OrderCreateCommand command = command(4000, OrderSource.CART, item(11L, 1), item(10L, 2));
 
 		// when
-		OrderCreateResult result = createOrderService.execute(command);
+		OrderCreateResult result = createOrderService.execute(command, NOW);
 
 		// then
 		assertThat(result.getOrderId()).isEqualTo(100L);
@@ -105,7 +122,7 @@ class CreateOrderServiceTest {
 		given(orderRepository.findByMemberIdAndIdempotencyKey(MEMBER_ID, KEY)).willReturn(Optional.of(bound));
 
 		// when
-		OrderCreateResult result = createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)));
+		OrderCreateResult result = createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)), NOW);
 
 		// then
 		assertThat(result.getOrderId()).isEqualTo(77L);
@@ -181,14 +198,69 @@ class CreateOrderServiceTest {
 		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
 		willThrow(new StockException(StockErrorCode.OUT_OF_STOCK)).given(decreaseStockService).decrease(10L, 2);
 
-		assertThatThrownBy(() -> createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2))))
+		assertThatThrownBy(() -> createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)), NOW))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
 				.isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK));
 	}
 
+	@DisplayName("자리를 쥔 옛 주문이 만료 시점 전이면 진행 중인 주문으로 거부하고 만료하지 않는다")
+	@Test
+	void execute_whenPreviousOrderBeforeDeadline_throwsInProgress() {
+		Order previous = previousOrder(NOW.minus(PAYMENT_WINDOW).plusSeconds(1));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(previous));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(88L))).willReturn(Map.of());
+
+		assertRejected(command(2000, OrderSource.DIRECT, item(10L, 2)), OrderErrorCode.ORDER_IN_PROGRESS);
+		then(expireOrderService).shouldHaveNoInteractions();
+		then(productRepository).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("자리를 쥔 옛 주문에 확인 중인 결제가 있으면 만료 시점이 지났어도 진행 중인 주문으로 거부한다")
+	@Test
+	void execute_whenPreviousOrderHasPendingPayment_throwsInProgress() {
+		Order previous = previousOrder(NOW.minus(PAYMENT_WINDOW).minusMinutes(1));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(previous));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(88L))).willReturn(Map.of(88L, "PAY-1"));
+
+		assertRejected(command(2000, OrderSource.DIRECT, item(10L, 2)), OrderErrorCode.ORDER_IN_PROGRESS);
+		then(expireOrderService).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("자리를 쥔 옛 주문이 만료 시점을 지났고 확인 중인 결제가 없으면 만료해 자리를 비운 뒤 새 주문을 저장한다")
+	@Test
+	void execute_whenPreviousOrderExpired_expiresAndFlushesItBeforeSavingNewOrder() {
+		Order previous = previousOrder(NOW.minus(PAYMENT_WINDOW));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(previous));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(88L))).willReturn(Map.of());
+		given(expireOrderService.expireOrder(88L, NOW)).willReturn(true);
+		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
+		givenSaveAssignsId(100L);
+
+		OrderCreateResult result = createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)), NOW);
+
+		assertThat(result.getOrderId()).isEqualTo(100L);
+		InOrder inOrder = inOrder(expireOrderService, orderRepository, decreaseStockService);
+		inOrder.verify(expireOrderService).expireOrder(88L, NOW);
+		inOrder.verify(orderRepository).saveChecked(previous);
+		inOrder.verify(orderRepository).save(any(Order.class));
+		inOrder.verify(decreaseStockService).decrease(10L, 2);
+	}
+
+	@DisplayName("만료 시점을 지난 옛 주문을 만료하지 못했으면 판정 뒤에 바뀐 것이라 경합에 진 것으로 끝낸다")
+	@Test
+	void execute_whenPreviousOrderNotExpired_throwsConcurrentlyModified() {
+		Order previous = previousOrder(NOW.minus(PAYMENT_WINDOW));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(previous));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(88L))).willReturn(Map.of());
+		given(expireOrderService.expireOrder(88L, NOW)).willReturn(false);
+
+		assertRejected(command(2000, OrderSource.DIRECT, item(10L, 2)), OrderErrorCode.ORDER_CONCURRENTLY_MODIFIED);
+		then(orderRepository).should(never()).saveChecked(any());
+	}
+
 	private void assertRejected(OrderCreateCommand command, OrderErrorCode expected) {
-		assertThatThrownBy(() -> createOrderService.execute(command))
+		assertThatThrownBy(() -> createOrderService.execute(command, NOW))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode()).isEqualTo(expected));
 		then(orderRepository).should(never()).save(any());
@@ -199,6 +271,14 @@ class CreateOrderServiceTest {
 	private Order boundOrder() {
 		Order order = Order.create(MEMBER_ID, KEY, OrderSource.DIRECT, List.of(line(10L, 2, 1000)), 2000);
 		ReflectionTestUtils.setField(order, "id", 77L);
+		return order;
+	}
+
+	/** 진행 중 자리를 쥔 같은 회원의 옛 결제 전 주문 */
+	private Order previousOrder(LocalDateTime createdAt) {
+		Order order = Order.create(MEMBER_ID, "previous-key", OrderSource.DIRECT, List.of(line(10L, 1, 1000)), 1000);
+		ReflectionTestUtils.setField(order, "id", 88L);
+		ReflectionTestUtils.setField(order, "createdAt", createdAt);
 		return order;
 	}
 

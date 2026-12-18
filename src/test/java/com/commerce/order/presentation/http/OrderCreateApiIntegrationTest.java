@@ -1,11 +1,17 @@
 package com.commerce.order.presentation.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -42,20 +48,34 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
+import com.commerce.order.application.service.ExpireOrderService;
+import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.domain.OutboxEvent;
+import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
+import com.commerce.outbox.stock.application.dto.StockRestoreConsumeCommand;
+import com.commerce.outbox.stock.application.service.StockRestoreOutboxConsumeService;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePgCallGuard;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.PgCallGuard;
+import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.support.PgAuthFailureAlert;
+import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentCloseCode;
+import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.exception.StockErrorCode;
+import com.commerce.stock.domain.exception.StockException;
 import com.commerce.stock.domain.Stock;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -84,7 +104,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 	RefundPersistenceTestSupport.class,
 	PgCallLogPersistenceTestSupport.class,
 	StockPersistenceTestSupport.class,
-	CartPersistenceTestSupport.class
+	CartPersistenceTestSupport.class,
+	OutboxPersistenceTestSupport.class
 })
 class OrderCreateApiIntegrationTest {
 
@@ -117,6 +138,22 @@ class OrderCreateApiIntegrationTest {
 	@Autowired
 	private IncreaseStockService increaseStockService;
 
+	/** 재고 차감이 잠금을 쥔 뒤 모자람이나 오류로 끝나는 것을 만들려고 감싼다 */
+	@MockitoSpyBean
+	private DecreaseStockService decreaseStockService;
+
+	@Autowired
+	private ExpireOrderService expireOrderService;
+
+	@Autowired
+	private PaymentService paymentService;
+
+	@Autowired
+	private StockRestoreOutboxConsumeService stockRestoreOutboxConsumeService;
+
+	@Autowired
+	private OrderPaymentDeadline orderPaymentDeadline;
+
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
 
@@ -144,6 +181,9 @@ class OrderCreateApiIntegrationTest {
 	@Autowired
 	private CartPersistenceTestSupport cartPersistence;
 
+	@Autowired
+	private OutboxPersistenceTestSupport outboxPersistence;
+
 	private FakePaymentGateway pg;
 
 	@DynamicPropertySource
@@ -167,7 +207,7 @@ class OrderCreateApiIntegrationTest {
 	void tearDown() {
 		persistenceCleanup.deleteAllInBatch(
 			pgCallLogPersistence, refundPersistence, paymentPersistence, cartPersistence,
-			memberPersistence, productPersistence, orderPersistence, stockPersistence
+			memberPersistence, productPersistence, orderPersistence, stockPersistence, outboxPersistence
 		);
 	}
 
@@ -645,7 +685,219 @@ class OrderCreateApiIntegrationTest {
 		assertThat(canceled.get("refundedAmount").asInt()).isEqualTo(APPLE_PRICE);
 	}
 
+	// ── 진행 중인 주문 ─────────────────────────────────────────────
+
+	@DisplayName("진행 중인 주문이 있으면 새 키로 같은 상품이나 다른 상품을 되풀이해 보내도 진행 중인 주문 거부이고 앞 주문과 재고가 그대로다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"같은 상품", "다른 상품"})
+	void createOrder_whenInProgressOrderExists_rejectsNewKeyWithoutChange(String description) throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		Long pear = product(PEAR_PRICE, STOCK);
+		String firstBody = body(APPLE_PRICE, "DIRECT", item(apple, 1));
+		long firstOrderId = created(memberId, "first", firstBody).get("orderId").asLong();
+		String nextBody = description.equals("같은 상품")
+			? body(APPLE_PRICE * 2, "CART", item(apple, 2))
+			: body(PEAR_PRICE, "DIRECT", item(pear, 1));
+
+		rejected(memberId, "next", nextBody, 409, "ORDER_IN_PROGRESS");
+		rejected(memberId, "next", nextBody, 409, "ORDER_IN_PROGRESS");
+		rejected(memberId, "another", nextBody, 409, "ORDER_IN_PROGRESS");
+
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+		assertThat(stockOf(pear)).isEqualTo(STOCK);
+		assertThat(orderPersistence.count()).isEqualTo(1);
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(firstOrderId);
+		JsonNode first = created(memberId, "first", firstBody);
+		assertThat(first.get("orderId").asLong()).isEqualTo(firstOrderId);
+		assertThat(first.get("status").asText()).isEqualTo("INIT");
+	}
+
+	@DisplayName("확인 중인 결제가 있는 주문은 만료 시점이 지나도 진행 중이라 새 키의 주문 생성이 거부되고 앞 주문과 결제가 그대로다")
+	@Test
+	void createOrder_whenPendingPaymentPastDeadline_rejectsAsInProgress() throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		long firstOrderId = created(memberId, "first", body(APPLE_PRICE, "DIRECT", item(apple, 1))).get("orderId").asLong();
+		Payment pending = markApprovalCalled(startedPayment(memberId, firstOrderId));
+		movePastDeadline(firstOrderId);
+
+		rejected(memberId, "next", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 409, "ORDER_IN_PROGRESS");
+
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+		assertThat(orderPersistence.getOrderStatusById(firstOrderId)).isEqualTo(OrderStatus.INIT);
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(firstOrderId);
+		assertThat(paymentPersistence.findById(pending.getId()).orElseThrow().getStatus())
+			.isEqualTo(PaymentStatus.IN_PROGRESS);
+		assertThat(outboxPersistence.count()).isZero();
+	}
+
+	@DisplayName("만료 시점이 지났고 확인 중인 결제가 없는 옛 주문은 새 주문을 막지 않고, 같은 트랜잭션에서 주문 만료로 취소되며 재고는 한 번만 돌아온다")
+	@Test
+	void createOrder_whenPreviousOrderPastDeadline_expiresItAndCreatesNewOrder() throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		String previousBody = body(APPLE_PRICE * 2, "DIRECT", item(apple, 2));
+		long previousOrderId = created(memberId, "previous", previousBody).get("orderId").asLong();
+		Payment ready = startedPayment(memberId, previousOrderId);
+		movePastDeadline(previousOrderId);
+
+		JsonNode next = created(memberId, "next", body(APPLE_PRICE, "DIRECT", item(apple, 1)));
+
+		long nextOrderId = next.get("orderId").asLong();
+		assertThat(nextOrderId).isNotEqualTo(previousOrderId);
+		assertThat(next.get("status").asText()).isEqualTo("INIT");
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(nextOrderId);
+		assertThat(created(memberId, "previous", previousBody).get("status").asText()).isEqualTo("CANCELED");
+		Payment closed = paymentPersistence.findById(ready.getId()).orElseThrow();
+		assertThat(closed.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+		assertThat(closed.getCloseCode()).isEqualTo(PaymentCloseCode.ORDER_EXPIRED);
+		rejected(memberId, "after", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 409, "ORDER_IN_PROGRESS");
+
+		// 옛 주문의 재고는 만료 배치처럼 재고 복구 이벤트로 돌아온다. 그 처리를 다시 불러도 더 늘지 않는다.
+		assertThat(outboxPersistence.count()).isEqualTo(1);
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 3);
+		restoreStock();
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+		restoreStock();
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+	}
+
+	@DisplayName("옛 주문을 만료한 주문 생성이 거부되면 그 만료도 함께 롤백되어 옛 주문과 결제가 그대로다")
+	@Test
+	void createOrder_whenRejectedAfterExpiringPreviousOrder_rollsBackExpiry() throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		Long pear = product(PEAR_PRICE, 0);
+		long previousOrderId = created(memberId, "previous", body(APPLE_PRICE, "DIRECT", item(apple, 1)))
+			.get("orderId").asLong();
+		Payment ready = startedPayment(memberId, previousOrderId);
+		movePastDeadline(previousOrderId);
+
+		rejected(memberId, "next", body(PEAR_PRICE, "DIRECT", item(pear, 1)), 409, "ORDER_OUT_OF_STOCK");
+
+		assertThat(orderPersistence.getOrderStatusById(previousOrderId)).isEqualTo(OrderStatus.INIT);
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(previousOrderId);
+		assertThat(paymentPersistence.findById(ready.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.READY);
+		assertThat(outboxPersistence.count()).isZero();
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+	}
+
+	@DisplayName("주문 생성이 재고 차감에서 거부되거나 오류로 끝나면 진행 중인 주문이 남지 않아 이어서 보낸 새 주문이 만들어진다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"재고 부족", "오류"})
+	void createOrder_whenDecreaseFails_leavesNothingInProgress(String description) throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		RuntimeException failure = description.equals("재고 부족")
+			? new StockException(StockErrorCode.OUT_OF_STOCK)
+			: new IllegalStateException("재고 차감 중 오류");
+		willThrow(failure).given(decreaseStockService).decrease(eq(apple), anyInt());
+
+		if (description.equals("재고 부족")) {
+			rejected(memberId, "failed", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 409, "ORDER_OUT_OF_STOCK");
+		} else {
+			rejected(memberId, "failed", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 500, "INTERNAL_ERROR");
+		}
+
+		assertNothingInProgress(memberId);
+		assertThat(orderPersistence.count()).isZero();
+		reset(decreaseStockService);
+		JsonNode next = created(memberId, "next", body(APPLE_PRICE, "DIRECT", item(apple, 1)));
+		assertThat(next.get("status").asText()).isEqualTo("INIT");
+		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
+	}
+
+	@DisplayName("앞 주문이 결제 완료되거나, 결제 뒤 모두 취소되거나, 주문 만료로 취소되면 새 키로 보낸 주문이 만들어지고 재고가 준다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"결제 완료", "결제 뒤 모두 취소", "주문 만료"})
+	void createOrder_whenPreviousOrderLeftBeforePayment_createsNewOrder(String description) throws Exception {
+		Long memberId = member();
+		Long apple = product(APPLE_PRICE, STOCK);
+		long previousOrderId = created(memberId, "previous", body(APPLE_PRICE, "DIRECT", item(apple, 1)))
+			.get("orderId").asLong();
+		switch (description) {
+			case "결제 완료" -> pay(memberId, previousOrderId);
+			case "결제 뒤 모두 취소" -> {
+				pay(memberId, previousOrderId);
+				cancel(memberId, previousOrderId, null);
+			}
+			default -> {
+				movePastDeadline(previousOrderId);
+				assertThat(expireOrderService.expireOrder(previousOrderId, LocalDateTime.now())).isTrue();
+			}
+		}
+		assertNothingInProgress(memberId);
+		int stockBefore = stockOf(apple);
+
+		JsonNode next = created(memberId, "next", body(APPLE_PRICE * 2, "DIRECT", item(apple, 2)));
+
+		assertThat(next.get("orderId").asLong()).isNotEqualTo(previousOrderId);
+		assertThat(next.get("status").asText()).isEqualTo("INIT");
+		assertThat(stockOf(apple)).isEqualTo(stockBefore - 2);
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(next.get("orderId").asLong());
+	}
+
+	@DisplayName("마지막 재고로 만든 주문이 주문 만료로 취소돼 재고가 돌아오면 새 주문이 만들어지고, 재고가 0일 때와 돌아온 뒤 판매 상태가 주문 전과 같다")
+	@Test
+	void createOrder_whenLastStockOrderExpiredAndRestored_createsNewOrder() throws Exception {
+		Long buyer = member();
+		Long nextBuyer = member();
+		Long apple = product(APPLE_PRICE, 1);
+		long orderId = created(buyer, "last", body(APPLE_PRICE, "DIRECT", item(apple, 1))).get("orderId").asLong();
+		assertThat(stockOf(apple)).isZero();
+		assertThat(productStatusOf(apple)).isEqualTo(ProductStatus.ON_SALE);
+		rejected(nextBuyer, "too-early", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 409, "ORDER_OUT_OF_STOCK");
+
+		movePastDeadline(orderId);
+		expireOrderService.expireOrder(orderId, LocalDateTime.now());
+		restoreStock();
+
+		assertThat(stockOf(apple)).isEqualTo(1);
+		assertThat(productStatusOf(apple)).isEqualTo(ProductStatus.ON_SALE);
+		JsonNode next = created(nextBuyer, "after-restore", body(APPLE_PRICE, "DIRECT", item(apple, 1)));
+		assertThat(next.get("status").asText()).isEqualTo("INIT");
+		assertThat(stockOf(apple)).isZero();
+	}
+
 	// ── 헬퍼 ──
+
+	/** 결제를 시작해 결제 대기인 시도를 만든다 */
+	private Payment startedPayment(Long memberId, long orderId) throws Exception {
+		String paymentNumber = startPayment(memberId, orderId).get("paymentNumber").asText();
+		return paymentPersistence.findByPaymentNumber(paymentNumber).orElseThrow();
+	}
+
+	/** 승인 직전 쓰기를 커밋해 시도를 확인 중으로 만든다 */
+	private Payment markApprovalCalled(Payment payment) {
+		return paymentService.markInProgress(payment.getId(), "pk-" + payment.getPaymentNumber(), LocalDateTime.now());
+	}
+
+	/** 주문을 만든 시각을 지금 만료 시점이 지나도록 옮긴다 */
+	private void movePastDeadline(long orderId) {
+		orderPersistence.moveCreatedAt(orderId, orderPaymentDeadline.latestExpiredCreatedAt(LocalDateTime.now()));
+	}
+
+	/** 쌓인 재고 복구 이벤트를 모두 소비한다. relay와 메시지 소비를 거치지 않고 소비 처리를 직접 부른다 */
+	private void restoreStock() throws Exception {
+		for (OutboxEvent event : outboxPersistence.findAll()) {
+			JsonNode payload = objectMapper.readTree(event.getPayload());
+			List<StockRestoreConsumeCommand.Item> items = new ArrayList<>();
+			for (JsonNode item : payload.get("items")) {
+				items.add(StockRestoreConsumeCommand.Item.builder()
+					.productId(item.get("productId").asLong())
+					.quantity(item.get("quantity").asInt())
+					.build());
+			}
+			stockRestoreOutboxConsumeService.consume(
+				StockRestoreConsumeCommand.builder().eventId(event.getEventId()).items(items).build());
+		}
+	}
+
+	/** 운영자가 상품 상세에서 보는 판매 상태 */
+	private ProductStatus productStatusOf(Long productId) {
+		return productPersistence.findById(productId).orElseThrow().getStatus();
+	}
 
 	@FunctionalInterface
 	interface BodyTemplate {
