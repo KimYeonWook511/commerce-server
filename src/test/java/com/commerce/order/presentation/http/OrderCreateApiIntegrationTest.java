@@ -88,8 +88,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 바꾸지 않는지는 그 커밋 경계를 지나야 드러나므로 대역으로 대신하지 않는다.
  *
  * <p>주문 상태와 주문 금액은 같은 주문 멱등 키로 다시 보낸 주문 생성의 응답으로, 재고는 상품 조회로 본다. 상품 조회에
- * 보이지 않는 상품(삭제됨, 판매 중지)의 재고는 재고 테이블을 읽는다. 진행 중인 주문은 그 회원의 진행 중 자리를 쥔
- * 주문으로 본다. 결제사는 테스트용 결제사가 맡는다.
+ * 보이지 않는 상품(삭제됨, 판매 중지)의 재고는 재고 테이블을 읽는다. 진행 중인 주문은 진행 중인 주문 조회로 보고,
+ * 그 회원의 진행 중 자리를 쥔 주문도 함께 본다. 결제사는 테스트용 결제사가 맡는다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -394,6 +394,7 @@ class OrderCreateApiIntegrationTest {
 		assertThat(again.get("orderId").asLong()).isEqualTo(first.get("orderId").asLong());
 		assertThat(again.get("status").asText()).isEqualTo("INIT");
 		assertThat(orderPersistence.count()).isEqualTo(1);
+		assertInProgress(memberId, first.get("orderId").asLong());
 	}
 
 	static Stream<Arguments> conflictingBodies() {
@@ -572,6 +573,7 @@ class OrderCreateApiIntegrationTest {
 	@DisplayName("로그인하지 않은 주문 생성은 로그인 필요 응답이고 재고가 그대로다")
 	@Test
 	void createOrder_whenNotLoggedIn_answersUnauthorizedWithoutChange() throws Exception {
+		Long memberId = member();
 		Long apple = product(APPLE_PRICE, STOCK);
 
 		JsonNode response = perform(post("/orders")
@@ -582,6 +584,7 @@ class OrderCreateApiIntegrationTest {
 		assertThat(response.get("code").asText()).isEqualTo("UNAUTHORIZED");
 		assertThat(stockOf(apple)).isEqualTo(STOCK);
 		assertThat(orderPersistence.count()).isZero();
+		assertNothingInProgress(memberId);
 	}
 
 	@DisplayName("입력 제약을 어긴 주문 생성은 INVALID_REQUEST이고 아무것도 바뀌지 않는다")
@@ -707,7 +710,7 @@ class OrderCreateApiIntegrationTest {
 		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
 		assertThat(stockOf(pear)).isEqualTo(STOCK);
 		assertThat(orderPersistence.count()).isEqualTo(1);
-		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(firstOrderId);
+		assertInProgress(memberId, firstOrderId);
 		JsonNode first = created(memberId, "first", firstBody);
 		assertThat(first.get("orderId").asLong()).isEqualTo(firstOrderId);
 		assertThat(first.get("status").asText()).isEqualTo("INIT");
@@ -726,7 +729,8 @@ class OrderCreateApiIntegrationTest {
 
 		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
 		assertThat(orderPersistence.getOrderStatusById(firstOrderId)).isEqualTo(OrderStatus.INIT);
-		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(firstOrderId);
+		assertInProgress(memberId, firstOrderId);
+		assertThat(inProgressOrder(memberId).get("pendingPaymentNumber").asText()).isEqualTo(pending.getPaymentNumber());
 		assertThat(paymentPersistence.findById(pending.getId()).orElseThrow().getStatus())
 			.isEqualTo(PaymentStatus.IN_PROGRESS);
 		assertThat(outboxPersistence.count()).isZero();
@@ -747,7 +751,7 @@ class OrderCreateApiIntegrationTest {
 		long nextOrderId = next.get("orderId").asLong();
 		assertThat(nextOrderId).isNotEqualTo(previousOrderId);
 		assertThat(next.get("status").asText()).isEqualTo("INIT");
-		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(nextOrderId);
+		assertInProgress(memberId, nextOrderId);
 		assertThat(created(memberId, "previous", previousBody).get("status").asText()).isEqualTo("CANCELED");
 		Payment closed = paymentPersistence.findById(ready.getId()).orElseThrow();
 		assertThat(closed.getStatus()).isEqualTo(PaymentStatus.EXPIRED);
@@ -777,7 +781,9 @@ class OrderCreateApiIntegrationTest {
 		rejected(memberId, "next", body(PEAR_PRICE, "DIRECT", item(pear, 1)), 409, "ORDER_OUT_OF_STOCK");
 
 		assertThat(orderPersistence.getOrderStatusById(previousOrderId)).isEqualTo(OrderStatus.INIT);
+		// 옛 주문은 만료 시점이 지나 진행 중이 아니지만 자리는 그대로 쥐고 있다.
 		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(previousOrderId);
+		assertThat(inProgressOrder(memberId).isNull()).isTrue();
 		assertThat(paymentPersistence.findById(ready.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(outboxPersistence.count()).isZero();
 		assertThat(stockOf(apple)).isEqualTo(STOCK - 1);
@@ -835,7 +841,7 @@ class OrderCreateApiIntegrationTest {
 		assertThat(next.get("orderId").asLong()).isNotEqualTo(previousOrderId);
 		assertThat(next.get("status").asText()).isEqualTo("INIT");
 		assertThat(stockOf(apple)).isEqualTo(stockBefore - 2);
-		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(next.get("orderId").asLong());
+		assertInProgress(memberId, next.get("orderId").asLong());
 	}
 
 	@DisplayName("마지막 재고로 만든 주문이 주문 만료로 취소돼 재고가 돌아오면 새 주문이 만들어지고, 재고가 0일 때와 돌아온 뒤 판매 상태가 주문 전과 같다")
@@ -979,8 +985,21 @@ class OrderCreateApiIntegrationTest {
 		return stockPersistence.findByProductId(productId).orElseThrow().getQuantity();
 	}
 
-	private void assertNothingInProgress(Long memberId) {
+	private void assertNothingInProgress(Long memberId) throws Exception {
 		assertThat(orderPersistence.findInProgressOrderId(memberId)).isEmpty();
+		assertThat(inProgressOrder(memberId).isNull()).isTrue();
+	}
+
+	private void assertInProgress(Long memberId, long orderId) throws Exception {
+		assertThat(orderPersistence.findInProgressOrderId(memberId)).contains(orderId);
+		assertThat(inProgressOrder(memberId).get("orderId").asLong()).isEqualTo(orderId);
+	}
+
+	/** 진행 중인 주문 조회 응답의 {@code order}. 없으면 JSON null 노드다 */
+	private JsonNode inProgressOrder(Long memberId) throws Exception {
+		JsonNode data = perform(get("/orders/in-progress").header("Authorization", token(memberId)), 200).get("data");
+		assertThat(data.has("order")).isTrue();
+		return data.get("order");
 	}
 
 	private static String token(Long memberId) {

@@ -24,16 +24,20 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.commerce.order.application.dto.InProgressOrderDetailResult;
+import com.commerce.order.application.dto.InProgressOrderResult;
 import com.commerce.order.application.dto.OrderDetailResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.dto.OrderPaymentStatus;
 import com.commerce.order.application.dto.OrderSummaryResult;
 import com.commerce.order.application.port.OrderPaymentReader;
+import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
 import com.commerce.order.application.port.dto.OrderPaymentSummary;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderLine;
 import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -51,6 +55,9 @@ class OrderQueryServiceTest {
 
 	@Mock
 	private OrderPaymentReader orderPaymentReader;
+
+	@Mock
+	private PendingPaymentReader pendingPaymentReader;
 
 	@Spy
 	private OrderPaymentDeadline orderPaymentDeadline = new OrderPaymentDeadline(Duration.ofMinutes(60));
@@ -173,6 +180,67 @@ class OrderQueryServiceTest {
 		assertThatThrownBy(() -> orderQueryService.getMyOrder(MEMBER_ID, 10L))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
+	}
+
+	@DisplayName("진행 중 자리를 쥔 주문이 만료 시점 전이면 주문 번호·주문 금액·주문 경로와 담은 순서의 품목을 준다")
+	@Test
+	void getInProgressOrder_whenBeforeDeadline_returnsOrder() {
+		Order order = order(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
+		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", 5L);
+		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(order));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(10L))).willReturn(Map.of());
+		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
+
+		InProgressOrderDetailResult result = orderQueryService.getInProgressOrder(MEMBER_ID).order();
+
+		assertThat(result.orderId()).isEqualTo(10L);
+		assertThat(result.totalPrice()).isEqualTo(13_000);
+		assertThat(result.orderSource()).isEqualTo(OrderSource.DIRECT);
+		assertThat(result.pendingPaymentNumber()).isNull();
+		assertThat(result.items()).containsExactly(
+			new InProgressOrderDetailResult.Item(200L, "둘째 상품", 3_000, 1),
+			new InProgressOrderDetailResult.Item(100L, "첫 상품", 5_000, 2));
+	}
+
+	@DisplayName("만료 시점이 지났어도 확인 중인 결제가 있으면 진행 중이라 그 결제 번호와 함께 준다")
+	@Test
+	void getInProgressOrder_whenPendingPaymentPastDeadline_returnsOrderWithPaymentNumber() {
+		Order order = order(10L);
+		ReflectionTestUtils.setField(order, "createdAt", LocalDateTime.now().minusHours(2));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(order));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(10L))).willReturn(Map.of(10L, "pay-1"));
+		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
+
+		InProgressOrderDetailResult result = orderQueryService.getInProgressOrder(MEMBER_ID).order();
+
+		assertThat(result.orderId()).isEqualTo(10L);
+		assertThat(result.pendingPaymentNumber()).isEqualTo("pay-1");
+	}
+
+	@DisplayName("만료 시점이 지났고 확인 중인 결제가 없으면 자리를 쥐고 있어도 진행 중인 주문이 없다고 답한다")
+	@Test
+	void getInProgressOrder_whenPastDeadlineWithoutPendingPayment_returnsNone() {
+		Order order = order(10L);
+		ReflectionTestUtils.setField(order, "createdAt", LocalDateTime.now().minusHours(2));
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.of(order));
+		given(pendingPaymentReader.findPendingPaymentNumbers(List.of(10L))).willReturn(Map.of());
+
+		InProgressOrderResult result = orderQueryService.getInProgressOrder(MEMBER_ID);
+
+		assertThat(result.order()).isNull();
+		then(productNameReader).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("진행 중 자리를 쥔 주문이 없으면 진행 중인 주문이 없다고 답한다")
+	@Test
+	void getInProgressOrder_whenNoSlotHolder_returnsNone() {
+		given(orderRepository.findByInProgressMemberId(MEMBER_ID)).willReturn(Optional.empty());
+
+		InProgressOrderResult result = orderQueryService.getInProgressOrder(MEMBER_ID);
+
+		assertThat(result.order()).isNull();
+		then(pendingPaymentReader).shouldHaveNoInteractions();
 	}
 
 	private static Order order(Long orderId) {

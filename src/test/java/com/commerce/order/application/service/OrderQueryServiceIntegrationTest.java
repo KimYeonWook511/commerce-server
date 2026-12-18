@@ -50,6 +50,7 @@ import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.infrastructure.persistence.OrderPaymentReaderAdapter;
+import com.commerce.payment.infrastructure.persistence.PendingPaymentReaderAdapter;
 import com.commerce.payment.infrastructure.persistence.PaymentRepositoryAdapter;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
@@ -84,6 +85,7 @@ import jakarta.persistence.EntityManagerFactory;
 	ProductNameReaderAdapter.class,
 	PaymentRepositoryAdapter.class,
 	OrderPaymentReaderAdapter.class,
+	PendingPaymentReaderAdapter.class,
 	PersistenceCleanupTestSupport.class,
 	OrderPersistenceTestSupport.class,
 	PaymentPersistenceTestSupport.class,

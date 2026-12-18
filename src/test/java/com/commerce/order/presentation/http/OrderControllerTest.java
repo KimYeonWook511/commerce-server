@@ -2,6 +2,8 @@ package com.commerce.order.presentation.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -40,6 +42,8 @@ import com.commerce.common.security.context.AuthenticationContext;
 import com.commerce.common.security.config.SecurityWebMvcConfig;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
+import com.commerce.order.application.dto.InProgressOrderDetailResult;
+import com.commerce.order.application.dto.InProgressOrderResult;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
@@ -174,6 +178,74 @@ class OrderControllerTest {
 		mockMvc.perform(get("/orders/10").header("Authorization", "Bearer access-token"))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+	}
+
+	@DisplayName("진행 중인 주문 조회는 주문 번호·주문 금액·주문 경로·품목과, 결제를 확인 중이면 그 결제 번호를 준다")
+	@Test
+	void getInProgressOrder_whenPendingPayment_returnsOrderWithPaymentNumber() throws Exception {
+		stubForToken();
+		given(orderQueryService.getInProgressOrder(1L)).willReturn(new InProgressOrderResult(
+			new InProgressOrderDetailResult(10L, 10_000, OrderSource.CART, "pay-1",
+				List.of(new InProgressOrderDetailResult.Item(100L, "상품", 5_000, 2)))));
+
+		mockMvc.perform(get("/orders/in-progress").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.order.orderId").value(10))
+			.andExpect(jsonPath("$.data.order.totalPrice").value(10000))
+			.andExpect(jsonPath("$.data.order.orderSource").value("CART"))
+			.andExpect(jsonPath("$.data.order.pendingPaymentNumber").value("pay-1"))
+			.andExpect(jsonPath("$.data.order.items[0].productId").value(100))
+			.andExpect(jsonPath("$.data.order.items[0].productName").value("상품"))
+			.andExpect(jsonPath("$.data.order.items[0].unitPrice").value(5000))
+			.andExpect(jsonPath("$.data.order.items[0].quantity").value(2));
+	}
+
+	@DisplayName("결제를 확인 중이 아니면 진행 중인 주문 조회에 결제 번호 필드가 없다")
+	@Test
+	void getInProgressOrder_whenNoPendingPayment_omitsPaymentNumber() throws Exception {
+		stubForToken();
+		given(orderQueryService.getInProgressOrder(1L)).willReturn(new InProgressOrderResult(
+			new InProgressOrderDetailResult(10L, 5_000, OrderSource.DIRECT, null,
+				List.of(new InProgressOrderDetailResult.Item(100L, "상품", 5_000, 1)))));
+
+		mockMvc.perform(get("/orders/in-progress").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.order.orderId").value(10))
+			.andExpect(jsonPath("$.data.order.pendingPaymentNumber").doesNotExist());
+	}
+
+	@DisplayName("진행 중인 주문이 없으면 200과 함께 order가 null이다")
+	@Test
+	void getInProgressOrder_whenNone_returnsNullOrder() throws Exception {
+		stubForToken();
+		given(orderQueryService.getInProgressOrder(1L)).willReturn(InProgressOrderResult.none());
+
+		mockMvc.perform(get("/orders/in-progress").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data", hasKey("order")))
+			.andExpect(jsonPath("$.data.order", nullValue()));
+	}
+
+	@DisplayName("진행 중인 주문 조회가 처리하지 못하면 계약의 INTERNAL_ERROR로 답한다")
+	@Test
+	void getInProgressOrder_whenFailed_answersInternalError() throws Exception {
+		stubForToken();
+		given(orderQueryService.getInProgressOrder(1L)).willThrow(new IllegalStateException("조회 실패"));
+
+		mockMvc.perform(get("/orders/in-progress").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isInternalServerError())
+			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+	}
+
+	@DisplayName("로그인하지 않은 진행 중인 주문 조회는 UNAUTHORIZED를 받고 조회하지 않는다")
+	@Test
+	void getInProgressOrder_whenNotLoggedIn_returnsUnauthorized() throws Exception {
+		mockMvc.perform(get("/orders/in-progress"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(orderQueryService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("유효한 주문 생성 요청이면 본 금액·주문 경로·실린 순서의 품목을 유스케이스에 넘기고 201을 반환한다")
