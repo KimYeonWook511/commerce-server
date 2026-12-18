@@ -106,7 +106,7 @@ PaymentApprovalService.confirm (트랜잭션, 주문 행 FOR UPDATE)
 | --- | --- |
 | 재고 차감에서 모자람(잠금 없는 확인 뒤 다른 주문이 가져감) | `ORDER_OUT_OF_STOCK`, 주문 저장과 옛 주문의 만료 처리까지 롤백. 주문 멱등 키는 묶이지 않는다 |
 | 합계 넘침 | `ORDER_AMOUNT_OVERFLOW`(분류 `INTERNAL`, 코드 `INTERNAL_ERROR`). 아무것도 저장되지 않는다 |
-| 주문 생성이 경합에 짐: 진행 중 자리·주문 멱등 키의 유일 제약 위반(`DuplicateOrderAttemptException`), 만료 처리의 결제 행 충돌(`expireOrder`가 결제를 저장할 때 예외를 바꾸지 않아 Spring의 `OptimisticLockingFailureException`이 그대로 올라온다), 옛 주문 `saveChecked`의 `ORDER_CONCURRENTLY_MODIFIED` | usecase가 트랜잭션 밖에서 `ContentionRetry`로 처음부터 다시 판정한다(최대 세 번, 사이 10~50ms). 다시 판정하면 같은 키는 이긴 주문을 받고, 다른 키나 승인 직전 쓰기가 이긴 경우는 `ORDER_IN_PROGRESS`를 받는다. 세 번 다 지면 `INTERNAL_ERROR`이고 아무것도 바뀌지 않는다 |
+| 주문 생성이 경합에 짐: 진행 중 자리·주문 멱등 키의 유일 제약 위반(`DuplicateOrderAttemptException`), 만료 처리의 결제 행 충돌(`expireOrder`가 결제를 저장할 때 예외를 바꾸지 않아 Spring의 `OptimisticLockingFailureException`이 그대로 올라온다), 옛 주문 `saveChecked`의 `ORDER_CONCURRENTLY_MODIFIED`, 판정 뒤 바뀌어 `expireOrder`가 만료하지 않은 옛 주문(`ORDER_CONCURRENTLY_MODIFIED`) | usecase가 트랜잭션 밖에서 `ContentionRetry`로 처음부터 다시 판정한다(최대 세 번, 사이 10~50ms). 다시 판정하면 같은 키는 이긴 주문을 받고, 다른 키나 승인 직전 쓰기가 이긴 경우는 `ORDER_IN_PROGRESS`를 받는다. 세 번 다 지면 `INTERNAL_ERROR`이고 아무것도 바뀌지 않는다 |
 | 포기가 경합에 짐: 결제 시도 `saveChecked`의 `PAYMENT_CONCURRENTLY_MODIFIED`, 주문 `saveChecked`의 `ORDER_CONCURRENTLY_MODIFIED`(그사이 승인 직전 쓰기, 결제 시작, 주문 만료, 주문 생성의 만료 처리) | 위와 같이 다시 판정한다. 다시 읽은 결과로 `PAYMENT_RESULT_PENDING`·`CANCELED`를 받거나 새 결제 대기 시도를 닫고 취소한다 |
 | 재고 잠금 대기 시간 초과·데드락 | `INTERNAL_ERROR`, 롤백. 다시 판정하지 않는다. 같은 키로 다시 보내면 처음부터 판정한다 |
 | 포기·주문 생성의 만료 처리와 만료 배치가 겹침 | 주문 행 잠금으로 하나씩 처리한다. 뒤에 온 쪽은 잠금 뒤 `CANCELED`를 보고 아무것도 바꾸지 않고, 잠금 전에 그 주문을 읽어 둔 쪽만 행 버전 충돌로 져 다시 판정한다 |

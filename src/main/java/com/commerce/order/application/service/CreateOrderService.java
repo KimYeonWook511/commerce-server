@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -14,8 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderLine;
+import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
@@ -31,6 +34,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 주문 생성을 계약의 판정 순서대로 보고, 통과하면 주문을 저장한 뒤 재고를 줄인다. 장바구니는 바꾸지 않는다.
+ *
+ * <p>회원마다 진행 중인 주문 하나는 진행 중 자리의 유일 제약이 지킨다. 같은 회원의 다른 주문 생성이나 만료·승인
+ * 직전 쓰기와 겹쳐 지면 예외를 잡지 않고 내보내, 트랜잭션 밖의 부르는 쪽이 처음부터 다시 판정한다.
  */
 @Slf4j
 @Service
@@ -41,14 +47,21 @@ public class CreateOrderService {
 	private final OrderRepository orderRepository;
 	private final CheckStockService checkStockService;
 	private final DecreaseStockService decreaseStockService;
+	private final PendingPaymentReader pendingPaymentReader;
+	private final ExpireOrderService expireOrderService;
+	private final OrderPaymentDeadline orderPaymentDeadline;
 
+	/** {@code now}는 자리를 쥔 옛 주문이 진행 중인지 가르는 시각이자 그 주문을 만료할 때의 재고 복구 요청 시각이다 */
 	@Transactional
-	public OrderCreateResult execute(OrderCreateCommand command) {
+	public OrderCreateResult execute(OrderCreateCommand command, LocalDateTime now) {
 		Optional<Order> bound = orderRepository.findByMemberIdAndIdempotencyKey(
 			command.getMemberId(), command.getIdempotencyKey());
 		if (bound.isPresent()) {
 			return replay(bound.get(), command);
 		}
+
+		orderRepository.findByInProgressMemberId(command.getMemberId())
+			.ifPresent(previous -> releaseInProgressSlot(previous, now));
 
 		Map<Long, Product> productsById = orderableProducts(command);
 		checkStockAvailable(command, productsById);
@@ -75,6 +88,26 @@ public class CreateOrderService {
 		log.info("주문 멱등 응답 orderId={} memberId={} idempotencyKey={}",
 			order.getId(), command.getMemberId(), command.getIdempotencyKey());
 		return OrderCreateResult.from(order);
+	}
+
+	/**
+	 * 자리를 쥔 옛 주문이 진행 중이면 거부하고, 아니면 만료 배치와 같은 만료로 취소해 자리를 비운다. 이 주문
+	 * 생성이 뒤에서 거부되면 이 만료도 함께 롤백된다.
+	 */
+	private void releaseInProgressSlot(Order previous, LocalDateTime now) {
+		boolean hasPendingPayment = pendingPaymentReader.findPendingPaymentNumbers(List.of(previous.getId()))
+			.containsKey(previous.getId());
+		if (previous.isInProgress(now, orderPaymentDeadline, hasPendingPayment)) {
+			throw new OrderException(OrderErrorCode.ORDER_IN_PROGRESS);
+		}
+		if (!expireOrderService.expireOrder(previous.getId(), now)) {
+			// 판정 뒤 옛 주문이나 그 결제가 바뀌었다. 이긴 쪽이 커밋한 상태로 처음부터 다시 판정한다.
+			throw new OrderException(OrderErrorCode.ORDER_CONCURRENTLY_MODIFIED);
+		}
+		// 충돌 확정뿐 아니라, 자리 비우기를 새 주문 삽입보다 먼저 DB에 내보내는 순서에도 기댄다.
+		orderRepository.saveChecked(previous);
+		log.info("진행 중이 아닌 옛 주문을 만료하고 자리를 비움 previousOrderId={} memberId={}",
+			previous.getId(), previous.getMemberId());
 	}
 
 	/** 없거나 삭제됐거나 판매 중지인 상품이 하나라도 있으면 거부한다. 판매 상태는 지금 읽은 값이다 */

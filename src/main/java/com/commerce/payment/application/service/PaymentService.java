@@ -86,11 +86,16 @@ public class PaymentService {
 	 *
 	 * <p>이 저장에 지면 부르는 쪽이 결제사를 부르지 않고 처음부터 다시 판정한다. 승인 요청 시각에 결제할 수
 	 * 없는 주문이면 거부한다.
+	 *
+	 * <p>주문 행을 먼저 잠근 뒤 판정한다. 같은 주문의 만료가 겹치면 그 커밋을 기다렸다가 취소를 보고 결제사를
+	 * 부르지 않는다. 만료도 주문 → 결제 순으로 잡으므로 서로 기다리다 데드락에 빠지지 않는다.
 	 */
 	@Transactional
 	public Payment markInProgress(Long id, String pgPaymentKey, LocalDateTime approvalRequestedAt) {
 		Payment payment = load(id);
-		rejectIfOrderUnpayable(payment, approvalRequestedAt);
+		Order order = orderRepository.findByIdForUpdate(payment.getOrderId())
+			.orElseThrow(() -> new IllegalStateException("결제 시도의 주문이 없다 paymentId=" + payment.getId()));
+		rejectIfUnpayable(payment, order, approvalRequestedAt);
 		payment.markInProgress(pgPaymentKey, approvalRequestedAt);
 		return paymentRepository.saveChecked(payment);
 	}
@@ -188,6 +193,13 @@ public class PaymentService {
 		}
 		Order order = orderRepository.findById(payment.getOrderId())
 			.orElseThrow(() -> new IllegalStateException("결제 시도의 주문이 없다 paymentId=" + payment.getId()));
+		rejectIfUnpayable(payment, order, now);
+	}
+
+	private void rejectIfUnpayable(Payment payment, Order order, LocalDateTime now) {
+		if (payment.getStatus() != PaymentStatus.READY) {
+			return;
+		}
 		if (order.isUnpayable(now, orderPaymentDeadline, false)) {
 			throw new PaymentException(PaymentErrorCode.ORDER_NOT_PAYABLE);
 		}

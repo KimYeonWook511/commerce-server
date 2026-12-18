@@ -18,6 +18,7 @@ import com.commerce.payment.domain.exception.DuplicatePaymentAttemptException;
 import com.commerce.payment.domain.exception.PaymentErrorCode;
 import com.commerce.payment.domain.exception.PaymentException;
 import com.commerce.payment.domain.repository.PaymentRepository;
+import com.commerce.payment.domain.repository.PendingPaymentRow;
 import com.commerce.payment.domain.repository.ReconcileTarget;
 
 import lombok.RequiredArgsConstructor;
@@ -115,6 +116,14 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
 			return Set.of();
 		}
 		return new HashSet<>(jpaPaymentRepository.findActiveOrderKeysPastApprovalCallIn(orderIds));
+	}
+
+	@Override
+	public List<PendingPaymentRow> findPendingByOrderIds(Collection<Long> orderIds) {
+		if (orderIds.isEmpty()) {
+			return List.of();
+		}
+		return jpaPaymentRepository.findPendingByActiveOrderKeyIn(orderIds);
 	}
 
 	@Override

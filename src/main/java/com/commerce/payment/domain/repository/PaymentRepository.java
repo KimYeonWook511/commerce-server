@@ -58,6 +58,9 @@ public interface PaymentRepository {
 	 */
 	Set<Long> findOrderIdsWithPaymentPastApprovalCall(Collection<Long> orderIds);
 
+	/** 주어진 주문 가운데 확인 중인 결제 시도가 걸린 것. 한 주문에 살아 있는 시도는 하나라 주문마다 많아야 한 줄이다 */
+	List<PendingPaymentRow> findPendingByOrderIds(Collection<Long> orderIds);
+
 	/** 주어진 주문마다 가장 나중에 시작한 결제 하나 */
 	List<Payment> findLatestByOrderIds(Collection<Long> orderIds);
 

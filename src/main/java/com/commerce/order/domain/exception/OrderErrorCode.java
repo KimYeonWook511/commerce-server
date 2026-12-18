@@ -17,7 +17,12 @@ public enum OrderErrorCode implements ErrorCode {
 	ORDER_AMOUNT_OVERFLOW(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 금액이 처리할 수 있는 범위를 넘었습니다"),
 	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
 	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
-	ORDER_IDEMPOTENCY_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-1", "주문 생성이 이미 처리 중입니다. 잠시 후 다시 시도해주세요."),
+	// 그 회원에게 만료 시점 전이거나 확인 중인 결제가 있는 결제 전 주문이 있다.
+	ORDER_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER_IN_PROGRESS", "진행 중인 주문이 있습니다"),
+	// 주문 행의 버전 충돌. 부르는 흐름이 잡아 처음부터 다시 판정한다.
+	ORDER_CONCURRENTLY_MODIFIED(ErrorCategory.CONFLICT, "ORDER-409-9", "주문이 다른 요청으로 바뀌었습니다"),
+	// 주문 생성을 다시 판정할 때마다 경합에 졌다.
+	ORDER_CREATE_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 생성 경합에 모두 졌습니다"),
 	ORDER_CANCEL_NOT_ALLOWED(ErrorCategory.CONFLICT, "ORDER-409-2", "주문을 취소할 수 없습니다"),
 	// 결제 완료가 아닌 주문의 회원 취소. 이미 모두 취소됐거나 결제 전이다.
 	ORDER_NOT_CANCELLABLE(ErrorCategory.CONFLICT, "ORDER_NOT_CANCELLABLE", "이미 취소됐거나 취소할 수 없는 주문입니다"),
