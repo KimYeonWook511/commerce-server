@@ -20,6 +20,7 @@ import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CommonException;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
+import com.commerce.order.application.dto.InProgressOrderResult;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelResult;
@@ -62,6 +63,13 @@ public class OrderController {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrders(memberId, cursor, size)));
+	}
+
+	@GetMapping("/in-progress")
+	public ResponseEntity<ApiResponse<InProgressOrderResult>> getInProgressOrder(
+		@AuthenticatedMemberId Long memberId
+	) {
+		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getInProgressOrder(memberId)));
 	}
 
 	@GetMapping("/{orderId}")

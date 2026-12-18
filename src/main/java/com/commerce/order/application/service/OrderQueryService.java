@@ -9,12 +9,15 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.commerce.order.application.dto.InProgressOrderDetailResult;
+import com.commerce.order.application.dto.InProgressOrderResult;
 import com.commerce.order.application.dto.OrderDetailResult;
 import com.commerce.order.application.dto.OrderItemResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.dto.OrderPaymentResult;
 import com.commerce.order.application.dto.OrderSummaryResult;
 import com.commerce.order.application.port.OrderPaymentReader;
+import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
 import com.commerce.order.application.port.dto.OrderPaymentSummary;
 import com.commerce.order.domain.Order;
@@ -37,6 +40,7 @@ public class OrderQueryService {
 	private final OrderRepository orderRepository;
 	private final ProductNameReader productNameReader;
 	private final OrderPaymentReader orderPaymentReader;
+	private final PendingPaymentReader pendingPaymentReader;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 
 	@Transactional(readOnly = true)
@@ -76,6 +80,30 @@ public class OrderQueryService {
 			items,
 			payment == null ? null : OrderPaymentResult.from(payment)
 		);
+	}
+
+	/**
+	 * 회원의 진행 중 자리를 쥔 주문이 아직 진행 중일 때만 돌려준다. 만료 시점이 지났는데 아직 취소되지 않은 주문은
+	 * 자리를 쥐고 있어도 진행 중이 아니라 없다고 답한다.
+	 */
+	@Transactional(readOnly = true)
+	public InProgressOrderResult getInProgressOrder(Long memberId) {
+		Order order = orderRepository.findByInProgressMemberId(memberId).orElse(null);
+		if (order == null) {
+			return InProgressOrderResult.none();
+		}
+		String pendingPaymentNumber = pendingPaymentReader.findPendingPaymentNumbers(List.of(order.getId()))
+			.get(order.getId());
+		if (!order.isInProgress(LocalDateTime.now(), orderPaymentDeadline, pendingPaymentNumber != null)) {
+			return InProgressOrderResult.none();
+		}
+
+		Map<Long, String> productNames = productNameReader.findNamesByIds(productIds(List.of(order)));
+		List<InProgressOrderDetailResult.Item> items = sortedItems(order).stream()
+			.map(item -> InProgressOrderDetailResult.Item.of(item, productNames.get(item.getProductId())))
+			.toList();
+		return new InProgressOrderResult(new InProgressOrderDetailResult(
+			order.getId(), order.getTotalPrice(), order.getOrderSource(), pendingPaymentNumber, items));
 	}
 
 	/**
