@@ -1,5 +1,6 @@
 package com.commerce.cart.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +30,11 @@ public class CartItemRepositoryAdapter implements CartItemRepository {
 	@Override
 	public List<CartItem> findAllByMemberIdOrderByCreatedAtDesc(Long memberId) {
 		return jpaCartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(memberId);
+	}
+
+	@Override
+	public List<CartItem> findAllByMemberIdAndProductIdInForUpdate(Long memberId, Collection<Long> productIds) {
+		return jpaCartItemRepository.findAllByMemberIdAndProductIdInForUpdate(memberId, productIds);
 	}
 
 	@Override

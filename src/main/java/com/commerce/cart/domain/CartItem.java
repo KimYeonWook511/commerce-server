@@ -70,6 +70,23 @@ public class CartItem extends BaseTimeEntity {
 		this.quantity = next;
 	}
 
+	/**
+	 * 결제가 완료된 장바구니 주문의 수량만큼 뺀다. 지금 수량이 주문 수량 이하면 바꾸지 않고 비워진다고 답하고 부르는
+	 * 쪽이 이 항목을 지운다. 그래서 수량이 1보다 작아지는 순간이 없다.
+	 *
+	 * @return 비워져 지워야 하면 true
+	 */
+	public boolean subtractOrdered(int orderedQuantity) {
+		if (orderedQuantity < MIN_QUANTITY) {
+			throw new IllegalArgumentException("Ordered quantity must be at least 1.");
+		}
+		if (this.quantity <= orderedQuantity) {
+			return true;
+		}
+		this.quantity -= orderedQuantity;
+		return false;
+	}
+
 	private static void validateQuantity(int quantity) {
 		if (quantity < MIN_QUANTITY) {
 			throw new CartException(CartErrorCode.INVALID_CART_ITEM_QUANTITY);

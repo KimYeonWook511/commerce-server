@@ -163,6 +163,11 @@ public class Order extends BaseTimeEntity {
 			&& this.orderSource == orderSource;
 	}
 
+	/** 결제가 완료되면 구매자의 장바구니에서 주문 수량만큼 뺄 주문인지 답한다. 장바구니에서 시작한 주문만 뺀다 */
+	public boolean removesFromCartOnPayment() {
+		return this.orderSource == OrderSource.CART;
+	}
+
 	/** 결제 전이고 아직 결제할 수 있는 주문인지 답한다. 만료 경계는 {@link #isUnpayable}이 정한다 */
 	public boolean isInProgress(LocalDateTime now, OrderPaymentDeadline deadline, boolean hasPendingPayment) {
 		return this.status == OrderStatus.INIT && !isUnpayable(now, deadline, hasPendingPayment);

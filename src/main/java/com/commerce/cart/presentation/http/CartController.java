@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
 import com.commerce.cart.application.service.GetMyCartService;
-import com.commerce.cart.application.service.RemoveCartItemService;
+import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.application.dto.CartItemSummaryResult;
 import com.commerce.cart.application.dto.CartResult;
@@ -33,7 +33,7 @@ public class CartController {
 	private final AddCartItemUseCase addCartItemUseCase;
 	private final GetMyCartService getMyCartService;
 	private final UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
-	private final RemoveCartItemService removeCartItemService;
+	private final RemoveCartItemUseCase removeCartItemUseCase;
 
 	@PostMapping("/items")
 	public ResponseEntity<ApiResponse<CartItemSummaryResult>> addCartItem(
@@ -67,7 +67,7 @@ public class CartController {
 		@AuthenticatedMemberId Long memberId,
 		@PathVariable Long productId
 	) {
-		removeCartItemService.remove(memberId, productId);
+		removeCartItemUseCase.remove(memberId, productId);
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(null));
 	}
 }
