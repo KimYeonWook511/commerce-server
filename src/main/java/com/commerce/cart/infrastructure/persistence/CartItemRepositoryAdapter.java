@@ -41,9 +41,4 @@ public class CartItemRepositoryAdapter implements CartItemRepository {
 	public void delete(CartItem cartItem) {
 		jpaCartItemRepository.delete(cartItem);
 	}
-
-	@Override
-	public void deleteByMemberIdAndProductIdIn(Long memberId, List<Long> productIds) {
-		jpaCartItemRepository.deleteByMemberIdAndProductIdIn(memberId, productIds);
-	}
 }

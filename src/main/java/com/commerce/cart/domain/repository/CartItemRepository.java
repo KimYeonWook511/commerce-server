@@ -18,6 +18,4 @@ public interface CartItemRepository {
 	List<CartItem> findAllByMemberIdAndProductIdInForUpdate(Long memberId, Collection<Long> productIds);
 
 	void delete(CartItem cartItem);
-
-	void deleteByMemberIdAndProductIdIn(Long memberId, List<Long> productIds);
 }

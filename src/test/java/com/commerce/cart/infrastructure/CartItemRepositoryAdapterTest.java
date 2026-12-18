@@ -137,28 +137,4 @@ class CartItemRepositoryAdapterTest {
 		assertThat(cartItemRepository.findByMemberIdAndProductId(MEMBER_ID, OTHER_PRODUCT_ID)).isPresent();
 		assertThat(cartItemRepository.findByMemberIdAndProductId(OTHER_MEMBER_ID, PRODUCT_ID)).isPresent();
 	}
-
-	@DisplayName("deleteByMemberIdAndProductIdIn은 같은 회원의 지정 상품 항목만 일괄 삭제한다")
-	@Test
-	void deleteByMemberIdAndProductIdIn_whenItemsExist_removesOnlyMatchingProducts() {
-		// given
-		cartItemRepository.save(CartItem.create(MEMBER_ID, PRODUCT_ID, 1));
-		cartItemRepository.save(CartItem.create(MEMBER_ID, OTHER_PRODUCT_ID, 2));
-		cartItemRepository.save(CartItem.create(MEMBER_ID, 300L, 3));
-		cartItemRepository.save(CartItem.create(OTHER_MEMBER_ID, PRODUCT_ID, 5));
-		entityManager.flush();
-		entityManager.clear();
-
-		// when
-		cartItemRepository.deleteByMemberIdAndProductIdIn(MEMBER_ID, List.of(PRODUCT_ID, OTHER_PRODUCT_ID));
-		entityManager.flush();
-		entityManager.clear();
-
-		// then
-		List<CartItem> remaining = cartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(MEMBER_ID);
-		assertThat(remaining)
-			.extracting(CartItem::getProductId)
-			.containsExactly(300L);
-		assertThat(cartItemRepository.findByMemberIdAndProductId(OTHER_MEMBER_ID, PRODUCT_ID)).isPresent();
-	}
 }

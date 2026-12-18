@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,16 +29,5 @@ public interface JpaCartItemRepository extends JpaRepository<CartItem, Long> {
 	List<CartItem> findAllByMemberIdAndProductIdInForUpdate(
 		@Param("memberId") Long memberId,
 		@Param("productIds") Collection<Long> productIds
-	);
-
-	@Modifying
-	@Query("""
-		delete from CartItem c
-		where c.memberId = :memberId
-		and c.productId in :productIds
-		""")
-	void deleteByMemberIdAndProductIdIn(
-		@Param("memberId") Long memberId,
-		@Param("productIds") List<Long> productIds
 	);
 }
