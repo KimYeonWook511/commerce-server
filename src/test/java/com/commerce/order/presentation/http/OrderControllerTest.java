@@ -40,10 +40,12 @@ import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.context.AuthenticationContext;
 import com.commerce.common.security.config.SecurityWebMvcConfig;
+import com.commerce.order.application.usecase.AbandonOrderUseCase;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.application.dto.InProgressOrderDetailResult;
 import com.commerce.order.application.dto.InProgressOrderResult;
+import com.commerce.order.application.dto.OrderAbandonResult;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
@@ -89,6 +91,9 @@ class OrderControllerTest {
 
 	@MockitoBean
 	private CancelOrderUseCase cancelOrderUseCase;
+
+	@MockitoBean
+	private AbandonOrderUseCase abandonOrderUseCase;
 
 	@MockitoBean
 	private OrderQueryService orderQueryService;
@@ -649,6 +654,61 @@ class OrderControllerTest {
 					"""))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@DisplayName("기존 주문 포기는 로그인한 회원과 주문 번호로 유스케이스를 불러 주문 번호와 취소 상태를 돌려준다")
+	@Test
+	void abandonOrder_whenValidRequest_returnsCanceledOrder() throws Exception {
+		stubForToken();
+		given(abandonOrderUseCase.abandon(1L, 7L)).willReturn(new OrderAbandonResult(7L, OrderStatus.CANCELED));
+
+		mockMvc.perform(post("/orders/7/abandon").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.orderId").value(7))
+			.andExpect(jsonPath("$.data.status").value("CANCELED"));
+	}
+
+	@DisplayName("포기 경로의 주문 번호가 양의 정수가 아니면 주문을 찾지 않고 INVALID_REQUEST로 답한다")
+	@ParameterizedTest(name = "orderId={0}")
+	@ValueSource(strings = {"0", "-1", "abc", "1.5", "99999999999999999999"})
+	void abandonOrder_whenOrderIdNotPositiveInteger_returnsInvalidRequest(String orderId) throws Exception {
+		stubForToken();
+
+		mockMvc.perform(post("/orders/" + orderId + "/abandon").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+		then(abandonOrderUseCase).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("로그인하지 않은 포기는 주문 번호가 잘못돼도 UNAUTHORIZED를 받고 유스케이스에 닿지 않는다")
+	@ParameterizedTest(name = "orderId={0}")
+	@ValueSource(strings = {"1", "0"})
+	void abandonOrder_whenNotLoggedIn_returnsUnauthorized(String orderId) throws Exception {
+		mockMvc.perform(post("/orders/" + orderId + "/abandon"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(abandonOrderUseCase).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("포기의 거부는 계약의 오류 코드와 상태로 답한다")
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({
+		"ORDER_NOT_FOUND, 404, ORDER_NOT_FOUND",
+		"ABANDON_ORDER_ALREADY_PAID, 409, ORDER_ALREADY_PAID",
+		"ABANDON_PAYMENT_RESULT_PENDING, 409, PAYMENT_RESULT_PENDING",
+		"ABANDON_CONTENTION_EXHAUSTED, 500, INTERNAL_ERROR"
+	})
+	void abandonOrder_whenRejected_answersContractCode(OrderErrorCode errorCode, int httpStatus, String code)
+		throws Exception {
+		stubForToken();
+		given(abandonOrderUseCase.abandon(anyLong(), anyLong())).willThrow(new OrderException(errorCode));
+
+		mockMvc.perform(post("/orders/1/abandon").header("Authorization", "Bearer access-token"))
+			.andExpect(status().is(httpStatus))
+			.andExpect(jsonPath("$.code").value(code));
 	}
 
 	private static MockHttpServletRequestBuilder createRequest(String idempotencyKey, String body) {

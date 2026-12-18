@@ -192,6 +192,53 @@ class OrderTest {
 		assertThat(order.isInProgress(CREATED_AT, DEADLINE, true)).isFalse();
 	}
 
+	@DisplayName("확인 중인 결제 시도가 없는 결제 전 주문은 포기할 수 있다고 답하고, 판정만으로는 바뀌지 않는다")
+	@Test
+	void decideAbandon_whenInitWithoutPendingPayment_isAbandon() {
+		Order order = createdOrder();
+
+		assertThat(order.decideAbandon(false)).isEqualTo(Order.AbandonDecision.ABANDON);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+		assertThat(order.getInProgressMemberId()).isNotNull();
+	}
+
+	@DisplayName("이미 취소인 주문은 확인 중인 결제 시도가 있다고 해도 이미 취소라고 답한다")
+	@ParameterizedTest(name = "확인 중인 결제 시도 {0}")
+	@ValueSource(booleans = {false, true})
+	void decideAbandon_whenCanceled_isAlreadyCanceled(boolean hasPendingPayment) {
+		Order order = createdOrder();
+		order.cancelBeforePayment();
+
+		assertThat(order.decideAbandon(hasPendingPayment)).isEqualTo(Order.AbandonDecision.ALREADY_CANCELED);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+	}
+
+	@DisplayName("결제 완료나 그 뒤 상태의 주문은 이미 결제됐다는 거부다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = OrderStatus.class, names = {"PAID", "RECEIVED", "COMPLETED"})
+	void decideAbandon_whenPaid_throwsAlreadyPaid(OrderStatus status) {
+		Order order = createdOrder();
+		setStatus(order, status);
+
+		assertThatThrownBy(() -> order.decideAbandon(true))
+			.isInstanceOf(OrderException.class)
+			.extracting(ex -> ((OrderException)ex).getErrorCode())
+			.isEqualTo(OrderErrorCode.ABANDON_ORDER_ALREADY_PAID);
+		assertThat(order.getStatus()).isEqualTo(status);
+	}
+
+	@DisplayName("확인 중인 결제 시도가 있는 결제 전 주문은 결제 결과 확인 중이라는 거부다")
+	@Test
+	void decideAbandon_whenPendingPayment_throwsResultPending() {
+		Order order = createdOrder();
+
+		assertThatThrownBy(() -> order.decideAbandon(true))
+			.isInstanceOf(OrderException.class)
+			.extracting(ex -> ((OrderException)ex).getErrorCode())
+			.isEqualTo(OrderErrorCode.ABANDON_PAYMENT_RESULT_PENDING);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+	}
+
 	@DisplayName("주문이 초기 상태면 취소된다")
 	@Test
 	void cancelBeforePayment_whenInitStatus_changeToCanceled() {
