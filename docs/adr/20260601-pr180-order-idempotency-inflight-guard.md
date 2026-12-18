@@ -1,6 +1,6 @@
 # 주문 생성 멱등은 Redis in-flight 차단 + DB unique 제약 최종 보장으로 단순화한다
 
-- Status: accepted
+- Status: superseded by [20261219-pr476-order-in-progress-slot-unique](20261219-pr476-order-in-progress-slot-unique.md)
 - Date: 2026-06-01
 
 ## Context

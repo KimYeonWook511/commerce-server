@@ -1,6 +1,6 @@
 # 종결 가능 여부 판정을 결제 도메인이 답하게 한다
 
-- Status: accepted
+- Status: superseded by [20261219-pr476-payment-answers-closeability](20261219-pr476-payment-answers-closeability.md)
 - Date: 2026-10-22
 
 ## Context
