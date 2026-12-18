@@ -4,7 +4,17 @@ import com.commerce.common.exception.ErrorCategory;
 import com.commerce.common.exception.ErrorCode;
 
 public enum OrderErrorCode implements ErrorCode {
-	ORDER_ITEMS_EMPTY(ErrorCategory.INVALID, "ORDER-400-1", "주문 상품이 없습니다"),
+	// 주문에 묶인 주문 멱등 키에 다른 상품·수량·본 금액·주문 경로가 실려 왔다. 앞 주문을 돌려주면 요청한
+	// 주문이 만들어지지 않았는데 성공 응답이 나간다.
+	ORDER_IDEMPOTENCY_KEY_CONFLICT(ErrorCategory.CONFLICT, "ORDER_IDEMPOTENCY_KEY_CONFLICT",
+		"주문 멱등 키가 다른 주문에 쓰였습니다"),
+	// 없거나 삭제됐거나 판매 중지인 상품. 셋을 가르지 않는다.
+	ORDER_PRODUCT_NOT_ORDERABLE(ErrorCategory.CONFLICT, "ORDER_PRODUCT_NOT_ORDERABLE", "살 수 없는 상품이 있습니다"),
+	// 품절 상태이거나 재고가 주문 수량보다 적거나 재고 정보가 없는 상품.
+	ORDER_OUT_OF_STOCK(ErrorCategory.CONFLICT, "ORDER_OUT_OF_STOCK", "주문 수량만큼 살 수 없는 상품이 있습니다"),
+	ORDER_AMOUNT_CHANGED(ErrorCategory.CONFLICT, "ORDER_AMOUNT_CHANGED", "주문 금액이 바뀌었습니다"),
+	// 주문 금액이 int라 담을 수 없는 합계다. 계약은 이 주문도 만든다고 정하지만 금액 타입을 넓히기 전까지 서버 오류로 끝낸다.
+	ORDER_AMOUNT_OVERFLOW(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 금액이 처리할 수 있는 범위를 넘었습니다"),
 	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
 	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
 	ORDER_IDEMPOTENCY_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-1", "주문 생성이 이미 처리 중입니다. 잠시 후 다시 시도해주세요."),

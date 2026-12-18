@@ -28,6 +28,7 @@ import com.commerce.order.application.dto.OrderDetailResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.OrderCancelLine;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.presentation.http.request.OrderCancelRequest;
 import com.commerce.order.presentation.http.request.OrderCreateRequest;
 
@@ -77,20 +78,26 @@ public class OrderController {
 		@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
 		@Valid @RequestBody OrderCreateRequest request
 	) {
-		// ApiResponse형태로 보내기 위해 required=false로함 -> GlobalExceptionHandler에서 처리해도 됨
-		if (!StringUtils.hasText(idempotencyKey)) {
+		// 헤더가 없을 때도 ApiResponse 형태로 답하려고 required=false 로 받아 여기서 검증한다.
+		if (!StringUtils.hasText(idempotencyKey) || idempotencyKey.length() > IDEMPOTENCY_KEY_MAX_LENGTH) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
+		List<OrderCreateItem> items = request.getItems().stream()
+			.map(item -> OrderCreateItem.builder()
+				.productId(item.getProductId())
+				.quantity(item.getQuantity())
+				.build())
+			.toList();
+		if (items.stream().map(OrderCreateItem::getProductId).distinct().count() != items.size()) {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 
 		OrderCreateCommand command = OrderCreateCommand.builder()
 			.memberId(memberId)
 			.idempotencyKey(idempotencyKey)
-			.items(request.getItems().stream()
-				.map(item -> OrderCreateItem.builder()
-					.productId(item.getProductId())
-					.quantity(item.getQuantity())
-					.build())
-				.toList())
+			.items(items)
+			.expectedAmount(request.getExpectedAmount())
+			.orderSource(OrderSource.valueOf(request.getOrderSource()))
 			.build();
 		OrderCreateResult result = createOrderUseCase.createOrder(command);
 

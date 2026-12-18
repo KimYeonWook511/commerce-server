@@ -1,8 +1,10 @@
 package com.commerce.order.application.service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -17,6 +19,8 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateResult;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderLine;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.exception.ProductErrorCode;
@@ -101,15 +105,16 @@ public class OrderCreateConcurrencyService {
 
 		decreaseStockBatchService.decreaseBatch(StockDecreaseBatchCommand.from(quantitiesByProductId));
 
-		Order order = Order.create(command.getMemberId());
+		List<OrderLine> lines = new ArrayList<>();
 		for (OrderCreateItem item : command.getItems()) {
 			Product product = productsById.get(item.getProductId());
 			if (product == null) {
 				throw new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND);
 			}
-			order.addOrderItem(product.getId(), item.getQuantity(), product.getPrice());
+			lines.add(new OrderLine(product.getId(), product.getPrice(), item.getQuantity()));
 		}
 
+		Order order = directOrder(command.getMemberId(), lines);
 		orderRepository.save(order);
 
 		log.info("주문 생성 orderId={} memberId={} itemCount={} strategy={}",
@@ -126,22 +131,28 @@ public class OrderCreateConcurrencyService {
 		memberRepository.findById(command.getMemberId())
 			.orElseThrow(() -> new MemberException(MemberErrorCode.MEMBER_NOT_FOUND));
 
-		Order order = Order.create(command.getMemberId());
-
+		List<OrderLine> lines = new ArrayList<>();
 		for (OrderCreateItem item : command.getItems()) {
 			Product product = productRepository.findById(item.getProductId())
 				.orElseThrow(() -> new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND));
 
 			stockDecrease.accept(product.getId(), item.getQuantity());
-			order.addOrderItem(product.getId(), item.getQuantity(), product.getPrice());
+			lines.add(new OrderLine(product.getId(), product.getPrice(), item.getQuantity()));
 		}
 
+		Order order = directOrder(command.getMemberId(), lines);
 		orderRepository.save(order);
 
 		log.info("주문 생성 orderId={} memberId={} itemCount={} strategy={}",
 			order.getId(), command.getMemberId(), command.getItems().size(), strategy);
 
 		return OrderCreateResult.from(order);
+	}
+
+	/** 재고 차감 방식만 비교하는 실험이라 바로 주문으로, 새 멱등 키와 계산한 합계를 본 금액으로 만든다 */
+	private static Order directOrder(Long memberId, List<OrderLine> lines) {
+		long total = lines.stream().mapToLong(line -> (long)line.unitPrice() * line.quantity()).sum();
+		return Order.create(memberId, UUID.randomUUID().toString(), OrderSource.DIRECT, lines, total);
 	}
 
 	private Map<Long, Integer> mergeQuantities(OrderCreateCommand command) {
