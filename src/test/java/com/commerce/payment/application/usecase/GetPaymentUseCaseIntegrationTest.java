@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -101,9 +103,9 @@ class GetPaymentUseCaseIntegrationTest {
 	@Test
 	void get_whenOwnAttempt_returnsCurrentState() {
 		Member member = saveMember();
-		Payment ready = saveReady(member, saveOrder(member));
-		Payment pending = saveInProgress(member, saveOrder(member));
 		Payment succeeded = saveSucceeded(member, saveOrder(member));
+		Payment pending = saveInProgress(member, saveCanceledOrder(member));
+		Payment ready = saveReady(member, saveOrder(member));
 
 		assertThat(getPaymentUseCase.get(member.getId(), ready.getPaymentNumber()))
 			.isEqualTo(new PaymentView(ready.getPaymentNumber(), VisibleState.Status.READY, null, null, null));
@@ -117,7 +119,7 @@ class GetPaymentUseCaseIntegrationTest {
 	@Test
 	void get_whenFailedOrRejected_distinguishesThem() {
 		Member member = saveMember();
-		Order failedOrder = saveOrder(member);
+		Order failedOrder = saveCanceledOrder(member);
 		Payment failed = saveInProgress(member, failedOrder);
 		failed.decline("카드 한도 초과");
 		paymentPersistence.save(failed);
@@ -156,9 +158,9 @@ class GetPaymentUseCaseIntegrationTest {
 		Member owner = saveMember();
 		Member stranger = saveMember();
 		Payment succeeded = saveSucceeded(owner, saveOrder(owner));
-		Payment pending = saveInProgress(owner, saveOrder(owner));
+		Payment pending = saveInProgress(owner, saveCanceledOrder(owner));
 		Payment ready = saveReady(owner, saveOrder(owner));
-		Payment expired = saveReady(owner, saveOrder(owner));
+		Payment expired = saveReady(owner, saveCanceledOrder(owner));
 		expired.expire(PaymentCloseCode.SUPERSEDED);
 		paymentPersistence.save(expired);
 
@@ -186,7 +188,7 @@ class GetPaymentUseCaseIntegrationTest {
 	void get_whenFailedOrRejectedAttemptOfAnotherMember_rejectsAsNotFoundAndKeepsAttempts() {
 		Member owner = saveMember();
 		Member stranger = saveMember();
-		Payment failed = saveInProgress(owner, saveOrder(owner));
+		Payment failed = saveInProgress(owner, saveCanceledOrder(owner));
 		failed.decline("카드 한도 초과");
 		paymentPersistence.save(failed);
 		Order rejectedOrder = saveOrder(owner);
@@ -254,10 +256,22 @@ class GetPaymentUseCaseIntegrationTest {
 	}
 
 	private Order saveOrder(Member member) {
+		return orderPersistence.saveAndFlush(newOrder(member));
+	}
+
+	/**
+	 * 한 회원에게 결제 전 주문은 하나라 같은 회원의 주문 여럿이 필요하면 이것으로 만든다. 결제 대기 말고는 결제 시도가
+	 * 보이는 상태가 주문 상태와 상관없다.
+	 */
+	private Order saveCanceledOrder(Member member) {
+		Order order = newOrder(member);
+		order.cancelBeforePayment();
+		return orderPersistence.saveAndFlush(order);
+	}
+
+	private Order newOrder(Member member) {
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
-		return orderPersistence.saveAndFlush(order);
+		return directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 	}
 }

@@ -1,5 +1,6 @@
 package com.commerce.cart.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,12 +33,12 @@ public class CartItemRepositoryAdapter implements CartItemRepository {
 	}
 
 	@Override
-	public void delete(CartItem cartItem) {
-		jpaCartItemRepository.delete(cartItem);
+	public List<CartItem> findAllByMemberIdAndProductIdInForUpdate(Long memberId, Collection<Long> productIds) {
+		return jpaCartItemRepository.findAllByMemberIdAndProductIdInForUpdate(memberId, productIds);
 	}
 
 	@Override
-	public void deleteByMemberIdAndProductIdIn(Long memberId, List<Long> productIds) {
-		jpaCartItemRepository.deleteByMemberIdAndProductIdIn(memberId, productIds);
+	public void delete(CartItem cartItem) {
+		jpaCartItemRepository.delete(cartItem);
 	}
 }

@@ -33,7 +33,9 @@ public enum PaymentCloseCode {
 	/** 새 결제 요청이 자리를 뺏었다 */
 	SUPERSEDED(PaymentStatus.EXPIRED),
 	/** 승인을 부르기 전에 주문이 만료되어 함께 닫혔다 */
-	ORDER_EXPIRED(PaymentStatus.EXPIRED);
+	ORDER_EXPIRED(PaymentStatus.EXPIRED),
+	/** 승인을 부르기 전에 회원이 주문을 포기해 함께 닫혔다 */
+	ORDER_ABANDONED(PaymentStatus.EXPIRED);
 
 	private final PaymentStatus closedStatus;
 

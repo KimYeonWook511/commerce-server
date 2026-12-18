@@ -1,5 +1,6 @@
 package com.commerce.order.presentation.http;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,6 +50,7 @@ import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderFixture;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
@@ -603,9 +605,9 @@ class OrderCancelRecoveryApiIntegrationTest {
 		stockPersistence.save(Stock.create(apple.getId(), 0));
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
-		Order order = Order.create(memberId);
-		order.addOrderItem(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE);
-		order.addOrderItem(pear.getId(), 1, PEAR_UNIT_PRICE);
+		Order order = directOrder(memberId,
+			OrderFixture.line(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE),
+			OrderFixture.line(pear.getId(), 1, PEAR_UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 
@@ -629,7 +631,8 @@ class OrderCancelRecoveryApiIntegrationTest {
 		int suffix = ++uniqueSuffix;
 		String pgPaymentKey = "pg-payment-rejected-" + suffix;
 		Long memberId = memberPersistence.save(member()).getId();
-		Long orderId = orderPersistence.saveAndFlush(Order.create(memberId)).getId();
+		Long orderId = orderPersistence.saveAndFlush(
+			directOrder(memberId, OrderFixture.line(1L, 1, APPROVED_AMOUNT))).getId();
 		Payment payment = paymentPersistence.save(Payment.start(orderId, memberId,
 			PaymentPg.TOSSPAYMENTS, "PK-rejected-" + suffix, "idem-rejected-" + suffix, APPROVED_AMOUNT));
 		payment.markInProgress(pgPaymentKey, LocalDateTime.now());

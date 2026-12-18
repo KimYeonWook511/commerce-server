@@ -1,5 +1,7 @@
 package com.commerce.product.infrastructure.persistence.support;
 
+import java.util.Optional;
+
 import org.springframework.boot.test.context.TestComponent;
 
 import com.commerce.product.domain.Product;
@@ -27,5 +29,9 @@ public class ProductPersistenceTestSupport implements PersistenceTestSupport {
 
 	public Product save(Product product) {
 		return productRepository.save(product);
+	}
+
+	public Optional<Product> findById(Long productId) {
+		return productRepository.findById(productId);
 	}
 }

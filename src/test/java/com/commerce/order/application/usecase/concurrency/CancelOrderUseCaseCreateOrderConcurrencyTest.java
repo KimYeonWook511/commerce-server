@@ -1,5 +1,7 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -30,6 +32,7 @@ import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.dto.OrderCreateCommand;
+import com.commerce.order.domain.OrderSource;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
@@ -151,9 +154,9 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 		stockPersistence.save(Stock.create(product2.getId(), INITIAL_STOCK));
 
 		// 결제완료 주문은 두 상품을 오름차순으로 담는다.
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product1.getId(), CANCELED_ORDER_QUANTITY_1, UNIT_PRICE_1);
-		order.addOrderItem(product2.getId(), CANCELED_ORDER_QUANTITY_2, UNIT_PRICE_2);
+		Order order = directOrder(member.getId(),
+			line(product1.getId(), CANCELED_ORDER_QUANTITY_1, UNIT_PRICE_1),
+			line(product2.getId(), CANCELED_ORDER_QUANTITY_2, UNIT_PRICE_2));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 
@@ -172,6 +175,8 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 				OrderCreateItem.builder().productId(product2.getId()).quantity(NEW_ORDER_QUANTITY_2).build(),
 				OrderCreateItem.builder().productId(product1.getId()).quantity(NEW_ORDER_QUANTITY_1).build()
 			))
+			.expectedAmount((long)NEW_ORDER_QUANTITY_2 * UNIT_PRICE_2 + (long)NEW_ORDER_QUANTITY_1 * UNIT_PRICE_1)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when

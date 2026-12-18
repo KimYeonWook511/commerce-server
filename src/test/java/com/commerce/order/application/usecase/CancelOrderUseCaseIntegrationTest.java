@@ -1,5 +1,7 @@
 package com.commerce.order.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
@@ -275,8 +277,7 @@ class CancelOrderUseCaseIntegrationTest {
 	void cancel_whenInitOrderBelongsToAnotherMember_rejectsWithoutLeakingOrder() {
 		Member owner = memberPersistence.save(member("init-owner"));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(owner.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(owner.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 		Member stranger = memberPersistence.save(member("init-stranger"));
@@ -298,8 +299,7 @@ class CancelOrderUseCaseIntegrationTest {
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(member("unknown" + suffix));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
@@ -343,8 +343,7 @@ class CancelOrderUseCaseIntegrationTest {
 	void cancel_whenOrderNotPaidAndNoPaymentAttached_rejectsWithoutChangingAnything() {
 		Member member = memberPersistence.save(member("init"));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
@@ -365,8 +364,7 @@ class CancelOrderUseCaseIntegrationTest {
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(member("inprogress" + suffix));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
@@ -393,8 +391,7 @@ class CancelOrderUseCaseIntegrationTest {
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(member("closed" + suffix));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
@@ -420,8 +417,7 @@ class CancelOrderUseCaseIntegrationTest {
 		int suffix = ++uniqueSuffix;
 		Member member = memberPersistence.save(member("unknowninit" + suffix));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
@@ -448,8 +444,7 @@ class CancelOrderUseCaseIntegrationTest {
 	void cancel_whenSameKeySentTwiceToInitOrder_rejectsBothTimes() {
 		Member member = memberPersistence.save(member("twice"));
 		Product product = productPersistence.save(product());
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
 		String idempotencyKey = "cancel-key-twice";
@@ -670,8 +665,7 @@ class CancelOrderUseCaseIntegrationTest {
 	private Fixture paidOrderFor(Long memberId) {
 		int suffix = ++uniqueSuffix;
 		Product product = productPersistence.save(product());
-		Order order = Order.create(memberId);
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(memberId, line(product.getId(), 1, UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(product.getId(), 0));
@@ -715,9 +709,9 @@ class CancelOrderUseCaseIntegrationTest {
 		Product apple = productPersistence.save(product(APPLE_UNIT_PRICE));
 		Product pear = productPersistence.save(product(PEAR_UNIT_PRICE));
 
-		Order order = Order.create(member.getId());
-		order.addOrderItem(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE);
-		order.addOrderItem(pear.getId(), pearQuantity, PEAR_UNIT_PRICE);
+		Order order = directOrder(member.getId(),
+			line(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE),
+			line(pear.getId(), pearQuantity, PEAR_UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(apple.getId(), 0));

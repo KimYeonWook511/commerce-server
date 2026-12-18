@@ -1,6 +1,6 @@
 # 주문 취소의 동시 도착은 유일 제약으로 받고 경합에 지면 처음부터 다시 판정한다
 
-- Status: accepted
+- Status: superseded by [20261219-pr476-order-create-abandon-contention-redecide](20261219-pr476-order-create-abandon-contention-redecide.md)
 - Date: 2026-12-17
 
 ## Context

@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import javax.sql.DataSource;
 
@@ -88,14 +89,13 @@ class OrderConcurrencyServiceDebugTest {
 	void createOrderWithSynchronizedAndTransaction_whenConcurrentRequests_debugLatencyGapBetween2sAnd30s() throws Exception {
 		// given
 		int threadCount = 50;
-		Member member = memberPersistence.save(createMember());
 		Product product = productPersistence.save(createProduct("order-product-sync", 1000));
 		stockPersistence.save(createStock(product, threadCount));
-		OrderCreateCommand command = createRequest(member.getId(), product.getId(), 1);
+		Supplier<OrderCreateCommand> commands = commandPerMember(threadCount, product.getId());
 
 		// when
 		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithSynchronizedAndTransaction(command), errors);
+		runConcurrent(threadCount, () -> orderCreateConcurrencyService.createOrderWithSynchronizedAndTransaction(commands.get()), errors);
 
 		// then
 		Stock updated = stockPersistence.findByProductId(product.getId()).orElseThrow();
@@ -194,10 +194,15 @@ class OrderConcurrencyServiceDebugTest {
 		return Stock.create(product.getId(), quantity);
 	}
 
-	private OrderCreateCommand createRequest(Long memberId, Long productId, int quantity) {
-		return OrderCreateCommand.builder()
-			.memberId(memberId)
-			.items(List.of(OrderCreateItem.builder().productId(productId).quantity(quantity).build()))
-			.build();
+	/** 한 회원에게 결제 전 주문은 하나라 요청마다 다른 회원으로 1개를 주문한다 */
+	private Supplier<OrderCreateCommand> commandPerMember(int count, Long productId) {
+		ConcurrentLinkedQueue<OrderCreateCommand> commands = new ConcurrentLinkedQueue<>();
+		for (int i = 0; i < count; i++) {
+			commands.add(OrderCreateCommand.builder()
+				.memberId(memberPersistence.save(createMember()).getId())
+				.items(List.of(OrderCreateItem.builder().productId(productId).quantity(1).build()))
+				.build());
+		}
+		return commands::remove;
 	}
 }

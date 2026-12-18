@@ -60,7 +60,7 @@ public class OrderItem extends BaseTimeEntity {
 		this.unitPrice = unitPrice;
 	}
 
-	public static OrderItem of(Order order, Long productId, int quantity, int unitPrice) {
+	static OrderItem of(Order order, Long productId, int quantity, int unitPrice) {
 		return new OrderItem(order, productId, quantity, unitPrice);
 	}
 

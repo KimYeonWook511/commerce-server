@@ -38,8 +38,13 @@ import lombok.extern.slf4j.Slf4j;
  * 걸렸으면 만료하지 않는다. 종결할 수 있는지는 결제가 답하고 여기서는 그 답으로 멈출지만 정한다 — 결제
  * 상태로 분기하면 그 규칙의 사본이 생긴다.
  *
- * <p>이 트랜잭션은 배치 청크 트랜잭션에 참여하므로 커밋 경계가 주문 하나가 아니라 청크다. 낙관 락 충돌은
- * 잡지 않고 그대로 내보내 배치가 밖에서 재시도·건너뛰기로 받게 한다.
+ * <p>주문 행을 먼저 잠그고 결제를 닫는다. 결제 전 주문을 바꾸거나 승인을 부르기 직전인 흐름이 모두 주문 → 결제
+ * 순으로 잡아야 같은 주문에서 하나씩 처리되고 서로 기다리다 데드락에 빠지지 않는다. 뒤에 온 쪽은 잠금 뒤 앞선
+ * 커밋을 보고 판정한다.
+ *
+ * <p>이 트랜잭션은 부르는 쪽(배치 청크, 주문 생성)의 트랜잭션에 참여한다. 잠그기 전에 그 주문이나 결제를 읽어
+ * 둔 쪽은 낡은 값으로 판정하므로 행 버전 충돌로 진다. 낙관 락 충돌은 잡지 않고 그대로 내보내 부르는 쪽이
+ * 재시도·건너뛰기·다시 판정으로 받게 한다.
  */
 @Slf4j
 @Service
@@ -51,15 +56,19 @@ public class ExpireOrderService {
 	private final StockRestoreOutboxCreateService stockRestoreOutboxCreateService;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 
-	/** {@code now}는 결제할 수 없는지 가르는 시각이자 재고 복구 요청 시각이다 */
+	/**
+	 * {@code now}는 결제할 수 없는지 가르는 시각이자 재고 복구 요청 시각이다.
+	 *
+	 * @return 만료했으면 true, 바꾸지 않았으면 false
+	 */
 	@Transactional
-	public void expireOrder(Long orderId, LocalDateTime now) {
-		Order order = orderRepository.findByIdWithItems(orderId)
+	public boolean expireOrder(Long orderId, LocalDateTime now) {
+		Order order = orderRepository.findByIdForUpdate(orderId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
-		// 겹쳐 돌거나 다시 돈 배치가 이미 만료한 주문이다. 다시 취소하면 예외가 나 건너뛰기 한도를 쓴다.
+		// 겹쳐 돈 만료가 이미 취소한 주문이다. 다시 취소하면 예외가 나 건너뛰기 한도를 쓴다.
 		if (order.getStatus() == OrderStatus.CANCELED) {
 			log.info("이미 취소된 주문이라 만료하지 않는다 orderId={}", orderId);
-			return;
+			return false;
 		}
 
 		// 대상 조회가 이미 걸렀어도 다시 본다. 충돌 뒤 다시 판정할 때 새로 읽은 결제는 승인을 부른 뒤일 수 있다.
@@ -67,12 +76,12 @@ public class ExpireOrderService {
 		boolean hasPendingPayment = activePayment.filter(payment -> payment.getStatus().isPending()).isPresent();
 		if (!order.isUnpayable(now, orderPaymentDeadline, hasPendingPayment)) {
 			log.info("결제할 수 없는 주문이 아니라 만료하지 않는다 orderId={} status={}", orderId, order.getStatus());
-			return;
+			return false;
 		}
 		if (activePayment.isPresent() && !closeWithOrder(activePayment.get())) {
 			log.info("승인을 부른 뒤의 결제가 걸려 주문을 만료하지 않는다 orderId={} paymentId={}",
 				orderId, activePayment.get().getId());
-			return;
+			return false;
 		}
 
 		order.cancelBeforePayment();
@@ -80,13 +89,14 @@ public class ExpireOrderService {
 		stockRestoreOutboxCreateService.createOutboxEvent(toStockRestoreOutboxCreateCommand(order, now));
 
 		log.info("주문 만료 orderId={} itemCount={}", order.getId(), order.getOrderItems().size());
+		return true;
 	}
 
 	private boolean closeWithOrder(Payment payment) {
 		if (!payment.tryExpire(PaymentCloseCode.ORDER_EXPIRED)) {
 			return false;
 		}
-		// 충돌을 도메인 예외로 바꾸지 않는 저장이어야 배치가 선언한 재시도가 그 예외를 알아본다.
+		// 충돌을 도메인 예외로 바꾸지 않는 저장이어야 배치가 선언한 재시도와 주문 생성의 다시 판정이 그 예외를 알아본다.
 		paymentRepository.save(payment);
 		log.info("주문 만료로 결제 종결 paymentId={} orderId={}", payment.getId(), payment.getOrderId());
 		return true;

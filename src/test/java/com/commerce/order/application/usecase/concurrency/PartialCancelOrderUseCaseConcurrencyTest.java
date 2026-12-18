@@ -1,5 +1,7 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -298,9 +300,9 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		Product apple = productPersistence.save(product(APPLE_UNIT_PRICE));
 		Product pear = productPersistence.save(product(PEAR_UNIT_PRICE));
 
-		Order order = Order.create(member.getId());
-		order.addOrderItem(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE);
-		order.addOrderItem(pear.getId(), PEAR_QUANTITY, PEAR_UNIT_PRICE);
+		Order order = directOrder(member.getId(),
+			line(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE),
+			line(pear.getId(), PEAR_QUANTITY, PEAR_UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 		stockPersistence.save(Stock.create(apple.getId(), 0));

@@ -1,13 +1,24 @@
 package com.commerce.order.domain;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.order.domain.exception.OrderErrorCode;
@@ -21,72 +32,227 @@ class OrderTest {
 
 	private static final LocalDateTime EXPIRES_AT = CREATED_AT.plusMinutes(60);
 
-	@DisplayName("주문을 생성하면 상태가 INIT이고 총액이 0이다")
+	@DisplayName("관문으로 만든 주문은 결제 전이고, 실린 순서대로 품목을 두며 주문 금액이 단가 곱하기 수량의 합이다")
 	@Test
-	void create_whenMemberProvided_initializeWithInitStatusAndZeroTotalPrice() {
+	void create_whenValidLines_createsInitOrderWithItemsInGivenOrder() {
 		// when
-		Order order = Order.create(1L);
+		Order order = Order.create(1L, "key-1", OrderSource.CART,
+			List.of(line(20L, 2, 1500), line(10L, 1, 2000)), 5000);
 
 		// then
 		assertThat(order.getMemberId()).isEqualTo(1L);
+		assertThat(order.getIdempotencyKey()).isEqualTo("key-1");
+		assertThat(order.getOrderSource()).isEqualTo(OrderSource.CART);
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
-		assertThat(order.getTotalPrice()).isZero();
-		assertThat(order.getOrderItems()).isEmpty();
+		assertThat(order.getTotalPrice()).isEqualTo(5000);
+		assertThat(order.getOrderItems())
+			.extracting(OrderItem::getProductId, OrderItem::getQuantity, OrderItem::getUnitPrice)
+			.containsExactly(tuple(20L, 2, 1500), tuple(10L, 1, 2000));
+		assertThat(order.getOrderItems()).allSatisfy(item -> assertThat(item.getOrder()).isSameAs(order));
 	}
 
-	@DisplayName("주문 상품을 추가하면 주문 상품이 등록되고 총액이 증가한다")
+	@DisplayName("관문으로 만든 주문은 진행 중 자리에 회원 번호를 쥔다")
 	@Test
-	void addOrderItem_whenCalled_appendOrderItemAndIncreaseTotalPrice() {
-		// given
-		Order order = Order.create(1L);
+	void create_whenCreated_holdsInProgressSlotForMember() {
+		Order order = directOrder(7L, line(10L, 1, 1000));
 
-		// when
-		order.addOrderItem(10L, 2, 1500);
-
-		// then
-		assertThat(order.getOrderItems()).hasSize(1);
-		assertThat(order.getTotalPrice()).isEqualTo(3000);
-		assertThat(order.getOrderItems().get(0).getOrder()).isEqualTo(order);
-		assertThat(order.getOrderItems().get(0).getProductId()).isEqualTo(10L);
-		assertThat(order.getOrderItems().get(0).getQuantity()).isEqualTo(2);
-		assertThat(order.getOrderItems().get(0).getUnitPrice()).isEqualTo(1500);
+		assertThat(order.getInProgressMemberId()).isEqualTo(7L);
 	}
 
-	@DisplayName("서로 다른 unitPrice 로 두 번 addOrderItem 하면 각각의 unitPrice 가 보존된다")
+	@DisplayName("수량 1과 99는 받는다")
 	@Test
-	void addOrderItem_whenMultipleItemsWithDifferentUnitPrice_preserveEachUnitPrice() {
-		// given
-		Order order = Order.create(1L);
+	void create_whenQuantityAtBounds_accepts() {
+		Order order = directOrder(1L, line(10L, 1, 1000), line(11L, 99, 1000));
 
-		// when
-		order.addOrderItem(10L, 1, 1000);
-		order.addOrderItem(10L, 1, 2000);
-
-		// then
-		assertThat(order.getOrderItems().get(0).getUnitPrice()).isEqualTo(1000);
-		assertThat(order.getOrderItems().get(1).getUnitPrice()).isEqualTo(2000);
+		assertThat(order.getTotalPrice()).isEqualTo(100_000);
 	}
 
-	@DisplayName("여러 상품을 추가하면 총액이 누적된다")
+	@DisplayName("품목이 없거나 같은 상품이 두 줄이거나 단가·수량이 범위 밖이면 요청 검사가 걸렀어야 하는 결함으로 거부한다")
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("brokenLines")
+	void create_whenLinesBreakInvariant_throwsIllegalArgument(String description, List<OrderLine> lines) {
+		assertThatThrownBy(() -> Order.create(1L, "key-1", OrderSource.DIRECT, lines, OrderFixture.totalOf(lines)))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	static Stream<Arguments> brokenLines() {
+		return Stream.of(
+			Arguments.of("품목 없음", List.of()),
+			Arguments.of("같은 상품 두 줄", List.of(line(10L, 1, 1000), line(10L, 2, 1000))),
+			Arguments.of("단가 0", List.of(line(10L, 1, 0))),
+			Arguments.of("수량 0", List.of(line(10L, 0, 1000))),
+			Arguments.of("수량 100", List.of(line(10L, 100, 1000)))
+		);
+	}
+
+	@DisplayName("합계가 int 상한과 같으면 주문을 만든다")
 	@Test
-	void addOrderItem_whenMultipleItems_accumulateTotalPrice() {
-		// given
-		Order order = Order.create(1L);
+	void create_whenTotalEqualsIntMax_creates() {
+		Order order = directOrder(1L, line(10L, 1, Integer.MAX_VALUE - 1), line(11L, 1, 1));
 
-		// when
-		order.addOrderItem(1L, 2, 1000);
-		order.addOrderItem(2L, 1, 2000);
+		assertThat(order.getTotalPrice()).isEqualTo(Integer.MAX_VALUE);
+	}
 
-		// then
-		assertThat(order.getOrderItems()).hasSize(2);
-		assertThat(order.getTotalPrice()).isEqualTo(4000);
+	@DisplayName("합계가 int 상한을 넘으면 본 금액과 같아도 금액 넘침으로 거부한다")
+	@Test
+	void create_whenTotalOverflowsInt_throwsAmountOverflow() {
+		List<OrderLine> lines = List.of(line(10L, 1, Integer.MAX_VALUE), line(11L, 1, 1));
+
+		assertThatThrownBy(() -> Order.create(1L, "key-1", OrderSource.DIRECT, lines, OrderFixture.totalOf(lines)))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.ORDER_AMOUNT_OVERFLOW));
+	}
+
+	@DisplayName("합계가 본 금액보다 크거나 작으면 금액이 바뀌었다는 거부를 한다")
+	@ParameterizedTest(name = "본 금액 {0}")
+	@ValueSource(longs = {2999, 3001, 3_000_000_000L})
+	void create_whenTotalDiffersFromExpectedAmount_throwsAmountChanged(long expectedAmount) {
+		assertThatThrownBy(() -> Order.create(1L, "key-1", OrderSource.DIRECT,
+			List.of(line(10L, 2, 1500)), expectedAmount))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
+				.isEqualTo(OrderErrorCode.ORDER_AMOUNT_CHANGED));
+	}
+
+	@DisplayName("상품별 수량·본 금액·주문 경로가 모두 같으면 품목 순서가 달라도 같은 주문 생성으로 본다")
+	@Test
+	void matchesCreateRequest_whenSameContentInDifferentOrder_isTrue() {
+		Order order = Order.create(1L, "key-1", OrderSource.CART,
+			List.of(line(10L, 2, 1000), line(11L, 1, 3000)), 5000);
+
+		assertThat(order.matchesCreateRequest(Map.of(11L, 1, 10L, 2), 5000, OrderSource.CART)).isTrue();
+	}
+
+	@DisplayName("상품·수량·본 금액·주문 경로 가운데 하나라도 다르면 같은 주문 생성이 아니다")
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("differentCreateRequests")
+	void matchesCreateRequest_whenAnyDiffers_isFalse(
+		String description, Map<Long, Integer> quantities, long expectedAmount, OrderSource orderSource) {
+		Order order = Order.create(1L, "key-1", OrderSource.CART,
+			List.of(line(10L, 2, 1000), line(11L, 1, 3000)), 5000);
+
+		assertThat(order.matchesCreateRequest(quantities, expectedAmount, orderSource)).isFalse();
+	}
+
+	static Stream<Arguments> differentCreateRequests() {
+		return Stream.of(
+			Arguments.of("다른 상품", Map.of(10L, 2, 12L, 1), 5000L, OrderSource.CART),
+			Arguments.of("상품 하나 빠짐", Map.of(10L, 2), 5000L, OrderSource.CART),
+			Arguments.of("다른 수량", Map.of(10L, 3, 11L, 1), 5000L, OrderSource.CART),
+			Arguments.of("다른 본 금액", Map.of(10L, 2, 11L, 1), 5001L, OrderSource.CART),
+			Arguments.of("다른 주문 경로", Map.of(10L, 2, 11L, 1), 5000L, OrderSource.DIRECT)
+		);
+	}
+
+	@DisplayName("장바구니에서 시작한 주문만 결제가 완료되면 장바구니에서 뺄 주문이다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(OrderSource.class)
+	void removesFromCartOnPayment_answersByOrderSource(OrderSource orderSource) {
+		Order order = Order.create(1L, "key-1", orderSource, List.of(line(10L, 2, 1500)), 3000);
+
+		assertThat(order.removesFromCartOnPayment()).isEqualTo(orderSource == OrderSource.CART);
+	}
+
+	@DisplayName("결제 완료가 되면 진행 중 자리를 비운다")
+	@Test
+	void completePayment_whenInit_releasesInProgressSlot() {
+		Order order = order();
+
+		order.completePayment();
+
+		assertThat(order.getInProgressMemberId()).isNull();
+	}
+
+	@DisplayName("결제 전에 취소되면 진행 중 자리를 비운다")
+	@Test
+	void cancelBeforePayment_whenInit_releasesInProgressSlot() {
+		Order order = order();
+
+		order.cancelBeforePayment();
+
+		assertThat(order.getInProgressMemberId()).isNull();
+	}
+
+	@DisplayName("결제 전 주문은 만료 시점 1초 전까지 진행 중이고 만료 시점부터는 진행 중이 아니다")
+	@Test
+	void isInProgress_aroundExpiry_isTrueBeforeAndFalseAt() {
+		Order order = createdOrder();
+
+		assertThat(order.isInProgress(EXPIRES_AT.minusSeconds(1), DEADLINE, false)).isTrue();
+		assertThat(order.isInProgress(EXPIRES_AT, DEADLINE, false)).isFalse();
+	}
+
+	@DisplayName("만료 시점이 지나도 확인 중인 결제 시도가 있으면 진행 중이다")
+	@Test
+	void isInProgress_whenAfterExpiryWithPendingPayment_isTrue() {
+		Order order = createdOrder();
+
+		assertThat(order.isInProgress(EXPIRES_AT.plusSeconds(1), DEADLINE, true)).isTrue();
+	}
+
+	@DisplayName("결제 완료이거나 취소인 주문은 진행 중이 아니다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = OrderStatus.class, names = {"PAID", "CANCELED"})
+	void isInProgress_whenLeftInit_isFalse(OrderStatus status) {
+		Order order = createdOrder();
+		setStatus(order, status);
+
+		assertThat(order.isInProgress(CREATED_AT, DEADLINE, true)).isFalse();
+	}
+
+	@DisplayName("확인 중인 결제 시도가 없는 결제 전 주문은 포기할 수 있다고 답하고, 판정만으로는 바뀌지 않는다")
+	@Test
+	void decideAbandon_whenInitWithoutPendingPayment_isAbandon() {
+		Order order = createdOrder();
+
+		assertThat(order.decideAbandon(false)).isEqualTo(Order.AbandonDecision.ABANDON);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+		assertThat(order.getInProgressMemberId()).isNotNull();
+	}
+
+	@DisplayName("이미 취소인 주문은 확인 중인 결제 시도가 있다고 해도 이미 취소라고 답한다")
+	@ParameterizedTest(name = "확인 중인 결제 시도 {0}")
+	@ValueSource(booleans = {false, true})
+	void decideAbandon_whenCanceled_isAlreadyCanceled(boolean hasPendingPayment) {
+		Order order = createdOrder();
+		order.cancelBeforePayment();
+
+		assertThat(order.decideAbandon(hasPendingPayment)).isEqualTo(Order.AbandonDecision.ALREADY_CANCELED);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+	}
+
+	@DisplayName("결제 완료나 그 뒤 상태의 주문은 이미 결제됐다는 거부다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = OrderStatus.class, names = {"PAID", "RECEIVED", "COMPLETED"})
+	void decideAbandon_whenPaid_throwsAlreadyPaid(OrderStatus status) {
+		Order order = createdOrder();
+		setStatus(order, status);
+
+		assertThatThrownBy(() -> order.decideAbandon(true))
+			.isInstanceOf(OrderException.class)
+			.extracting(ex -> ((OrderException)ex).getErrorCode())
+			.isEqualTo(OrderErrorCode.ABANDON_ORDER_ALREADY_PAID);
+		assertThat(order.getStatus()).isEqualTo(status);
+	}
+
+	@DisplayName("확인 중인 결제 시도가 있는 결제 전 주문은 결제 결과 확인 중이라는 거부다")
+	@Test
+	void decideAbandon_whenPendingPayment_throwsResultPending() {
+		Order order = createdOrder();
+
+		assertThatThrownBy(() -> order.decideAbandon(true))
+			.isInstanceOf(OrderException.class)
+			.extracting(ex -> ((OrderException)ex).getErrorCode())
+			.isEqualTo(OrderErrorCode.ABANDON_PAYMENT_RESULT_PENDING);
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
 	}
 
 	@DisplayName("주문이 초기 상태면 취소된다")
 	@Test
 	void cancelBeforePayment_whenInitStatus_changeToCanceled() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 
 		// when
 		order.cancelBeforePayment();
@@ -99,7 +265,7 @@ class OrderTest {
 	@Test
 	void cancelBeforePayment_whenPaidStatus_throwException() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.PAID);
 
 		// when & then
@@ -116,7 +282,7 @@ class OrderTest {
 	@Test
 	void cancelBeforePayment_whenAlreadyCanceled_throwException() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.CANCELED);
 
 		// when & then
@@ -132,8 +298,7 @@ class OrderTest {
 	@Test
 	void cancelBeforePayment_whenStatusNotInit_throwException() {
 		// given
-		Order order = Order.create(1L);
-		order.addOrderItem(1L, 1, 1000);
+		Order order = order();
 		setStatus(order, OrderStatus.RECEIVED);
 
 		// when & then
@@ -149,7 +314,7 @@ class OrderTest {
 	@Test
 	void completePayment_whenInitStatus_changeToPaid() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 
 		// when
 		order.completePayment();
@@ -162,7 +327,7 @@ class OrderTest {
 	@Test
 	void completePayment_whenStatusPaid_throwOrderAlreadyPaid() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.PAID);
 
 		// when & then
@@ -178,7 +343,7 @@ class OrderTest {
 	@Test
 	void completePayment_whenStatusCanceled_throwOrderCanceledForPayment() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.CANCELED);
 
 		// when & then
@@ -194,7 +359,7 @@ class OrderTest {
 	@Test
 	void completePayment_whenStatusOtherNonInit_throwOrderInvalidStateForPayment() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.RECEIVED);
 
 		// when & then
@@ -210,7 +375,7 @@ class OrderTest {
 	@Test
 	void checkCancellable_whenPaidStatus_doNothing() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.PAID);
 
 		// when
@@ -224,7 +389,7 @@ class OrderTest {
 	@Test
 	void checkCancellable_whenInitStatus_throwException() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 
 		// when & then
 		assertThatThrownBy(order::checkCancellable)
@@ -239,7 +404,7 @@ class OrderTest {
 	@Test
 	void checkCancellable_whenCanceledStatus_throwException() {
 		// given
-		Order order = Order.create(1L);
+		Order order = order();
 		setStatus(order, OrderStatus.CANCELED);
 
 		// when & then
@@ -301,8 +466,12 @@ class OrderTest {
 		assertThat(order.isUnpayable(EXPIRES_AT.plusSeconds(1), DEADLINE, false)).isFalse();
 	}
 
+	private Order order() {
+		return directOrder(1L, line(10L, 2, 1500));
+	}
+
 	private Order createdOrder() {
-		Order order = Order.create(1L);
+		Order order = order();
 		ReflectionTestUtils.setField(order, "createdAt", CREATED_AT);
 		return order;
 	}

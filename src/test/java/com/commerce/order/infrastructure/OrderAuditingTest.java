@@ -1,5 +1,7 @@
 package com.commerce.order.infrastructure;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -48,7 +50,7 @@ class OrderAuditingTest {
 	void save_whenOrderCreated_setCreatedAtAndUpdatedAt() {
 		// given
 		Member member = memberRepository.save(createMember());
-		Order order = Order.create(member.getId());
+		Order order = directOrder(member.getId(), line(1L, 1, 1_000));
 
 		// when
 		Order saved = orderRepository.save(order);
@@ -65,14 +67,14 @@ class OrderAuditingTest {
 		// given
 		Member member = memberRepository.save(createMember());
 		Product product = productRepository.save(createProduct());
-		Order order = orderRepository.save(Order.create(member.getId()));
+		Order order = orderRepository.save(directOrder(member.getId(), line(product.getId(), 1, product.getPrice())));
 		entityManager.flush();
 		LocalDateTime createdAt = order.getCreatedAt();
 		LocalDateTime updatedAt = order.getUpdatedAt();
 
 		// when
 		TimeUnit.MILLISECONDS.sleep(1);
-		order.addOrderItem(product.getId(), 1, product.getPrice());
+		order.cancelBeforePayment();
 		Order updated = orderRepository.save(order);
 		entityManager.flush();
 

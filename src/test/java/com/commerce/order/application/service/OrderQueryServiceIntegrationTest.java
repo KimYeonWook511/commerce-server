@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -47,6 +50,7 @@ import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.infrastructure.persistence.OrderPaymentReaderAdapter;
+import com.commerce.payment.infrastructure.persistence.PendingPaymentReaderAdapter;
 import com.commerce.payment.infrastructure.persistence.PaymentRepositoryAdapter;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
@@ -81,6 +85,7 @@ import jakarta.persistence.EntityManagerFactory;
 	ProductNameReaderAdapter.class,
 	PaymentRepositoryAdapter.class,
 	OrderPaymentReaderAdapter.class,
+	PendingPaymentReaderAdapter.class,
 	PersistenceCleanupTestSupport.class,
 	OrderPersistenceTestSupport.class,
 	PaymentPersistenceTestSupport.class,
@@ -150,12 +155,10 @@ class OrderQueryServiceIntegrationTest {
 	void getMyOrders_returnsEachOrdersOwnStatus() {
 		long memberId = ++nextMemberId;
 		Order unpaid = saveOrder(memberId, product("상품"));
-		Order expired = saveOrder(memberId, product("상품"));
+		Order expired = saveOrder(memberId, product("상품"), Order::cancelBeforePayment);
 		Payment expiredPayment = startedPayment(expired);
 		expiredPayment.expire(PaymentCloseCode.ORDER_EXPIRED);
 		paymentRepository.save(expiredPayment);
-		expired.cancelBeforePayment();
-		orderRepository.save(expired);
 		Order cancelled = saveFullyCancelledOrderAfterRetry(memberId);
 
 		OrderListResult result = orderQueryService.getMyOrders(memberId, null, 20);
@@ -171,27 +174,30 @@ class OrderQueryServiceIntegrationTest {
 	@DisplayName("취소된 주문이나 결제 기한이 지난 주문에 남은 결제 대기는 목록과 상세에서 중단으로 보인다")
 	@Test
 	void getMyOrders_whenReadyLeftOnUnpayableOrder_showsExpired() {
+		// 한 회원에게 결제 전 주문은 하나라 결제할 수 있는 주문은 다른 회원의 것으로 본다.
 		long memberId = ++nextMemberId;
-		Order payable = saveOrder(memberId, product("상품"));
+		long payableMemberId = ++nextMemberId;
+		Order payable = saveOrder(payableMemberId, product("상품"));
 		paymentRepository.save(startedPayment(payable));
 		Order overdue = saveOrder(memberId, product("상품"));
 		paymentRepository.save(startedPayment(overdue));
 		orderPersistence.moveCreatedAt(overdue.getId(), LocalDateTime.now().minusHours(2));
 		// 결제 시작과 주문 만료가 겹치면 결제 대기를 끝내지 못한 채 주문만 취소된다.
-		Order cancelled = saveOrder(memberId, product("상품"));
+		Order cancelled = saveOrder(memberId, product("상품"), Order::cancelBeforePayment);
 		paymentRepository.save(startedPayment(cancelled));
-		cancelled.cancelBeforePayment();
-		orderRepository.save(cancelled);
 
 		OrderListResult list = orderQueryService.getMyOrders(memberId, null, 20);
+		OrderListResult payableList = orderQueryService.getMyOrders(payableMemberId, null, 20);
 		OrderDetailResult detail = orderQueryService.getMyOrder(memberId, cancelled.getId());
 
 		assertThat(list.orders())
 			.extracting(OrderSummaryResult::orderId, OrderSummaryResult::status, OrderSummaryResult::paymentStatus)
 			.containsExactly(
 				tuple(cancelled.getId(), OrderStatus.CANCELED, OrderPaymentStatus.EXPIRED),
-				tuple(overdue.getId(), OrderStatus.INIT, OrderPaymentStatus.EXPIRED),
-				tuple(payable.getId(), OrderStatus.INIT, OrderPaymentStatus.READY));
+				tuple(overdue.getId(), OrderStatus.INIT, OrderPaymentStatus.EXPIRED));
+		assertThat(payableList.orders())
+			.extracting(OrderSummaryResult::orderId, OrderSummaryResult::status, OrderSummaryResult::paymentStatus)
+			.containsExactly(tuple(payable.getId(), OrderStatus.INIT, OrderPaymentStatus.READY));
 		assertThat(detail.status()).isEqualTo(OrderStatus.CANCELED);
 		assertThat(detail.payment().status()).isEqualTo(OrderPaymentStatus.EXPIRED);
 	}
@@ -314,13 +320,12 @@ class OrderQueryServiceIntegrationTest {
 
 	/** 첫 결제를 중단하고 다시 시작해 승인받은 뒤 전부 취소했다. 환불은 결제사 응답을 아직 받지 못했다 */
 	private Order saveFullyCancelledOrderAfterRetry(long memberId) {
-		Order order = saveOrder(memberId, product("상품"));
+		Order order = saveOrder(memberId, product("상품"), Order::completePayment);
 		saveAbandonedPayment(order);
 		Payment payment = succeededPayment(order);
 		payment.openRefund(
 			Optional.empty(), memberId, order.getTotalPrice(), RefundReason.ORDER_CANCELED, "refund-" + order.getId());
 		paymentRepository.save(payment);
-		order.completePayment();
 		// 환불 행은 이 조회와 상관없어 저장하지 않고, 취소 내역에는 가상의 환불 식별자를 남긴다.
 		order.applyCancellation(order.planCancellation(List.of()), ++nextRefundId);
 		return orderRepository.save(order);
@@ -335,16 +340,23 @@ class OrderQueryServiceIntegrationTest {
 
 	private void saveOrdersWithPayment(long memberId, int count) {
 		for (int i = 0; i < count; i++) {
-			Order order = Order.create(memberId);
-			order.addOrderItem(product("상품 A").getId(), 1, 5_000);
-			order.addOrderItem(product("상품 B").getId(), 1, 5_000);
+			Order order = directOrder(memberId,
+				line(product("상품 A").getId(), 1, 5_000),
+				line(product("상품 B").getId(), 1, 5_000));
+			order.completePayment();
 			paymentRepository.save(succeededPayment(orderRepository.save(order)));
 		}
 	}
 
 	private Order saveOrder(long memberId, Product product) {
-		Order order = Order.create(memberId);
-		order.addOrderItem(product.getId(), 2, product.getPrice());
+		return saveOrder(memberId, product, order -> {
+		});
+	}
+
+	/** 저장 전에 상태를 옮긴다. 한 회원에게 결제 전 주문은 하나라 같은 회원의 주문 여럿은 결제 전이 아닌 상태로 저장한다 */
+	private Order saveOrder(long memberId, Product product, Consumer<Order> transition) {
+		Order order = directOrder(memberId, line(product.getId(), 2, product.getPrice()));
+		transition.accept(order);
 		return orderRepository.save(order);
 	}
 

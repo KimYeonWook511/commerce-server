@@ -24,14 +24,15 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCreateResult;
+import com.commerce.order.domain.OrderSource;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
 import com.commerce.stock.application.service.IncreaseStockService;
 import com.commerce.stock.domain.Stock;
-import com.commerce.stock.domain.exception.StockErrorCode;
-import com.commerce.stock.domain.exception.StockException;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
@@ -94,23 +95,27 @@ class OrderApplicationServiceIntegrationTest {
 			.memberId(member.getId())
 			.idempotencyKey("first-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(1).build()))
+			.expectedAmount(1000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 		OrderCreateCommand secondRequest = OrderCreateCommand.builder()
 			.memberId(member.getId())
 			.idempotencyKey("second-key")
 			.items(List.of(OrderCreateItem.builder().productId(product.getId()).quantity(1).build()))
+			.expectedAmount(1000)
+			.orderSource(OrderSource.DIRECT)
 			.build();
 
 		// when
-		createOrderUseCase.createOrder(firstRequest);
+		OrderCreateResult first = createOrderUseCase.createOrder(firstRequest);
+		// 앞 주문을 취소하면 재고가 돌아와 재고 부족을 볼 수 없으므로 결제 완료로 내보낸다.
+		orderPersistence.completePayment(first.getOrderId());
 
 		// then
 		assertThatThrownBy(() -> createOrderUseCase.createOrder(secondRequest))
-			.isInstanceOf(StockException.class)
-			.satisfies(exception -> {
-				StockException stockException = (StockException) exception;
-				assertThat(stockException.getErrorCode()).isEqualTo(StockErrorCode.OUT_OF_STOCK);
-			});
+			.isInstanceOf(OrderException.class)
+			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
+				.isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK));
 
 		increaseStockService.increase(product.getId(), 1);
 

@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -345,8 +347,7 @@ class NotifyPaymentUseCaseIntegrationTest {
 			Member.createUser(MemberEmail.from("notify-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("notify-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 
 		return Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,

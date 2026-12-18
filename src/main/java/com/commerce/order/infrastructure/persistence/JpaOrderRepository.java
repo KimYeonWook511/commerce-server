@@ -90,6 +90,8 @@ public interface JpaOrderRepository extends JpaRepository<Order, Long> {
 		Pageable pageable
 	);
 
+	Optional<Order> findByInProgressMemberId(Long inProgressMemberId);
+
 	@Query("""
 		select o
 		from Order o

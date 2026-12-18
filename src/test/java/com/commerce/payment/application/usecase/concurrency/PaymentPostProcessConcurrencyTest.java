@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.approveError;
 import static com.commerce.payment.application.port.FakePaymentGateway.approved;
 import static com.commerce.payment.application.port.FakePaymentGateway.declined;
@@ -456,8 +458,7 @@ class PaymentPostProcessConcurrencyTest {
 			Member.createUser(MemberEmail.from("postprocess-" + (++uniqueSuffix) + "@example.com"), "password123", MemberUsername.from("batch-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + (++uniqueSuffix), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 
 		Payment payment = Payment.start(saved.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,

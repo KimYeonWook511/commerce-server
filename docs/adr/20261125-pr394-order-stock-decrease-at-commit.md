@@ -1,6 +1,6 @@
 # 주문은 재고를 커밋 직전에 차감하고, 품절은 잠금 없이 먼저 거른다
 
-- Status: accepted
+- Status: superseded by [20261219-pr476-order-in-progress-slot-unique](20261219-pr476-order-in-progress-slot-unique.md)
 - Date: 2026-11-25
 
 ## Context

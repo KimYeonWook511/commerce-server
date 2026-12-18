@@ -1,0 +1,215 @@
+{
+  "spec": "F07-v7-order-creation",
+  "exported_at": "2026-12-19T02:30:07.338533+09:00",
+  "phases": [
+    {
+      "phase": "1-order-create",
+      "completed_at": "2026-12-19T00:24:33.056244+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-create-contract",
+          "status": "completed",
+          "summary": "Order.create 관문 하나가 주문 경로·진행 중 자리·본 금액 비교·합계 넘침을 맡고, V22 마이그레이션이 order_source와 회원별 진행 중 자리 유일 제약을 더한다. 주문 생성은 계약 오류 코드와 HTTP 입력 제약(INVALID_REQUEST)으로 답하며 장바구니를 비우지 않는다(CartItemRemover와 그 어댑터 삭제). 기존 테스트는 한 회원에게 결제 전 주문을 하나만 남기도록 고쳤고, 주문 생성 API·마이그레이션·회원별 동시 주문 테스트를 더했다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-18T23:53:45.731037+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) CreateOrderService에서 회원 존재 확인(MEMBER-404)을 뺐다. 판정 표에도 계약 코드에도 없고, 인증된 회원은 언제나 있다. 실험 서비스 OrderCreateConcurrencyService의 회원 확인은 그대로 두었다. 2) 묶인 키 조회(findByMemberIdAndIdempotencyKey)를 usecase(트랜잭션 밖)에서 CreateOrderService(트랜잭션 안)로 옮겼다. 판정 3번이 트랜잭션 안에 있고 같은 내용인지 비교해야 하기 때문이다. Redis 선점과 해제는 손대지 않았다. 3)…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-create-in-progress-contention",
+          "status": "completed",
+          "summary": "회원마다 진행 중 주문 하나를 진행 중 자리 유일 제약으로 지키고(진행 중이면 ORDER_IN_PROGRESS, 아니면 같은 트랜잭션에서 expireOrder로 만료 후 saveChecked), Redis 멱등 예약을 지우고 경합에 진 생성을 CreateOrderUseCase가 ContentionRetry로 트랜잭션 밖에서 다시 판정하며, expireOrder와 markInProgress가 주문 행을 FOR UPDATE로 먼저 잠그고 결제를 다루도록 바꾸고 그에 맞춰 기존 동시성 테스트의 정지 지점을 옮긴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T00:21:02.796821+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) OrderRepositoryAdapter.save가 이제 항상 saveAndFlush를 부르고, 유일 제약 이름(uk_order_in_progress_member, uk_order_member_idempotency)을 보고 DuplicateOrderAttemptException으로 바꾼다. 그래서 CancelPaidOrderService·PaymentApprovalService의 save도 더 일찍 flush한다(예외 타입은 같다). 2) 생성 트랜잭션 안에서 판정한 뒤 expireOrder가 false를 주면(옛 주문이나 그…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "rule-docs-order-contention",
+          "status": "completed",
+          "summary": "규칙 문서 exception.md·optimistic-lock.md가 경합에 지면 다시 판정하는 흐름에 주문 생성과 기존 주문 포기를, 유일 제약 위반 다시 판정에 주문 생성을 더하고, exception.md의 도메인 예외 변환 표에 주문 저장(uk_order_in_progress_member·uk_order_member_idempotency → DuplicateOrderAttemptException)을 더하며 find-first 적용처에서 주문 생성을 뺀다. optimistic-lock.md 7.3 표는 재고·장바구니 차감을 비관 락(SELECT ... FOR UPDATE)으로 고친다. package-structure.md·testing.md·exception.md에서 Redis 주문 멱등 클래스 예를 SlackWebhookException·RedisLoginStoreTest로 바꾸거나 지운다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T00:24:26.826836+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) package-structure.md의 ’캐시(Redis 등) — port와 구현’ 절: DB가 정본인 캐시가 지금 코드에 없어서 ’멱등 선점 저장소가 죽으면 DB로 물러난다’는 예와 OrderIdempotencyStore/RedisOrderIdempotencyStore 코드 블록을 지웠습니다. LoginStore로 바꾸면 같은 절의 ’Redis가 정본이면 port 예외’ 문장과 부딪히기 때문입니다. 코드 블록이 전하던 배치 규칙은 문장 한 줄로 남겼습니다(’인터페이스는 application/port/에, 구현은 infrast…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-in-progress-abandon",
+      "completed_at": "2026-12-19T00:59:39.015783+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "in-progress-order-query",
+          "status": "completed",
+          "summary": "GET /orders/in-progress를 더한다: OrderQueryService.getInProgressOrder가 진행 중 자리를 쥔 주문을 찾아 PendingPaymentReader로 확인 중인지 보고 Order.isInProgress가 참일 때만 주문 번호·주문 금액·주문 경로·품목(상품 이름은 ProductNameReader)과 확인 중이면 결제 번호(InProgressOrderDetailResult, pendingPaymentNumber는 null이면 빠짐)를 돌려주고 아니면 order: null(InProgressOrderResult)이다. 주문 생성 API 테스트의 진행 중 확인도 이 조회로 다시 본다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T00:41:52.662108+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 판정 시각: OrderQueryService의 기존 조회가 LocalDateTime.now()를 써서 새 조회도 같게 했다. 주문 생성(CreateOrderUseCase)은 Clock 빈을 쓴다. 운영 Clock은 systemDefaultZone이고 테스트는 시계가 아니라 주문의 createdAt을 옮기므로 결과는 같다. 2) 계약 오류 코드로만 답하는지 확인하는 시나리오(P-SCN-014): 통합 테스트에서는 UNAUTHORIZED를 확인했다. 조회 실패가 INTERNAL_ERROR로 답하는지는 컨텍스트를 새로 띄우지 않으려…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "./gradlew integrationTest",
+                  "expectExit": 0,
+                  "actualExit": 1
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "abandon-order",
+          "status": "completed",
+          "summary": "POST /orders/{orderId}/abandon을 더한다: OrderController가 주문 번호를 양의 정수로 검사하고(INVALID_REQUEST), AbandonOrderUseCase가 ContentionRetry로 AbandonOrderService를 부르며(PAYMENT_CONCURRENTLY_MODIFIED·ORDER_CONCURRENTLY_MODIFIED는 다시 판정, 세 번 다 지면 ABANDON_CONTENTION_EXHAUSTED=INTERNAL_ERROR), AbandonOrderService가 findByIdAndMemberIdForUpdate(없거나 남의 것이면 ORDER_NOT_FOUND) → findActiveByOrderId → Order.decideAbandon(CANCELED면 ALREADY_CANCELED로 그대로 OrderAbandonResult, 결제된 주문 ABANDON_ORDER_ALREADY_PAID=ORDER_ALREADY_PAID, 확인 중 ABANDON_PAYMENT_RESULT_PENDING=PAYMENT_RESULT_PENDING) → 결제 대기 시도 tryExpire(PaymentCloseCode.ORDER_ABANDONED)+결제 saveChecked → cancelBeforePayment+주문 saveChecked → 상품 번호 순 IncreaseStockService 순서로 처리한다. 응답은 OrderAbandonResult(orderId, status).",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T00:59:25.482938+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 주문 도메인에 계약 이름의 오류 코드가 없었다. 기존 ORDER_ALREADY_PAID는 결제 완료 전이(completePayment)가 쓰는 \"ORDER-409-6\" 코드여서 그대로 쓰면 옛 코드가 나간다. 오류 코드를 계약 이름으로 두는 루트 ADR(20261205-pr439-error-code-contract-name)에 따라 기존 상수는 그대로 두고 OrderErrorCode에 ABANDON_ORDER_ALREADY_PAID(\"ORDER_ALREADY_PAID\")·ABANDON_PAYMENT_RESULT_PENDING(…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "3-cart-removal",
+      "completed_at": "2026-12-19T01:21:36.125928+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cart-removal-on-payment-complete",
+          "status": "completed",
+          "summary": "장바구니 주문의 결제 완료 확정 트랜잭션에서 CartItemSubtractor port(구현은 cart의 CartItemSubtractorAdapter)가 구매자의 주문 품목 장바구니 항목을 상품 번호 순 FOR UPDATE로 잠가 CartItem.subtractOrdered로 빼거나 지우고, Order.removesFromCartOnPayment로 CART만 가르며, RemoveCartItemUseCase가 장바구니 삭제의 낙관 락 충돌을 ContentionRetry로 다시 하게 하고, 단위·통합·동시성 테스트로 장바구니 시나리오를 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T01:21:26.256436+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 같은 상품의 두 장바구니 주문이 겹쳐 빠지는 경우(동시성): 한 회원은 결제 전 주문을 하나만 가질 수 있어(진행 중 자리 유일 제약) 같은 회원의 두 결제 완료 확정은 실제로 겹칠 수 없다. 첫 주문의 결제 완료가 커밋돼야 둘째 주문을 만들 수 있기 때문이다. 그래서 겹침은 장바구니 행 수준에서만 생기므로, 동시성 테스트는 두 트랜잭션이 같은 회원·같은 상품에 서로 다른 수량(2, 1)으로 CartItemSubtractor.subtract를 함께 부르게 하고 합만큼 빠지는지를 확인했다. 같은 입력으로 두 번 불러 한 번만 빠…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

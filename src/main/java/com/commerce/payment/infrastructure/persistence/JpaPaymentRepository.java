@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.repository.PendingPaymentRow;
 import com.commerce.payment.domain.repository.ReconcileTarget;
 
 public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
@@ -50,6 +51,15 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		  AND p.status <> 'READY'
 		""")
 	List<Long> findActiveOrderKeysPastApprovalCallIn(@Param("orderIds") Collection<Long> orderIds);
+
+	// 확인 중인 시도는 활성 슬롯을 쥐므로 슬롯 열에서 시작해 그 유일 인덱스를 탄다.
+	@Query("""
+		SELECT new com.commerce.payment.domain.repository.PendingPaymentRow(p.activeOrderKey, p.paymentNumber)
+		FROM Payment p
+		WHERE p.activeOrderKey IN :orderIds
+		  AND p.status IN ('IN_PROGRESS', 'UNKNOWN')
+		""")
+	List<PendingPaymentRow> findPendingByActiveOrderKeyIn(@Param("orderIds") Collection<Long> orderIds);
 
 	@Query("""
 		SELECT p FROM Payment p

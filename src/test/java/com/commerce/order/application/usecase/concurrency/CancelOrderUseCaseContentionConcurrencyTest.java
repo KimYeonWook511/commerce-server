@@ -1,5 +1,7 @@
 package com.commerce.order.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -323,8 +325,7 @@ class CancelOrderUseCaseContentionConcurrencyTest {
 			"상품-" + UUID.randomUUID().toString().substring(0, 6), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
 		stockPersistence.save(Stock.create(product.getId(), 0));
 
-		Order order = Order.create(memberId);
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(memberId, line(product.getId(), 1, UNIT_PRICE));
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 

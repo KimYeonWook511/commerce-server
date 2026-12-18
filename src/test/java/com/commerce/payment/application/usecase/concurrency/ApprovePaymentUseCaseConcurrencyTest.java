@@ -1,5 +1,7 @@
 package com.commerce.payment.application.usecase.concurrency;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.undetermined;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,6 +50,7 @@ import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
@@ -131,6 +134,10 @@ class ApprovePaymentUseCaseConcurrencyTest {
 	@MockitoSpyBean
 	private PaymentRepository paymentRepository;
 
+	/** 승인 직전 쓰기가 주문 행을 잠그는 시점을 잡으려고 감싼다 */
+	@MockitoSpyBean
+	private OrderRepository orderRepository;
+
 	@MockitoSpyBean
 	private PaymentService paymentService;
 
@@ -194,11 +201,11 @@ class ApprovePaymentUseCaseConcurrencyTest {
 
 	// ── 같은 시도에 승인 요청 둘 ──────────────────────────────────
 
-	@DisplayName("같은 시도의 승인 요청 둘에서 진 쪽이 이긴 쪽 커밋 전에 읽었어도 승인 호출은 한 번이고 진 쪽은 다시 판정해 완료를 받는다")
+	@DisplayName("같은 시도의 승인 요청 둘에서 진 쪽이 이긴 쪽 커밋 전에 결제를 읽었어도 승인 호출은 한 번이고 진 쪽은 다시 판정해 완료를 받는다")
 	@Test
 	void approve_whenLoserReadsBeforeWinnerCommits_callsGatewayOnce() throws InterruptedException {
 		Fixture fixture = readyAttempt();
-		Gate gate = pauseLoserAtFirstWrite();
+		Gate gate = pauseLoserBeforeOrderLock();
 
 		Race race = race(gate, () -> approve(fixture, UNIT_PRICE), () -> approve(fixture, UNIT_PRICE));
 
@@ -399,11 +406,11 @@ class ApprovePaymentUseCaseConcurrencyTest {
 		assertThat(circuit.outstanding()).isZero();
 	}
 
-	@DisplayName("승인 요청의 호출 직전 전이와 주문 만료가 커밋 전에 부딪히면 결제사를 부르지 않고 다시 주문해야 한다는 거부를 받는다")
+	@DisplayName("승인 요청의 호출 직전 전이가 결제를 읽고 주문 행을 잠그기 전에 주문 만료가 커밋되면, 잠근 뒤 취소를 보고 결제사를 부르지 않고 다시 주문해야 한다는 거부를 받는다")
 	@Test
-	void approve_whenExpiryCollidesWithMarkInProgress_rejectsAsNotPayable() throws InterruptedException {
+	void approve_whenExpiryCommitsBeforeMarkInProgressLocksOrder_rejectsAsNotPayable() throws InterruptedException {
 		Fixture fixture = readyAttempt();
-		Gate gate = pauseLoserAtFirstWrite();
+		Gate gate = pauseLoserBeforeOrderLock();
 
 		Race race = race(gate, () -> expire(fixture), () -> approve(fixture, UNIT_PRICE));
 
@@ -448,6 +455,16 @@ class ApprovePaymentUseCaseConcurrencyTest {
 		Gate gate = new Gate();
 		willAnswer(gate::pause).given(paymentRepository).save(any());
 		willAnswer(gate::pause).given(paymentRepository).saveChecked(any());
+		return gate;
+	}
+
+	/**
+	 * 진 쪽이 호출 직전 전이의 트랜잭션에서 결제를 읽고 주문 행을 잠그기 직전에 선다. 주문 행을 잠그는 이긴 쪽이
+	 * 그 잠금을 기다리지 않고 커밋할 수 있다.
+	 */
+	private Gate pauseLoserBeforeOrderLock() {
+		Gate gate = new Gate();
+		willAnswer(gate::pause).given(orderRepository).findByIdForUpdate(any());
 		return gate;
 	}
 
@@ -545,8 +562,7 @@ class ApprovePaymentUseCaseConcurrencyTest {
 			Member.createUser(MemberEmail.from("approve-race-" + uniqueSuffix.incrementAndGet() + "@example.com"), "password123", MemberUsername.from("race-user")));
 		Product product = productPersistence.save(
 			Product.create("상품-" + uniqueSuffix.incrementAndGet(), UNIT_PRICE, null, null, ProductStatus.ON_SALE));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, UNIT_PRICE);
+		Order order = directOrder(member.getId(), line(product.getId(), 1, UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 		Fixture fixture = new Fixture(member, saved, null);
 		return new Fixture(member, saved, start(fixture).paymentNumber());

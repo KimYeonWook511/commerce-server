@@ -1,6 +1,6 @@
 # 인프라 일시 장애는 503으로 답하고, 계약이 다른 응답을 정한 경로만 잡아 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261219-pr476-infra-unavailable-503](20261219-pr476-infra-unavailable-503.md)
 - Date: 2026-12-05
 
 ## Context

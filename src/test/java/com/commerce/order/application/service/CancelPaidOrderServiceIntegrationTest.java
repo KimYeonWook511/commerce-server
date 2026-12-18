@@ -1,5 +1,7 @@
 package com.commerce.order.application.service;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -217,8 +219,7 @@ class CancelPaidOrderServiceIntegrationTest {
 	}
 
 	private Order createPaidOrder(Member member, Product product) {
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), ORDER_QUANTITY, product.getPrice());
+		Order order = directOrder(member.getId(), line(product.getId(), ORDER_QUANTITY, product.getPrice()));
 		order.completePayment();
 		return order;
 	}

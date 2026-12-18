@@ -4,10 +4,32 @@ import com.commerce.common.exception.ErrorCategory;
 import com.commerce.common.exception.ErrorCode;
 
 public enum OrderErrorCode implements ErrorCode {
-	ORDER_ITEMS_EMPTY(ErrorCategory.INVALID, "ORDER-400-1", "주문 상품이 없습니다"),
+	// 주문에 묶인 주문 멱등 키에 다른 상품·수량·본 금액·주문 경로가 실려 왔다. 앞 주문을 돌려주면 요청한
+	// 주문이 만들어지지 않았는데 성공 응답이 나간다.
+	ORDER_IDEMPOTENCY_KEY_CONFLICT(ErrorCategory.CONFLICT, "ORDER_IDEMPOTENCY_KEY_CONFLICT",
+		"주문 멱등 키가 다른 주문에 쓰였습니다"),
+	// 없거나 삭제됐거나 판매 중지인 상품. 셋을 가르지 않는다.
+	ORDER_PRODUCT_NOT_ORDERABLE(ErrorCategory.CONFLICT, "ORDER_PRODUCT_NOT_ORDERABLE", "살 수 없는 상품이 있습니다"),
+	// 품절 상태이거나 재고가 주문 수량보다 적거나 재고 정보가 없는 상품.
+	ORDER_OUT_OF_STOCK(ErrorCategory.CONFLICT, "ORDER_OUT_OF_STOCK", "주문 수량만큼 살 수 없는 상품이 있습니다"),
+	ORDER_AMOUNT_CHANGED(ErrorCategory.CONFLICT, "ORDER_AMOUNT_CHANGED", "주문 금액이 바뀌었습니다"),
+	// 주문 금액이 int라 담을 수 없는 합계다. 계약은 이 주문도 만든다고 정하지만 금액 타입을 넓히기 전까지 서버 오류로 끝낸다.
+	ORDER_AMOUNT_OVERFLOW(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 금액이 처리할 수 있는 범위를 넘었습니다"),
 	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
 	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
-	ORDER_IDEMPOTENCY_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER-409-1", "주문 생성이 이미 처리 중입니다. 잠시 후 다시 시도해주세요."),
+	// 그 회원에게 만료 시점 전이거나 확인 중인 결제가 있는 결제 전 주문이 있다.
+	ORDER_IN_PROGRESS(ErrorCategory.CONFLICT, "ORDER_IN_PROGRESS", "진행 중인 주문이 있습니다"),
+	// 주문 행의 버전 충돌. 부르는 흐름이 잡아 처음부터 다시 판정한다.
+	ORDER_CONCURRENTLY_MODIFIED(ErrorCategory.CONFLICT, "ORDER-409-9", "주문이 다른 요청으로 바뀌었습니다"),
+	// 주문 생성을 다시 판정할 때마다 경합에 졌다.
+	ORDER_CREATE_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 생성 경합에 모두 졌습니다"),
+	// 포기하려는 주문이 결제 완료다. 결제 완료 뒤의 상태(접수·처리 완료)도 같다.
+	ABANDON_ORDER_ALREADY_PAID(ErrorCategory.CONFLICT, "ORDER_ALREADY_PAID", "이미 결제된 주문입니다"),
+	// 포기하려는 주문에 승인을 부른 뒤 결과가 정해지지 않은 결제가 있다. 회원이 할 일은 결과를 기다리는 것이다.
+	ABANDON_PAYMENT_RESULT_PENDING(ErrorCategory.CONFLICT, "PAYMENT_RESULT_PENDING",
+		"결제 결과 확인 중입니다. 잠시 후 주문 내역에서 확인해 주세요."),
+	// 포기를 다시 판정할 때마다 경합에 졌다.
+	ABANDON_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "기존 주문 포기 경합에 모두 졌습니다"),
 	ORDER_CANCEL_NOT_ALLOWED(ErrorCategory.CONFLICT, "ORDER-409-2", "주문을 취소할 수 없습니다"),
 	// 결제 완료가 아닌 주문의 회원 취소. 이미 모두 취소됐거나 결제 전이다.
 	ORDER_NOT_CANCELLABLE(ErrorCategory.CONFLICT, "ORDER_NOT_CANCELLABLE", "이미 취소됐거나 취소할 수 없는 주문입니다"),

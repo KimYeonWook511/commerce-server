@@ -1,5 +1,6 @@
 package com.commerce.outbox.infrastructure.persistence.support;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.boot.test.context.TestComponent;
@@ -36,6 +37,10 @@ public class OutboxPersistenceTestSupport implements PersistenceTestSupport {
 
 	public Optional<OutboxEvent> findById(Long id) {
 		return outboxEventRepository.findById(id);
+	}
+
+	public List<OutboxEvent> findAll() {
+		return outboxEventRepository.findAll();
 	}
 
 	public long count() {

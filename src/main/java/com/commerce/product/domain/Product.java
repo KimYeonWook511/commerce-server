@@ -76,6 +76,15 @@ public class Product extends BaseTimeEntity {
 		this.deletedAt = LocalDateTime.now();
 	}
 
+	/** 주문할 수 있는 상품인지. 삭제됐거나 판매 중지면 아니다. 품절은 따로 {@link #isSoldOut()}이 답한다 */
+	public boolean isOrderable() {
+		return deletedAt == null && status != ProductStatus.STOPPED;
+	}
+
+	public boolean isSoldOut() {
+		return status == ProductStatus.SOLD_OUT;
+	}
+
 	public boolean isPubliclyVisible() {
 		return deletedAt == null && status.isPubliclyVisible();
 	}

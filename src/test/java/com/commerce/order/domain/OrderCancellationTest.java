@@ -1,5 +1,7 @@
 package com.commerce.order.domain;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
+import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -425,9 +427,9 @@ class OrderCancellationTest {
 	}
 
 	private Order paidOrder() {
-		Order order = Order.create(MEMBER_ID);
-		order.addOrderItem(APPLE_PRODUCT_ID, 3, APPLE_UNIT_PRICE);
-		order.addOrderItem(PEAR_PRODUCT_ID, 1, PEAR_UNIT_PRICE);
+		Order order = directOrder(MEMBER_ID,
+			line(APPLE_PRODUCT_ID, 3, APPLE_UNIT_PRICE),
+			line(PEAR_PRODUCT_ID, 1, PEAR_UNIT_PRICE));
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", APPLE_ITEM_ID);
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", PEAR_ITEM_ID);
 		ReflectionTestUtils.setField(order, "status", OrderStatus.PAID);

@@ -86,6 +86,41 @@ public class OrderPersistenceTestSupport implements PersistenceTestSupport {
 			.executeUpdate();
 	}
 
+	/**
+	 * 결제 전 주문의 진행 중 자리를 비워 커밋한다. 진행 중 자리를 더한 마이그레이션은 회원의 가장 최근 결제 전 주문에만
+	 * 자리를 주므로, 그보다 오래된 결제 전 주문은 결제 기한까지 이 상태로 남는다
+	 */
+	@Transactional
+	public void leaveAsOlderInitOrderOfMigration(Long orderId) {
+		entityManager.createNativeQuery("UPDATE tbl_order SET in_progress_member_id = NULL WHERE id = :orderId")
+			.setParameter("orderId", orderId)
+			.executeUpdate();
+	}
+
+	/** 결제 전 주문을 결제 완료로 내보내 커밋한다. 그 회원이 다음 주문을 만들 수 있게 진행 중 자리를 비운다 */
+	@Transactional
+	public void completePayment(Long orderId) {
+		orderRepository.findById(orderId).orElseThrow().completePayment();
+	}
+
+	/** 진행 중 자리를 쥔 그 회원의 주문 번호. 없으면 비어 있다 */
+	public Optional<Long> findInProgressOrderId(Long memberId) {
+		return entityManager.createQuery(
+				"select o.id from Order o where o.inProgressMemberId = :memberId", Long.class)
+			.setParameter("memberId", memberId)
+			.getResultList()
+			.stream()
+			.findFirst();
+	}
+
+	/** 그 주문의 품목 번호를 품목 순서대로 읽는다 */
+	public List<Long> findItemIds(Long orderId) {
+		return entityManager.createQuery(
+				"select i.id from OrderItem i where i.order.id = :orderId order by i.id", Long.class)
+			.setParameter("orderId", orderId)
+			.getResultList();
+	}
+
 	public OrderStatus getOrderStatusById(Long orderId) {
 		return findById(orderId).orElseThrow().getStatus();
 	}

@@ -1,14 +1,18 @@
 package com.commerce.payment.application.service;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderItem;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.payment.application.dto.OtherApprovalResult;
+import com.commerce.payment.application.port.CartItemSubtractor;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.Refund;
@@ -25,6 +29,9 @@ import lombok.extern.slf4j.Slf4j;
  * 바꾸는 것, 받아들이지 않을 때 환불을 접수하는 것이 한 번에 커밋된다 — 나누면 돈은 나갔는데 주문이 안 잡힌
  * 상태나 환불이 빠진 받아들이지 않음이 남는다.
  *
+ * <p>장바구니 주문의 결제 완료는 구매자의 장바구니에서 주문 수량을 빼는 것까지 함께 커밋한다. 그래서 결제 완료가
+ * 보이면 이미 빠져 있고, 빼기가 실패하면 완료 확정도 롤백돼 시도가 확인 중으로 남아 대사가 다시 확정한다.
+ *
  * <p>다른 트랜잭션 서비스를 부르지 않고 리포지토리와 도메인 메서드를 직접 다룬다. 불려 간 서비스가 따로
  * 커밋하는 순간 두 시도에 걸친 확정이 한 트랜잭션이 아니게 된다.
  *
@@ -39,6 +46,7 @@ public class PaymentApprovalService {
 	private final PaymentRepository paymentRepository;
 	private final OrderRepository orderRepository;
 	private final RefundRepository refundRepository;
+	private final CartItemSubtractor cartItemSubtractor;
 
 	/**
 	 * 이 결제 번호의 승인을 그 시도에 확정한다. 승인 요청 흐름과 다시 확인이 이 한 자리를 함께 쓴다. 끝난
@@ -100,8 +108,12 @@ public class PaymentApprovalService {
 				order.completePayment();
 				paymentRepository.saveChecked(payment);
 				orderRepository.save(order);
-				log.info("결제 승인 완료 paymentId={} orderId={} approvedAmount={}",
-					payment.getId(), order.getId(), approval.approvedAmount());
+				boolean removesFromCart = order.removesFromCartOnPayment();
+				if (removesFromCart) {
+					cartItemSubtractor.subtract(order.getMemberId(), orderedQuantitiesOf(order));
+				}
+				log.info("결제 승인 완료 paymentId={} orderId={} approvedAmount={} removedFromCart={}",
+					payment.getId(), order.getId(), approval.approvedAmount(), removesFromCart);
 			}
 			case REJECT -> {
 				Optional<Refund> refund = payment.reject(decision.closeCode(), approval);
@@ -112,6 +124,11 @@ public class PaymentApprovalService {
 			}
 		}
 		return decision;
+	}
+
+	private static Map<Long, Integer> orderedQuantitiesOf(Order order) {
+		return order.getOrderItems().stream()
+			.collect(Collectors.toMap(OrderItem::getProductId, OrderItem::getQuantity));
 	}
 
 	private Order lockOrder(Long orderId) {

@@ -1,5 +1,6 @@
 package com.commerce.order.presentation.http;
 
+import static com.commerce.order.domain.OrderFixture.directOrder;
 import static com.commerce.payment.domain.PgApprovalFixture.approvalOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -45,6 +46,7 @@ import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderFixture;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.FakePaymentGateway;
@@ -486,8 +488,7 @@ class OrderCancelApiIntegrationTest {
 		Member member = memberPersistence.save(member());
 		Product product = productPersistence.save(product(APPLE_UNIT_PRICE));
 		stockPersistence.save(Stock.create(product.getId(), 0));
-		Order order = Order.create(member.getId());
-		order.addOrderItem(product.getId(), 1, APPLE_UNIT_PRICE);
+		Order order = directOrder(member.getId(), OrderFixture.line(product.getId(), 1, APPLE_UNIT_PRICE));
 		Order saved = orderPersistence.saveAndFlush(order);
 
 		rejected(member.getId(), saved.getId(), "init-1", null, 409, "ORDER_NOT_CANCELLABLE");
@@ -741,17 +742,17 @@ class OrderCancelApiIntegrationTest {
 		stockPersistence.save(Stock.create(apple.getId(), 0));
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
-		Order order = Order.create(memberId);
-		order.addOrderItem(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE);
-		order.addOrderItem(pear.getId(), 1, PEAR_UNIT_PRICE);
+		Order order = directOrder(memberId,
+			OrderFixture.line(apple.getId(), APPLE_QUANTITY, APPLE_UNIT_PRICE),
+			OrderFixture.line(pear.getId(), 1, PEAR_UNIT_PRICE));
 		if (paid) {
 			order.completePayment();
 		}
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 
-		// 그 주문에 없는 품목 번호로 쓸 다른 주문의 품목
-		Order other = Order.create(memberId);
-		other.addOrderItem(apple.getId(), 1, APPLE_UNIT_PRICE);
+		// 그 주문에 없는 품목 번호로 쓸 다른 주문의 품목. 한 회원에게 결제 전 주문은 하나라 취소된 주문으로 둔다.
+		Order other = directOrder(memberId, OrderFixture.line(apple.getId(), 1, APPLE_UNIT_PRICE));
+		other.cancelBeforePayment();
 		Order savedOther = orderPersistence.saveAndFlush(other);
 
 		Long rejectedPaymentId = null;

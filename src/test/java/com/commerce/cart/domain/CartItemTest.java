@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.commerce.cart.domain.exception.CartErrorCode;
 import com.commerce.cart.domain.exception.CartException;
@@ -175,5 +177,60 @@ class CartItemTest {
 			.isInstanceOf(CartException.class)
 			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
 		assertThat(cartItem.getQuantity()).isEqualTo(90);
+	}
+
+	@DisplayName("subtractOrdered는 수량이 주문 수량보다 크면 그만큼 줄이고 남는다고 답한다")
+	@Test
+	void subtractOrdered_whenQuantityExceedsOrdered_reducesAndRemains() {
+		// given
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 5);
+
+		// when
+		boolean emptied = cartItem.subtractOrdered(2);
+
+		// then
+		assertThat(emptied).isFalse();
+		assertThat(cartItem.getQuantity()).isEqualTo(3);
+	}
+
+	@DisplayName("subtractOrdered는 수량이 주문 수량보다 하나 많으면 1을 남긴다")
+	@Test
+	void subtractOrdered_whenQuantityIsOneMoreThanOrdered_leavesOne() {
+		// given
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
+
+		// when
+		boolean emptied = cartItem.subtractOrdered(2);
+
+		// then
+		assertThat(emptied).isFalse();
+		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MIN_QUANTITY);
+	}
+
+	@DisplayName("subtractOrdered는 수량이 주문 수량과 같거나 적으면 수량을 바꾸지 않고 비워진다고 답한다")
+	@ParameterizedTest(name = "담긴 수량 {0}, 주문 수량 {1}")
+	@CsvSource({"2, 2", "2, 3", "1, 99"})
+	void subtractOrdered_whenQuantityAtMostOrdered_emptiesWithoutGoingBelowOne(int quantity, int ordered) {
+		// given
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, quantity);
+
+		// when
+		boolean emptied = cartItem.subtractOrdered(ordered);
+
+		// then
+		assertThat(emptied).isTrue();
+		assertThat(cartItem.getQuantity()).isEqualTo(quantity);
+	}
+
+	@DisplayName("subtractOrdered는 1보다 작은 주문 수량을 받지 않는다")
+	@Test
+	void subtractOrdered_whenOrderedBelowOne_throwsIllegalArgument() {
+		// given
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
+
+		// when & then
+		assertThatThrownBy(() -> cartItem.subtractOrdered(0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(cartItem.getQuantity()).isEqualTo(3);
 	}
 }
