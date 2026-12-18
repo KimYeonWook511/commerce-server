@@ -145,6 +145,15 @@ class OrderTest {
 		);
 	}
 
+	@DisplayName("장바구니에서 시작한 주문만 결제가 완료되면 장바구니에서 뺄 주문이다")
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(OrderSource.class)
+	void removesFromCartOnPayment_answersByOrderSource(OrderSource orderSource) {
+		Order order = Order.create(1L, "key-1", orderSource, List.of(line(10L, 2, 1500)), 3000);
+
+		assertThat(order.removesFromCartOnPayment()).isEqualTo(orderSource == OrderSource.CART);
+	}
+
 	@DisplayName("결제 완료가 되면 진행 중 자리를 비운다")
 	@Test
 	void completePayment_whenInit_releasesInProgressSlot() {

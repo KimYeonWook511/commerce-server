@@ -33,7 +33,7 @@ import com.commerce.common.security.Role;
 import com.commerce.common.security.context.AuthenticationContext;
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
 import com.commerce.cart.application.service.GetMyCartService;
-import com.commerce.cart.application.service.RemoveCartItemService;
+import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.application.dto.CartItemSummaryResult;
 import com.commerce.cart.domain.exception.CartErrorCode;
@@ -71,7 +71,7 @@ class CartControllerTest {
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 
 	@MockitoBean
-	private RemoveCartItemService removeCartItemService;
+	private RemoveCartItemUseCase removeCartItemUseCase;
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
@@ -258,14 +258,14 @@ class CartControllerTest {
 	@Test
 	void removeCartItem_whenAuthenticated_returnOk() throws Exception {
 		stubForToken();
-		willDoNothing().given(removeCartItemService).remove(anyLong(), eq(123L));
+		willDoNothing().given(removeCartItemUseCase).remove(anyLong(), eq(123L));
 
 		mockMvc.perform(delete("/cart/items/{productId}", 123L)
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"));
 
-		then(removeCartItemService).should().remove(anyLong(), eq(123L));
+		then(removeCartItemUseCase).should().remove(anyLong(), eq(123L));
 	}
 
 	@DisplayName("존재하지 않는 항목 삭제 요청은 CART_ITEM_NOT_FOUND 4xx를 반환한다 (결정 6-4)")
@@ -273,13 +273,13 @@ class CartControllerTest {
 	void removeCartItem_whenNotExists_returnNotFound() throws Exception {
 		stubForToken();
 		willThrow(new CartException(CartErrorCode.CART_ITEM_NOT_FOUND))
-			.given(removeCartItemService).remove(anyLong(), eq(999L));
+			.given(removeCartItemUseCase).remove(anyLong(), eq(999L));
 
 		mockMvc.perform(delete("/cart/items/{productId}", 999L)
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isNotFound());
 
-		then(removeCartItemService).should().remove(anyLong(), eq(999L));
+		then(removeCartItemUseCase).should().remove(anyLong(), eq(999L));
 	}
 
 	private void stubForToken() {
