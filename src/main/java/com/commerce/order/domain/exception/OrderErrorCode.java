@@ -23,6 +23,13 @@ public enum OrderErrorCode implements ErrorCode {
 	ORDER_CONCURRENTLY_MODIFIED(ErrorCategory.CONFLICT, "ORDER-409-9", "주문이 다른 요청으로 바뀌었습니다"),
 	// 주문 생성을 다시 판정할 때마다 경합에 졌다.
 	ORDER_CREATE_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 생성 경합에 모두 졌습니다"),
+	// 포기하려는 주문이 결제 완료다. 결제 완료 뒤의 상태(접수·처리 완료)도 같다.
+	ABANDON_ORDER_ALREADY_PAID(ErrorCategory.CONFLICT, "ORDER_ALREADY_PAID", "이미 결제된 주문입니다"),
+	// 포기하려는 주문에 승인을 부른 뒤 결과가 정해지지 않은 결제가 있다. 회원이 할 일은 결과를 기다리는 것이다.
+	ABANDON_PAYMENT_RESULT_PENDING(ErrorCategory.CONFLICT, "PAYMENT_RESULT_PENDING",
+		"결제 결과 확인 중입니다. 잠시 후 주문 내역에서 확인해 주세요."),
+	// 포기를 다시 판정할 때마다 경합에 졌다.
+	ABANDON_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "기존 주문 포기 경합에 모두 졌습니다"),
 	ORDER_CANCEL_NOT_ALLOWED(ErrorCategory.CONFLICT, "ORDER-409-2", "주문을 취소할 수 없습니다"),
 	// 결제 완료가 아닌 주문의 회원 취소. 이미 모두 취소됐거나 결제 전이다.
 	ORDER_NOT_CANCELLABLE(ErrorCategory.CONFLICT, "ORDER_NOT_CANCELLABLE", "이미 취소됐거나 취소할 수 없는 주문입니다"),

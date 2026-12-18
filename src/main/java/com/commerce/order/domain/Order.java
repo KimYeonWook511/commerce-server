@@ -169,6 +169,28 @@ public class Order extends BaseTimeEntity {
 	}
 
 	/**
+	 * 기존 주문 포기를 판정한다. 이미 취소면 아무것도 바꾸지 않고 그 사실을 돌려주고, 결제된 주문이거나 확인 중인
+	 * 결제 시도가 있으면 거부한다. 포기할 수 있으면 부르는 쪽이 {@link #cancelBeforePayment()}로 취소한다.
+	 */
+	public AbandonDecision decideAbandon(boolean hasPendingPayment) {
+		if (this.status == OrderStatus.CANCELED) {
+			return AbandonDecision.ALREADY_CANCELED;
+		}
+		if (this.status != OrderStatus.INIT) {
+			throw new OrderException(OrderErrorCode.ABANDON_ORDER_ALREADY_PAID);
+		}
+		if (hasPendingPayment) {
+			throw new OrderException(OrderErrorCode.ABANDON_PAYMENT_RESULT_PENDING);
+		}
+		return AbandonDecision.ABANDON;
+	}
+
+	public enum AbandonDecision {
+		ALREADY_CANCELED,
+		ABANDON
+	}
+
+	/**
 	 * 결제 전 주문을 취소한다. 결제된 주문은 이 자리로 오지 않는다 — 상태만으로는 취소할 수 있는지가
 	 * 정해지지 않고 잔여수량이 남았는지에 따라 전이가 갈려, 검증·계산과 반영으로 나뉜 관문이 받는다.
 	 */

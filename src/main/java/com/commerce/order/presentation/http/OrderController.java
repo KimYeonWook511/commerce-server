@@ -18,9 +18,11 @@ import com.commerce.common.security.annotation.AuthenticatedMemberId;
 import com.commerce.common.ApiResponse;
 import com.commerce.common.exception.CommonErrorCode;
 import com.commerce.common.exception.CommonException;
+import com.commerce.order.application.usecase.AbandonOrderUseCase;
 import com.commerce.order.application.usecase.CancelOrderUseCase;
 import com.commerce.order.application.usecase.CreateOrderUseCase;
 import com.commerce.order.application.dto.InProgressOrderResult;
+import com.commerce.order.application.dto.OrderAbandonResult;
 import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelResult;
@@ -51,6 +53,7 @@ public class OrderController {
 
 	private final CreateOrderUseCase createOrderUseCase;
 	private final CancelOrderUseCase cancelOrderUseCase;
+	private final AbandonOrderUseCase abandonOrderUseCase;
 	private final OrderQueryService orderQueryService;
 
 	@GetMapping
@@ -127,6 +130,14 @@ public class OrderController {
 		OrderCancelResult result = cancelOrderUseCase.cancel(
 			memberId, positiveOrderId(orderId), idempotencyKey, cancelLines(request));
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
+	}
+
+	@PostMapping("/{orderId}/abandon")
+	public ResponseEntity<ApiResponse<OrderAbandonResult>> abandonOrder(
+		@AuthenticatedMemberId Long memberId,
+		@PathVariable String orderId
+	) {
+		return ResponseEntity.ok(ApiResponse.of(abandonOrderUseCase.abandon(memberId, positiveOrderId(orderId))));
 	}
 
 	/**
