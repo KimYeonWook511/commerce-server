@@ -59,7 +59,7 @@ src/main/java/com/commerce/
 - **메시징 방향이 위치를 가른다**: producer(보내기)는 outbound → `application/port/` + `infrastructure/messaging/`, consumer(받기)는 inbound → `presentation/consumer/`.
 - **외부 공급자(결제사 등)로 묶더라도 레이어가 바깥, 공급자가 안이다** — `infrastructure/pg/<결제사>/`(→ PR#305). 공급자 이름이 최상위 패키지가 되고 그 안에 네 레이어가 들어가면 레이어 경계가 무너진다. 예외는 **공급자가 규격을 정하는 진입점**뿐이다 — 승인 복귀 경로는 우리가 정할 수 없고 경로가 갈리면 받는 클래스도 갈리므로 `presentation/http/<결제사>/`에 이름이 남는다.
 - **`ApplicationEventPublisher`는 외부 브로커가 아닌 in-process 디커플링** → port로 감싸지 않고 application이 직접 발행하되, 리스너의 트랜잭션 시점(동기 / `@TransactionalEventListener(AFTER_COMMIT)` / `REQUIRES_NEW`)을 명시 관리한다. 프로세스 경계를 넘고 유실 불가한 이벤트는 in-process가 아닌 Outbox + Kafka 를 쓴다.
-- **도메인 예외는 `domain/exception/`**(엔티티 가드와 adapter 변환이 함께 던지고 모든 레이어가 의존). 인프라 fallback용 기술 예외만 `infrastructure/`에 둔다.
+- **도메인 예외는 `domain/exception/`**(엔티티 가드와 adapter 변환이 함께 던지고 모든 레이어가 의존). domain이 몰라야 할 인프라 기술 예외(`SlackWebhookException` 등)는 `infrastructure/`에 둔다.
 - **엔티티는 `domain/`에 두고 JPA 매핑 애너테이션(`@Entity`/`@Id`/`@Version` 등) 사용을 허용한다.** 순수 POJO 도메인 객체 + 별도 매핑 클래스(JpaEntity)와 변환 코드를 두는 비용이 현재 규모에서 비효율적이라 판단해, domain 은 "선언적 매핑 메타데이터"까지만 허용한다(Spring 생태계 관습 일관성, → PR#91). 단 동작하는 JPA 런타임(`EntityManager` 로 직접 쿼리·flush 등)은 domain 에 두지 않는다 — 이 경계는 ArchUnit 으로 강제한다(아래 "아키텍처 규칙 강제" 참고).
 
 ---
