@@ -1,0 +1,1106 @@
+{
+  "generated_at": "2026-12-18T21:54:55+09:00",
+  "closed_at": "2026-12-18T22:31:15.594307+09:00",
+  "inspectors": [
+    "rules",
+    "concurrency"
+  ],
+  "findings": [],
+  "not_applicable": [
+    "traceability·clarity·access·domain·domain-expert: 닫기 전 회차에 CRITICAL·HIGH 발견 없음",
+    "concurrency MEDIUM(올리지 않음): 만료 배치 청크와 주문 생성의 만료 처리가 이웃 자리 행 잠금으로 데드락을 낼 수 있으나 결과는 INTERNAL_ERROR나 배치 다음 주기뿐이고 잘못 커밋되는 것이 없다",
+    "concurrency MEDIUM(기록만, 사용자 결정): 만료 배치 청크와 주문 생성의 만료 처리가 이웃 자리 행으로 데드락을 낼 수 있다. 결과는 주문 생성 INTERNAL_ERROR나 배치 다음 주기뿐이고 이번 수정 전부터 같은 조건이다",
+    "concurrency LOW(기록만, 사용자 결정): 포기의 '승인 직전 쓰기가 먼저면 PAYMENT_RESULT_PENDING'은 포기 트랜잭션의 첫 읽기가 주문 행 FOR UPDATE여야 성립하며, architecture.md 포기 흐름의 단계 순서가 정한다",
+    "concurrency LOW(문장만 고침, 다시 보지 않음, 사용자 결정): architecture.md 경합 목록의 '포기와 결제 시작: 주문 행 비관적 락으로 하나씩 처리'를 결제 시작은 주문 행을 잠그지 않고 승인 직전 쓰기의 잠금이 거부한다로 고쳤다"
+  ],
+  "coverage": [],
+  "clarify_decisions": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "CC1",
+          "category": "lock-scope / deadlock",
+          "severity": "CRITICAL",
+          "location": "architecture.md#설계 방향, db-schema.md#인덱스, adr.md#ADR-L1",
+          "summary": "회원의 INIT 주문을 FOR UPDATE로 읽는 진행 중 판정이 반복 읽기에서 인덱스 범위(gap) 잠금을 걸어, 다른 회원의 주문 생성끼리 데드락이 난다",
+          "scenario": "주문 이력 없는 새 회원 둘이 같은 상품을 동시에 주문하면 서로의 범위 잠금에 INSERT가 막혀 데드락이 나고 한쪽이 INTERNAL_ERROR를 받는다",
+          "recommendation": "진행 중 판정의 잠금이 그 회원의 기존 INIT 주문 행에만 걸리게 하고, 주문 이력 없는 회원 여럿의 동시 생성을 동시성 테스트로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향: 회원 행·주문 행을 잠그지 않고, 주문 테이블의 진행 중 자리(in_progress_member_id)와 유일 제약으로 회원마다 진행 중인 주문 하나를 지킨다. 매칭 행 없는 FOR UPDATE가 없어져 틈 잠금 데드락이 생기지 않는다. 동시 주문은 두 번 누름뿐이라 드물어 유일 제약에서 하나만 이기고 진 쪽이 다시 판정한다(adr.md ADR-L1·L5)."
+          }
+        },
+        {
+          "id": "CC2",
+          "category": "stale snapshot",
+          "severity": "CRITICAL",
+          "location": "architecture.md#데이터 흐름(주문 생성), adr.md#ADR-L4",
+          "summary": "주문 생성이 결제 시도를 주문 잠금 전의 읽기 시점으로 읽어, 잠금을 기다리는 동안 커밋된 확인 중을 못 보고 진행 중인 주문을 하나 더 만든다",
+          "scenario": "만료 직전 승인 직전 쓰기가 옛 주문을 잠근 동안 새 주문 생성이 첫 일반 읽기를 마치고 잠금을 기다리다, 커밋 뒤에도 옛 스냅숏으로 확인 중이 아니라고 보고 새 주문을 만든다",
+          "recommendation": "잠금을 기다린 뒤 판정하는 흐름은 잠금 전에 커밋된 것을 반드시 보게 하고, P-SCN-015가 그 순서를 만들게 한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향: 주문 생성이 잠금을 기다리지 않으므로 낡은 읽기 시점으로 판정한 결과는 유일 제약이나 결제·주문 행 버전에 막혀 롤백되고 처음부터 다시 판정한다. 승인 직전 쓰기와의 겹침은 주문 생성의 만료 처리가 결제 대기 시도를 닫는 쓰기와 결제 행 버전으로 하나만 커밋된다(adr.md ADR-L1, verification.md P-SCN-015). 그래서 승인 직전 쓰기의 주문 잠금(옛 ADR-L4)은 두지 않는다."
+          }
+        },
+        {
+          "id": "CC3",
+          "category": "consume failure",
+          "severity": "CRITICAL",
+          "location": "architecture.md#예외 및 실패 처리, adr.md#ADR-L3",
+          "summary": "outbox 이벤트 소비가 재시도 3회 끝에 실패하면 DLT로 가고 다시 처리할 길이 없어 장바구니 빼기와 만료 재고 복구의 '결국 반영'이 깨진다",
+          "scenario": "소비 중 DB가 5초 끊기면 3회(1초·2초) 재시도가 모두 실패해 DLT로 가고, 장바구니에서 영영 빠지지 않거나 재고가 영영 돌아오지 않는다",
+          "recommendation": "소비가 재시도 끝에 실패한 이벤트를 결국 반영하는 방법을 정하고 실패 시나리오를 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향: 장바구니 빼기를 결제 완료 트랜잭션 안으로 옮겨 장바구니 쪽 소비 실패가 없어졌다(adr.md ADR-L3). 재고 복구 소비가 세 번 실패하면 DLT로 가고 다시 처리할 길이 없는 것은 이번 변경 전부터 있던 문제라 이번에 고치지 않고, DLT 처리와 DB 일시 장애의 재시도 방안을 issue로 남긴다."
+          }
+        },
+        {
+          "id": "R1",
+          "category": "ADR 대체 누락",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L1, adr.md#ADR-L2",
+          "summary": "이 설계가 바꾸는 accepted ADR PR#474(order-cancel-contention-redecide)가 대체 목록에 없다",
+          "scenario": "Root Sync가 넷만 대체하면 'Redis 선점 뒤 DB find'와 'Redis 선점을 없앤다'가 둘 다 accepted로 남는다",
+          "recommendation": "PR#474를 대체 목록에 올리고 바뀐 결정과 남는 결정을 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "PR#474의 order-cancel-contention-redecide를 대체 목록에 넣고, 바뀐 결정(주문 생성의 다시 판정, 주문 테이블 유일 제약의 도메인 예외, 주문 생성을 충돌 시 500 흐름에서 뺌)과 남는 결정을 새 ADR(adr.md ADR-L5)로 합친다.",
+            "reason": "그 ADR이 주문 생성을 충돌 시 500 흐름과 Redis 선점으로 정했는데 이번 설계가 둘 다 바꾼다. 결정이 하나라도 바뀌면 남는 결정과 합쳐 새 ADR을 쓴다.",
+            "evidence": [
+              {
+                "source": "docs/adr/README.md:52",
+                "quote": "결정이 **하나라도** 바뀌면 바뀐 결정과 그대로 남는 결정을 합쳐 새 ADR을 쓰고"
+              },
+              {
+                "source": "docs/adr/20261217-pr474-order-cancel-contention-redecide.md:70",
+                "quote": "주문 생성, 장바구니 담기, 재고 복구 메시지 소비는 `DB find → 없으면 insert → 충돌 시 500` 본질 흐름으로 통일한다."
+              }
+            ],
+            "relies_on": [
+              "옛 ADR의 결정 중 이번 설계가 바꾸는 것은 주문 생성의 충돌 처리와 Redis 선점, 다시 판정하는 흐름의 목록, 정해진 유일 제약 목록뿐이다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T21:45:43+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "plan.md#원칙 점검, architecture.md#예외 및 실패 처리",
+          "summary": "포기의 충돌 재판정이 exception.md·optimistic-lock.md의 열거(결제 API와 주문 취소만)와 어긋나고, 지우는 Redis 멱등 클래스가 package-structure.md·exception.md·testing.md 예로 남는다",
+          "scenario": "규칙 문서가 그대로면 다음 작업자가 포기의 재시도를 걷어 내 계약에 없는 409가 웹에 나간다",
+          "recommendation": "같은 PR에서 규칙 문서를 고친다고 plan에 넣고 원칙 점검을 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "같은 PR에서 규칙 문서를 고친다. exception.md·optimistic-lock.md의 '결제 API와 주문 취소는 다시 판정' 열거에 주문 생성과 기존 주문 포기를 더하고, exception.md '결제 결과 UNKNOWN'의 '결제 전 주문의 취소는 회원에게 열려 있지 않아' 문장을 포기에 맞추며, package-structure.md·exception.md·testing.md의 Redis 주문 멱등 클래스 예를 지금 있는 클래스로 바꾼다(plan.md 원칙 점검).",
+            "reason": "규칙 문서가 사실과 달라지면 다음 작업이 틀린 규칙을 따른다. 코드를 바꾸는 작업 안에서 문서를 현재 상태로 맞춘다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/optimistic-lock.md:252",
+                "quote": "결제 API와 주문 취소는 경합에 지면 409로 끝내지 않고 처음부터 다시 판정해 계약의 코드로 답한다."
+              },
+              {
+                "source": "docs/conventions/exception.md:191",
+                "quote": "결제 전 주문의 취소는 회원에게 열려 있지 않아 상태 판정에서 먼저 막힌다."
+              },
+              {
+                "source": "docs/conventions/package-structure.md:157",
+                "quote": "OrderIdempotencyStore"
+              },
+              {
+                "source": "docs/conventions/testing.md:80",
+                "quote": "RedisOrderIdempotencyStoreTest"
+              }
+            ],
+            "relies_on": [
+              "규칙 문서의 예로 든 Redis 주문 멱등 클래스는 이번에 지워진다",
+              "다시 판정하는 흐름의 목록은 이 두 문서에만 열거돼 있다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T21:45:43+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "CC4",
+          "category": "cart serialization",
+          "severity": "HIGH",
+          "location": "architecture.md#예외 및 실패 처리, verification.md#P-SCN-002",
+          "summary": "회원의 장바구니 항목 삭제가 낙관 락 충돌을 다시 시도하지 않아 장바구니 빼기와 겹치면 409로 실패한다",
+          "scenario": "빼기가 P를 1개로 줄이는 동안 회원이 P를 삭제하면 COMMON-409-1을 받고 P가 남는다",
+          "recommendation": "담기·수량 바꾸기·삭제가 빼기와 겹칠 때 결과를 적고 P-SCN-002를 삭제까지 넓힌다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "장바구니 빼기는 결제 완료 트랜잭션에서 구매자의 그 상품 항목만 상품 번호 순으로 FOR UPDATE(비관 락)로 잠가 뺀다. 회원의 장바구니 변경은 낙관 락이고 삭제에도 충돌 재시도(RemoveCartItemUseCase)를 더한다. optimistic-lock.md '7.3 고르는 기준' 표의 재고·장바구니 차감 줄을 같은 PR에서 비관 락으로 고치고, '4. 충돌 정책 세 가지' retry 줄의 '재고·장바구니처럼'에서 재고를 뺀다. 결제 완료 뒤 장바구니는 기다리지 않고 확인한다고 verification.md 기다림 표에 적는다.",
+            "reason": "결제 완료는 다시 할 수 있는 자리가 아니라 회원의 장바구니 변경에 져 롤백되면 안 된다. 경합이 몰리는 쪽을 비관 락으로 줄 세우고 다른 쪽은 버전으로 막는 규칙을 따른다. 삭제만 재시도가 없어 겹치면 409가 난다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/optimistic-lock.md:382",
+                "quote": "경합이 몰리는 곳은 비관 락으로 줄 세우고 전이 가드는 @Version으로 막는다."
+              },
+              {
+                "source": "spec.md:30",
+                "quote": "구매자의 장바구니 변경이나 다른 결제로 빠지는 것과 겹쳐도 하나씩 차례로 처리한 것과 같다."
+              },
+              {
+                "source": "src/main/java/com/commerce/cart/application/usecase/AddCartItemUseCase.java:19",
+                "quote": "private static final int MAX_RETRY = 3;"
+              }
+            ],
+            "relies_on": [
+              "회원의 장바구니 변경은 장바구니 항목만 바꾸고 주문·결제 행을 잠그지 않는다",
+              "장바구니 빼기가 DB 오류로 실패하면 결제 완료도 커밋되지 않고 시도가 확인 중으로 남는다. 결제사의 결제는 완료된 상태라 대사가 완료로 확정한다(사용자 결정)"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-18T22:17:00+09:00"
+            },
+            "decided_at": "2026-12-18T22:14:57+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "DM1",
+          "category": "미확정 값(본 금액 범위)",
+          "severity": "HIGH",
+          "location": "data-model.md#용어, adr.md#ADR-L5, architecture.md#OrderController",
+          "summary": "본 금액을 몇 비트로 받는지와 입력 제약(포기의 orderId, Idempotency-Key 누락) 위반의 응답이 설계에 없다",
+          "scenario": "본 금액 29.7억이 Integer DTO에서 INVALID_REQUEST가 되어 계약의 ORDER_AMOUNT_CHANGED로 이어지지 못한다",
+          "recommendation": "본 금액은 64비트로 받고 int를 넘어도 입력 오류가 아니라 판정 7에서 가르며, 입력 제약 위반은 모두 INVALID_REQUEST라고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "본 금액은 64비트 정수로 받는다(IntegerTokenDeserializers.ForLong). int를 넘는 본 금액은 합계가 넘치지 않으면 ORDER_AMOUNT_CHANGED다. 포기 경로의 주문 번호가 양의 정수가 아니거나 Idempotency-Key가 없거나 1~64자가 아니면 INVALID_REQUEST다. 합계 넘침의 INTERNAL_ERROR는 Clarify에서 사용자가 정한 것이라 이 결정에 넣지 않는다.",
+            "reason": "계약이 본 금액을 int64 양의 정수로 정해, int로 받으면 계약상 유효한 값이 INVALID_REQUEST가 된다. 입력 제약 위반은 계약이 INVALID_REQUEST로 정한다.",
+            "evidence": [
+              {
+                "source": "upstream/openapi.yaml:1133",
+                "quote": "format: int64"
+              },
+              {
+                "source": "upstream/contract.md:130",
+                "quote": "| 본 금액 | 필수, 양의 정수(원) | `INVALID_REQUEST` |"
+              },
+              {
+                "source": "upstream/contract.md:132",
+                "quote": "| 기존 주문 포기의 주문 번호 | 양의 정수 | `INVALID_REQUEST` |"
+              },
+              {
+                "source": "upstream/contract.md:126",
+                "quote": "| 주문 생성의 `Idempotency-Key` 헤더 | 필수, 1~64자 | `INVALID_REQUEST` |"
+              }
+            ],
+            "relies_on": [
+              "주문 금액은 int라 int를 넘는 본 금액과 같아질 수 있는 합계는 넘침뿐이다",
+              "본 금액은 저장하지 않고 비교에만 쓴다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-18T22:14:57+09:00"
+            },
+            "decided_at": "2026-12-18T22:05:48+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "영속성 규약",
+          "severity": "HIGH",
+          "location": "db-schema.md#변경 테이블",
+          "summary": "unique에 들지 않는 enum 컬럼 order_source를 varchar(20)으로 정해 persistence.md 1장과 어긋난다",
+          "scenario": "엔티티 255와 DDL 20이 어긋난 채 validate를 통과하고 20자를 넘는 값이 더해지면 INSERT가 거부된다",
+          "recommendation": "varchar(255)로 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "order_source를 varchar(255)로 하고 엔티티에 길이를 적지 않는다(db-schema.md).",
+            "reason": "unique 제약에 들지 않는 enum 컬럼은 길이를 적지 않는다는 규칙을 따른다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/persistence.md:20",
+                "quote": "enum 컬럼 길이는 적지 않는다(Hibernate 기본값 `VARCHAR(255)`)."
+              }
+            ],
+            "relies_on": [
+              "order_source는 어떤 unique 제약에도 들지 않는다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T21:45:43+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "A1",
+          "category": "소유자 거름의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#F07-SCN-047, verification.md#P-SCN-001, architecture.md#변경 대상",
+          "summary": "진행 중인 주문 조회에 남의 주문이 안 보이는지, 장바구니 빼기가 다른 회원 장바구니를 안 바꾸는지를 확인 방법이 짚지 않는다",
+          "scenario": null,
+          "recommendation": "SCN-047·P-SCN-001 확인에 다른 회원 쪽을 더하고 architecture에 '구매자의 항목'을 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): verification.md F07-SCN-047에 다른 회원에게만 진행 중인 주문이 있을 때 조회가 order: null인지, P-SCN-001에 같은 상품을 담은 다른 회원 장바구니가 그대로인지를 더하고, architecture.md에 구매자의 항목만 잠가 뺀다고 적었다."
+          }
+        },
+        {
+          "id": "T1",
+          "category": "요구 없는 검증",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-009, P-SCN-010",
+          "summary": "넘침과 마이그레이션 시나리오가 요구가 아니라 spec.md 절에만 걸린다",
+          "scenario": null,
+          "recommendation": "P-FR로 올리거나 관련 칸을 고친다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): P-SCN-009·010의 관련 칸에 F07-FR-001(과 F07-FR-013)을 더했다."
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "용어",
+          "severity": "MEDIUM",
+          "location": "architecture.md#기존 주문 포기",
+          "summary": "포기로 재고가 늘 때 재고 변경 이력 사유가 설계에 없다",
+          "scenario": null,
+          "recommendation": "이력 사유를 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "재고 변경 이력의 사유는 이 저장소의 StockAdjustmentReason에 없고 F05(재고 이력) 범위다. 이번 기능 spec은 포기의 재고 이력을 요구하지 않는다."
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "중복 규칙",
+          "severity": "MEDIUM",
+          "location": "architecture.md, adr.md#ADR-L1, data-model.md",
+          "summary": "판정 순서가 세 곳, relay 주기가 두 곳에 따로 적혀 있다",
+          "scenario": null,
+          "recommendation": "정본 한 곳만 두고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): 판정 순서의 정본을 data-model.md '주문 생성의 판정' 한 곳으로 두고 architecture.md·adr.md는 그 절을 가리킨다. relay 주기는 verification.md 머리말에만 남겼다."
+          }
+        },
+        {
+          "id": "D1",
+          "category": "ddd/invariants-at-factory",
+          "severity": "MEDIUM",
+          "location": "data-model.md#Order",
+          "summary": "새 관문이 불변식 전부를 지키는지와 옛 생성 메서드·public addOrderItem을 지우는지가 없다",
+          "scenario": null,
+          "recommendation": "관문이 불변식 전부를 검사하고 옛 입구를 닫는다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): Order.create가 불변식(품목 1개 이상, 상품 중복 없음, 단가·수량 범위, 넘침, 본 금액)을 모두 검사하고, 옛 create 두 개를 지우며 addOrderItem·OrderItem.of는 관문 안에서만 부른다. 동시성 실험 서비스와 테스트 픽스처가 새 관문을 쓰는 규칙을 적었다(data-model.md Order)."
+          }
+        },
+        {
+          "id": "D2",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "data-model.md#CartItem, adr.md#ADR-L3",
+          "summary": "장바구니 행을 지울지와 장바구니 빼기 이벤트를 낼지를 서비스가 판정하고 CartItem이 0 이하 수량을 갖는다",
+          "scenario": null,
+          "recommendation": "CartItem이 비워지는지를, Order가 장바구니에서 뺄 주문인지를 답한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): CartItem.subtractOrdered가 비워지는지를 돌려주고 수량이 1보다 작아지지 않는다. CartItem 불변식(1~99)을 적고, 장바구니에서 뺄 주문인지는 Order.removesFromCartOnPayment가 답한다(data-model.md)."
+          }
+        },
+        {
+          "id": "D3",
+          "category": "tx 서비스 호출",
+          "severity": "MEDIUM",
+          "location": "architecture.md#데이터 흐름, plan.md#구조 결정",
+          "summary": "여러 aggregate를 바꾸는 tx 메서드가 다른 tx 서비스를 부르는 것이 package-structure.md와 어긋나고 accepted ADR(PR#474 operator-refund-only-exit)과는 맞는다",
+          "scenario": null,
+          "recommendation": "어느 쪽을 따르는지 plan '복잡도·예외 기록'에 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "CreateOrderService가 ExpireOrderService.expireOrder를 같은 트랜잭션에서 부르는 것을 plan.md '복잡도·예외 기록'에 남긴다. 장바구니 빼기는 서비스 호출이 아니라 port로 부른다.",
+            "reason": "만료 처리를 배치와 주문 생성 두 곳에 사본으로 두면 고칠 때 갈라진다. ExpireOrderService가 이미 다른 tx 서비스를 같은 트랜잭션에서 부르고, 서비스끼리 부르는 것을 금지 규칙으로 세우지 않기로 했다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/package-structure.md:32",
+                "quote": "그 메서드는 다른 tx 서비스를 부르지 않고 리포지토리와 도메인 객체를 직접 다뤄 한 메서드 안에서 끝낸다."
+              },
+              {
+                "source": "docs/adr/20261217-pr474-operator-refund-only-exit.md:69",
+                "quote": "**\"서비스는 다른 서비스를 부르지 않는다\"를 규칙으로 세우지 않는다.**"
+              },
+              {
+                "source": "src/main/java/com/commerce/order/application/service/ExpireOrderService.java:80",
+                "quote": "stockRestoreOutboxCreateService.createOutboxEvent(toStockRestoreOutboxCreateCommand(order, now));"
+              }
+            ],
+            "relies_on": [
+              "불려 가는 서비스는 부르는 쪽 트랜잭션에 참여해 주문 생성이 거부되면 만료 처리도 롤백된다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T21:45:43+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "서비스 가르기",
+          "severity": "MEDIUM",
+          "location": "architecture.md#변경 대상",
+          "summary": "cart 안에서 끝나는 장바구니 빼기를 새 클래스로 가른다",
+          "scenario": null,
+          "recommendation": "cart의 기존 모양을 따른다는 이유를 적거나 한 클래스에 둔다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): 장바구니 빼기를 결제 완료 트랜잭션 안으로 옮기면서 cart의 별도 서비스를 두지 않고, payment의 port(CartItemSubtractor)를 cart의 adapter가 구현한다(architecture.md 변경 대상)."
+          }
+        },
+        {
+          "id": "D4",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "data-model.md#포기 판정",
+          "summary": "포기의 CANCELED 갈래가 서비스에 있다",
+          "scenario": null,
+          "recommendation": "Order가 갈래 셋을 답한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "D5",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "LOW",
+          "location": "data-model.md#진행 중인지",
+          "summary": "isInProgress와 isUnpayable이 같은 경계를 따로 쓴다",
+          "scenario": null,
+          "recommendation": "isInProgress를 INIT && !isUnpayable로 정의한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): isInProgress를 INIT이고 !isUnpayable(...)로 정의해 만료 경계를 isUnpayable 한 곳에 둔다(data-model.md)."
+          }
+        },
+        {
+          "id": "D6",
+          "category": "aggregate 경계",
+          "severity": "LOW",
+          "location": "data-model.md#엔티티",
+          "summary": "Payment·CartItem 경계와 '진행 중인 주문 하나' 정책이 적혀 있지 않다",
+          "scenario": null,
+          "recommendation": "경계·불변식과 정책을 지키는 쓰기 경로를 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "R6",
+          "category": "ADR 남는 결정",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L1, L2, L4",
+          "summary": "대체하는 ADR의 남는 결정 일부(PR#342 판정 위치, PR#444 failBeforeCall 틈, PR#180 키 규칙)가 옮겨지지 않았다",
+          "scenario": null,
+          "recommendation": "문장마다 대조해 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): PR#342의 판정 위치(order aggregate의 이름 있는 판정)와 PR#180의 키 규칙(헤더, 계약의 1~64자)을 새 ADR로 옮겼다. 승인 직전 쓰기의 주문 잠금을 두지 않게 되어 PR#444는 대체하지 않는다."
+          }
+        },
+        {
+          "id": "R8",
+          "category": "문서 작성 규칙",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "근거가 줄 번호로 다른 문서를 가리킨다",
+          "scenario": null,
+          "recommendation": "파일과 절·메서드 이름으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "spec-harness의 Clarify 근거 서식이 `경로:줄`을 요구한다. 줄 번호를 쓰지 말라는 저장소 규칙은 다른 문서를 가리키는 본문 문장에 대한 것이다."
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "CC5",
+          "category": "write ordering / unique slot",
+          "severity": "HIGH",
+          "location": "architecture.md#데이터 흐름(주문 생성), architecture.md#예외 및 실패 처리",
+          "summary": "주문 생성이 옛 주문의 자리를 비우는 쓰기가 DB에 닿기 전에 새 주문을 INSERT해 자기 자신과 진행 중 자리 유일 제약에서 부딪히고, 경합으로 오인된 다시 판정 끝에 INTERNAL_ERROR를 받는다",
+          "scenario": "회원이 만료 시점 뒤 배치 전에 다시 주문한다 → expireOrder(O)의 주문 취소·자리 비우기는 dirty checking에만 남고 Order.create 저장(IDENTITY)이 먼저 INSERT돼 커밋된 (M,O)와 중복 키 → 다시 판정해도 같아 세 번 뒤 INTERNAL_ERROR, F07-SCN-048·P-SCN-013 깨짐",
+          "recommendation": "옛 주문이 자리를 비우는 쓰기가 새 주문 INSERT보다 먼저 DB에 닿는다는 규칙을 주문 생성 흐름에 적고, P-SCN-013을 같은 트랜잭션 경로로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문 생성은 옛 주문의 만료 처리를 주문 저장 port의 saveChecked(saveAndFlush)로 DB에 쓴 뒤 새 주문을 저장한다. architecture.md 설계 방향과 주문 생성 흐름에 적고, P-SCN-013을 같은 트랜잭션 경로로 확인한다.",
+            "reason": "주문 저장은 IDENTITY라 즉시 INSERT되는데 옛 주문의 취소·자리 비우기는 커밋 때 나가, 그대로면 자기 옛 자리와 유일 제약에서 부딪힌다.",
+            "evidence": [
+              {
+                "source": "src/main/java/com/commerce/order/infrastructure/persistence/OrderRepositoryAdapter.java:25",
+                "quote": "return jpaOrderRepository.save(order);"
+              },
+              {
+                "source": "src/main/java/com/commerce/order/application/service/ExpireOrderService.java:78",
+                "quote": "order.cancelBeforePayment();"
+              }
+            ],
+            "relies_on": [
+              "같은 트랜잭션 안에서 먼저 DB에 쓴 자리 비우기는 같은 트랜잭션의 뒤 INSERT의 유일 키 검사에 보인다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T22:25:56+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "추적성/검증이 요구와 반대",
+          "severity": "HIGH",
+          "location": "verification.md#P-SCN-017, spec.md#P-FR-001, adr.md#ADR-L3",
+          "summary": "장바구니 빼기를 결제 완료 트랜잭션 안으로 옮긴 뒤 P-SCN-017이 P-FR-001(F01-FR-019)의 '늦어도 결제 완료는 바뀌지 않는다'와 반대로 읽힐 수 있는 결과를 확인한다",
+          "scenario": "결제사 승인 성공 → 완료 확정 트랜잭션 안의 장바구니 항목 쓰기가 DB 오류로 실패 → 완료 확정도 롤백돼 확인 중으로 남고 대사가 확정할 때까지 주문이 INIT → '빼기가 실패해도 결제 완료는 확정된다'로 읽는 검증자는 위반으로 본다",
+          "recommendation": "P-FR-001 문장이 어느 읽기인지 정해 spec.md·ADR-L3에 적거나, 빼기 실패가 완료를 롤백하지 않게 설계를 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "decision-checker",
+              "severity": "CC4 결정 검사 failed 3번째 항목"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 2,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향: 장바구니 빼기와 결제 완료를 한 트랜잭션에 두는 설계를 유지한다. 빼기가 DB 오류로 실패해 완료 확정이 롤백돼도 결제사의 결제는 완료된 상태이고 이 서버만 아직 반영하지 못한 것이라, 대사가 완료로 확정할 대상이다. 그래서 '늦어도 결제 완료는 바뀌지 않는다'를 어기지 않는다. spec.md Clarifications, adr.md ADR-L3, architecture.md, verification.md P-SCN-017에 이렇게 적었다."
+          }
+        },
+        {
+          "id": "DM4",
+          "category": "식별·유일성 규칙과 만드는 관문의 충돌",
+          "severity": "HIGH",
+          "location": "data-model.md#Order(옛 입구를 닫는다), plan.md#Phase 구성",
+          "summary": "새 관문이 진행 중 자리를 늘 채워, 한 회원으로 결제 전 주문 여럿을 만드는 기존 테스트·동시성 실험 서비스가 유일 제약에 막히는데 픽스처 규칙이 없다",
+          "scenario": "phase 1 뒤 기존 테스트를 돌린다 → OrderExpirationBatchTest(한 회원 120개), OrderConcurrencyServiceTest(한 회원 50 스레드), OrderQueryServiceIntegrationTest(한 회원 2개)가 둘째 주문부터 uk_order_in_progress_member 위반 → 구현자마다 다른 길로 메우고, 자리 없는 테스트용 입구를 열면 닫은 관문이 다시 열린다",
+          "recommendation": "한 회원에게 주문 여럿이 필요한 테스트는 회원을 주문마다 나누거나 앞 주문을 결제 완료·취소로 내보낸 뒤 만들고, 자리를 채우지 않는 입구는 두지 않는다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [
+            "OrderQueryServiceIntegrationTest",
+            "같은 회원으로 주문 여럿을 저장하는 그 밖의 테스트 픽스처"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "한 회원에게 결제 전 주문이 둘 이상인 상태는 만들 수 없다고 data-model.md에 적고, 주문 여럿이 필요한 실험 서비스와 테스트는 주문마다 회원을 나누거나 앞 주문을 결제 완료·취소로 내보낸 뒤 만든다. 자리를 채우지 않는 입구는 두지 않는다. plan.md 1-order-create에 기존 테스트 고침을 넣었다.",
+            "reason": "새 불변식이 금지하는 상태를 테스트가 만들고 있어, 규칙 없이 두면 구현자가 관문을 다시 여는 입구를 만들 수 있다.",
+            "evidence": [
+              {
+                "source": "src/test/java/com/commerce/order/application/service/batch/OrderExpirationBatchTest.java:111",
+                "quote": "Order order = orderPersistence.save(createOrder(member, product));"
+              },
+              {
+                "source": "db-schema.md:30",
+                "quote": "UNIQUE on `tbl_order`"
+              }
+            ],
+            "relies_on": [
+              "지금 동시성 실험이 확인하는 것은 재고 경합이라 회원을 나눠도 확인하는 것이 같다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T22:05:48+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "R9",
+          "category": "예외 처리 규약 문서 갱신 누락",
+          "severity": "HIGH",
+          "location": "plan.md#원칙 점검 > 고칠 규칙 문서",
+          "summary": "exception.md의 find-first 적용처('주문 생성·…'), 유일 제약 번역 정본 표('지금 바꾸는 곳은 세 곳'), RuntimeException 직접 상속 예와 optimistic-lock.md 3.4의 유일 제약 다시 판정 열거가 고칠 목록에 없다",
+          "scenario": "규칙 문서를 plan 문구대로 열거만 고친다 → exception.md가 주문 생성 유일 제약 위반을 500 흐름으로 정본에 남긴다 → 다음 작업자가 그대로 번역을 걷어 내면 두 번 누른 주문이 INTERNAL_ERROR",
+          "recommendation": "고칠 규칙 문서를 바꾼 결정마다 절 이름으로 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 2,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "plan.md '고칠 규칙 문서'에 exception.md의 '공통 처리를 먼저 고른다'·'낙관 락(@Version) 충돌'·'기본 흐름 — find-first'·'유일 제약 위반을 도메인 예외로 바꾸는 경우'·'도메인 예외의 타입과 상속'·'결제 결과 UNKNOWN > 차단'과 optimistic-lock.md '3.4 retry — skip과 같은 기준'·'7.3 고르는 기준'을 절 이름으로 적었다. 닫기 전 회차에서 optimistic-lock.md '4. 충돌 정책 세 가지'와 exception.md 'GlobalExceptionHandler 안전망'을 더하고, 두 문서 전체에서 '결제 API와 주문 취소' 열거 문장을 모두 고친다고 적었다.",
+            "reason": "코드를 바꾸는 작업 안에서 그 내용을 적은 규칙 문서를 현재 상태로 맞춘다. 빠뜨리면 정본이 옛 결정을 가리킨다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md:43",
+                "quote": "주문 생성·장바구니 담기·재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다."
+              }
+            ],
+            "relies_on": [
+              "이 결정이 바꾸는 규칙 문장은 '결제 API와 주문 취소'·'결제 API·주문 취소'를 열거한 문장과 plan.md가 이름을 든 절들에 있다"
+            ],
+            "money_data": false,
+            "challenge": null,
+            "decided_at": "2026-12-18T22:14:57+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "CC4b",
+          "category": "계약 충돌",
+          "severity": "HIGH",
+          "location": "verification.md#P-SCN-002, adr.md#ADR-L3, architecture.md#예외 및 실패 처리",
+          "summary": "빼기로 이미 지워진 항목의 삭제를 CART_ITEM_NOT_FOUND로 약속하는데, F06 계약은 없는 상품의 삭제를 지운 것과 같은 성공으로 정한다",
+          "scenario": "결제 완료가 셔츠를 장바구니에서 지운 직후 회원이 셔츠를 지운다 → F06 계약대로는 성공, 설계대로는 404. F06 구현 때 P-SCN-002(불변)가 계약과 부딪힌다",
+          "recommendation": "삭제 결과를 이 spec에서 약속하지 않고 지금 삭제 동작을 따른다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "decision-checker",
+              "severity": "CC4 결정 검사 failed 2번째 항목"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 2,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "장바구니 삭제에 재시도를 더하므로, 장바구니 빼기와 겹친 회원 삭제는 409 대신 빼기 뒤의 상태로 다시 처리된다. 항목이 이미 빠져 없으면 지금 서버가 없는 항목의 삭제에 주는 응답(지금은 CART-404-1)을 받는다. 이 구현 spec은 없는 항목 삭제의 응답을 바꾸지 않는다. architecture.md 예외 표와 adr.md ADR-L3에 적었다.",
+            "reason": "가져온 계약의 장바구니 삭제에는 404가 없고, 삭제 동작은 F06 구현이 계약대로 정한다.",
+            "evidence": [
+              {
+                "source": "architecture.md:36",
+                "quote": "장바구니 삭제가 낙관 락에 지면 담기·수량 바꾸기와 같이 다시 시도한다"
+              }
+            ],
+            "relies_on": [
+              "이번 spec은 없는 항목 삭제의 응답을 바꾸지 않는다. 그 응답이 F06 계약과 맞는지는 F06 구현의 몫이다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-18T22:17:00+09:00"
+            },
+            "decided_at": "2026-12-18T22:14:57+09:00",
+            "rechecked_at": "2026-12-18T22:25:56+09:00",
+            "confirmed_at": "2026-12-18T22:27:12.054369+09:00"
+          }
+        },
+        {
+          "id": "CC4c",
+          "category": "저장소 규칙 충돌",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3, architecture.md#설계 방향",
+          "summary": "optimistic-lock.md 7.3 고르는 기준 표가 장바구니 차감에 '낙관 락 + retry'를 정하는데 설계는 비관 락이다",
+          "scenario": "규칙 문서를 따르는 리뷰어가 비관 락을 위반으로 되돌리거나, 규칙 표와 코드가 다른 채 남는다",
+          "recommendation": "비관 락을 유지하면 표를 같은 PR에서 고치고, 아니면 낙관 락 + 재시도로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "decision-checker",
+              "severity": "CC4 결정 검사 failed 1번째 항목"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(장바구니·결제 완료 질문의 A안): 장바구니 빼기는 비관 락을 유지하고, optimistic-lock.md '7.3 고르는 기준' 표의 재고·장바구니 차감 줄을 지금 쓰는 비관 락으로 같은 PR에서 고친다. 재고도 이미 비관 락이라 표가 낡았다(plan.md 고칠 규칙 문서, adr.md ADR-L3)."
+          }
+        },
+        {
+          "id": "DM1b",
+          "category": "계약 충돌(Clarify 결정)",
+          "severity": "HIGH",
+          "location": "spec.md#Edge Cases, adr.md#ADR-L4",
+          "summary": "합계가 int를 넘는 정상 주문을 INTERNAL_ERROR로 거부하는 것이 계약(판정 순서, F07-SCN-001·019·011, totalPrice int64)과 spec-constitution.md 명세 불가침 원칙과 어긋난다",
+          "scenario": "1,000만 원 상품 3종을 99개씩 주문(29.7억 원) → 계약상 주문이 만들어져야 하는데 INTERNAL_ERROR",
+          "recommendation": "사용자 Clarify 결정을 유지하거나, 금액을 64비트로 넓히거나, 기능 spec 저장소에 변경을 요청한다",
+          "reported_by": [
+            {
+              "inspector": "decision-checker",
+              "severity": "DM1 결정 검사 failed"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향: Clarify 결정을 유지한다. 합계가 int를 넘는 주문은 계약과 달리 INTERNAL_ERROR로 끝나며, 이 어긋남은 spec.md Edge Cases·Clarifications와 adr.md ADR-L4에 적혀 있고 금액을 64비트로 넓히는 issue로 메운다. 그런 주문이 실제로 거의 없고 넘쳐도 아무것도 바뀌지 않아 돈·재고가 틀리게 기록되지 않는다."
+          }
+        },
+        {
+          "id": "CC6",
+          "category": "lock order / unique index duplicate-check locks",
+          "severity": "MEDIUM",
+          "location": "architecture.md#설계 방향, architecture.md#데이터 흐름(기존 주문 포기), adr.md#ADR-L1 결과",
+          "summary": "진행 중 자리 유일 인덱스의 지워짐 표시 행 때문에 INSERT 중복 검사가 다음 회원 자리 행까지 공유 잠금을 걸어 회원 간 대기가 생기고, 포기가 재고를 잡은 뒤 자리를 비우면 데드락이 난다",
+          "scenario": "M의 생성이 옛 자리를 비우고 INSERT하며 (M2,O2)에 공유 잠금 후 재고 P 대기 → M2의 포기가 재고 P를 잡은 뒤 커밋 때 자리 비우기 UPDATE가 막힘 → 데드락, 한쪽 INTERNAL_ERROR",
+          "recommendation": "포기는 자리 비우기 쓰기를 재고 잠금보다 먼저 DB에 보내 '주문(자리) → 재고' 순서를 지키고, '다른 회원과 줄을 서지 않는다'를 좁히고, 동시성 테스트를 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 3,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): 포기는 자리를 비우는 쓰기를 재고 잠금보다 먼저 DB에 써 모든 흐름이 주문(자리) → 재고 순으로 잠그게 하고, '다른 회원과 줄을 서지 않는다'를 '처음 주문하는 회원끼리'로 좁혔으며, 이웃한 회원의 포기와 겹치는 동시성 테스트를 더했다(architecture.md, adr.md ADR-L1)."
+          }
+        },
+        {
+          "id": "R10",
+          "category": "ADR 의미 충돌",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3, architecture.md#변경 대상",
+          "summary": "장바구니 빼기 adapter가 조회·전이·저장을 하고 원자성을 부르는 쪽 트랜잭션에 기대는 형태인데, PR#344 ADR이 같은 형태를 이유를 들어 버린 사실을 ADR-L3이 다루지 않는다",
+          "scenario": "나중에 트랜잭션 없는 usecase가 CartItemSubtractor를 부르면 잠금이 조회 직후 풀려 회원 변경과 겹쳐 한쪽이 진다. ArchUnit·컴파일이 잡지 않는다",
+          "recommendation": "PR#344 근거와 견줘 이 형태를 택한 이유와 트랜잭션 없는 호출을 막는 방법을 ADR-L3에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 2,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): ADR-L3 고려한 대안에 payment가 장바구니 리포지토리를 직접 쓰는 안과 PR#344가 adapter 형태를 버린 이유를 적고, CartItemSubtractor를 부르는 곳을 PaymentApprovalService의 결제 완료 트랜잭션 하나로 둔다고 적었다."
+          }
+        },
+        {
+          "id": "CC3b",
+          "category": "기록 누락",
+          "severity": "LOW",
+          "location": "spec.md#Edge Cases",
+          "summary": "재고 복구 소비가 세 번 실패하면 DLT로 가고 다시 처리하지 않는 것을 issue로 미뤘는데 spec.md Edge Cases에 적혀 있지 않다",
+          "scenario": "F07-FR-012의 '결국 돌아온다'를 알고도 지키지 못하는 경우가 문서에 없어 다음 작업자가 보장된다고 믿는다",
+          "recommendation": "spec.md Edge Cases에 한 줄로 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "(not_applicable 메모)"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): spec.md Edge Cases에 재고 복구 메시지가 DLT로 가면 다시 처리되지 않아 재고가 돌아오지 않는 것과 issue로 남기는 것을 적었다."
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "clarity/duplicate-rule",
+          "severity": "LOW",
+          "location": "architecture.md#데이터 흐름(주문 생성)",
+          "summary": "정본 판정 표를 가리키는 '3~8'이 표가 9단계로 늘며 어긋났다",
+          "scenario": "구현자가 3~8만 보고 9단계를 놓친다",
+          "recommendation": "번호 범위 대신 '3번부터 끝까지'로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): architecture.md가 판정 표를 '3번부터 끝까지'로 가리킨다."
+          }
+        },
+        {
+          "id": "T4",
+          "category": "추적성/잘못된 요구 연결",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-019",
+          "summary": "INVALID_REQUEST를 확인하는 P-SCN-019의 관련 칸에 입력 제약 요구 F07-FR-008이 없다",
+          "scenario": "step 작성자가 이 검증을 어느 요구에 걸지 갈린다",
+          "recommendation": "관련 칸에 F07-FR-008을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "origin": "changed",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(추천대로): P-SCN-019 관련 칸에 F07-FR-008을 더했다."
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "clarity/term-ambiguity",
+          "severity": "MEDIUM",
+          "location": "architecture.md#데이터 흐름(기존 주문 포기)",
+          "summary": "포기로 재고가 늘 때 재고 변경 이력 사유를 설계가 정하지 않는다(이전 회차 반려)",
+          "scenario": "구현자마다 이력 사유를 달리 쓴다",
+          "recommendation": "이전 회차 권고",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "conditions": 1,
+          "same_kind": [],
+          "carried_disposition": "rejected: 재고 변경 이력의 사유는 이 저장소의 StockAdjustmentReason에 없고 F05 범위다",
+          "disposition": {
+            "kind": "rejected",
+            "reason": "재고 변경 이력의 사유는 이 저장소의 StockAdjustmentReason에 없고 F05(재고 이력) 범위다. 이번 기능 spec은 포기의 재고 이력을 요구하지 않는다."
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전 회차",
+      "inspectors": [
+        "traceability",
+        "domain",
+        "access",
+        "concurrency",
+        "rules",
+        "clarity",
+        "domain-expert"
+      ],
+      "findings": [
+        {
+          "id": "RU1",
+          "inspector": "rules",
+          "category": "저장 메서드 규칙 누락(flush 위치)",
+          "severity": "HIGH",
+          "location": "architecture.md#변경 대상, architecture.md#데이터 흐름",
+          "summary": "옛 주문의 자리 비우기를 먼저 DB에 쓰는 방법이 optimistic-lock.md의 저장 port 이름으로 정해지지 않아, 그냥 save면 새 주문 INSERT가 옛 자리와 부딪히고 서비스에서 flush하면 충돌 예외가 다시 판정을 건너뛴다",
+          "origin": "changed",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "규칙 문서 optimistic-lock.md '저장 port 메서드는 부르는 쪽이 무엇에 기대는지로 가른다'대로 주문 저장 port에 saveChecked(saveAndFlush, 행 버전 충돌 → ORDER_CONCURRENTLY_MODIFIED)를 더하고, 주문 생성의 만료 처리와 포기가 자리를 비운 주문을 이 메서드로 저장한다고 architecture.md 변경 대상·데이터 흐름·예외 표와 adr.md ADR-L1·L5에 적었다. 같은 트랜잭션의 결제 시도 변경도 이 호출에서 함께 DB에 나가 두 행의 충돌이 모두 여기서 드러난다."
+          }
+        },
+        {
+          "id": "RU2",
+          "inspector": "rules",
+          "category": "예외 처리 규약 문서 갱신 누락",
+          "severity": "HIGH",
+          "location": "plan.md#원칙 점검 > 고칠 규칙 문서",
+          "summary": "고칠 규칙 문서 목록에 optimistic-lock.md '4. 충돌 정책 세 가지'와 exception.md 'GlobalExceptionHandler 안전망'의 '결제 API와 주문 취소' 열거가 빠졌다",
+          "origin": "changed",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "plan.md 고칠 규칙 문서에 두 절을 더하고, retry 줄의 '재고·장바구니처럼'에서 비관 락인 재고를 빼며(결정 검사가 CC4에서 함께 찾음), 두 문서 전체에서 '결제 API와 주문 취소'·'결제 API·주문 취소' 열거 문장을 찾아 모두 고친다고 적었다."
+          }
+        },
+        {
+          "id": "CC7",
+          "inspector": "concurrency",
+          "category": "race / 포기와 결제 시작·승인 직전 쓰기",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L2 근거, architecture.md#데이터 흐름(기존 주문 포기), verification.md#P-SCN-016",
+          "summary": "포기가 결제 시도를 읽은 뒤 생긴 결제 시도는 포기가 쓰지 않는 행이라, 그 시도의 승인 직전 쓰기가 포기 커밋 전에 오면 주문을 잠금 없이 INIT으로 읽어 결제사 승인이 나간다",
+          "origin": "changed",
+          "carried_disposition": "CC2 fixed: 승인 직전 쓰기의 주문 잠금은 두지 않는다(포기에는 만료 시점 관문이 없어 그 근거가 닿지 않음)",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정한 방향(A): 승인 직전 쓰기(PaymentService.markInProgress)가 승인 확정처럼 주문 행을 FOR UPDATE(비관적 락)로 읽은 뒤 결제할 수 있는지 판정한다. 같은 주문의 포기·만료 처리가 커밋되기를 기다려 취소를 보면 ORDER_NOT_PAYABLE이고 결제사를 부르지 않는다. 잠금 순서를 주문 → 결제로 맞추려고 주문 만료(expireOrder)도 주문 행을 FOR UPDATE로 읽은 뒤 결제를 닫는다. architecture.md 변경 대상·설계 방향, adr.md ADR-L1·L2(고려한 대안에 포기의 결제 잠금 읽기 안), plan.md 성능·제약, verification.md P-SCN-016(포기의 결제 조회 뒤 결제 시작·포기 커밋 전 승인 요청 순서)."
+          }
+        },
+        {
+          "id": "RU3",
+          "inspector": "rules",
+          "category": "예외 처리 규약(retry가 잡는 예외)",
+          "severity": "CRITICAL",
+          "location": "architecture.md#예외 및 실패 처리(주문 생성이 경합에 짐), adr.md#ADR-L5",
+          "summary": "주문 생성의 만료 처리에서 나는 결제 행 충돌은 expireOrder의 결제 저장에서 변환 없이 먼저 터지는데, 설계가 ORDER_CONCURRENTLY_MODIFIED로 드러난다고 적어 다시 판정이 잡지 못한다(RU1 고침에서 나옴)",
+          "origin": "changed",
+          "disposition": {
+            "kind": "fixed",
+            "decision": "주문 생성이 다시 판정할 충돌을 셋으로 적었다: 만료 처리가 결제를 변환 없이 저장해 오는 DAO 추상 OptimisticLockingFailureException(optimistic-lock.md 3.4의 단순 재시도 기준), 옛 주문 saveChecked의 ORDER_CONCURRENTLY_MODIFIED, DuplicateOrderAttemptException. 포기는 결제 시도 saveChecked의 PAYMENT_CONCURRENTLY_MODIFIED와 ORDER_CONCURRENTLY_MODIFIED(architecture.md 예외 표, adr.md ADR-L5)."
+          }
+        }
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "039509462623",
+    "verification.md": "96b781940f9c",
+    "plan.md": "2d661a06de54",
+    "architecture.md": "68ecb8203543",
+    "data-model.md": "e0682ce21ab0",
+    "db-schema.md": "303ea11b9649",
+    "adr.md": "e8f14b7690f7",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "resolved": [
+    "CC7",
+    "RU3",
+    "RU1",
+    "RU2"
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-18T22:31:15.577504+09:00"
+  }
+}
