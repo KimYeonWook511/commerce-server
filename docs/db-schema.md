@@ -21,6 +21,7 @@
 - **환불을 결제사로 보내기**: `V19__add_refund_member_key_and_pg_cancel_columns.sql` 으로 `tbl_refund` 에 `member_id`·`pending_answer`·`completion_notify_at`·`pg_duplicate_cancel`·`pg_duplicate_detail` 컬럼과 `uk_refund_member_idempotency` 를, `tbl_order_item_cancellation` 에 `items_selected` 를 더했다 (2026-12-11). 운영 DB에 환불·취소 내역 행이 없어 기존 행을 채우지 않는다. `review_code` 의 enum 값도 바뀌었지만 문자열 컬럼이라 DDL은 그대로다.
 - **운영자 환불**: `V20__add_refund_retry_columns.sql` 으로 `tbl_refund` 에 `reject_reason`·`retry_started_at` 컬럼과 `idx_refund_status_created` 를 더했다 (2026-12-17). 이미 `MANUAL_REVIEW` 이고 까닭이 토스 문서에 있는 오류 코드의 답에서 온 행은 `pending_answer` 를 채운다 — 취소될 수 없다는 답(`CANCEL_DEADLINE_EXPIRED`·`CANCEL_NOT_ALLOWED`·`PG_REFUND_REJECTED`)은 `REJECTED`, `REFUNDABLE_AMOUNT_EXCEEDED` 는 `CLAIMED_CANCELED` 다. 넘길 때 지워진 이 값이 없으면 운영자 환불이 같은 키로 보내 같은 오류만 돌려받는다. `UNSETTLED_TOO_LONG` 행과 `reject_reason` 은 넘기기 전의 값을 알 수 없어 비운다. 이런 행은 운영 DB에 없다.
 - **멱등 키를 바이트 그대로 비교**: `V21__make_idempotency_keys_case_sensitive.sql` 으로 `tbl_order`·`tbl_payment`·`tbl_refund` 의 `idempotency_key` 비교 방식을 `utf8mb4_0900_bin` 으로 바꿨다 (2026-12-18). 테이블 기본값 `utf8mb4_0900_ai_ci` 는 대소문자·악센트를 무시해, 바이트 그대로 비교하는 Redis 처리 중 표시·Java 비교와 어긋났다. `utf8mb4_bin` 은 끝 공백을 무시해 쓰지 않았다. 바이트 비교가 더 잘게 가르므로 기존 행이 새로 겹치지 않는다.
+- **주문 경로와 진행 중 자리**: `V22__add_order_source_and_in_progress_slot.sql` 으로 `tbl_order` 에 `order_source`·`in_progress_member_id` 컬럼과 `uk_order_in_progress_member` 를 더했다 (2026-12-19). 기존 주문은 만들 때 이미 장바구니에서 뺐으므로 `order_source` 를 `DIRECT` 로 채운 뒤 기본값을 지웠다. 코드가 값을 빠뜨리면 `NOT NULL` 위반으로 드러난다. `in_progress_member_id` 는 회원마다 가장 최근(id가 가장 큰) `INIT` 주문에만 채워, 한 회원에게 `INIT` 주문이 여럿이어도 유일 제약을 걸 수 있다. 자리 없이 남은 `INIT` 주문은 만료 배치가 정리한다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -126,15 +127,19 @@ COLUMNS:
 - `total_price`
 - `status`
 - `idempotency_key (NULL 허용)` — 비교 방식 `utf8mb4_0900_bin` (V21)
+- `order_source` — 주문 경로(`CART`·`DIRECT`). 만든 뒤 바뀌지 않는다 (V22)
+- `in_progress_member_id (NULL 허용)` — 진행 중 자리. 결제 전 주문이 회원 번호를 쥐고, 결제 완료나 결제 전 취소로 결제 전을 떠나면 NULL이 된다 (V22)
 
 INDEX:
 - `uk_order_member_idempotency (member_id, idempotency_key) UNIQUE`
+- `uk_order_in_progress_member (in_progress_member_id) UNIQUE` — 회원마다 진행 중 자리를 한 주문만 쥔다. 주문 생성의 진행 중 판정과 진행 중인 주문 조회가 이 인덱스로 읽는다
 - `idx_order_member_id_id (member_id, id)` — 회원 주문 목록을 최신순으로 잘라 읽는다
 
 비고:
 - `member_id` 는 FK 제약을 두지 않는다. `fk_order_member_id` 가 V4 migration 으로 제거됐다 (→ PR#166 후속 트랙).
 - `idempotency_key`는 기존 데이터 및 멱등성 없는 경로와의 호환을 위해 NULL 허용. MySQL에서 NULL 값은 unique 제약 대상에서 제외된다.
 - `merchant_pay_key` 컬럼과 `uk_order_merchant_pay_key` 는 V6 migration 으로 제거됐다 (→ PR#205). Order 는 결제 식별자를 모른다 — 결제 식별자는 `tbl_payment` 가 갖는다.
+- 두 유일 제약의 위반은 persistence adapter가 `DuplicateOrderAttemptException` 으로 옮기고, 주문 생성이 처음부터 다시 판정한다. 자리를 비우는 것은 `Order` 의 전이 메서드뿐이다.
 
 ### `tbl_order_item`
 
@@ -194,7 +199,7 @@ INDEX:
 
 비고:
 - `member_id`, `product_id`는 FK 제약을 두지 않는다. cart 도메인은 다른 aggregate를 `Long` ID로만 참조한다.
-- `(member_id, product_id)` UNIQUE 복합 인덱스가 같은 회원의 같은 상품 중복 row를 차단하고, `findAllByMemberIdOrderByCreatedAtDesc`·`findByMemberIdAndProductId`·`deleteByMemberIdAndProductIdIn` 조회 인덱스도 함께 제공한다. 별도의 단독 `member_id` 인덱스는 두지 않는다(복합 인덱스 prefix가 동일 커버).
+- `(member_id, product_id)` UNIQUE 복합 인덱스가 같은 회원의 같은 상품 중복 row를 차단하고, `findAllByMemberIdOrderByCreatedAtDesc`·`findByMemberIdAndProductId`·`findAllByMemberIdAndProductIdInForUpdate`(결제 완료의 장바구니 빼기)·`deleteByMemberIdAndProductIdIn` 조회 인덱스도 함께 제공한다. 별도의 단독 `member_id` 인덱스는 두지 않는다(복합 인덱스 prefix가 동일 커버).
 - `version` 컬럼은 cart phase ADR 결정 8(낙관적 락 + retry + Processor 분리)을 따른다. JPA `@Version`이 UPDATE 시점에 version 비교로 update race를 감지하고, 응용 Service의 retry loop가 `ObjectOptimisticLockingFailureException`을 흡수한다.
 - 신규 항목 동시 insert race window의 UNIQUE 충돌은 find-first 패턴(→ PR#109) + 안전망 500으로 위임한다. retry catch에는 포함하지 않는다.
 - `quantity`는 도메인 invariant(`MIN=1, MAX=99`)와 DTO Bean Validation(`@Min(1) @Max(99)`)이 이중 가드한다.
