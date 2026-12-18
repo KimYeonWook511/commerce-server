@@ -125,7 +125,7 @@ payment/infrastructure/
 | 종류 | 위치 | 이유 |
 | --- | --- | --- |
 | 도메인 예외(`PAYMENT_CONCURRENTLY_MODIFIED`, `PAYMENT_STATUS_TRANSITION_NOT_ALLOWED` 등) | `domain/exception/` | 엔티티 가드, adapter 변환, application catch, `GlobalExceptionHandler`가 모두 의존하므로 가장 안쪽에 둔다 |
-| 인프라 기술 예외(`OrderIdempotencyStoreUnavailableException` 등) | `infrastructure/` | "Redis가 죽었다" 같은 기술 신호라 domain이 몰라야 한다 |
+| 인프라 기술 예외(`SlackWebhookException` 등) | `infrastructure/` | "Slack 알림을 보내지 못했다" 같은 기술 신호라 domain이 몰라야 한다 |
 
 adapter가 바꾼 결과물(도메인 예외)은 domain 소유이고 바꾸기 전의 기술 예외와 fallback 신호는 infrastructure 소유다. `exception/`을 레이어와 같은 높이에 두지 않고 `domain/exception/`에 둔다.
 
@@ -151,12 +151,8 @@ class PaymentPostProcessScheduler {           // presentation/scheduler/
 ### 캐시(Redis 등) — port와 구현
 
 - 도메인 모델의 영속성은 `domain/repository/`의 Repository로, Service가 필요한 외부 기능은 `application/port/`의 Port로 둔다.
-- 캐시는 Port다. 정본은 DB에 있고 캐시는 보조 장치다. 캐시가 비어 있거나 죽어도 정본은 DB에 남는다. 예를 들어 멱등 선점 저장소가 죽으면 DB 유일 제약 경로로 물러난다.
-
-```
-application/port/        OrderIdempotencyStore        # 인터페이스
-infrastructure/cache/    RedisOrderIdempotencyStore   # 구현 (Redis 의존을 여기에 가둔다)
-```
+- 캐시는 Port다. 정본은 DB에 있고 캐시는 보조 장치다. 캐시가 비어 있거나 죽어도 정본은 DB에 남는다.
+- 인터페이스는 `application/port/`에, 구현은 `infrastructure/cache/`에 두어 Redis 의존을 구현에 가둔다.
 
 캐시 구현도 기술 예외를 경계에서 바꾼다. Redis 타임아웃이 그대로 application까지 올라가면 안 되고 구현이 잡아서 캐시 미스로 보고 DB로 넘기거나 port 예외로 바꾼다.
 
