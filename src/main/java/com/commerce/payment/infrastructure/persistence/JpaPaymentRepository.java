@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.commerce.payment.domain.Payment;
+import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.repository.PendingPaymentRow;
 import com.commerce.payment.domain.repository.ReconcileTarget;
 
@@ -61,12 +62,34 @@ public interface JpaPaymentRepository extends JpaRepository<Payment, Long> {
 		""")
 	List<PendingPaymentRow> findPendingByActiveOrderKeyIn(@Param("orderIds") Collection<Long> orderIds);
 
+	// (member_id, order_id, status) 인덱스만으로 답하고, 이어 볼 위치부터 주문 번호를 거꾸로 훑는다.
 	@Query("""
-		SELECT p FROM Payment p
-		WHERE p.orderId IN :orderIds
-		  AND p.id = (SELECT MAX(latest.id) FROM Payment latest WHERE latest.orderId = p.orderId)
+		SELECT p.orderId FROM Payment p
+		WHERE p.memberId = :memberId
+		  AND p.orderId < :beforeOrderId
+		  AND p.status IN :statuses
+		GROUP BY p.orderId
+		ORDER BY p.orderId DESC
 		""")
-	List<Payment> findLatestByOrderIdIn(@Param("orderIds") Collection<Long> orderIds);
+	List<Long> findOrderIdsByMemberIdAndStatusIn(
+		@Param("memberId") Long memberId,
+		@Param("beforeOrderId") Long beforeOrderId,
+		@Param("statuses") Collection<PaymentStatus> statuses,
+		Pageable pageable
+	);
+
+	@Query("""
+		SELECT new com.commerce.payment.infrastructure.persistence.OrderAttemptRow(
+		  p.orderId, p.status, SUM(p.refundOpenedAmount))
+		FROM Payment p
+		WHERE p.orderId IN :orderIds
+		  AND p.status IN :statuses
+		GROUP BY p.orderId, p.status
+		""")
+	List<OrderAttemptRow> findAttemptRowsByOrderIdIn(
+		@Param("orderIds") Collection<Long> orderIds,
+		@Param("statuses") Collection<PaymentStatus> statuses
+	);
 
 	// 임계 시각과 회차 범위는 코드가 간격표에서 계산해 넘긴다. 그래야 조회에 등호와 부등호만 남아
 	// (status, reconcile_count, last_reconcile_at) 인덱스가 그대로 먹는다.

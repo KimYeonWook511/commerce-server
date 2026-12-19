@@ -1,6 +1,7 @@
 package com.commerce.payment.infrastructure.persistence;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,8 +10,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.Refund;
 import com.commerce.payment.domain.RefundRequester;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.repository.RefundTarget;
 import com.commerce.payment.domain.repository.ReviewRefundRow;
 
@@ -110,4 +113,19 @@ public interface JpaRefundRepository extends JpaRepository<Refund, Long> {
 
 	@Query("SELECT COUNT(r) FROM Refund r WHERE r.status = 'MANUAL_REVIEW'")
 	long countReviewRefunds();
+
+	@Query("""
+		SELECT new com.commerce.payment.infrastructure.persistence.OrderRefundRow(
+		  p.orderId, p.status, COUNT(r), SUM(CASE WHEN r.status IN :incompleteStatuses THEN 1 ELSE 0 END))
+		FROM Refund r
+		JOIN Payment p ON p.id = r.paymentId
+		WHERE p.orderId IN :orderIds
+		  AND p.status IN :paymentStatuses
+		GROUP BY p.orderId, p.status
+		""")
+	List<OrderRefundRow> findRefundRowsByOrderIdIn(
+		@Param("orderIds") Collection<Long> orderIds,
+		@Param("paymentStatuses") Collection<PaymentStatus> paymentStatuses,
+		@Param("incompleteStatuses") Collection<RefundStatus> incompleteStatuses
+	);
 }

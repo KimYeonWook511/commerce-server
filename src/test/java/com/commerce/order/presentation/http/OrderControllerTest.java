@@ -16,7 +16,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -51,17 +52,17 @@ import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelRefundStatus;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.dto.OrderCreateResult;
-import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderHistoryDetailResult;
+import com.commerce.order.application.dto.OrderHistoryResult;
 import com.commerce.order.application.dto.OrderItemResult;
 import com.commerce.order.application.dto.OrderListResult;
-import com.commerce.order.application.dto.OrderPaymentResult;
-import com.commerce.order.application.dto.OrderPaymentStatus;
-import com.commerce.order.application.dto.OrderRefundStatus;
-import com.commerce.order.application.dto.OrderSummaryResult;
+import com.commerce.order.application.dto.RefundSummaryResult;
 import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.OrderCancelLine;
+import com.commerce.order.domain.OrderHistoryStatus;
+import com.commerce.order.domain.OrderRefundSummary;
 import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.common.security.filter.TokenAuthenticationFilter;
@@ -78,6 +79,8 @@ import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolv
 	TokenAuthenticationFilter.class
 })
 class OrderControllerTest {
+
+	private static final OffsetDateTime ORDERED_AT = OffsetDateTime.of(2026, 11, 23, 12, 0, 0, 0, ZoneOffset.ofHours(9));
 
 	private static final String VALID_CREATE_BODY = """
 		{"items": [{"productId": 1, "quantity": 1}], "expectedAmount": 1000, "orderSource": "DIRECT"}
@@ -101,13 +104,13 @@ class OrderControllerTest {
 	@MockitoBean
 	private TokenValidator tokenValidator;
 
-	@DisplayName("내 주문 목록은 커서와 크기를 받아 목록과 다음 커서를 준다")
+	@DisplayName("내 주문 목록은 커서와 크기를 받아 계약의 필드로 목록과 다음 커서를 준다")
 	@Test
 	void getMyOrders_whenValidRequest_returnsOrders() throws Exception {
 		stubForToken();
 		given(orderQueryService.getMyOrders(1L, 30L, 2)).willReturn(new OrderListResult(
-			List.of(new OrderSummaryResult(20L, OrderStatus.PAID, 10_000, LocalDateTime.of(2026, 11, 23, 12, 0),
-				"상품", 2, OrderPaymentStatus.SUCCEEDED)),
+			List.of(new OrderHistoryResult(20L, ORDERED_AT, 10_000, "상품", 2, OrderHistoryStatus.CANCELED,
+				new RefundSummaryResult(10_000, OrderRefundSummary.Status.PENDING), null)),
 			20L));
 
 		mockMvc.perform(get("/orders")
@@ -116,12 +119,29 @@ class OrderControllerTest {
 				.param("size", "2"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.orders[0].orderId").value(20))
-			.andExpect(jsonPath("$.data.orders[0].status").value("PAID"))
-			.andExpect(jsonPath("$.data.orders[0].orderedAt").value("2026-11-23T12:00"))
+			.andExpect(jsonPath("$.data.orders[0].orderedAt").value("2026-11-23T12:00:00+09:00"))
+			.andExpect(jsonPath("$.data.orders[0].totalPrice").value(10000))
 			.andExpect(jsonPath("$.data.orders[0].productName").value("상품"))
 			.andExpect(jsonPath("$.data.orders[0].itemCount").value(2))
-			.andExpect(jsonPath("$.data.orders[0].paymentStatus").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data.orders[0].historyStatus").value("CANCELED"))
+			.andExpect(jsonPath("$.data.orders[0].cancelRefund.amount").value(10000))
+			.andExpect(jsonPath("$.data.orders[0].cancelRefund.status").value("PENDING"))
+			.andExpect(jsonPath("$.data.orders[0]", hasKey("rejectedRefund")))
+			.andExpect(jsonPath("$.data.orders[0].rejectedRefund").value(nullValue()))
 			.andExpect(jsonPath("$.data.nextCursor").value(20));
+	}
+
+	@DisplayName("더 볼 주문이 없으면 다음 커서를 null로 싣는다")
+	@Test
+	void getMyOrders_whenNoMore_returnsNullNextCursor() throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrders(1L, null, 20)).willReturn(new OrderListResult(List.of(), null));
+
+		mockMvc.perform(get("/orders").header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.orders").isEmpty())
+			.andExpect(jsonPath("$.data", hasKey("nextCursor")))
+			.andExpect(jsonPath("$.data.nextCursor").value(nullValue()));
 	}
 
 	@DisplayName("크기를 보내지 않으면 20건씩 읽는다")
@@ -136,42 +156,92 @@ class OrderControllerTest {
 		then(orderQueryService).should().getMyOrders(1L, null, 20);
 	}
 
-	@DisplayName("크기가 1~50을 벗어나거나 커서가 양수가 아니면 400으로 거절한다")
-	@ParameterizedTest(name = "cursor={0}, size={1}")
-	@CsvSource({"'', 0", "'', 51", "0, 20", "-1, 20"})
-	void getMyOrders_whenOutOfRange_returnsBadRequest(String cursor, String size) throws Exception {
+	@DisplayName("크기가 1~50의 정수가 아니거나 커서가 양의 정수가 아니면 INVALID_REQUEST로 거절하고 조회하지 않는다")
+	@ParameterizedTest(name = "{0}={1}")
+	@CsvSource({
+		"size, 0", "size, 51", "size, abc", "size, ''", "size, 1.5",
+		"cursor, 0", "cursor, -1", "cursor, abc", "cursor, ''", "cursor, 99999999999999999999"
+	})
+	void getMyOrders_whenInputViolatesConstraint_returnsInvalidRequest(String name, String value) throws Exception {
 		stubForToken();
 
 		mockMvc.perform(get("/orders")
 				.header("Authorization", "Bearer access-token")
-				.param("cursor", cursor)
-				.param("size", size))
+				.param(name, value))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
 		then(orderQueryService).should(never()).getMyOrders(anyLong(), any(), anyInt());
 	}
 
-	@DisplayName("주문 상세는 품목과 결제 정보를 준다")
+	@DisplayName("크기 1과 50은 받는다")
+	@ParameterizedTest(name = "size={0}")
+	@ValueSource(ints = {1, 50})
+	void getMyOrders_whenSizeOnBoundary_accepts(int size) throws Exception {
+		stubForToken();
+		given(orderQueryService.getMyOrders(1L, null, size)).willReturn(new OrderListResult(List.of(), null));
+
+		mockMvc.perform(get("/orders")
+				.header("Authorization", "Bearer access-token")
+				.param("size", String.valueOf(size)))
+			.andExpect(status().isOk());
+	}
+
+	@DisplayName("로그인하지 않은 목록·주문 상세 조회는 입력 제약을 어겨도 UNAUTHORIZED를 받고 조회하지 않는다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {
+		"/orders", "/orders?size=0", "/orders?size=abc", "/orders?cursor=-1", "/orders?cursor=abc",
+		"/orders/10", "/orders/0", "/orders/-1", "/orders/abc"
+	})
+	void getOrderHistory_whenNotLoggedIn_returnsUnauthorized(String uri) throws Exception {
+		mockMvc.perform(get(uri))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(orderQueryService).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("주문 상세는 목록의 필드에 품목을 더해 준다")
 	@Test
 	void getMyOrder_whenFound_returnsDetail() throws Exception {
 		stubForToken();
-		given(orderQueryService.getMyOrder(1L, 10L)).willReturn(new OrderDetailResult(
-			10L, OrderStatus.PAID, 10_000, LocalDateTime.of(2026, 11, 23, 12, 0),
-			List.of(new OrderItemResult(11L, 100L, "상품", 5_000, 2, 1)),
-			new OrderPaymentResult(OrderPaymentStatus.SUCCEEDED, 10_000, 5_000, OrderRefundStatus.SUCCEEDED)));
+		given(orderQueryService.getMyOrder(1L, 10L)).willReturn(new OrderHistoryDetailResult(
+			10L, ORDERED_AT, 10_000, "상품", 1, OrderHistoryStatus.PAID,
+			new RefundSummaryResult(5_000, OrderRefundSummary.Status.SUCCEEDED),
+			new RefundSummaryResult(10_000, OrderRefundSummary.Status.PENDING),
+			List.of(new OrderItemResult(11L, 100L, "상품", 5_000, 2, 1))));
 
 		mockMvc.perform(get("/orders/10").header("Authorization", "Bearer access-token"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.orderId").value(10))
+			.andExpect(jsonPath("$.data.orderedAt").value("2026-11-23T12:00:00+09:00"))
+			.andExpect(jsonPath("$.data.totalPrice").value(10000))
+			.andExpect(jsonPath("$.data.productName").value("상품"))
+			.andExpect(jsonPath("$.data.itemCount").value(1))
+			.andExpect(jsonPath("$.data.historyStatus").value("PAID"))
+			.andExpect(jsonPath("$.data.cancelRefund.amount").value(5000))
+			.andExpect(jsonPath("$.data.cancelRefund.status").value("SUCCEEDED"))
+			.andExpect(jsonPath("$.data.rejectedRefund.amount").value(10000))
+			.andExpect(jsonPath("$.data.rejectedRefund.status").value("PENDING"))
 			.andExpect(jsonPath("$.data.items[0].orderItemId").value(11))
+			.andExpect(jsonPath("$.data.items[0].productId").value(100))
 			.andExpect(jsonPath("$.data.items[0].productName").value("상품"))
-			.andExpect(jsonPath("$.data.items[0].cancelledQuantity").value(1))
-			.andExpect(jsonPath("$.data.orderedAt").value("2026-11-23T12:00"))
-			.andExpect(jsonPath("$.data.payment.status").value("SUCCEEDED"))
-			.andExpect(jsonPath("$.data.payment.approvedAmount").value(10000))
-			.andExpect(jsonPath("$.data.payment.refundSucceededAmount").value(5000))
-			.andExpect(jsonPath("$.data.payment.refundStatus").value("SUCCEEDED"));
+			.andExpect(jsonPath("$.data.items[0].unitPrice").value(5000))
+			.andExpect(jsonPath("$.data.items[0].quantity").value(2))
+			.andExpect(jsonPath("$.data.items[0].cancelledQuantity").value(1));
+	}
+
+	@DisplayName("주문 상세의 주문 번호가 양의 정수가 아니면 INVALID_REQUEST로 거절하고 조회하지 않는다")
+	@ParameterizedTest(name = "orderId={0}")
+	@ValueSource(strings = {"0", "-1", "abc", "1.5", "99999999999999999999"})
+	void getMyOrder_whenOrderIdNotPositiveInteger_returnsInvalidRequest(String orderId) throws Exception {
+		stubForToken();
+
+		mockMvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer access-token"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+		then(orderQueryService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("없거나 남의 주문이면 404로 답한다")

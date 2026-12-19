@@ -40,13 +40,13 @@ import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
-import com.commerce.order.application.dto.OrderPaymentStatus;
-import com.commerce.order.application.dto.OrderSummaryResult;
 import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
+import com.commerce.order.domain.exception.OrderErrorCode;
+import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
@@ -376,7 +376,7 @@ class StartPaymentUseCaseConcurrencyTest {
 
 	// ── 주문 만료 ────────────────────────────────────────────────
 
-	@DisplayName("결제 시작과 주문 만료가 겹쳐 취소된 주문에 결제 대기가 남으면 그 뒤로는 어디서나 중단으로 보이고 승인 요청은 결제할 수 없는 주문이라는 거부를 받는다")
+	@DisplayName("결제 시작과 주문 만료가 겹쳐 취소된 주문에 결제 대기가 남으면 그 뒤로는 결제 조회에서 중단으로 보이고 주문 내역에는 보이지 않으며 승인 요청은 결제할 수 없는 주문이라는 거부를 받는다")
 	@Test
 	void start_whenOrderExpiresBeforeAttemptIsSaved_leavesReadyShownAsExpired() throws InterruptedException {
 		Member member = saveMember();
@@ -406,12 +406,11 @@ class StartPaymentUseCaseConcurrencyTest {
 		then(paymentGatewayPort).shouldHaveNoInteractions();
 		assertThat(getPaymentUseCase.get(member.getId(), overlapped.paymentNumber()).status())
 			.isEqualTo(VisibleState.Status.EXPIRED);
-		assertThat(orderQueryService.getMyOrders(member.getId(), null, 20).orders())
-			.singleElement()
-			.extracting(OrderSummaryResult::paymentStatus)
-			.isEqualTo(OrderPaymentStatus.EXPIRED);
-		assertThat(orderQueryService.getMyOrder(member.getId(), order.getId()).payment().status())
-			.isEqualTo(OrderPaymentStatus.EXPIRED);
+		// 결제 대기만 남은 주문이라 주문 내역에는 보이지 않는다.
+		assertThat(orderQueryService.getMyOrders(member.getId(), null, 20).orders()).isEmpty();
+		assertThatThrownBy(() -> orderQueryService.getMyOrder(member.getId(), order.getId()))
+			.isInstanceOfSatisfying(OrderException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
 	}
 
 	// ── 단언 ─────────────────────────────────────────────────────

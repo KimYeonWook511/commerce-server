@@ -1,84 +1,109 @@
 package com.commerce.order.application.service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.order.application.dto.InProgressOrderDetailResult;
 import com.commerce.order.application.dto.InProgressOrderResult;
-import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderHistoryDetailResult;
+import com.commerce.order.application.dto.OrderHistoryResult;
 import com.commerce.order.application.dto.OrderItemResult;
 import com.commerce.order.application.dto.OrderListResult;
-import com.commerce.order.application.dto.OrderPaymentResult;
-import com.commerce.order.application.dto.OrderSummaryResult;
-import com.commerce.order.application.port.OrderPaymentReader;
+import com.commerce.order.application.dto.RefundSummaryResult;
+import com.commerce.order.application.port.OrderHistoryPaymentReader;
 import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
-import com.commerce.order.application.port.dto.OrderPaymentSummary;
+import com.commerce.order.application.port.dto.OrderHistoryPaymentFacts;
+import com.commerce.order.application.port.dto.OrderHistoryPaymentFacts.RefundFacts;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderHistoryStatus;
 import com.commerce.order.domain.OrderItem;
 import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderRefundSummary;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
 import com.commerce.order.domain.repository.OrderRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * 회원이 자기 주문을 읽는다. 주문 수와 상관없이 쿼리 수가 같도록 상품 이름과 결제는 주문을 다 읽은 뒤
+ * 회원이 자기 주문을 읽는다. 주문 수와 상관없이 쿼리 수가 같도록 상품 이름과 결제 사실은 주문을 다 읽은 뒤
  * 한 번에 모아 읽는다.
+ *
+ * <p>주문 내역의 목록과 상세는 주문·결제 시도·환불을 REPEATABLE READ 트랜잭션 하나에서 읽는다. 첫 읽기 때의 모습을
+ * 끝까지 보여 주므로 응답 하나의 구분, 취소된 수량, 환불 요약이 같은 때의 값이다. 격리 수준을 낮추면 이 보장이
+ * 깨진다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderQueryService {
 
 	private final OrderRepository orderRepository;
 	private final ProductNameReader productNameReader;
-	private final OrderPaymentReader orderPaymentReader;
+	private final OrderHistoryPaymentReader orderHistoryPaymentReader;
 	private final PendingPaymentReader pendingPaymentReader;
 	private final OrderPaymentDeadline orderPaymentDeadline;
 
-	@Transactional(readOnly = true)
+	/**
+	 * 보일 만한 결제 시도가 있는 주문만 결제 쪽에서 골라 나눠 읽는다. 보이지 않는 주문이 끼어 있어도 개수가 줄지
+	 * 않고, 한 번 조회의 쿼리 수가 정해진다.
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public OrderListResult getMyOrders(Long memberId, Long cursor, int size) {
 		// 한 건 더 읽어 다음 페이지가 있는지 안다
-		List<Order> fetched = orderRepository.findPageByMemberIdWithItems(memberId, cursor, size + 1);
-		boolean hasNext = fetched.size() > size;
-		List<Order> orders = hasNext ? fetched.subList(0, size) : fetched;
+		List<Long> fetchedIds = orderHistoryPaymentReader.findVisibleOrderIds(memberId, cursor, size + 1);
+		boolean hasNext = fetchedIds.size() > size;
+		List<Long> orderIds = hasNext ? fetchedIds.subList(0, size) : fetchedIds;
 
+		List<Order> orders = orderRepository.findAllByIdInAndMemberIdWithItems(orderIds, memberId);
 		Map<Long, String> productNames = productNameReader.findNamesByIds(productIds(orders));
-		Map<Long, OrderPaymentSummary> payments = orderPaymentReader.findLatestByOrderIds(unpayableByOrderId(orders));
+		Map<Long, OrderHistoryPaymentFacts> facts = orderHistoryPaymentReader.findFactsByOrderIds(orderIds);
 
-		List<OrderSummaryResult> summaries = orders.stream()
-			.map(order -> summary(order, productNames, payments.get(order.getId())))
+		List<OrderHistoryResult> entries = orders.stream()
+			.flatMap(order -> historyStatus(order, facts.get(order.getId()))
+				.map(status -> entry(order, status, facts.get(order.getId()), productNames))
+				.stream())
 			.toList();
-		return new OrderListResult(summaries, hasNext ? orders.getLast().getId() : null);
+		return new OrderListResult(entries, hasNext ? orderIds.getLast() : null);
 	}
 
-	/** 남의 주문은 없는 주문과 같은 응답을 받아 있는지조차 드러나지 않는다 */
-	@Transactional(readOnly = true)
-	public OrderDetailResult getMyOrder(Long memberId, Long orderId) {
+	/** 남의 주문과 주문 내역에 보이지 않는 주문은 없는 주문과 같은 응답을 받아 있는지조차 드러나지 않는다 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public OrderHistoryDetailResult getMyOrder(Long memberId, Long orderId) {
 		Order order = orderRepository.findByIdAndMemberIdWithItems(orderId, memberId)
 			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
-
 		Map<Long, String> productNames = productNameReader.findNamesByIds(productIds(List.of(order)));
-		OrderPaymentSummary payment = orderPaymentReader.findLatestByOrderIds(unpayableByOrderId(List.of(order)))
-			.get(orderId);
+		OrderHistoryPaymentFacts facts = orderHistoryPaymentReader.findFactsByOrderIds(List.of(orderId)).get(orderId);
+		if (facts == null) {
+			throw new OrderException(OrderErrorCode.ORDER_NOT_FOUND);
+		}
+		OrderHistoryStatus status = historyStatus(order, facts)
+			.orElseThrow(() -> new OrderException(OrderErrorCode.ORDER_NOT_FOUND));
 
+		OrderHistoryResult entry = entry(order, status, facts, productNames);
 		List<OrderItemResult> items = sortedItems(order).stream()
 			.map(item -> OrderItemResult.of(item, productNames.get(item.getProductId())))
 			.toList();
-		return new OrderDetailResult(
-			order.getId(),
-			order.getStatus(),
-			order.getTotalPrice(),
-			order.getCreatedAt(),
-			items,
-			payment == null ? null : OrderPaymentResult.from(payment)
+		return new OrderHistoryDetailResult(
+			entry.orderId(),
+			entry.orderedAt(),
+			entry.totalPrice(),
+			entry.productName(),
+			entry.itemCount(),
+			entry.historyStatus(),
+			entry.cancelRefund(),
+			entry.rejectedRefund(),
+			items
 		);
 	}
 
@@ -107,30 +132,45 @@ public class OrderQueryService {
 	}
 
 	/**
-	 * 결제할 수 없는지는 마지막 시도가 결제 대기일 때 그 결제 상태에만 쓰인다. 그때는 그 시도가 활성 시도라 확인
-	 * 중인 시도가 따로 없으므로 결제 쪽을 읽지 않고 없다고 넘긴다.
+	 * 보일 만한 결제 시도가 있는데 구분이 없는 것은 결제 쪽 불변식이 깨졌을 때뿐이다. 목록은 그 주문을 빼고 상세는
+	 * 없는 주문으로 답하되, 사람이 찾아볼 수 있게 남긴다.
 	 */
-	private Map<Long, Boolean> unpayableByOrderId(List<Order> orders) {
-		LocalDateTime now = LocalDateTime.now();
-		return orders.stream().collect(Collectors.toMap(
-			Order::getId, order -> order.isUnpayable(now, orderPaymentDeadline, false)));
+	private static Optional<OrderHistoryStatus> historyStatus(Order order, OrderHistoryPaymentFacts facts) {
+		if (facts == null) {
+			return Optional.empty();
+		}
+		Optional<OrderHistoryStatus> status = OrderHistoryStatus.of(
+			order.getStatus(), facts.hasPendingAttempt(), facts.hasSucceededAttempt(), facts.hasRejectedAttempt());
+		if (status.isEmpty()) {
+			log.error("주문 내역 구분 없음 orderId={} memberId={} orderStatus={}",
+				order.getId(), order.getMemberId(), order.getStatus());
+		}
+		return status;
 	}
 
-	private static OrderSummaryResult summary(
+	private static OrderHistoryResult entry(
 		Order order,
-		Map<Long, String> productNames,
-		OrderPaymentSummary payment
+		OrderHistoryStatus status,
+		OrderHistoryPaymentFacts facts,
+		Map<Long, String> productNames
 	) {
 		List<OrderItem> items = sortedItems(order);
-		return new OrderSummaryResult(
+		return new OrderHistoryResult(
 			order.getId(),
-			order.getStatus(),
+			order.getCreatedAt().atZone(ZoneId.systemDefault()).toOffsetDateTime(),
 			order.getTotalPrice(),
-			order.getCreatedAt(),
 			productNames.get(items.getFirst().getProductId()),
 			items.size(),
-			payment == null ? null : payment.status()
+			status,
+			refundSummary(facts.cancelRefund()),
+			refundSummary(facts.rejectedRefund())
 		);
+	}
+
+	private static RefundSummaryResult refundSummary(RefundFacts refund) {
+		return OrderRefundSummary.of(refund.amount(), refund.refundCount(), refund.hasIncompleteRefund())
+			.map(RefundSummaryResult::from)
+			.orElse(null);
 	}
 
 	private static List<Long> productIds(List<Order> orders) {

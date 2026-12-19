@@ -47,6 +47,7 @@ import org.hibernate.type.SqlTypes;
 	},
 	indexes = {
 		@Index(name = "idx_payment_order", columnList = "order_id"),
+		@Index(name = "idx_payment_member_order", columnList = "member_id, order_id, status"),
 		@Index(name = "idx_payment_status_reconcile",
 			columnList = "status, reconcile_count, last_reconcile_at")
 	}

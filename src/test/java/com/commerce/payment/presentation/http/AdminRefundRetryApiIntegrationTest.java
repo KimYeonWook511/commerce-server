@@ -245,9 +245,9 @@ class AdminRefundRetryApiIntegrationTest {
 		roundsFor(Duration.ofMinutes(61));
 		Refund handedOver = refundOf(base);
 		assertThat(handedOver.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
-		JsonNode paymentBefore = orderPayment(base);
-		assertThat(paymentBefore.get("refundStatus").asText()).isEqualTo("PENDING");
-		assertThat(paymentBefore.get("refundSucceededAmount").asInt()).isZero();
+		JsonNode refundBefore = orderCancelRefund(base);
+		assertThat(refundBefore.get("status").asText()).isEqualTo("PENDING");
+		assertThat(refundBefore.get("amount").asInt()).isEqualTo(APPROVED_AMOUNT);
 		pg.answerRefundLookup((PgRefundLookupResult)null);
 
 		JsonNode result = retry(handedOver.getId());
@@ -261,9 +261,9 @@ class AdminRefundRetryApiIntegrationTest {
 		assertThat(pg.refundLookupSources()).last().isEqualTo(PgCallSource.ADMIN_REQUEST);
 		assertThat(listed(handedOver.getId())).isEmpty();
 		assertThat(accepted(base, "lost-after", null).get("refundStatus").asText()).isEqualTo("SUCCEEDED");
-		JsonNode paymentAfter = orderPayment(base);
-		assertThat(paymentAfter.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
-		assertThat(paymentAfter.get("refundSucceededAmount").asInt()).isEqualTo(APPROVED_AMOUNT);
+		JsonNode refundAfter = orderCancelRefund(base);
+		assertThat(refundAfter.get("status").asText()).isEqualTo("SUCCEEDED");
+		assertThat(refundAfter.get("amount").asInt()).isEqualTo(APPROVED_AMOUNT);
 	}
 
 	@DisplayName("결제사 장애로 취소가 닿지 않은 채 넘어간 환불을 회복 뒤 운영자 환불하면 조회한 잔액을 실은 취소 하나로 완료되고 목록에서 빠지며, 되풀이해도 새 취소가 없다")
@@ -925,12 +925,12 @@ class AdminRefundRetryApiIntegrationTest {
 		return json.get("data");
 	}
 
-	/** 주문 상세의 결제 정보 */
-	private JsonNode orderPayment(BaseOrder base) throws Exception {
+	/** 주문 상세의 취소 환불 */
+	private JsonNode orderCancelRefund(BaseOrder base) throws Exception {
 		MockHttpServletResponse response = mockMvc.perform(get("/orders/" + base.orderId())
 			.header("Authorization", "Bearer " + TOKEN_PREFIX + base.memberId())).andReturn().getResponse();
 		assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
-		return objectMapper.readTree(response.getContentAsString()).get("data").get("payment");
+		return objectMapper.readTree(response.getContentAsString()).get("data").get("cancelRefund");
 	}
 
 	private static String items(String... lines) {

@@ -1,6 +1,7 @@
 package com.commerce.order.infrastructure.persistence;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -97,21 +98,12 @@ public class OrderRepositoryAdapter implements OrderRepository {
 		return jpaOrderRepository.findByIdWithItems(orderId);
 	}
 
-	/**
-	 * 페이지를 먼저 ID로 자르고 품목은 그 ID로 fetch join한다. 컬렉션 fetch join에 limit을 함께 걸면
-	 * Hibernate가 전체를 메모리로 읽은 뒤 자른다.
-	 */
 	@Override
-	public List<Order> findPageByMemberIdWithItems(Long memberId, Long beforeOrderId, int limit) {
-		List<Long> orderIds = jpaOrderRepository.findIdsByMemberIdBefore(
-			memberId,
-			beforeOrderId == null ? Long.MAX_VALUE : beforeOrderId,
-			PageRequest.of(0, limit)
-		);
+	public List<Order> findAllByIdInAndMemberIdWithItems(Collection<Long> orderIds, Long memberId) {
 		if (orderIds.isEmpty()) {
 			return List.of();
 		}
-		return jpaOrderRepository.findAllWithItemsByIdIn(orderIds);
+		return jpaOrderRepository.findAllWithItemsByIdInAndMemberId(orderIds, memberId);
 	}
 
 	@Override

@@ -27,7 +27,7 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.order.application.dto.OrderCreateItem;
 import com.commerce.order.application.dto.OrderCancelResult;
 import com.commerce.order.application.dto.OrderCreateResult;
-import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderHistoryDetailResult;
 import com.commerce.order.application.dto.OrderListResult;
 import com.commerce.order.application.service.OrderQueryService;
 import com.commerce.order.domain.OrderCancelLine;
@@ -49,6 +49,7 @@ public class OrderController {
 	 */
 	private static final int IDEMPOTENCY_KEY_MAX_LENGTH = 64;
 
+	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 50;
 
 	private final CreateOrderUseCase createOrderUseCase;
@@ -59,13 +60,12 @@ public class OrderController {
 	@GetMapping
 	public ResponseEntity<ApiResponse<OrderListResult>> getMyOrders(
 		@AuthenticatedMemberId Long memberId,
-		@RequestParam(required = false) Long cursor,
-		@RequestParam(defaultValue = "20") int size
+		@RequestParam(required = false) String cursor,
+		@RequestParam(required = false) String size
 	) {
-		if ((cursor != null && cursor < 1) || size < 1 || size > MAX_PAGE_SIZE) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
-		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrders(memberId, cursor, size)));
+		Long beforeOrderId = cursor == null ? null : positiveNumber(cursor);
+		int pageSize = size == null ? DEFAULT_PAGE_SIZE : pageSize(size);
+		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrders(memberId, beforeOrderId, pageSize)));
 	}
 
 	@GetMapping("/in-progress")
@@ -76,11 +76,11 @@ public class OrderController {
 	}
 
 	@GetMapping("/{orderId}")
-	public ResponseEntity<ApiResponse<OrderDetailResult>> getMyOrder(
+	public ResponseEntity<ApiResponse<OrderHistoryDetailResult>> getMyOrder(
 		@AuthenticatedMemberId Long memberId,
-		@PathVariable Long orderId
+		@PathVariable String orderId
 	) {
-		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrder(memberId, orderId)));
+		return ResponseEntity.ok(ApiResponse.of(orderQueryService.getMyOrder(memberId, positiveNumber(orderId))));
 	}
 
 	@PostMapping
@@ -128,7 +128,7 @@ public class OrderController {
 		}
 
 		OrderCancelResult result = cancelOrderUseCase.cancel(
-			memberId, positiveOrderId(orderId), idempotencyKey, cancelLines(request));
+			memberId, positiveNumber(orderId), idempotencyKey, cancelLines(request));
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
 	}
 
@@ -137,24 +137,35 @@ public class OrderController {
 		@AuthenticatedMemberId Long memberId,
 		@PathVariable String orderId
 	) {
-		return ResponseEntity.ok(ApiResponse.of(abandonOrderUseCase.abandon(memberId, positiveOrderId(orderId))));
+		return ResponseEntity.ok(ApiResponse.of(abandonOrderUseCase.abandon(memberId, positiveNumber(orderId))));
 	}
 
 	/**
-	 * 주문 번호를 문자열로 받아 직접 읽는다. 숫자 타입으로 받으면 숫자가 아닌 값이 변환 실패로 서버 오류가
-	 * 되고, 0과 음수는 없는 주문으로 답하게 된다.
+	 * 주문 번호와 이어 볼 위치를 문자열로 받아 직접 읽는다. 숫자 타입으로 받으면 숫자가 아닌 값이 변환 실패로 서버
+	 * 오류가 되고, 0과 음수는 없는 주문으로 답하게 된다.
 	 */
-	private static Long positiveOrderId(String orderId) {
-		long parsed;
-		try {
-			parsed = Long.parseLong(orderId);
-		} catch (NumberFormatException ex) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
+	private static Long positiveNumber(String value) {
+		long parsed = number(value);
 		if (parsed < 1) {
 			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
 		}
 		return parsed;
+	}
+
+	private static int pageSize(String value) {
+		long parsed = number(value);
+		if (parsed < 1 || parsed > MAX_PAGE_SIZE) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
+		return (int)parsed;
+	}
+
+	private static long number(String value) {
+		try {
+			return Long.parseLong(value);
+		} catch (NumberFormatException ex) {
+			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
+		}
 	}
 
 	/**

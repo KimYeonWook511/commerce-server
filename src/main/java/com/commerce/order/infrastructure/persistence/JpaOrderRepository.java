@@ -56,24 +56,16 @@ public interface JpaOrderRepository extends JpaRepository<Order, Long> {
 	Optional<Order> findByIdWithItems(@Param("orderId") Long orderId);
 
 	@Query("""
-		select o.id from Order o
-		where o.memberId = :memberId
-		and o.id < :beforeOrderId
-		order by o.id desc
-		""")
-	List<Long> findIdsByMemberIdBefore(
-		@Param("memberId") Long memberId,
-		@Param("beforeOrderId") Long beforeOrderId,
-		Pageable pageable
-	);
-
-	@Query("""
 		select distinct o from Order o
 		join fetch o.orderItems
 		where o.id in :orderIds
+		and o.memberId = :memberId
 		order by o.id desc
 		""")
-	List<Order> findAllWithItemsByIdIn(@Param("orderIds") Collection<Long> orderIds);
+	List<Order> findAllWithItemsByIdInAndMemberId(
+		@Param("orderIds") Collection<Long> orderIds,
+		@Param("memberId") Long memberId
+	);
 
 	@Query("""
 		select o
