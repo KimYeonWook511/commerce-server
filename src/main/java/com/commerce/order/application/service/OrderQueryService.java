@@ -1,5 +1,6 @@
 package com.commerce.order.application.service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -53,6 +54,7 @@ public class OrderQueryService {
 	private final OrderHistoryPaymentReader orderHistoryPaymentReader;
 	private final PendingPaymentReader pendingPaymentReader;
 	private final OrderPaymentDeadline orderPaymentDeadline;
+	private final Clock clock;
 
 	/**
 	 * 보일 만한 결제 시도가 있는 주문만 결제 쪽에서 골라 나눠 읽는다. 보이지 않는 주문이 끼어 있어도 개수가 줄지
@@ -109,9 +111,10 @@ public class OrderQueryService {
 
 	/**
 	 * 회원의 진행 중 자리를 쥔 주문이 아직 진행 중일 때만 돌려준다. 만료 시점이 지났는데 아직 취소되지 않은 주문은
-	 * 자리를 쥐고 있어도 진행 중이 아니라 없다고 답한다.
+	 * 자리를 쥐고 있어도 진행 중이 아니라 없다고 답한다. 지금 시각은 결제 시작과 같은 시계에서 읽어 두 쪽이 같은
+	 * 주문을 다르게 판단하지 않는다.
 	 */
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public InProgressOrderResult getInProgressOrder(Long memberId) {
 		Order order = orderRepository.findByInProgressMemberId(memberId).orElse(null);
 		if (order == null) {
@@ -119,7 +122,7 @@ public class OrderQueryService {
 		}
 		String pendingPaymentNumber = pendingPaymentReader.findPendingPaymentNumbers(List.of(order.getId()))
 			.get(order.getId());
-		if (!order.isInProgress(LocalDateTime.now(), orderPaymentDeadline, pendingPaymentNumber != null)) {
+		if (!order.isInProgress(LocalDateTime.now(clock), orderPaymentDeadline, pendingPaymentNumber != null)) {
 			return InProgressOrderResult.none();
 		}
 
