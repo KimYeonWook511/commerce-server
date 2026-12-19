@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -65,6 +66,9 @@ class OrderQueryServiceTest {
 
 	@Spy
 	private OrderPaymentDeadline orderPaymentDeadline = new OrderPaymentDeadline(Duration.ofMinutes(60));
+
+	@Spy
+	private Clock clock = Clock.systemDefaultZone();
 
 	@InjectMocks
 	private OrderQueryService orderQueryService;

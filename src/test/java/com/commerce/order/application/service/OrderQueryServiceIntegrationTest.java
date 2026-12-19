@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.commerce.common.jpa.JpaConfig;
+import com.commerce.common.time.ClockConfig;
 import com.commerce.order.application.config.OrderPolicyConfig;
 import com.commerce.order.application.dto.OrderHistoryDetailResult;
 import com.commerce.order.application.dto.OrderHistoryResult;
@@ -74,6 +75,7 @@ import jakarta.persistence.EntityManagerFactory;
 @ActiveProfiles("test")
 @Import({
 	JpaConfig.class,
+	ClockConfig.class,
 	OrderPolicyConfig.class,
 	OrderQueryService.class,
 	OrderRepositoryAdapter.class,

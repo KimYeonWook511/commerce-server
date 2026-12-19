@@ -2,12 +2,18 @@ package com.commerce.order.presentation.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +71,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * 진행 중인 주문 조회를 실제 DB 위에서 HTTP로 보내, 주문 생성·결제·취소·주문 만료를 거친 주문이 진행 중인 주문으로
  * 보이는지와 응답 값을 본다. 재고는 상품 조회로 보고, 결제사는 테스트용 결제사가 맡는다.
+ *
+ * <p>시계는 실제 시각에 테스트가 옮긴 만큼을 더한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -88,6 +96,7 @@ class OrderInProgressApiIntegrationTest {
 	private static final int APPLE_PRICE = 10_000;
 	private static final int PEAR_PRICE = 3_000;
 	private static final int STOCK = 100;
+	private static final Duration PAST_DEADLINE = Duration.ofMinutes(61);
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -103,6 +112,9 @@ class OrderInProgressApiIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private Clock clock;
 
 	@MockitoSpyBean
 	private TokenValidator tokenValidator;
@@ -149,6 +161,8 @@ class OrderInProgressApiIntegrationTest {
 	@Autowired
 	private OutboxPersistenceTestSupport outboxPersistence;
 
+	private final AtomicReference<Duration> clockOffset = new AtomicReference<>(Duration.ZERO);
+
 	@DynamicPropertySource
 	static void registerContainers(DynamicPropertyRegistry registry) {
 		TestcontainersSupport.registerMySql(registry);
@@ -159,6 +173,9 @@ class OrderInProgressApiIntegrationTest {
 	void setUp() {
 		FakePaymentGateway.delegatedFrom(paymentGatewayPort);
 		FakePgCallGuard.delegatedFrom(pgCallGuard);
+		clockOffset.set(Duration.ZERO);
+		willAnswer(invocation -> Instant.now().plus(clockOffset.get())).given(clock).instant();
+		given(clock.getZone()).willReturn(ZoneId.systemDefault());
 		pgAuthFailureAlert.onAuthPassed();
 		// 토큰 "member-<회원 번호>"를 그 회원의 로그인으로 받는다.
 		willAnswer(invocation -> new AuthenticationContext(
@@ -249,6 +266,21 @@ class OrderInProgressApiIntegrationTest {
 			}
 		}
 
+		assertThat(inProgressOrder(memberId).isNull()).isTrue();
+	}
+
+	@DisplayName("시계만 결제 기한 뒤로 옮기면 확인 중인 결제가 없는 결제 전 주문을 결제 시작이 거절하고 진행 중인 주문도 없다고 답한다")
+	@Test
+	void getInProgressOrder_whenOnlyClockPastDeadline_agreesWithPaymentStartRejection() throws Exception {
+		Long memberId = member();
+		Long apple = product("사과", APPLE_PRICE);
+		long orderId = created(memberId, "first", body(APPLE_PRICE, "DIRECT", item(apple, 1))).get("orderId").asLong();
+		assertThat(inProgressOrder(memberId).get("orderId").asLong()).isEqualTo(orderId);
+
+		clockOffset.set(PAST_DEADLINE);
+
+		JsonNode rejected = perform(paymentStart(memberId, orderId), 409);
+		assertThat(rejected.get("code").asText()).isEqualTo("ORDER_NOT_PAYABLE");
 		assertThat(inProgressOrder(memberId).isNull()).isTrue();
 	}
 
@@ -344,11 +376,15 @@ class OrderInProgressApiIntegrationTest {
 	}
 
 	private JsonNode startPayment(Long memberId, long orderId) throws Exception {
-		return perform(post("/payments")
+		return perform(paymentStart(memberId, orderId), 200).get("data");
+	}
+
+	private static MockHttpServletRequestBuilder paymentStart(Long memberId, long orderId) {
+		return post("/payments")
 			.header("Authorization", token(memberId))
 			.header("Idempotency-Key", "pay-" + UUID.randomUUID())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"orderId\": " + orderId + ", \"provider\": \"TOSSPAYMENTS\"}"), 200).get("data");
+			.content("{\"orderId\": " + orderId + ", \"provider\": \"TOSSPAYMENTS\"}");
 	}
 
 	private JsonNode approve(Long memberId, String paymentNumber, int amount) throws Exception {
