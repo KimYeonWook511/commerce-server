@@ -22,6 +22,7 @@
 - **운영자 환불**: `V20__add_refund_retry_columns.sql` 으로 `tbl_refund` 에 `reject_reason`·`retry_started_at` 컬럼과 `idx_refund_status_created` 를 더했다 (2026-12-17). 이미 `MANUAL_REVIEW` 이고 까닭이 토스 문서에 있는 오류 코드의 답에서 온 행은 `pending_answer` 를 채운다 — 취소될 수 없다는 답(`CANCEL_DEADLINE_EXPIRED`·`CANCEL_NOT_ALLOWED`·`PG_REFUND_REJECTED`)은 `REJECTED`, `REFUNDABLE_AMOUNT_EXCEEDED` 는 `CLAIMED_CANCELED` 다. 넘길 때 지워진 이 값이 없으면 운영자 환불이 같은 키로 보내 같은 오류만 돌려받는다. `UNSETTLED_TOO_LONG` 행과 `reject_reason` 은 넘기기 전의 값을 알 수 없어 비운다. 이런 행은 운영 DB에 없다.
 - **멱등 키를 바이트 그대로 비교**: `V21__make_idempotency_keys_case_sensitive.sql` 으로 `tbl_order`·`tbl_payment`·`tbl_refund` 의 `idempotency_key` 비교 방식을 `utf8mb4_0900_bin` 으로 바꿨다 (2026-12-18). 테이블 기본값 `utf8mb4_0900_ai_ci` 는 대소문자·악센트를 무시해, 바이트 그대로 비교하는 Redis 처리 중 표시·Java 비교와 어긋났다. `utf8mb4_bin` 은 끝 공백을 무시해 쓰지 않았다. 바이트 비교가 더 잘게 가르므로 기존 행이 새로 겹치지 않는다.
 - **주문 경로와 진행 중 자리**: `V22__add_order_source_and_in_progress_slot.sql` 으로 `tbl_order` 에 `order_source`·`in_progress_member_id` 컬럼과 `uk_order_in_progress_member` 를 더했다 (2026-12-19). 기존 주문은 만들 때 이미 장바구니에서 뺐으므로 `order_source` 를 `DIRECT` 로 채운 뒤 기본값을 지웠다. 코드가 값을 빠뜨리면 `NOT NULL` 위반으로 드러난다. `in_progress_member_id` 는 회원마다 가장 최근(id가 가장 큰) `INIT` 주문에만 채워, 한 회원에게 `INIT` 주문이 여럿이어도 유일 제약을 걸 수 있다. 자리 없이 남은 `INIT` 주문은 만료 배치가 정리한다.
+- **주문 내역의 결제 시도 인덱스**: `V23__add_payment_member_order_index.sql` 으로 `tbl_payment` 에 `idx_payment_member_order` 를 더했다 (2026-12-19). 컬럼과 행은 바뀌지 않는다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -240,6 +241,7 @@ INDEX:
 - `uk_payment_member_idempotency (member_id, idempotency_key) UNIQUE` — 같은 결제 시작 요청이 두 번 오는 것을 차단. 유일 범위가 회원인 것은 주문 생성과 같다
 - `uk_payment_active_order_key (active_order_key) UNIQUE` — **한 주문에 활성 결제 하나**. 같은 주문에 결제가 동시에 둘 살아 있는 것을 막아 이중결제를 차단한다 (NULL 트릭)
 - `idx_payment_order (order_id)` — 주문별 시도 조회
+- `idx_payment_member_order (member_id, order_id, status)` — 주문 내역 목록이 회원의 보일 만한 시도가 있는 주문 번호를 주문 번호마다 한 번씩, 큰 것부터 나눠 읽는다. 세 컬럼이 모두 인덱스에 있어 테이블 행을 읽지 않고 이어 볼 위치부터 필요한 만큼만 거꾸로 훑는다
 - `idx_payment_status_reconcile (status, reconcile_count, last_reconcile_at)` — 대사·통지 대상 조회. 대사는 선두 `status` 로 크게 좁히고, 회차별로 나뉘는 `reconcile_count` 가 둘째, 임계 시각이 셋째로 범위를 좁힌다. 통지는 선두 `status` 로만 좁히고, `last_notify_at`·`id` 순 정렬은 인덱스를 타지 못해 걸러진 행을 따로 정렬한다
 
 비고:

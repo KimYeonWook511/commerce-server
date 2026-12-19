@@ -1,0 +1,99 @@
+{
+  "spec": "F08-v5-order-history",
+  "exported_at": "2026-12-19T17:59:44.736905+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-19T17:29:01.673149+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-history-contract",
+          "status": "completed",
+          "summary": "GET /orders와 GET /orders/{orderId}가 주문 내역 구분(PENDING/PAID/CANCELED/REJECTED)과 취소·불성립 환불 요약을 조회 시점에 계산해 돌려주고, 목록은 V23 인덱스(member_id, order_id, status)로 결제 테이블에서 보일 만한 시도가 있는 주문 번호를 골라 나눠 읽으며, 옛 OrderPaymentReader 계열을 지우고 API 통합·슬라이스·쿼리 수 테스트를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T17:13:29.103436+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) getInProgressOrder는 Clock 사용과 isolation 변경을 맡은 step 3 범위라 그대로 두었다(LocalDateTime.now(), readOnly만). 목록과 상세에만 REPEATABLE_READ를 붙였다. 2) 새 조회로 쓰이지 않게 된 OrderRepository.findPageByMemberIdWithItems, JpaOrderRepository.findIdsByMemberIdBefore/findAllWithItemsByIdIn, PaymentRepository.findLatestByOrderId…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-history-snapshot",
+          "status": "completed",
+          "summary": "OrderQueryServiceConcurrencyTest가 결제 사실 port(OrderHistoryPaymentReader)를 감싸 목록·주문 상세 조회를 결제 사실 읽기 직전에 세우고, 그 사이 일부 취소나 확인 중 시도의 받아들이지 않음 확정을 커밋해 응답이 쓰기 전 값으로 한결같고 다음 조회에 쓰기 뒤 값이 보이는지 실제 DB로 확인한다(조회 코드는 변경 없음)",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T17:22:55.894326+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "step 1의 REPEATABLE_READ 읽기 전용 트랜잭션이 이미 보장을 만족해 조회 코드를 고치지 않았다. 테스트가 결함을 실제로 잡는지 보려고 OrderQueryService의 격리 수준을 잠시 READ_COMMITTED로 낮춰 돌렸더니 네 테스트가 모두 실패했고, 그 뒤 원래대로 돌려놓았다(git diff 없음). 받아들이지 않음 확정은 주문 금액과 다른 승인 금액(주문 금액+500)으로 PaymentApprovalService.complete를 불러 만든다. 새 예외는 만나지 않아 common-handling-checks…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "in-progress-order-clock",
+          "status": "completed",
+          "summary": "OrderQueryService.getInProgressOrder가 ClockConfig의 Clock 빈에서 LocalDateTime.now(clock)으로 지금 시각을 읽어 Order.isInProgress에 넘기고 REPEATABLE_READ 읽기 전용 트랜잭션으로 돌며, OrderInProgressApiIntegrationTest가 테스트 시계만 61분 뒤로 옮겨 결제 시작의 ORDER_NOT_PAYABLE 거절과 진행 중인 주문 없음 응답이 일치하는지 확인한다(OrderQueryServiceTest는 @Spy Clock, OrderQueryServiceIntegrationTest는 ClockConfig import 추가)",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-19T17:28:47.636909+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "기존 테스트 두 곳이 서비스 생성자에 Clock이 새로 들어가 깨지지 않도록 손봤다. @InjectMocks 단위 테스트에는 시스템 시계를 @Spy로 넣었고, OrderQueryService를 직접 import하는 @DataJpaTest 슬라이스에는 ClockConfig를 import했다. OrderInProgressApiIntegrationTest에 @MockitoBean Clock(실제 시각+옮긴 만큼)을 더했다. 기존 테스트는 옮긴 시간이 0이라 LocalDateTime.now()를 쓰는 기존 헬퍼와 판단이 같다. spec에 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

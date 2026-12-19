@@ -1,0 +1,424 @@
+{
+  "generated_at": "2026-12-19T16:47:47+09:00",
+  "closed_at": "2026-12-19T16:49:11.141583+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "T1",
+      "category": "AC 기대 exit 반전",
+      "severity": "HIGH",
+      "location": "phases/1-main/step1.md#Acceptance Criteria, phases/1-main/step3.md#Acceptance Criteria",
+      "summary": "삭제·교체를 지시한 대상을 AC가 존재해야 통과하도록 적었다는 지적",
+      "scenario": "지시대로 unpayableByOrderId를 지우고 now(clock)으로 바꾸면 grep AC가 실패한다는 시나리오",
+      "conditions": 1,
+      "evidence": "step1·step3 AC의 grep 줄",
+      "same_kind": [
+        "step1 AC의 test -f 줄 expect 표기"
+      ],
+      "recommendation": "삭제·교체 확인 AC에 # expect: 1을 붙인다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "HIGH"
+        },
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "rejected",
+        "reason": "`# expect: N`은 바로 다음 명령의 기대 exit다(acceptance_check.py extract_acceptance_commands). 두 grep 앞에 이미 `# expect: 1`이 있다. 파서로 돌린 결과 step1은 V23 test -f가 0, 옛 파일 넷과 unpayableByOrderId grep이 1, step3은 LocalDateTime.now() grep이 1로 읽혀 지시와 같은 방향이다. 사용자가 반려로 정했다"
+      }
+    },
+    {
+      "id": "T2",
+      "category": "대응 step 없음(서버가 확인하기로 한 부분)",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#검증 대상",
+      "summary": "결제 완료가 아닌 주문의 취소 거절을 기존 취소 테스트로 확인하기로 했으나 어느 step의 검증 대상에도 없다",
+      "scenario": "기존 취소 거절 테스트를 지우거나 약하게 바꿔도 이 작업의 AC가 잡지 못한다",
+      "conditions": 1,
+      "evidence": "verification.md F08-SCN-015 줄; step1 검증 대상에 SCN-015 없음",
+      "same_kind": [],
+      "recommendation": "step1 검증 대상에 기존 취소 거절 테스트가 통과해야 한다는 줄을 더한다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. step1 검증 대상에 F08-SCN-015 중 서버 부분(기존 취소 테스트가 결제 완료가 아닌 주문의 취소를 그대로 거절한다)을 더했다"
+      }
+    },
+    {
+      "id": "T3",
+      "category": "검증 대상이 시나리오보다 좁음",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#검증 대상(F08-SCN-026)",
+      "summary": "SCN-026의 멱등 재전송 순서 조건이 step 검증 대상에 없다",
+      "scenario": "같은 멱등 키로 순서를 바꿔 다시 보낸 주문 생성에서 새 순서로 보이는 구현이 첫 조건만 테스트하면 통과한다",
+      "conditions": 2,
+      "evidence": "upstream/scenarios.md F08-SCN-026; step1 검증 대상의 SCN-026 줄",
+      "same_kind": [
+        "SCN-014 남은 수량 전부 취소",
+        "SCN-023 빈 목록"
+      ],
+      "recommendation": "SCN-026의 멱등 재전송 순서 조건을 step 검증 대상에 더한다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. step1의 SCN-026 줄에 같은 주문 멱등 키로 순서를 바꿔 다시 보내도 처음 순서라는 조건을 더했다. verification.md는 Design Review 뒤 바꾸지 않는 문서이고 그 줄의 확인 방법(API 통합 테스트)이 이 경우를 포함한다. same_kind의 SCN-014·023은 step 줄이 시나리오를 가리키고 verification 방식에 들어 있어 그대로 둔다"
+      }
+    },
+    {
+      "id": "D1",
+      "category": "환불 요약 null 판정의 입력",
+      "severity": "MEDIUM",
+      "location": "db-schema.md#인덱스, phases/1-main/step1.md#구현 지시 5, architecture.md#목록 흐름",
+      "summary": "db-schema가 환불 쿼리를 '완료가 아닌 환불 읽기'로 적어, 환불 행 수를 완료가 아닌 행만으로 세면 환불이 모두 완료된 주문의 환불 요약이 null로 나간다",
+      "scenario": "환불 쿼리를 완료가 아닌 상태로 거르고 그 결과로 행 수를 세면, 모두 취소하고 환불이 완료된 주문의 cancelRefund가 null로 나간다",
+      "conditions": 2,
+      "evidence": "db-schema.md 'idx_refund_payment (payment_id) (있음) | 결제 시도들의 완료가 아닌 환불 읽기'",
+      "same_kind": [
+        "불성립 환불의 환불 행 수",
+        "architecture.md 목록 흐름 4"
+      ],
+      "recommendation": "환불 행 수는 상태와 상관없이 모두 센다고 db-schema·step1·architecture에 적는다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. db-schema.md 인덱스 줄을 '환불 행 수와 완료가 아닌 환불 행이 있는지 읽기'로 고치고, architecture.md 목록 흐름 4와 step1 구현 지시 5에 '환불 행 수는 완료된 행도 센다'를 더했다(취소·불성립 환불 모두 같은 문장이 덮는다)"
+      }
+    },
+    {
+      "id": "CON1",
+      "category": "경합 검증의 결정성·종료",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md#구현 지시",
+      "summary": "동시성 테스트 지시가 멈춤에 실제로 닿고 신호로 재개됐는지 단언하게 하지 않고, 기다림에 상한도 두게 하지 않는다",
+      "scenario": "감싸기가 결제 사실 메서드에 걸리지 않으면 깨진 구현도 통과하고, 쓰는 쪽 예외로 재개 신호가 안 가면 조회 스레드가 영원히 기다려 CI가 멈춘다",
+      "conditions": 2,
+      "evidence": "step2.md 구현 지시 1; ExpireOrderServiceConcurrencyTest의 Pause",
+      "same_kind": [
+        "F08-SCN-027·028 목록·상세 테스트"
+      ],
+      "recommendation": "step2 지시 1에 기다림마다 상한과 멈춤 도달·신호 재개 단언을 더한다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. step2 구현 지시 1에 멈춤 도달·재개·스레드 종료를 기다릴 때마다 상한을 두고, 멈춤 자리에 닿았고 신호로 다시 움직였는지 단언하라는 문장과 따를 예(ExpireOrderServiceConcurrencyTest의 Pause)를 더했다. 지시 1이 027·028 목록·상세 모두에 걸린다"
+      }
+    },
+    {
+      "id": "AC1",
+      "category": "소유자 필터의 step 명시",
+      "severity": "LOW",
+      "location": "phases/1-main/step1.md#구현 지시 6",
+      "summary": "목록이 주문을 읽을 때 회원 번호로 한 번 더 거르는 단계가 step 본문에 없고 architecture.md 참조에만 기댄다",
+      "scenario": "회원 조건 없는 findAllWithItemsByIdIn을 재사용해도 테스트가 통과하고, 불변식 3이 깨지면 남의 주문이 목록에 나간다",
+      "conditions": 2,
+      "evidence": "step1 구현 지시 6; architecture.md 목록 흐름 2; JpaOrderRepository.findAllWithItemsByIdIn",
+      "same_kind": [],
+      "recommendation": "step1 지시 6에 주문 번호와 회원 번호를 함께 조건으로 읽는다를 더한다",
+      "reported_by": [
+        {
+          "inspector": "access",
+          "severity": "LOW"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. step1 구현 지시 6에 '목록의 주문은 주문 번호와 회원 번호를 함께 조건으로 읽는다'를 더했다"
+      }
+    },
+    {
+      "id": "R1",
+      "category": "예외 처리 규약",
+      "severity": "LOW",
+      "location": "phases/1-main/step1.md#구현 지시 10, step2.md#구현 지시 4, step3.md#구현 지시 3",
+      "summary": "step 1·2가 다시 적은 멈춤 조건이 exception.md보다 좁고 step 3에는 없다",
+      "scenario": "위험영역에 닿지만 금액이 계약과 다르게 나간다고 단정하기 어려운 예외를 step의 좁은 문장만 보고 공통 처리로 둔다",
+      "conditions": 2,
+      "evidence": "exception.md '공통 처리를 먼저 고른다'; step1 지시 10; step2 지시 4; step3 지시 3",
+      "same_kind": [
+        "step2 지시 4",
+        "step3 지시 3"
+      ],
+      "recommendation": "멈춤 조건을 다시 적지 말고 exception.md 절만 가리킨다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치기로 했다. 세 step 모두 다시 적은 멈춤 조건을 지우고 '멈출 때(status: blocked)도 그 절을 따른다'로 exception.md 절만 가리키게 했다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "가져온 요구 FR-001~010과 SC-001~006이 모두 시나리오와 step에 닿는다",
+      "웹이 확인하는 시나리오는 step 대응이 없어도 된다"
+    ],
+    "domain": [
+      "새 엔티티가 없고 상태 전이를 바꾸지 않는다",
+      "기대는 불변식 1~6이 지금 코드에서 모두 참이다",
+      "계약 표의 네 구분 모두 도달할 수 있다"
+    ],
+    "concurrency": [
+      "외부 호출이 없다",
+      "읽기 전용이라 멱등성·동시 생성 규칙이 해당 없다",
+      "조회는 잠그지 않아 교착이 없다",
+      "읽기 복제·캐시가 없어 반영 지연 없음을 지킨다",
+      "동시 결과가 필요한 step 2의 AC가 concurrencyTest를 건다"
+    ],
+    "access": [
+      "목록은 결제 테이블과 주문 읽기 양쪽에서 회원 번호로 거른다",
+      "401이 토큰 필터에서 입력 제약보다 먼저 끊긴다",
+      "남의 주문·없는 주문·보이지 않는 주문이 모두 ORDER_NOT_FOUND다",
+      "응답에 결제 번호·시도 상태·회원 번호가 없다"
+    ],
+    "rules": [
+      "레이어·의존 방향·영속성·테스트·로깅 위반 없음",
+      "세 step 모두 common-handling-checks.md에 적으라고 쓴다",
+      "bdd requires_in_steps 두 가지가 지켜졌다"
+    ],
+    "clarity": [
+      "문서끼리 값 어긋남·순서 모순·미해소 표시가 없다",
+      "계약의 오류 4종과 구분·환불 상태값을 모두 낼 수 있다"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id, state-or-time-rule-in-domain, layer-dependency-inward 위반 없음",
+      "OrderHistoryStatus·OrderRefundSummary가 order 도메인에서 사실 값만 받는다",
+      "진행 중 판정이 Order.isInProgress에 있다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F08-FR-001",
+      "scenarios": [
+        "F08-SCN-001",
+        "F08-SCN-022",
+        "F08-SCN-026",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-002",
+      "scenarios": [
+        "F08-SCN-001",
+        "F08-SCN-002",
+        "F08-SCN-003",
+        "F08-SCN-004",
+        "F08-SCN-005",
+        "F08-SCN-006",
+        "F08-SCN-007",
+        "F08-SCN-011",
+        "F08-SCN-020"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-003",
+      "scenarios": [
+        "F08-SCN-005",
+        "F08-SCN-013",
+        "F08-SCN-026",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "SCN-013은 웹이 확인한다"
+    },
+    {
+      "key": "F08-FR-004",
+      "scenarios": [
+        "F08-SCN-007",
+        "F08-SCN-008",
+        "F08-SCN-009",
+        "F08-SCN-010",
+        "F08-SCN-011",
+        "F08-SCN-012",
+        "F08-SCN-013"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "SCN-012·013은 웹이 확인한다"
+    },
+    {
+      "key": "F08-FR-005",
+      "scenarios": [
+        "F08-SCN-014",
+        "F08-SCN-015",
+        "F08-SCN-016"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "SCN-016은 웹이 확인한다. SCN-015 서버 부분은 기존 취소 테스트"
+    },
+    {
+      "key": "F08-FR-006",
+      "scenarios": [
+        "F08-SCN-017"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-007",
+      "scenarios": [
+        "F08-SCN-002",
+        "F08-SCN-018",
+        "F08-SCN-019",
+        "F08-SCN-029",
+        "F08-SCN-031"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "SCN-029·031은 웹이 확인한다"
+    },
+    {
+      "key": "F08-FR-008",
+      "scenarios": [
+        "F08-SCN-020",
+        "F08-SCN-021",
+        "F08-SCN-027",
+        "F08-SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-009",
+      "scenarios": [
+        "F08-SCN-022",
+        "F08-SCN-023",
+        "F08-SCN-024",
+        "F08-SCN-029"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-010",
+      "scenarios": [
+        "F08-SCN-025"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    }
+  ],
+  "clarify_decisions": [],
+  "fingerprint": {
+    "spec.md": "bfbf31b23988",
+    "verification.md": "0a359d1e42cb",
+    "plan.md": "75eea1694757",
+    "architecture.md": "1dd1ed199dbd",
+    "data-model.md": "013583def62d",
+    "db-schema.md": "bbe90b12a286",
+    "adr.md": "cd9600760f35",
+    "phases/1-main/step1.md": "73261ec7d987",
+    "phases/1-main/step2.md": "0257d7b6ea64",
+    "phases/1-main/step3.md": "487d39e088e7",
+    "upstream/contract.md": "4c410635ac6c",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "a9d08b589464",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "f408460cd165",
+    "upstream/spec.md": "f518af44bba5"
+  },
+  "round_meta": {
+    "round": 1,
+    "kind": "첫 회차"
+  },
+  "edited_after_review": {
+    "files": [
+      "architecture.md",
+      "db-schema.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md"
+    ],
+    "reason": "MEDIUM·LOW 6건 반영(사용자가 고치고 다시 검사하지 않기로 함)과 문장 다듬기 3줄: db-schema.md, architecture.md, phases/1-main/step1.md, step2.md, step3.md",
+    "at": "2026-12-19T16:49:11.129034+09:00"
+  }
+}

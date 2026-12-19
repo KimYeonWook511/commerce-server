@@ -19,5 +19,10 @@ public enum RefundStatus {
 	/** 환불 완료. 여기서 나가는 전이는 없다 */
 	SUCCEEDED,
 	/** 사람이 처리한다. 새 취소를 보내지 않고, 결제사 취소가 확인되거나 운영자가 완료로 기록해야 나간다 */
-	MANUAL_REVIEW
+	MANUAL_REVIEW;
+
+	/** 돈이 돌아갔다. 그 밖의 상태는 운영자 환불 대상도 포함해 모두 환불 진행 중이다 */
+	public boolean isCompleted() {
+		return this == SUCCEEDED;
+	}
 }

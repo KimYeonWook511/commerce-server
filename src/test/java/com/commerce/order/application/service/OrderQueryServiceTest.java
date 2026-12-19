@@ -5,12 +5,13 @@ import static com.commerce.order.domain.OrderFixture.line;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,17 +27,21 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.order.application.dto.InProgressOrderDetailResult;
 import com.commerce.order.application.dto.InProgressOrderResult;
-import com.commerce.order.application.dto.OrderDetailResult;
+import com.commerce.order.application.dto.OrderHistoryDetailResult;
+import com.commerce.order.application.dto.OrderHistoryResult;
+import com.commerce.order.application.dto.OrderItemResult;
 import com.commerce.order.application.dto.OrderListResult;
-import com.commerce.order.application.dto.OrderPaymentStatus;
-import com.commerce.order.application.dto.OrderSummaryResult;
-import com.commerce.order.application.port.OrderPaymentReader;
+import com.commerce.order.application.dto.RefundSummaryResult;
+import com.commerce.order.application.port.OrderHistoryPaymentReader;
 import com.commerce.order.application.port.PendingPaymentReader;
 import com.commerce.order.application.port.ProductNameReader;
-import com.commerce.order.application.port.dto.OrderPaymentSummary;
+import com.commerce.order.application.port.dto.OrderHistoryPaymentFacts;
+import com.commerce.order.application.port.dto.OrderHistoryPaymentFacts.RefundFacts;
 import com.commerce.order.domain.Order;
+import com.commerce.order.domain.OrderHistoryStatus;
 import com.commerce.order.domain.OrderLine;
 import com.commerce.order.domain.OrderPaymentDeadline;
+import com.commerce.order.domain.OrderRefundSummary;
 import com.commerce.order.domain.OrderSource;
 import com.commerce.order.domain.exception.OrderErrorCode;
 import com.commerce.order.domain.exception.OrderException;
@@ -54,7 +59,7 @@ class OrderQueryServiceTest {
 	private ProductNameReader productNameReader;
 
 	@Mock
-	private OrderPaymentReader orderPaymentReader;
+	private OrderHistoryPaymentReader orderHistoryPaymentReader;
 
 	@Mock
 	private PendingPaymentReader pendingPaymentReader;
@@ -62,30 +67,37 @@ class OrderQueryServiceTest {
 	@Spy
 	private OrderPaymentDeadline orderPaymentDeadline = new OrderPaymentDeadline(Duration.ofMinutes(60));
 
+	@Spy
+	private Clock clock = Clock.systemDefaultZone();
+
 	@InjectMocks
 	private OrderQueryService orderQueryService;
 
-	@DisplayName("요청한 수보다 한 건 더 읽히면 그 건을 빼고 마지막 주문 ID를 다음 커서로 준다")
+	@DisplayName("보일 만한 주문 번호가 요청한 수보다 한 건 더 읽히면 그 건을 빼고 마지막 주문 번호를 다음 커서로 준다")
 	@Test
 	void getMyOrders_whenMoreThanSize_returnsNextCursor() {
-		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 3))
-			.willReturn(List.of(order(30L), order(20L), order(10L)));
+		given(orderHistoryPaymentReader.findVisibleOrderIds(MEMBER_ID, null, 3)).willReturn(List.of(30L, 20L, 10L));
+		given(orderRepository.findAllByIdInAndMemberIdWithItems(List.of(30L, 20L), MEMBER_ID))
+			.willReturn(List.of(paidOrder(30L), paidOrder(20L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(30L, 20L)))
+			.willReturn(Map.of(30L, succeeded(), 20L, succeeded()));
 
 		OrderListResult result = orderQueryService.getMyOrders(MEMBER_ID, null, 2);
 
-		assertThat(result.orders()).extracting(OrderSummaryResult::orderId).containsExactly(30L, 20L);
+		assertThat(result.orders()).extracting(OrderHistoryResult::orderId).containsExactly(30L, 20L);
 		assertThat(result.nextCursor()).isEqualTo(20L);
 	}
 
-	@DisplayName("요청한 수 이하로 읽히면 다음 커서가 없다")
+	@DisplayName("보일 만한 주문 번호가 요청한 수 이하로 읽히면 다음 커서가 없다")
 	@Test
 	void getMyOrders_whenNotMoreThanSize_returnsNoNextCursor() {
-		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, 30L, 3))
-			.willReturn(List.of(order(20L), order(10L)));
+		given(orderHistoryPaymentReader.findVisibleOrderIds(MEMBER_ID, 30L, 3)).willReturn(List.of(20L, 10L));
+		given(orderRepository.findAllByIdInAndMemberIdWithItems(List.of(20L, 10L), MEMBER_ID))
+			.willReturn(List.of(paidOrder(20L), paidOrder(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(20L, 10L)))
+			.willReturn(Map.of(20L, succeeded(), 10L, succeeded()));
 
 		OrderListResult result = orderQueryService.getMyOrders(MEMBER_ID, 30L, 2);
 
@@ -93,86 +105,107 @@ class OrderQueryServiceTest {
 		assertThat(result.nextCursor()).isNull();
 	}
 
-	@DisplayName("목록의 한 줄은 첫 품목의 상품 이름과 품목 수, 마지막 결제 상태를 담는다")
+	@DisplayName("목록의 한 줄은 첫 품목의 상품 이름과 품목 수, 시간대가 붙은 주문한 때, 구분과 환불 요약을 담는다")
 	@Test
-	void getMyOrders_summarizesItemsAndPayment() {
-		Order order = order(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
+	void getMyOrders_summarizesItemsAndPaymentFacts() {
+		Order order = paidOrder(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
-		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21)).willReturn(List.of(order));
+		given(orderHistoryPaymentReader.findVisibleOrderIds(MEMBER_ID, null, 21)).willReturn(List.of(10L));
+		given(orderRepository.findAllByIdInAndMemberIdWithItems(List.of(10L), MEMBER_ID)).willReturn(List.of(order));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap()))
-			.willReturn(Map.of(10L, new OrderPaymentSummary(10L, OrderPaymentStatus.PENDING, 0, 0, 0)));
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(10L))).willReturn(Map.of(10L,
+			new OrderHistoryPaymentFacts(false, true, true,
+				new RefundFacts(3_000, 2, true), new RefundFacts(13_000, 1, false))));
 
-		OrderSummaryResult summary = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
+		OrderHistoryResult entry = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
 
-		assertThat(summary.productName()).isEqualTo("첫 상품");
-		assertThat(summary.itemCount()).isEqualTo(2);
-		assertThat(summary.paymentStatus()).isEqualTo(OrderPaymentStatus.PENDING);
+		assertThat(entry.productName()).isEqualTo("첫 상품");
+		assertThat(entry.itemCount()).isEqualTo(2);
+		assertThat(entry.totalPrice()).isEqualTo(13_000);
+		assertThat(entry.orderedAt().toLocalDateTime()).isEqualTo(order.getCreatedAt());
+		assertThat(entry.orderedAt().getOffset())
+			.isEqualTo(ZoneId.systemDefault().getRules().getOffset(order.getCreatedAt()));
+		assertThat(entry.historyStatus()).isEqualTo(OrderHistoryStatus.PAID);
+		assertThat(entry.cancelRefund()).isEqualTo(new RefundSummaryResult(3_000, OrderRefundSummary.Status.PENDING));
+		assertThat(entry.rejectedRefund())
+			.isEqualTo(new RefundSummaryResult(13_000, OrderRefundSummary.Status.SUCCEEDED));
 	}
 
-	@DisplayName("결제를 시작하지 않은 주문은 목록에서 결제 상태가 비어 있다")
+	@DisplayName("합칠 환불이 없으면 취소 환불과 불성립 환불이 비어 있다")
 	@Test
-	void getMyOrders_whenNoPayment_leavesPaymentStatusNull() {
-		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21)).willReturn(List.of(order(10L)));
+	void getMyOrders_whenNoRefund_leavesRefundSummariesNull() {
+		given(orderHistoryPaymentReader.findVisibleOrderIds(MEMBER_ID, null, 21)).willReturn(List.of(10L));
+		given(orderRepository.findAllByIdInAndMemberIdWithItems(List.of(10L), MEMBER_ID))
+			.willReturn(List.of(paidOrder(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(10L))).willReturn(Map.of(10L, succeeded()));
 
-		OrderSummaryResult summary = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
+		OrderHistoryResult entry = orderQueryService.getMyOrders(MEMBER_ID, null, 20).orders().getFirst();
 
-		assertThat(summary.paymentStatus()).isNull();
+		assertThat(entry.cancelRefund()).isNull();
+		assertThat(entry.rejectedRefund()).isNull();
 	}
 
-	@DisplayName("주문 상세는 품목을 담은 순서대로 상품 이름과 함께 준다")
+	@DisplayName("결제 사실로 구분이 정해지지 않는 주문은 목록에서 빠진다")
+	@Test
+	void getMyOrders_whenNoHistoryStatus_skipsOrder() {
+		// 완료된 시도가 있는데 주문이 결제 전인 것은 결제 쪽 불변식이 깨졌을 때뿐이다.
+		given(orderHistoryPaymentReader.findVisibleOrderIds(MEMBER_ID, null, 21)).willReturn(List.of(20L, 10L));
+		given(orderRepository.findAllByIdInAndMemberIdWithItems(List.of(20L, 10L), MEMBER_ID))
+			.willReturn(List.of(order(20L), paidOrder(10L)));
+		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(20L, 10L)))
+			.willReturn(Map.of(20L, succeeded(), 10L, succeeded()));
+
+		OrderListResult result = orderQueryService.getMyOrders(MEMBER_ID, null, 20);
+
+		assertThat(result.orders()).extracting(OrderHistoryResult::orderId).containsExactly(10L);
+	}
+
+	@DisplayName("주문 상세는 품목을 담은 순서대로 상품 이름과 함께 주고 목록의 한 줄과 같은 값을 담는다")
 	@Test
 	void getMyOrder_returnsItemsInOrder() {
-		Order order = order(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
+		Order order = paidOrder(10L, line(100L, 2, 5_000), line(200L, 1, 3_000));
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", 5L);
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", 2L);
 		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(order));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "첫 상품", 200L, "둘째 상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(10L))).willReturn(Map.of(10L, succeeded()));
 
-		OrderDetailResult result = orderQueryService.getMyOrder(MEMBER_ID, 10L);
+		OrderHistoryDetailResult result = orderQueryService.getMyOrder(MEMBER_ID, 10L);
 
-		assertThat(result.items()).extracting(item -> item.productName()).containsExactly("둘째 상품", "첫 상품");
-		assertThat(result.payment()).isNull();
+		assertThat(result.items()).extracting(OrderItemResult::productName).containsExactly("둘째 상품", "첫 상품");
+		assertThat(result.productName()).isEqualTo("둘째 상품");
+		assertThat(result.itemCount()).isEqualTo(2);
+		assertThat(result.historyStatus()).isEqualTo(OrderHistoryStatus.PAID);
+		assertThat(result.cancelRefund()).isNull();
 	}
 
-	@DisplayName("목록은 주문마다 결제할 수 없는지를 구해 결제 상태를 읽는 쪽에 넘긴다")
+	@DisplayName("보일 만한 결제 시도가 없는 주문의 상세는 주문을 찾을 수 없다고 답한다")
 	@Test
-	void getMyOrders_passesWhetherEachOrderIsUnpayable() {
-		Order cancelled = order(30L);
-		cancelled.cancelBeforePayment();
-		Order expired = order(20L);
-		ReflectionTestUtils.setField(expired, "createdAt", LocalDateTime.now().minusHours(2));
-		Order payable = order(10L);
-		given(orderRepository.findPageByMemberIdWithItems(MEMBER_ID, null, 21))
-			.willReturn(List.of(cancelled, expired, payable));
+	void getMyOrder_whenNoVisibleAttempt_throwsOrderNotFound() {
+		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(order(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap())).willReturn(Map.of());
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(10L))).willReturn(Map.of());
 
-		orderQueryService.getMyOrders(MEMBER_ID, null, 20);
-
-		then(orderPaymentReader).should().findLatestByOrderIds(Map.of(30L, true, 20L, true, 10L, false));
+		assertThatThrownBy(() -> orderQueryService.getMyOrder(MEMBER_ID, 10L))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
 	}
 
-	@DisplayName("상세도 그 주문을 결제할 수 없는지를 구해 결제 상태를 읽는 쪽에 넘긴다")
+	@DisplayName("결제 사실로 구분이 정해지지 않는 주문의 상세는 주문을 찾을 수 없다고 답한다")
 	@Test
-	void getMyOrder_passesWhetherOrderIsUnpayable() {
-		Order cancelled = order(10L);
-		cancelled.cancelBeforePayment();
-		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(cancelled));
+	void getMyOrder_whenNoHistoryStatus_throwsOrderNotFound() {
+		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.of(order(10L)));
 		given(productNameReader.findNamesByIds(anyCollection())).willReturn(Map.of(100L, "상품"));
-		given(orderPaymentReader.findLatestByOrderIds(anyMap()))
-			.willReturn(Map.of(10L, new OrderPaymentSummary(10L, OrderPaymentStatus.EXPIRED, 0, 0, 0)));
+		given(orderHistoryPaymentReader.findFactsByOrderIds(List.of(10L))).willReturn(Map.of(10L, succeeded()));
 
-		OrderDetailResult result = orderQueryService.getMyOrder(MEMBER_ID, 10L);
-
-		then(orderPaymentReader).should().findLatestByOrderIds(Map.of(10L, true));
-		assertThat(result.payment().status()).isEqualTo(OrderPaymentStatus.EXPIRED);
+		assertThatThrownBy(() -> orderQueryService.getMyOrder(MEMBER_ID, 10L))
+			.isInstanceOf(OrderException.class)
+			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
 	}
 
-	@DisplayName("회원의 주문이 아니면 주문을 찾을 수 없다고 답한다")
+	@DisplayName("회원의 주문이 아니면 결제 사실을 읽지 않고 주문을 찾을 수 없다고 답한다")
 	@Test
 	void getMyOrder_whenNotMemberOrder_throwsOrderNotFound() {
 		given(orderRepository.findByIdAndMemberIdWithItems(10L, MEMBER_ID)).willReturn(Optional.empty());
@@ -180,6 +213,7 @@ class OrderQueryServiceTest {
 		assertThatThrownBy(() -> orderQueryService.getMyOrder(MEMBER_ID, 10L))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException) ex).getErrorCode()).isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
+		then(orderHistoryPaymentReader).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("진행 중 자리를 쥔 주문이 만료 시점 전이면 주문 번호·주문 금액·주문 경로와 담은 순서의 품목을 준다")
@@ -245,6 +279,21 @@ class OrderQueryServiceTest {
 
 	private static Order order(Long orderId) {
 		return order(orderId, line(100L, 2, 5_000));
+	}
+
+	private static Order paidOrder(Long orderId, OrderLine... lines) {
+		Order order = lines.length == 0 ? order(orderId) : order(orderId, lines);
+		order.completePayment();
+		return order;
+	}
+
+	/** 완료된 결제 시도 하나만 있고 환불이 없다 */
+	private static OrderHistoryPaymentFacts succeeded() {
+		return new OrderHistoryPaymentFacts(false, true, false, noRefund(), noRefund());
+	}
+
+	private static RefundFacts noRefund() {
+		return new RefundFacts(0, 0, false);
 	}
 
 	private static Order order(Long orderId, OrderLine... lines) {

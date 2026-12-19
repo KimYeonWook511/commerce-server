@@ -61,9 +61,6 @@ public interface PaymentRepository {
 	/** 주어진 주문 가운데 확인 중인 결제 시도가 걸린 것. 한 주문에 살아 있는 시도는 하나라 주문마다 많아야 한 줄이다 */
 	List<PendingPaymentRow> findPendingByOrderIds(Collection<Long> orderIds);
 
-	/** 주어진 주문마다 가장 나중에 시작한 결제 하나 */
-	List<Payment> findLatestByOrderIds(Collection<Long> orderIds);
-
 	/**
 	 * 승인을 호출하고 응답을 기다리는 결제 중 대사 대상.
 	 * 회차별로 나눠 고르고 임계 시각은 코드가 간격표에서 계산해 넘긴다 — 간격 계산을 조회에 넣으면

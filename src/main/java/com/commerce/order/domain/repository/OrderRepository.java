@@ -1,6 +1,7 @@
 package com.commerce.order.domain.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,11 +29,8 @@ public interface OrderRepository {
 
 	Optional<Order> findByIdWithItems(Long orderId);
 
-	/**
-	 * 회원의 주문을 최신순으로 품목과 함께 읽는다. {@code beforeOrderId}보다 앞선 주문부터 {@code limit}건이고,
-	 * null이면 가장 최근 주문부터다.
-	 */
-	List<Order> findPageByMemberIdWithItems(Long memberId, Long beforeOrderId, int limit);
+	/** 주어진 주문 가운데 그 회원의 것만 품목과 함께 읽는다. 주문 번호가 큰 것부터다 */
+	List<Order> findAllByIdInAndMemberIdWithItems(Collection<Long> orderIds, Long memberId);
 
 	List<Order> findExpiredOrdersAfterId(OrderStatus status, LocalDateTime cutoff, Long lastId, int limit);
 

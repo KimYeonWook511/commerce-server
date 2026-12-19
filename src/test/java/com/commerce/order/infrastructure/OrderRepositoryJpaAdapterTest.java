@@ -137,28 +137,26 @@ class OrderRepositoryJpaAdapterTest {
 		return order;
 	}
 
-	@DisplayName("회원 주문 페이지는 그 회원의 주문만 커서보다 앞선 것부터 최신순으로 품목과 함께 읽는다")
+	@DisplayName("주문 번호들로 읽으면 그 가운데 그 회원의 주문만 주문 번호가 큰 것부터 품목과 함께 읽는다")
 	@Test
-	void findPageByMemberIdWithItems_returnsMemberOrdersBeforeCursorLatestFirst() {
+	void findAllByIdInAndMemberIdWithItems_returnsOnlyMemberOrdersLatestFirst() {
 		// given
 		Member member = memberRepository.save(createMember());
 		Member other = memberRepository.save(createMember());
 		Product product = productRepository.save(createProduct());
 		Order first = orderRepository.save(createPaidOrder(member, product));
 		Order second = orderRepository.save(createPaidOrder(member, product));
-		Order third = orderRepository.save(createInitOrder(member, product));
-		orderRepository.save(createInitOrder(other, product));
+		Order othersOrder = orderRepository.save(createInitOrder(other, product));
 		entityManager.flush();
 		entityManager.clear();
 
 		// when
-		List<Order> firstPage = orderRepository.findPageByMemberIdWithItems(member.getId(), null, 2);
-		List<Order> nextPage = orderRepository.findPageByMemberIdWithItems(member.getId(), second.getId(), 2);
+		List<Order> orders = orderRepository.findAllByIdInAndMemberIdWithItems(
+			List.of(first.getId(), othersOrder.getId(), second.getId()), member.getId());
 
 		// then
-		assertThat(firstPage).extracting(Order::getId).containsExactly(third.getId(), second.getId());
-		assertThat(nextPage).extracting(Order::getId).containsExactly(first.getId());
-		assertThat(nextPage.getFirst().getOrderItems()).hasSize(1);
+		assertThat(orders).extracting(Order::getId).containsExactly(second.getId(), first.getId());
+		assertThat(orders.getFirst().getOrderItems()).hasSize(1);
 	}
 
 	private Member createMember() {
