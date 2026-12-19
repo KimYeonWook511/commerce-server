@@ -1,0 +1,563 @@
+{
+  "generated_at": "2026-12-19T16:24:47+09:00",
+  "closed_at": "2026-12-19T16:37:07.418792+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "B1",
+      "category": "불변식이 깨졌을 때 목록·상세 기준 어긋남",
+      "severity": "MEDIUM",
+      "origin": "changed",
+      "location": "architecture.md#주문 상세 흐름, data-model.md#기대는 불변식",
+      "summary": "결제 완료인데 완료된 시도가 없는 주문(불변식 1이 깨짐)을 data-model.md는 '상세에는 결제 완료로 보인다'고, architecture.md 상세 흐름 2는 '보일 만한 시도가 없으면 로그 없이 ORDER_NOT_FOUND'라고 적어 구현이 갈린다",
+      "scenario": "불변식 1이 깨진 주문에서 구현이 OrderHistoryStatus.of부터 부르면 상세는 결제 완료로 내고 목록은 그 주문을 고르지 않는다. 반대로 보일 만한 시도부터 보면 data-model.md 설명이 틀린다",
+      "conditions": 1,
+      "recommendation": "상세도 목록처럼 보일 만한 시도가 없으면 로그 없이 ORDER_NOT_FOUND를 먼저 따지게 하고, 불변식 1의 '깨지면'을 '목록과 상세 모두에서 로그 없이 보이지 않는다'로 고친다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "domain-expert",
+          "severity": "MEDIUM 이하(닫기 전 회차라 올리지 않음)"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치고 다시 검사하지 않기로 했다. 상세도 보일 만한 시도가 없으면 로그 없이 ORDER_NOT_FOUND를 먼저 따지고, 불변식 1의 '깨지면'을 목록과 상세 모두 보이지 않는다로 맞췄다"
+      }
+    },
+    {
+      "id": "B2",
+      "category": "ddd/state-or-time-rule-in-domain",
+      "severity": "LOW",
+      "origin": "unchanged",
+      "location": "architecture.md#의존 방향",
+      "summary": "환불 완료 판정이 RefundStatus.isCompleted()로 생겼지만 취소 응답(OrderCancelRefundStatus.from)과 운영자 환불 응답(RefundRetryResult)은 따로 접는다. 또 '의존 방향'의 'order application은 payment 도메인을 모른다'가 지금 코드(CancelPaidOrderService 등이 payment 도메인을 씀)와 다르다",
+      "scenario": "완료로 볼 RefundStatus가 새로 생겨 OrderCancelRefundStatus.from의 switch만 고치면 같은 환불을 취소 응답은 완료로, 주문 내역은 진행 중으로 보인다",
+      "conditions": 2,
+      "recommendation": "두 접기가 isCompleted()를 쓰게 하거나 범위 밖이라고 적고, 의존 방향 문장을 '주문 내역 조회 경로의'로 좁힌다",
+      "reported_by": [
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "사용자가 고치고 다시 검사하지 않기로 했다. 의존 방향 문장을 주문 내역 조회 경로로 좁히고, 취소 응답·운영자 환불 응답의 판정은 이번 범위 밖이라고 적었다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "가져온 시나리오 30개가 모두 verification.md에 매핑됐고 설계로 확인할 수 있다",
+      "step·AC는 아직 없다"
+    ],
+    "access": [
+      "목록은 결제 테이블을 회원 번호로 고르고 주문을 회원 번호로 다시 거른다",
+      "401은 토큰 필터가 컨트롤러보다 먼저 끊는다",
+      "상세는 남의 주문·보이지 않는 주문·없는 주문이 모두 ORDER_NOT_FOUND다"
+    ],
+    "concurrency": [
+      "외부 호출이 없다",
+      "조회만 해서 멱등성·동시 생성 규칙이 해당 없다",
+      "반영 지연 없음은 응답이 커밋 뒤 DB를 다시 읽어 만들어 지킬 수 있다"
+    ],
+    "domain": [
+      "기대는 불변식 1~4가 지금 코드에서 모두 참이다",
+      "상태 전이를 더하거나 바꾸지 않는다"
+    ],
+    "rules": [
+      "레이어·의존 방향·예외 위반 없음",
+      "P-FR-001은 가져온 요구를 약하게 하지 않는다"
+    ],
+    "clarity": [
+      "미해소 표시와 측정 기준 없는 형용사가 없다"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id, invariants-at-factory, state-transition-encapsulated 위반 없음",
+      "용어집과 aggregate 경계가 있다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F08-FR-001",
+      "scenarios": [
+        "F08-SCN-001",
+        "F08-SCN-022",
+        "F08-SCN-026",
+        "P-SCN-002"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-002",
+      "scenarios": [
+        "F08-SCN-001",
+        "F08-SCN-002",
+        "F08-SCN-003",
+        "F08-SCN-004",
+        "F08-SCN-005",
+        "F08-SCN-006",
+        "F08-SCN-007",
+        "F08-SCN-011",
+        "F08-SCN-020"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-003",
+      "scenarios": [
+        "F08-SCN-005",
+        "F08-SCN-013",
+        "F08-SCN-026",
+        "P-SCN-002"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-004",
+      "scenarios": [
+        "F08-SCN-007",
+        "F08-SCN-008",
+        "F08-SCN-009",
+        "F08-SCN-010",
+        "F08-SCN-011",
+        "F08-SCN-012",
+        "F08-SCN-013"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-005",
+      "scenarios": [
+        "F08-SCN-014",
+        "F08-SCN-015",
+        "F08-SCN-016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-006",
+      "scenarios": [
+        "F08-SCN-017"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-007",
+      "scenarios": [
+        "F08-SCN-002",
+        "F08-SCN-018",
+        "F08-SCN-019",
+        "F08-SCN-029",
+        "F08-SCN-031"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-008",
+      "scenarios": [
+        "F08-SCN-020",
+        "F08-SCN-021",
+        "F08-SCN-027",
+        "F08-SCN-028"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-009",
+      "scenarios": [
+        "F08-SCN-022",
+        "F08-SCN-023",
+        "F08-SCN-024",
+        "F08-SCN-029"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F08-FR-010",
+      "scenarios": [
+        "F08-SCN-025"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "clarify_decisions": [],
+  "fingerprint": {
+    "spec.md": "bfbf31b23988",
+    "verification.md": "0a359d1e42cb",
+    "plan.md": "75eea1694757",
+    "architecture.md": "0b04d72c306e",
+    "data-model.md": "013583def62d",
+    "db-schema.md": "13fd99f3747b",
+    "adr.md": "cd9600760f35",
+    "upstream/contract.md": "4c410635ac6c",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "a9d08b589464",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "f408460cd165",
+    "upstream/spec.md": "f518af44bba5"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "A1",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "spec 폴더(common-handling-checks.md 없음), spec.md#Clarifications",
+          "summary": "exception.md가 spec을 쓸 때 만들게 한 common-handling-checks.md가 없고, '적지 않은 예외는 공통 처리를 따르고 나중에 확인받는다'를 승인받았는지 spec에 기록이 없다",
+          "recommendation": "빈 common-handling-checks.md를 만들고 사용자에게 승인 여부를 물어 Clarifications에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 '적지 않은 예외는 공통 처리를 따르고 나중에 확인받는다'를 승인했다. spec.md Clarifications에 적고 빈 common-handling-checks.md를 만들었다"
+          },
+          "scenario": "구현자가 설계에 없는 예외를 만나면 승인 기록이 없어 blocked로 끝나거나, 공통 처리로 두고도 적을 파일이 없어 머지 전 확인 관문이 작동하지 않는다",
+          "conditions": 2
+        },
+        {
+          "id": "A2",
+          "category": "ADR 대체 규칙",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L1 '대체하는 루트 ADR'",
+          "summary": "이 작업으로 Decision·Consequences가 바뀌는 accepted ADR 둘(pr437-remove-payment-age-expiry-batch, pr454-refund-confirm-raises-payment-amount)이 대체 목록에 없고, 대체 대상을 README가 금지한 일부 대체 형태로 적었다",
+          "recommendation": "주문 목록·상세를 언급하는 accepted ADR을 모두 대조해 파일 단위로 대체 목록에 올리고, 그대로 남는 결정은 새 ADR에 옮긴다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문 목록·상세가 결제 시도 상태나 환불 누계를 내보낸다는 결정이 든 accepted ADR 넷(pr474-operator-refund-call-source, pr454-refund-confirm-raises-payment-amount, pr437-remove-payment-age-expiry-batch, pr437-order-expiry-closes-payment)을 파일 단위로 대체하고, 그대로 남는 결정은 새 ADR에 옮긴다",
+            "reason": "저장소 규칙이 일부 대체 표시를 금지하고 결정이 하나라도 바뀌면 파일 전체를 대체하게 한다. 넷 모두 주문 조회가 결제 상태·환불 누계를 쓴다는 문장이 있다",
+            "evidence": [
+              {
+                "source": "docs/adr/README.md:52",
+                "quote": "결정이 **하나라도** 바뀌면 바뀐 결정과 그대로 남는 결정을 합쳐 새 ADR을 쓰고, 옛 ADR의 Status를 `superseded by [링크]`로 바꾼다."
+              },
+              {
+                "source": "docs/adr/20261212-pr454-refund-confirm-raises-payment-amount.md:27",
+                "quote": "주문 상세 조회가 이 값으로 환불 상태를 정한다."
+              },
+              {
+                "source": "docs/adr/20261203-pr437-remove-payment-age-expiry-batch.md:18",
+                "quote": "남은 결제 대기는 결제 API와 주문 목록·상세에서 `Payment.visibleState`로 중단으로 보인다."
+              }
+            ],
+            "relies_on": [
+              "주문 조회를 언급하는 accepted ADR은 이 넷뿐이고, pr444-approval-write-rechecks-order-expiry는 주문 목록을 고려한 대안에서만 언급한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-19T16:30:20+09:00",
+            "rechecked_at": "2026-12-19T16:36:30+09:00",
+            "confirmed_at": "2026-12-19T16:37:07.346266+09:00"
+          },
+          "scenario": "Root Sync가 지금 목록대로만 대체하면 pr454 ADR이 '주문 상세 조회가 이 값으로 환불 상태를 정한다'고 계속 말해 다음 작업자가 잘못 판단한다",
+          "conditions": 1
+        },
+        {
+          "id": "A3",
+          "category": "대상·기준 없는 요구",
+          "severity": "HIGH",
+          "location": "data-model.md#용어(취소 환불·불성립 환불)",
+          "summary": "환불이 '없다'를 무엇으로 가르는지 없어 한 번도 취소하지 않은 PAID 주문의 cancelRefund가 null인지 {0, SUCCEEDED}인지 구현마다 갈린다",
+          "recommendation": "null인 조건을 한 곳에 정한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "환불 요약은 그 금액에 합칠 환불 행이 하나도 없을 때만 null이다. 한 번도 취소하지 않은 결제 완료 주문의 취소 환불은 null이다",
+            "reason": "계약과 시나리오가 환불이 없으면 null, 취소하지 않은 주문에는 취소 환불이 없다고 정한다",
+            "evidence": [
+              {
+                "source": "upstream/contract.md:41",
+                "quote": "해당하는 환불이 없으면 취소 환불이나 불성립 환불이 `null`이다."
+              },
+              {
+                "source": "upstream/scenarios.md:20",
+                "quote": "취소하지 않은 주문에는 취소 환불이 없다"
+              }
+            ],
+            "relies_on": [
+              "취소 환불과 불성립 환불의 환불 행은 각각 회원 취소와 받아들이지 않음으로만 생긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-19T16:30:20+09:00",
+            "rechecked_at": "2026-12-19T16:36:30+09:00",
+            "confirmed_at": "2026-12-19T16:37:07.346266+09:00"
+          },
+          "scenario": "구현자 A는 환불 행이 없으면 null, 구현자 B는 SUCCEEDED 시도가 있으면 {0,SUCCEEDED}를 낸다",
+          "conditions": 1,
+          "same_kind": [
+            "불성립 환불"
+          ]
+        },
+        {
+          "id": "A4",
+          "category": "두 해석이 가능한 문장",
+          "severity": "MEDIUM",
+          "location": "architecture.md#목록 흐름 1",
+          "summary": "'cursor보다 작은 것부터 큰 순서로'가 오름차순으로도 읽히고, 시도가 여럿인 주문을 한 번만 센다는 규칙이 없어 페이지 경계에서 요청 개수보다 적게 돌아갈 수 있다",
+          "recommendation": "목록 흐름 1을 '주문 번호마다 한 번, cursor보다 작은 번호를 큰 것부터 size+1개'로 고치고 ADR-L1·db-schema도 맞추며, F08-SCN-025 확인에 페이지 경계 경우를 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          },
+          "scenario": "받아들이지 않음 시도가 둘인 주문 10번과 결제 완료 주문 9번, size=2 → [10,10,9]를 읽어 [10,10]만 쓰면 주문 하나만 돌아간다",
+          "conditions": 2,
+          "same_kind": [
+            "db-schema.md 변경 테이블 설명",
+            "adr.md ADR-L1 결정 내용 둘째 줄"
+          ]
+        },
+        {
+          "id": "A5",
+          "category": "대상·기준 없는 요구",
+          "severity": "MEDIUM",
+          "location": "architecture.md#목록 흐름 2, #주문 상세 흐름 3",
+          "summary": "목록의 '첫 품목' 순서 기준이 목록 흐름에 없다",
+          "recommendation": "목록과 상세가 같은 품목 순서(주문 품목 번호 오름차순)를 쓰고 첫 품목은 그 첫 번째라고 한 곳에 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          }
+        },
+        {
+          "id": "A6",
+          "category": "풀어쓰지 않은 축약",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-001, plan.md#Summary, architecture.md, verification.md#P-SCN-001",
+          "summary": "'결제 쪽과 같은 시계'와 Clock이 무엇인지, 기한을 어떻게 비교하는지 풀려 있지 않고 P-FR-001과 P-SCN-001의 조건이 다르다",
+          "recommendation": "data-model.md 용어에 지금 시각(Clock 빈)과 만료 시점, 판정 메서드를 한 번 정의하고 P-FR-001과 P-SCN-001의 조건을 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          }
+        },
+        {
+          "id": "A7",
+          "category": "로깅 규약",
+          "severity": "MEDIUM",
+          "location": "architecture.md#목록 흐름 5, #주문 상세 흐름 2; adr.md#ADR-L1",
+          "summary": "구분이 정해지지 않는 주문(불변식이 깨진 데이터)을 목록은 WARN으로 남기고 상세는 로그 없이 ORDER_NOT_FOUND로 답한다. logging.md는 사람이 손대기 전까지 안 풀리는 것을 ERROR로 남기게 한다",
+          "recommendation": "목록과 상세가 같은 레벨(ERROR, orderId·memberId)로 남긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          },
+          "same_kind": [
+            "주문 상세의 구분 없음"
+          ]
+        },
+        {
+          "id": "A8",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "architecture.md#목록 흐름 1·4, data-model.md#용어",
+          "summary": "보일 만한 결제 시도의 상태 집합과 환불 완료·환불 요약 판정이 adapter 쿼리·dto에 놓여, 도메인의 isPending()·기존 환불 상태 접기와 정본이 갈린다",
+          "recommendation": "보일 만한 상태 집합은 PaymentStatus.isPending()과 SUCCEEDED·REJECTED로 만들어 쿼리 인자로 넘기고, 환불 요약의 상태·없음 판정은 결제 사실만 받는 order 도메인 값으로 OrderHistoryStatus 옆에 둔다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          },
+          "scenario": "확인 중 상태가 하나 더 생겨 isPending()만 고치면 상세에는 보이고 목록에서는 경고 없이 빠진다",
+          "conditions": 2,
+          "same_kind": [
+            "환불 요약 상태 판정",
+            "OrderCancelRefundStatus.from"
+          ]
+        },
+        {
+          "id": "A9",
+          "category": "aggregate 사이 불변식",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1 결과, data-model.md#기대는 불변식",
+          "summary": "ADR-L1 결과가 불변식이 깨지면 짧은 페이지와 경고 로그가 남는다고 했지만 불변식 2에만 맞다. 취소 환불 금액이 기대는 불변식(완료된 시도의 환불은 회원 취소로만 열린다, refund_opened_amount는 환불 행 금액 합)이 없고 다시 볼 대상에 환불을 여는 길이 없다",
+          "recommendation": "불변식마다 깨졌을 때 결과를 나눠 적고, 두 불변식과 지키는 곳을 더하며, 다시 볼 대상에 환불을 여는 길을 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          }
+        },
+        {
+          "id": "A10",
+          "category": "격리 수준 의존",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L2",
+          "summary": "같은 때의 값이라는 보장이 운영 DB의 기본 격리 수준에 기대고, 낮아져도 알아챌 수단이 없다",
+          "recommendation": "조회 트랜잭션에 격리 수준 REPEATABLE READ를 명시한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          },
+          "scenario": "운영 DB가 READ-COMMITTED면 주문·품목을 읽은 뒤 취소가 커밋되고 결제 사실을 읽어 취소된 수량 0에 취소 환불이 있는 응답이 나간다",
+          "conditions": 2,
+          "same_kind": [
+            "진행 중인 주문 조회"
+          ]
+        },
+        {
+          "id": "A11",
+          "category": "경합 검증의 결정성",
+          "severity": "MEDIUM",
+          "location": "verification.md#F08-SCN-027·028",
+          "summary": "동시성 테스트가 쓰기 커밋이 한 응답의 두 읽기 사이에 끼는 경우를 우연에 맡긴다",
+          "recommendation": "쓰기 커밋이 한 응답의 읽기 사이에 반드시 끼게 만드는 방법을 verification.md에 정한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 MEDIUM 8건을 모두 고치기로 했다"
+          },
+          "scenario": "결제 사실 읽기가 트랜잭션 밖으로 나간 구현도 대부분의 실행에서 통과한다",
+          "conditions": 2,
+          "same_kind": [
+            "F08-SCN-028"
+          ]
+        }
+      ]
+    }
+  ],
+  "round_meta": {
+    "round": 2,
+    "kind": "이어 보기 + 닫기 전 회차",
+    "followup_resolved": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11"
+    ],
+    "closing_critical_high": 0
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "plan.md"
+    ],
+    "reason": "B1·B2 반영(사용자가 고치고 다시 검사하지 않기로 함)과 문장 다듬기 6줄",
+    "at": "2026-12-19T16:37:07.411214+09:00"
+  }
+}
