@@ -1,6 +1,6 @@
 # 회원 취소의 환불은 접수를 커밋한 뒤 그 흐름에서 바로 토스로 보내고, 운영자 환불은 운영자 요청 출처로 서킷 없이 부른다
 
-- Status: accepted
+- Status: superseded by [20261219-pr479-operator-refund-call-source](20261219-pr479-operator-refund-call-source.md)
 - Date: 2026-12-17
 
 ## Context

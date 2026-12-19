@@ -1,6 +1,6 @@
 # 환불 성립은 결제 행의 돌려준 금액을 같은 트랜잭션에서 올리고, 금액 기록이 어긋나도 환불은 완료로 둔다
 
-- Status: accepted
+- Status: superseded by [20261219-pr479-refund-confirm-raises-payment-amount](20261219-pr479-refund-confirm-raises-payment-amount.md)
 - Date: 2026-12-12
 
 ## Context

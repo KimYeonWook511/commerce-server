@@ -1,6 +1,6 @@
 # 결제 대기를 시도의 나이로 끝내는 배치(`ExpirePaymentUseCase`)를 지운다
 
-- Status: accepted
+- Status: superseded by [20261219-pr479-order-deadline-decides-payability](20261219-pr479-order-deadline-decides-payability.md)
 - Date: 2026-12-03
 
 ## Context
