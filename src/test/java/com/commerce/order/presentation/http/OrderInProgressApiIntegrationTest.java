@@ -47,6 +47,7 @@ import com.commerce.order.application.service.ExpireOrderService;
 import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePgCallGuard;
 import com.commerce.payment.application.port.NotificationPort;
@@ -112,6 +113,9 @@ class OrderInProgressApiIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@MockitoBean
 	private Clock clock;

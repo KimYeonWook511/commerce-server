@@ -65,6 +65,7 @@ import com.commerce.order.domain.OrderPaymentDeadline;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.domain.repository.OrderRepository;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.dto.PaymentView;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.port.FakePaymentGateway;
@@ -151,6 +152,9 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@MockitoBean
 	private Clock clock;

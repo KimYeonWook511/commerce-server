@@ -9,18 +9,17 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaOperations;
-import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 
 import com.commerce.common.kafka.exception.KafkaConsumeNonRetryableException;
 import com.commerce.common.log.kafka.TraceIdRecordInterceptor;
-
-import lombok.extern.slf4j.Slf4j;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
-@Slf4j
 public class StockRestoreKafkaConsumerConfig {
 
 	@Value("${outbox.stock-restore.consumer.retry.initial-interval-millis:1000}")
@@ -29,10 +28,10 @@ public class StockRestoreKafkaConsumerConfig {
 	@Value("${outbox.stock-restore.consumer.retry.multiplier:2.0}")
 	private double multiplier;
 
-	@Value("${outbox.stock-restore.consumer.retry.max-interval-millis:10000}")
+	@Value("${outbox.stock-restore.consumer.retry.max-interval-millis:30000}")
 	private long maxIntervalMillis;
 
-	@Value("${outbox.stock-restore.consumer.retry.max-attempts:3}")
+	@Value("${outbox.stock-restore.consumer.retry.max-attempts:9}")
 	private int maxAttempts;
 
 	@Value("${outbox.stock-restore.consumer.dlt.enabled:true}")
@@ -47,30 +46,31 @@ public class StockRestoreKafkaConsumerConfig {
 	) {
 		return new DeadLetterPublishingRecoverer(
 			kafkaOperations,
-			(ConsumerRecord<?, ?> record, Exception ex) -> {
-				TopicPartition topicPartition = new TopicPartition(record.topic() + dltSuffix, record.partition());
-				log.warn(
-					"Route failed kafka record to DLT. sourceTopic={}, dltTopic={}, partition={}, offset={}, exception={}",
-					record.topic(),
-					topicPartition.topic(),
-					record.partition(),
-					record.offset(),
-					ex.getClass().getSimpleName()
-				);
-				return topicPartition;
-			}
+			(ConsumerRecord<?, ?> record, Exception ex) ->
+				new TopicPartition(record.topic() + dltSuffix, record.partition())
 		);
 	}
 
 	@Bean
-	public DefaultErrorHandler stockRestoreKafkaErrorHandler(
-		DeadLetterPublishingRecoverer stockRestoreDeadLetterPublishingRecoverer
+	public StockRestoreUnconfirmedAlertRecoverer stockRestoreUnconfirmedAlertRecoverer(
+		DeadLetterPublishingRecoverer stockRestoreDeadLetterPublishingRecoverer,
+		StockRestoreAlertPort stockRestoreAlertPort,
+		ObjectMapper objectMapper
 	) {
-		// 비재시도 예외는 즉시 중단하고, 그 외 예외는 백오프 정책으로 재시도한다.
-		DefaultErrorHandler errorHandler = dltEnabled
-			? new DefaultErrorHandler(stockRestoreDeadLetterPublishingRecoverer, stockRestoreConsumerBackOff())
-			: new DefaultErrorHandler(stockRestoreConsumerBackOff());
+		return new StockRestoreUnconfirmedAlertRecoverer(
+			dltEnabled ? stockRestoreDeadLetterPublishingRecoverer : null, stockRestoreAlertPort, objectMapper);
+	}
+
+	@Bean
+	public DefaultErrorHandler stockRestoreKafkaErrorHandler(
+		StockRestoreUnconfirmedAlertRecoverer stockRestoreUnconfirmedAlertRecoverer
+	) {
+		// 형식이 깨진 메시지는 바로 recoverer로 보내고, 그 밖의 예외는 백오프 정책으로 다시 시도한다.
+		DefaultErrorHandler errorHandler =
+			new DefaultErrorHandler(stockRestoreUnconfirmedAlertRecoverer, stockRestoreConsumerBackOff());
 		errorHandler.addNotRetryableExceptions(KafkaConsumeNonRetryableException.class);
+		// 장애 중 예외 종류가 번갈아 나도 기다림이 처음부터 다시 시작하지 않게 횟수를 이어 센다.
+		errorHandler.setResetStateOnExceptionChange(false);
 		return errorHandler;
 	}
 
@@ -91,7 +91,7 @@ public class StockRestoreKafkaConsumerConfig {
 		return factory;
 	}
 
-	private ExponentialBackOffWithMaxRetries stockRestoreConsumerBackOff() {
+	ExponentialBackOffWithMaxRetries stockRestoreConsumerBackOff() {
 		// maxAttempts는 최초 1회 시도를 포함하므로 backoff에는 재시도 횟수(maxAttempts - 1)를 전달함
 		int maxRetries = Math.max(maxAttempts - 1, 0);
 		ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(maxRetries);

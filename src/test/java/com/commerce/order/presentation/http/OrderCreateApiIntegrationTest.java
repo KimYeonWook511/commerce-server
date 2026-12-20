@@ -56,6 +56,7 @@ import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTes
 import com.commerce.outbox.domain.OutboxEvent;
 import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceTestSupport;
 import com.commerce.outbox.stock.application.dto.StockRestoreConsumeCommand;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.outbox.stock.application.service.StockRestoreOutboxConsumeService;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePgCallGuard;
@@ -135,6 +136,9 @@ class OrderCreateApiIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@MockitoSpyBean
 	private TokenValidator tokenValidator;

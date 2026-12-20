@@ -139,6 +139,62 @@ class SlackNotificationAdapterTest {
 		assertNoLogContainsSecret();
 	}
 
+	@DisplayName("재고 복구 확인 안 됨 알림은 수동 검토 키의 주소로 주문·이벤트 식별자, 위치, 예외 종류, DLT에 남았는지와 손으로 맞추지 말라는 안내를 담아 나간다")
+	@Test
+	void notifyStockRestoreUnconfirmed_sendsIdentifiersAndGuidanceToManualReviewWebhook() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyStockRestoreUnconfirmed(10L, "evt-1", "stock-restore-events-0@7", "IllegalStateException", true);
+
+		assertThat(reconcileBacklog.received()).isEmpty();
+		List<ReceivedRequest> received = manualReview.received();
+		assertThat(received).hasSize(1);
+		assertThat(onlyText(received.get(0).body())).contains("주문 식별자: 10", "이벤트 식별자: evt-1",
+			"위치: stock-restore-events-0@7", "사유: IllegalStateException", "DLT: 남았다",
+			"재고가 돌아왔는지 확인되지 않았으니 손으로 재고를 맞추지 말 것");
+		assertThat(adapterLogs(Level.INFO)).singleElement().asString()
+			.contains("manual-review", "10", "evt-1", "stock-restore-events-0@7");
+		assertNoLogContainsSecret();
+	}
+
+	@DisplayName("재고 복구 메시지를 읽지 못했으면 주문 식별자 대신 위치로 찾으라고 싣고, DLT를 끈 설정이면 DLT에 남지 않았다고 싣는다")
+	@Test
+	void notifyStockRestoreUnconfirmed_whenIdentifiersMissingAndNotDeadLettered_saysSo() throws Exception {
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		adapter.notifyStockRestoreUnconfirmed(null, null, "stock-restore-events-2@41", "KafkaConsumeNonRetryableException",
+			false);
+
+		String text = onlyText(manualReview.received().get(0).body());
+		assertThat(text).contains("주문 식별자: 읽지 못함(위치로 찾을 것)", "이벤트 식별자: 읽지 못함",
+			"위치: stock-restore-events-2@41", "DLT: 남지 않았다").doesNotContain("null");
+	}
+
+	@DisplayName("수동 검토 키의 주소가 비어 있으면 재고 복구 확인 안 됨 알림을 보내지 않고 문구를 WARN 로그로 남긴다")
+	@Test
+	void notifyStockRestoreUnconfirmed_whenUrlBlank_logsWarnInsteadOfSending() {
+		SlackNotificationAdapter adapter = adapterFor("", reconcileBacklog.url());
+
+		assertThatCode(() -> adapter.notifyStockRestoreUnconfirmed(10L, "evt-1", "stock-restore-events-0@7",
+			"IllegalStateException", true)).doesNotThrowAnyException();
+
+		assertThat(manualReview.received()).isEmpty();
+		assertThat(adapterLogs(Level.WARN)).singleElement().asString()
+			.contains("manual-review", "10", "evt-1", "stock-restore-events-0@7");
+	}
+
+	@DisplayName("재고 복구 확인 안 됨 알림을 보내다 실패하면 전송 실패 예외를 던진다")
+	@Test
+	void notifyStockRestoreUnconfirmed_whenNot2xx_throws() {
+		manualReview.respond(500, "");
+		SlackNotificationAdapter adapter = adapterFor(manualReview.url(), reconcileBacklog.url());
+
+		assertThatThrownBy(() -> adapter.notifyStockRestoreUnconfirmed(10L, "evt-1", "stock-restore-events-0@7",
+			"IllegalStateException", true))
+			.isInstanceOf(SlackWebhookException.class)
+			.hasMessageContaining("manual-review");
+	}
+
 	@DisplayName("알림 값에 Slack 제어 문자 & < >가 있으면 그대로 보이게 바꿔 보낸다")
 	@Test
 	void notifyManualReviewRequired_whenValueHasSlackControlChars_escapesThem() throws Exception {

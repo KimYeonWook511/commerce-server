@@ -57,6 +57,7 @@ import com.commerce.member.infrastructure.persistence.support.MemberPersistenceT
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
@@ -128,6 +129,9 @@ class PaymentPostProcessConcurrencyTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	/** 앞 회차가 집은 시도를 다시 집을 만큼 시간을 보내려고 바꿔 끼운다 */
 	@MockitoBean

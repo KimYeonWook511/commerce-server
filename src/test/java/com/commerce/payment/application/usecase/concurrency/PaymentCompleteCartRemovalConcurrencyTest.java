@@ -53,6 +53,7 @@ import com.commerce.member.infrastructure.persistence.support.MemberPersistenceT
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.dto.PaymentView;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.port.CartItemSubtractor;
@@ -150,6 +151,9 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;

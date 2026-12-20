@@ -1,0 +1,72 @@
+{
+  "spec": "F07-v7-stock-restore-eventual",
+  "exported_at": "2026-12-20T21:44:20.011120+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-20T21:13:11.729607+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": false
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "retry-and-unconfirmed-alert",
+          "status": "completed",
+          "summary": "재고 복구 소비자가 처음 시도를 포함해 9번(1초부터 두 배씩, 한 번에 최대 30초) 다시 시도하고 예외 종류가 바뀌어도 횟수를 이어 센다. 다시 시도를 다 쓴 메시지와 형식이 깨진 메시지는 StockRestoreUnconfirmedAlertRecoverer가 ERROR 로그를 남기고 DLT로 보낸 뒤 StockRestoreAlertPort로 알린다. 이 port는 SlackNotificationAdapter가 수동 검토 webhook으로 구현한다. 운영·로컬 yml 값과 @Value 기본값을 같은 표대로 바꾼다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-20T21:04:34.227858+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 이번 step이 범위로 적지 않은 테스트 파일 34개를 고쳤다. ADR-L2대로 SlackNotificationAdapter가 StockRestoreAlertPort도 구현하는데, 전체 컨텍스트를 띄우는 통합·동시성 테스트 33개가 `@MockitoBean NotificationPort`로 slackNotificationAdapter 빈을 NotificationPort만 구현한 mock으로 바꾼다. 그러면 StockRestoreAlertPort 빈이 없어 컨텍스트가 뜨지 않는다(BeanNotOfRequiredTypeExcept…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "duplicate-consume-restores-once",
+          "status": "completed",
+          "summary": "StockRestoreOutboxConsumeServiceConcurrencyTest가 실제 MySQL에서 같은 재고 복구 메시지를 세 가지 순서로 소비해 본다. 차례로 두 번 소비하는 경우, 늦은 쪽이 앞선 커밋 뒤에 처리 기록을 확인하고 건너뛰는 경우, 두 쪽 모두 처리 기록이 없다고 확인한 뒤 늦은 쪽이 유일 인덱스에 막혀 DataIntegrityViolationException으로 끝나는 경우다. 세 경우 모두 재고는 품목마다 한 번만 늘고 처리 기록은 하나만 남는다. 테스트가 처리 기록 개수를 셀 수 있게 OutboxPersistenceTestSupport에 countProcessedEvents를 더한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-20T21:13:05.024230+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "운영 코드는 바꾸지 않았고 세 테스트 모두 처음부터 통과해 소비 흐름의 결함은 없다. 순서 통제는 이렇게 했다. ProcessedEventRepository를 @MockitoSpyBean으로 감싸 실제 메서드를 부르게 하고, 정해진 이름의 스레드만 latch로 existsByEventIdAndConsumerType 앞(건너뛰는 순서)이나 뒤(유일 인덱스에 막히는 순서)에 세워 둔다. 유일 인덱스 순서에서는 두 소비를 함께 풀어 준다. 두 번째 INSERT는 InnoDB 유일 키 잠금을 기다렸다가 중복 키 오류로 끝나고 교착은 생기지…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

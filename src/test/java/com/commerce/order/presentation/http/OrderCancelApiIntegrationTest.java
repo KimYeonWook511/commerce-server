@@ -49,6 +49,7 @@ import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderFixture;
 import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
 import com.commerce.payment.application.port.FakePaymentGateway.FakePgCancel;
@@ -122,6 +123,9 @@ class OrderCancelApiIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@Autowired
 	private PgAuthFailureAlert pgAuthFailureAlert;
