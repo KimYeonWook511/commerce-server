@@ -29,6 +29,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.domain.Payment;
@@ -67,6 +68,9 @@ class NotifyRefundUseCaseIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@MockitoBean
 	private PaymentGatewayPort paymentGatewayPort;

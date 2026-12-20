@@ -27,6 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.FakePgCancel;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.service.RefundService;
@@ -82,6 +83,9 @@ class SendRefundUseCaseConcurrencyTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;

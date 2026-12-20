@@ -61,6 +61,7 @@ import com.commerce.outbox.infrastructure.persistence.support.OutboxPersistenceT
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
 import com.commerce.payment.application.port.FakePgCallGuard;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.PgCallGuard;
@@ -137,6 +138,9 @@ class OrderHistoryApiIntegrationTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@MockitoBean
 	private Clock clock;

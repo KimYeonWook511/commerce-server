@@ -44,6 +44,7 @@ import com.commerce.order.domain.OrderStatus;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.port.FakePaymentGateway;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.dto.PgCallSource;
@@ -102,6 +103,9 @@ class SendApprovalUseCaseConcurrencyTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	/** 답을 반영하는 쪽을 저장 직전에 세우려고 감싼다 */
 	@MockitoSpyBean

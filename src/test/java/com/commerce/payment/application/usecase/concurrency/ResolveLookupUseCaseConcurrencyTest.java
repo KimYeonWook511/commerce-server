@@ -41,6 +41,7 @@ import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTes
 import com.commerce.payment.application.dto.StartPaymentCommand;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePgCallGuard;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.PgCallGuard;
@@ -105,6 +106,9 @@ class ResolveLookupUseCaseConcurrencyTest {
 
 	@MockitoBean
 	private NotificationPort notificationPort;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;

@@ -41,9 +41,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.commerce.common.kafka.exception.KafkaConsumeNonRetryableException;
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.outbox.stock.infrastructure.messaging.StockRestoreKafkaConsumerConfig;
 import com.commerce.support.TestcontainersSupport;
 
@@ -139,6 +141,9 @@ class TraceIdKafkaPropagationIntegrationTest {
 
 	@MockitoSpyBean
 	private TraceIdRecordInterceptor traceIdRecordInterceptor;
+
+	@MockitoBean
+	private StockRestoreAlertPort stockRestoreAlertPort;
 
 	@BeforeEach
 	void setUp() {
