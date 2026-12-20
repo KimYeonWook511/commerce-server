@@ -1,7 +1,8 @@
 # 환불 배치의 토스 취소·조회는 읽기 제한 시간을 65초로 둔다
 
-- Status: accepted
+- Status: superseded by [20261220-pr481-refund-batch-read-timeout](20261220-pr481-refund-batch-read-timeout.md)
 - Date: 2026-12-17
+- 대체 설명: 결제사 port 승인의 금액 인자가 long이 됐다.
 
 ## Context
 
