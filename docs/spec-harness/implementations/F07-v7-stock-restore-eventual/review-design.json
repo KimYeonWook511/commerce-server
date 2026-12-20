@@ -1,0 +1,547 @@
+{
+  "generated_at": "2026-12-20T20:13:06+09:00",
+  "closed_at": "2026-12-20T20:24:08.925452+09:00",
+  "stage": "Design Review",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "clarify_decisions": [],
+  "not_applicable": {
+    "access": [
+      "새 엔드포인트가 없고 알림에는 주문·이벤트 식별자, 위치, 예외 클래스 이름만 실린다"
+    ],
+    "traceability": [
+      "step·AC가 아직 없다"
+    ],
+    "concurrency": [
+      "외부 호출은 소비 트랜잭션 롤백 뒤 recoverer에서 돈다",
+      "중복·동시 소비는 처리 기록 유일 키가 하나로 정한다"
+    ],
+    "domain": [
+      "새 엔티티·상태 전이가 없다"
+    ],
+    "rules": [
+      "플랫폼 요구가 가져온 요구를 약하게 하지 않는다"
+    ],
+    "clarity": [
+      "계약의 오류·상태값을 바꾸지 않는다"
+    ],
+    "domain-expert": [
+      "aggregate·팩토리·상태 전이 검사는 바뀌는 모델이 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F07-FR-012",
+      "scenarios": [
+        "F07-SCN-022",
+        "F07-SCN-025",
+        "F07-SCN-026",
+        "F07-SCN-027",
+        "F07-SCN-036",
+        "P-SCN-001~007"
+      ],
+      "steps": [],
+      "note": "F07-SCN-046 누락(M12)"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "M1",
+          "category": "DLT로 보낸 뒤 손 보정",
+          "severity": "CRITICAL",
+          "location": "spec.md#Edge Cases, spec.md P-FR-002, adr.md#ADR-L1 결과, architecture.md#예외 및 실패 처리",
+          "summary": "알림은 재고가 돌아오지 않았다는 확정이 아니다(커밋 결과를 모름, 알림 뒤 오프셋 커밋 전 중단). 알림을 보고 운영자가 관리자 화면에서 재고를 맞추면 두 번 돌아올 수 있고, 운영자가 가를 수단이 없다. 이 상황을 '운영 정책에 맡김'으로 넘긴 것도 전제와 맞지 않는다",
+          "scenario": "DB가 COMMIT 순간 죽어 커밋은 남고 앱은 오류를 받는다 → 장애가 121초를 넘겨 DLT로 가고 알림이 나간다 → 운영자가 관리자 화면에서 수량만큼 늘린다 → 재고가 두 번 는다",
+          "conditions": 3,
+          "evidence": "",
+          "same_kind": [
+            "알림 뒤 오프셋 커밋 전에 프로세스가 멈춰 다른 서버가 다시 소비해 재고를 돌리는 경우",
+            "DLT 발행이 시간 초과로 실패로 보였지만 실제로 기록된 경우"
+          ],
+          "recommendation": "포기 상태에서 나가는 길을 하나로 정한다. 기본안: 알림을 '재고가 돌아왔는지 확인되지 않음, 손으로 맞추지 말 것'으로 정의하고 재고는 #478 후속 작업의 다시 처리로만 돌아온다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택: 알림은 재고가 돌아왔는지 확인되지 않은 주문을 알리는 것으로 두고 손으로 맞추지 말라고 적는다. 재고는 #478 후속 작업의 다시 처리로만 돌아온다. 재고가 실제보다 적게 보이는 쪽으로만 틀리게 해 없는 물건이 팔리지 않게 한다"
+          }
+        },
+        {
+          "id": "M2",
+          "category": "ADR 대체 규칙",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L2",
+          "summary": "ADR-L2가 accepted 루트 ADR 20261219-pr479-operator-refund-call-source의 '알림을 부르는 자리' 결정을 바꾸는데 대체 목록에 없다. 루트 architecture.md의 '다른 도메인도 알리게 되면 공통 자리로 옮긴다'도 배경에 인용하지 않았다",
+          "scenario": "Root Sync가 ADR-L2를 새 파일로만 올려 pr479와 어긋난 채 둘 다 accepted로 남는다 → 다음 작업자가 pr479만 믿고 Slack 어댑터를 NotificationPort만 구현하는 것으로 바꾼다 → 재고 복구 알림 port 구현이 사라진다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [
+            "ADR-L1의 대체하는 루트 ADR: 없음"
+          ],
+          "recommendation": "ADR-L2의 대체하는 루트 ADR에 pr479를 적고 배경에 루트 문장을 인용한다. Root Sync에서 README '대체를 적는 법'대로 새 ADR로 대체하고 architecture.md 줄을 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "ADR-L2의 대체하는 루트 ADR에 20261219-pr479-operator-refund-call-source를 적고 배경에 루트 architecture.md의 공통 자리 문장과 pr479의 결정을 적는다. ADR-L1은 재고 복구 소비자의 다시 시도를 정한 accepted 루트 ADR이 없어 없음 그대로다",
+            "reason": "저장소 규칙이 결정 하나라도 바뀌면 대체하라고 정했다",
+            "evidence": [
+              {
+                "source": "docs/adr/README.md",
+                "quote": "바뀐 결정과 그대로 남는 결정을 합쳐 새 ADR을 쓰고"
+              },
+              {
+                "source": "docs/adr/20261219-pr479-operator-refund-call-source.md",
+                "quote": "운영자 알림은 application의 `NotificationPort`로 부르고, 채널은 그 구현으로 붙인다."
+              }
+            ],
+            "relies_on": [
+              "ADR-L2가 pr479의 알림을 부르는 자리 결정을 바꾼다",
+              "재고 복구 소비자의 다시 시도·DLT를 정한 accepted 루트 ADR이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M3",
+          "category": "로깅 규약",
+          "severity": "CRITICAL",
+          "location": "plan.md#원칙 점검, architecture.md#예외 및 실패 처리",
+          "summary": "사람이 손대야 풀리는 DLT 행을 원인 예외의 stack 없이 WARN으로만 남긴다. 알림 실패 ERROR에도 stack이 없다",
+          "scenario": "재고 행이 없는 주문이 만료돼 9번 실패하고 DLT로 간다 → 로그에는 클래스 이름 WARN 한 줄뿐이라 원인을 찾지 못한다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [
+            "알림 실패 ERROR 로그의 stack"
+          ],
+          "recommendation": "DLT로 보낼 때 원인 예외를 ERROR와 전체 stack으로, 알림 실패도 예외를 마지막 인자로 남긴다고 적고 plan 원칙 점검을 고친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "DLT로 보낸 원인 예외와 알림 실패를 ERROR와 전체 stack으로 남기고, DLT 목적지를 고를 때의 WARN은 없앤다",
+            "reason": "로깅 규칙이 사람이 손대야 풀리는 삼킨 예외를 ERROR와 stack으로 남기라고 정했다",
+            "evidence": [
+              {
+                "source": "docs/conventions/logging.md",
+                "quote": "사람이 손대기 전까지 안 풀리는 것은 ERROR와 전체 stack으로 갈라 남긴다"
+              }
+            ],
+            "relies_on": [
+              "DLT로 간 복구는 #478의 다시 처리 전까지 풀리지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M4",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "spec 폴더 common-handling-checks.md 없음, spec.md#Clarifications",
+          "summary": "exception.md가 spec을 쓸 때 만들라고 한 common-handling-checks.md가 없고, 적지 않은 예외를 공통 처리로 두는 것을 승인받은 기록이 없다",
+          "scenario": "developer가 spec에 없는 예외를 만나 승인 기록이 없어 멈추거나, 적을 파일이 없어 PR 전 확인이 작동하지 않는다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "사용자에게 승인 여부를 물어 Clarifications에 적고 빈 common-handling-checks.md를 만든다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 승인: 적지 않은 예외는 공통 처리를 따르고 common-handling-checks.md에 적어 나중에 확인받는다. Clarifications에 적고 빈 목록 파일을 만들었다"
+          }
+        },
+        {
+          "id": "M5",
+          "category": "상충하는 서술·용어",
+          "severity": "MEDIUM",
+          "location": "spec.md 범위·P-FR-002, architecture.md, adr.md ADR-L1, plan.md Summary",
+          "summary": "'포기'의 뜻(다시 시도를 다 씀 / DLT로 보냄)이 정해지지 않았고, 이미 '기존 주문 포기(ORDER_ABANDONED)'라는 도메인 용어와 겹친다. DLT 발행이 계속 실패하면 누가 아는지도 없다",
+          "scenario": "개발자가 notifyStockRestoreAbandoned를 기존 주문 포기 흐름과 엮거나, 운영자가 만료 주문을 구매자가 포기한 주문으로 오해한다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "'포기'를 쓰지 않고 'DLT로 보냄'으로 정의해 모든 문서와 port 이름에 같은 말을 쓴다. DLT 발행이 실패하는 동안은 spring-kafka가 ERROR와 stack을 남긴다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "'포기'를 쓰지 않고 'DLT로 보냄'과 '확인 안 됨'으로 바꾸고 port를 notifyStockRestoreUnconfirmed로 한다. DLT로 보내기가 계속 실패하는 동안은 spring-kafka가 ERROR와 stack을 남긴다고 적는다",
+            "reason": "'기존 주문 포기'가 F07의 용어라 겹치면 다른 흐름으로 읽힌다",
+            "evidence": [
+              {
+                "source": "upstream/scenarios.md",
+                "quote": "기존 주문 포기와 주문 만료가 겹쳐도 주문은 취소이고 재고는 한 번만 돌아온다"
+              }
+            ],
+            "relies_on": [
+              "'기존 주문 포기'가 가져온 기능 spec의 용어다",
+              "spring-kafka 3.3.11 SeekUtils는 recoverer가 던진 예외를 ERROR로 남긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M6",
+          "category": "빠진 분기",
+          "severity": "MEDIUM",
+          "location": "architecture.md#알리는 recoverer",
+          "summary": "DLT를 끈 설정에서 알리는 recoverer가 무엇을 하는지 정해지지 않았다",
+          "scenario": "DLT를 끈 프로필에서 구현에 따라 알림이 나가거나 조용히 사라진다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "DLT가 꺼져 있으면 DLT로 보내지 않고 알림만 보내며, 알림에 DLT에 남지 않았다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "DLT를 끄면 DLT로 보내지 않고 ERROR와 알림만 남기며 알림에 DLT에 남지 않았다고 싣는다(P-FR-002, P-SCN-009)",
+            "reason": "DLT를 끄는 설정이 실제로 쓰이므로 동작을 정해야 한다",
+            "evidence": [
+              {
+                "source": "src/test/java/com/commerce/common/log/kafka/TraceIdKafkaPropagationIntegrationTest.java",
+                "quote": "outbox.stock-restore.consumer.dlt.enabled=false"
+              }
+            ],
+            "relies_on": [
+              "DLT를 끄는 설정이 있고 테스트가 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M7",
+          "category": "같은 값 여러 문서",
+          "severity": "MEDIUM",
+          "location": "spec.md P-FR-001·가정, plan.md, architecture.md, adr.md",
+          "summary": "9번·121초·30초와 한도가 네 문서에 따로 적혀 있다",
+          "scenario": "한도를 바꿀 때 한 곳만 고쳐 어긋난다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "설정 값의 정본은 architecture.md '다시 시도 설정' 표, 한도는 spec.md P-FR-001에만 두고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "다시 시도 값의 정본을 architecture.md '다시 시도 설정' 표로, 한도는 spec.md P-FR-001에만 둔다. plan과 verification은 가리킨다. ADR-L1은 Root Sync로 루트에 옮겨져 혼자 읽혀야 해 값을 그대로 둔다",
+            "reason": "같은 값을 여러 문서에 두면 고칠 때 갈라진다",
+            "evidence": [
+              {
+                "source": "architecture.md",
+                "quote": "이 표가 다시 시도 값의 정본이다"
+              },
+              {
+                "source": "spec.md",
+                "quote": "다시 시도 사이에 기다리는 시간의 합은 1분 넘게 5분 안이고"
+              }
+            ],
+            "relies_on": [
+              "staging ADR은 Root Sync에서 루트 ADR 파일로 옮겨진다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M8",
+          "category": "상충하는 서술",
+          "severity": "MEDIUM",
+          "location": "adr.md ADR-L1 결과, verification.md 머리말, spec.md 가정·Edge Cases",
+          "summary": "다른 복구가 기다리는 시간을 '최대 2분 남짓'·'몇 분'으로 적었지만 연속 실패에서는 쌓인다",
+          "scenario": "같은 파티션에 영구 실패 세 건이 이어지면 뒤의 복구가 6분 넘게 기다린다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "기다림은 DLT로 가는 메시지 한 건마다 대기 합만큼이고 연속이면 쌓인다고 한 문장으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "기다림을 'DLT로 가는 메시지 한 건마다 기다림의 합만큼, 이어지면 쌓인다'로 spec Edge Cases와 ADR-L1 결과에 맞추고 verification은 Edge Cases를 가리킨다",
+            "reason": "블로킹 재시도는 한 건이 끝날 때까지 파티션을 붙잡는다",
+            "evidence": [
+              {
+                "source": "plan.md",
+                "quote": "다시 시도는 지금의 블로킹 재시도"
+              }
+            ],
+            "relies_on": [
+              "블로킹 재시도는 DLT로 보낼 때까지 같은 파티션의 다음 메시지를 읽지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M9",
+          "category": "재시도 정책",
+          "severity": "MEDIUM",
+          "location": "architecture.md#다시 시도 설정, adr.md ADR-L1",
+          "summary": "다시 시도 중 예외 종류가 바뀌면 spring-kafka가 횟수를 처음부터 세어(resetStateOnExceptionChange 기본 true) 대기 합 한도가 지켜지지 않는다",
+          "scenario": "DB 재시작 중 두 종류의 예외가 번갈아 나 기다림이 1초부터 다시 시작하고, 파티션이 121초보다 훨씬 오래 멈춘다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [
+            "잠금 대기 시간 초과와 데드락이 번갈아 나는 경우"
+          ],
+          "recommendation": "예외 종류가 바뀌어도 횟수를 이어 센다(resetStateOnExceptionChange=false). 두 예외를 번갈아 던지는 시나리오를 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "예외 종류가 바뀌어도 횟수를 이어 센다(setResetStateOnExceptionChange(false)). P-SCN-008을 더한다",
+            "reason": "처음부터 세면 P-FR-001의 기다림 한도를 지키지 못한다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "다시 시도 사이에 기다리는 시간의 합은 1분 넘게 5분 안이고"
+              },
+              {
+                "source": "https://github.com/spring-projects/spring-kafka/blob/v3.3.11/spring-kafka/src/main/java/org/springframework/kafka/listener/FailedRecordTracker.java",
+                "quote": "private boolean resetStateOnExceptionChange = true;"
+              }
+            ],
+            "relies_on": [
+              "spring-kafka 3.3.11은 기본값에서 예외 클래스가 바뀌면 횟수를 처음부터 센다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M10",
+          "category": "레이어 배치",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검, architecture.md#알림 port와 Slack 구현",
+          "summary": "알림 port를 application에 두지만 부르는 쪽은 infrastructure의 recoverer뿐이고, 이 배치의 근거가 없다",
+          "scenario": "다음 Kafka 소비자의 DLT 알림을 더할 때 배치가 갈린다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "지금 배치를 두고 package-structure.md '메시지 브로커'의 'DLQ는 adapter에서 처리한다'를 근거로 plan과 ADR-L2에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "port 배치는 그대로 두고 package-structure.md '메시지 브로커'를 근거로 plan 원칙 점검·architecture·ADR-L2에 적는다",
+            "reason": "규칙 문서가 브로커 예외의 DLQ 처리를 adapter에 맡긴다",
+            "evidence": [
+              {
+                "source": "docs/conventions/package-structure.md",
+                "quote": "역직렬화 실패와 브로커 예외는 adapter에서 처리한다(재시도·DLQ·변환)"
+              }
+            ],
+            "relies_on": [
+              "DLT로 보낼지와 알릴지는 브로커 예외 처리의 일부다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M11",
+          "category": "bdd/stability-marked",
+          "severity": "MEDIUM",
+          "location": "verification.md P-SCN-006",
+          "summary": "다시 시도 시간 한도를 확인하는 유일한 시나리오가 유동인데 근거가 없다",
+          "scenario": "누가 max-attempts를 3으로 되돌리며 테스트도 함께 고쳐 원래 버그가 돌아온다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "P-SCN-006을 불변으로 둔다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "P-SCN-006을 불변으로 하고 한도는 P-FR-001을 가리킨다",
+            "reason": "한도는 원래 버그가 돌아오지 않게 막는 약속이다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "다시 시도 사이에 기다리는 시간의 합은 1분 넘게 5분 안이고"
+              }
+            ],
+            "relies_on": [
+              "P-FR-001의 한도가 이 버그 수정의 핵심이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        },
+        {
+          "id": "M12",
+          "category": "시나리오 매핑 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#가져온 시나리오",
+          "summary": "FR-012를 가리키는 F07-SCN-046(포기와 만료가 겹쳐도 재고 한 번)이 매핑 표에 없다",
+          "scenario": "구현자가 표를 범위 전체로 믿어 겹침 경우를 확인하지 않는다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "F07-SCN-046을 표에 더한다. PR#476 테스트 그대로와 P-SCN-005",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "F07-SCN-046을 가져온 시나리오 표에 더한다. PR#476 통합 테스트 그대로와 P-SCN-005",
+            "reason": "FR-012를 가리키는 가져온 시나리오가 빠졌다",
+            "evidence": [
+              {
+                "source": "upstream/scenarios.md",
+                "quote": "기존 주문 포기와 주문 만료가 겹쳐도 주문은 취소이고 재고는 한 번만 돌아온다"
+              }
+            ],
+            "relies_on": [
+              "F07-SCN-046이 F07-FR-012를 가리킨다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:18:08+09:00",
+            "rechecked_at": "2026-12-20T20:23:31+09:00",
+            "confirmed_at": "2026-12-20T20:24:08.851342+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "9610f88b12f3",
+    "verification.md": "b5d20e759384",
+    "plan.md": "fb3502a5eab0",
+    "architecture.md": "477d2c0d64c1",
+    "adr.md": "5e055edb59f2",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "edited_after_review": {
+    "files": [
+      "plan.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기, #478에 넘길 조건 한 줄",
+    "at": "2026-12-20T20:24:08.916558+09:00"
+  }
+}

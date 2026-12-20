@@ -1,0 +1,322 @@
+{
+  "generated_at": "2026-12-20T20:32:23+09:00",
+  "closed_at": "2026-12-20T20:49:06.125562+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "clarify_decisions": [],
+  "not_applicable": {
+    "access": [
+      "새 엔드포인트·운영자 기능이 없고 알림 값은 기존 수동 검토 채널 범위 안이다"
+    ],
+    "domain": [
+      "새 엔티티·상태 전이가 없고 모든 실패 갈래가 architecture.md 표에 있다"
+    ],
+    "domain-expert": [
+      "ddd 다섯 검사 모두 해당 없음(바뀌는 도메인 모델 없음)"
+    ],
+    "concurrency": [
+      "처리 기록 유일 키와 재고 비관 락이 결과를 하나로 정한다",
+      "외부 호출은 트랜잭션 밖 recoverer에서 돈다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F07-FR-012",
+      "scenarios": [
+        "F07-SCN-022",
+        "F07-SCN-025",
+        "F07-SCN-026",
+        "F07-SCN-027",
+        "F07-SCN-036",
+        "F07-SCN-046",
+        "P-SCN-001",
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": "일부 범위. 가져온 시나리오는 PR#476 기존 테스트 그대로, step2 검증 대상이 명시"
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-006",
+        "P-SCN-007",
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-004",
+        "P-SCN-007",
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "A1",
+          "category": "예외 처리 규약(보상 catch 안의 2차 작업)",
+          "severity": "CRITICAL",
+          "location": "architecture.md#알리는 recoverer, architecture.md#예외 및 실패 처리, step1.md#구현 지시, plan.md#원칙 점검",
+          "summary": "알리는 recoverer가 원인 예외를 DLT로 보낸 뒤에야 남기고, DLT로 보내기가 실패하면 원인 예외 없이 그 실패만 던진다",
+          "scenario": "재고 행 없는 주문이 9번 실패하고 같은 때 .DLT 쓰기가 시간 초과로 실패한다 → recoverer가 원인 예외 로그 전에 던진다 → 되풀이 동안 로그에 DLT 실패만 남고 원인이 없다",
+          "conditions": 2,
+          "evidence": "exception.md '1차 예외는 catch에 들어오자마자 log.error()로 남긴다', '치명적이면 addSuppressed로 1차와 2차를 함께 담아 전파한다'",
+          "same_kind": [],
+          "recommendation": "들어오자마자 원인 예외를 ERROR와 stack으로 남기고, DLT로 보내기가 실패하면 그 예외에 원인 예외를 addSuppressed로 담아 던진다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "recoverer가 들어오자마자 원인 예외를 ERROR와 stack으로 남기고, DLT로 보내기가 실패하면 원인 예외를 addSuppressed로 담아 던진다. architecture.md·plan.md·adr.md·step1에 적었다",
+            "reason": "저장소 예외 규칙이 1차 예외를 먼저 남기고 치명적인 2차 실패는 1차를 함께 담아 전파하라고 정했다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "1차 예외는 catch에 들어오자마자 `log.error()`로 남긴다."
+              },
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "2차 작업이 실패했는데 치명적이면 `addSuppressed`로 1차와 2차를 함께 담아 전파한다."
+              }
+            ],
+            "relies_on": [
+              "DLT로 보내기 실패는 메시지를 다시 소비하게 하는 치명적 실패라 전파한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-20T20:42:05+09:00",
+            "rechecked_at": "2026-12-20T20:47:55+09:00",
+            "confirmed_at": "2026-12-20T20:49:06.049730+09:00"
+          }
+        },
+        {
+          "id": "A2",
+          "category": "경합 재현",
+          "severity": "MEDIUM",
+          "location": "step2.md#구현 지시",
+          "summary": "동시 소비 테스트가 두 쪽 모두 사전 확인을 통과한 뒤 유일 키에 막히는 구간을 꼭 지나게 하지 않는다",
+          "scenario": "스레드가 우연히 차례로 실행돼 유일 키 경로를 한 번도 지나지 않고 통과한다 → 나중에 그 장치가 깨져도 잡지 못한다",
+          "conditions": 2,
+          "evidence": "testing.md '결정론적 제어 패턴'",
+          "same_kind": [],
+          "recommendation": "두 순서를 모두 만든다: 커밋 뒤에 읽어 건너뛰는 순서, 처리 기록 저장소 spy(callRealMethod)와 latch로 둘 다 사전 확인을 통과한 뒤 저장하는 순서",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): step2에 두 순서(커밋 뒤 건너뜀, 둘 다 확인 통과 뒤 유일 키에 막힘)를 모두 만들라고 적었다. 경합 경로를 놓치는 테스트를 막기 위해"
+          }
+        },
+        {
+          "id": "A3",
+          "category": "bdd/step-declares-scenarios",
+          "severity": "MEDIUM",
+          "location": "step2.md#검증 대상",
+          "summary": "가져온 시나리오 F07-SCN-025·026·027·036이 어느 step 검증 대상에도 없다",
+          "scenario": "검증 대상 목록만 보는 사람이 이 넷을 확인할 의무를 모른다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "step2의 기존 테스트 항목에 함께 적고 어느 AC 명령이 돌리는지 밝힌다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): step2 검증 대상에 F07-SCN-025·026·027·036을 더하고 돌리는 AC를 밝혔다"
+          }
+        },
+        {
+          "id": "A4",
+          "category": "CLAUDE.md 핵심 규칙 4 확인 범위",
+          "severity": "MEDIUM",
+          "location": "step1.md·step2.md#Acceptance Criteria, 주의사항",
+          "summary": "spec ID grep이 F07-FR-·F07-SC- 형식을 잡지 못한다",
+          "scenario": "developer가 테스트 이름에 F07-FR-012를 넣어도 AC가 통과한다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "패턴을 (F[0-9]{2}-(FR|SC|SCN)|P-(FR|SCN)|ADR-L)-?[0-9]로 넓히고 주의사항 나열에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): 두 step의 spec ID grep 패턴과 주의사항 나열을 F07-FR-·F07-SC-까지 넓혔다"
+          }
+        },
+        {
+          "id": "A5",
+          "category": "대상·측정 기준이 없는 요구",
+          "severity": "MEDIUM",
+          "location": "architecture.md#알리는 recoverer, step1.md#구현 지시",
+          "summary": "알림의 reason·location 문자열 형식이 정해지지 않았다",
+          "scenario": "개발자마다 전체 이름·단순 이름, topic-0@12·topic/0/12로 달라진다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "reason은 단순 클래스 이름, location은 한 가지 형식으로 못박는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): reason은 단순 클래스 이름, location은 토픽-파티션@오프셋으로 architecture.md와 step1에 정했다"
+          }
+        },
+        {
+          "id": "A6",
+          "category": "CLAUDE.md 문서 작성 규칙과 Clarify 서식 충돌",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications",
+          "summary": "Clarifications 근거가 줄 번호(파일:줄)로 적혀 있다",
+          "scenario": "이번 PR이 StockRestoreKafkaConsumerConfig를 고쳐 :73이 다른 줄을 가리키고, 머지 뒤 고칠 수 없다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "줄 번호를 빼거나 Clarify 서식을 CLAUDE.md의 예외로 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "A7",
+          "category": "대상·측정 기준이 없는 요구",
+          "severity": "LOW",
+          "location": "spec.md#P-FR-001, architecture.md#예외 및 실패 처리",
+          "summary": "DLT로 보내기가 계속 실패해 처음부터 다시 셀 때 5분 한도를 어떻게 읽는지 없다",
+          "scenario": "구현자 A는 한 주기로, B는 DLT 실패 중에도 지켜야 한다고 읽어 별도 상한을 넣는다",
+          "conditions": 2,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "한도는 DLT로 보내거나 정상으로 끝나기까지 한 주기에 대한 것이라고 한 문장 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): 한도는 DLT로 보내거나 성공하기까지 한 바퀴에 대한 것이고 DLT 실패로 다시 소비하면 새 바퀴로 센다고 architecture.md에 적었다. spec.md는 설계 검사 뒤 바꾸지 않는다"
+          }
+        },
+        {
+          "id": "A8",
+          "category": "step 참조 위치",
+          "severity": "LOW",
+          "location": "step2.md#관련 문서",
+          "summary": "처리 기록 엔티티 위치를 outbox/infrastructure/로 잘못 적었다(실제 outbox/domain/)",
+          "scenario": "developer가 위치를 잠깐 헤맨다",
+          "conditions": 1,
+          "evidence": "",
+          "same_kind": [],
+          "recommendation": "엔티티는 outbox/domain/, 저장소 구현은 outbox/infrastructure/persistence/로 나눠 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자 선택(A6만 기록, 나머지 고침): step2의 처리 기록 엔티티와 저장소 경로를 실제 위치로 고쳤다"
+          }
+        }
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "9610f88b12f3",
+    "verification.md": "b5d20e759384",
+    "plan.md": "a3c616bc9d6a",
+    "architecture.md": "a56b585a1cff",
+    "adr.md": "ca9b4181b416",
+    "phases/1-main/step1.md": "42c76e173dea",
+    "phases/1-main/step2.md": "8ad728d4caf0",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "plan.md"
+    ],
+    "reason": "문장 다듬기 9건",
+    "at": "2026-12-20T20:49:06.112105+09:00"
+  }
+}

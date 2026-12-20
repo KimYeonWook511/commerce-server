@@ -1,0 +1,18 @@
+{
+  "feature": "F07",
+  "version": "F07-v7",
+  "folder": "features/F07-order-creation",
+  "source": {
+    "commit": "4104f255713d131af26634656bcdf4c6a5bb5c50",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "517cd24461ea",
+    "glossary.md": "d669bf24d1c6",
+    "interview.md": "9f9f9705501e",
+    "openapi.yaml": "0149a6348dca",
+    "scenarios.md": "81b1e524ea76",
+    "spec.md": "f3252cf054dd"
+  },
+  "imported_at": "2026-12-20T18:59:52.226094+09:00"
+}
