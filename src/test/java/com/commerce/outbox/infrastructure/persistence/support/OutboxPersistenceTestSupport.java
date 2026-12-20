@@ -46,4 +46,8 @@ public class OutboxPersistenceTestSupport implements PersistenceTestSupport {
 	public long count() {
 		return outboxEventRepository.count();
 	}
+
+	public long countProcessedEvents() {
+		return processedEventRepository.count();
+	}
 }
