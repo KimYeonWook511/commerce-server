@@ -1,7 +1,8 @@
 # 회원 취소의 환불은 접수를 커밋한 뒤 그 흐름에서 바로 토스로 보내고, 운영자 환불은 운영자 요청 출처로 서킷 없이 부른다
 
-- Status: accepted
+- Status: superseded by [20261220-pr482-stock-restore-alert-via-payment-slack-adapter](20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md)
 - Date: 2026-12-19
+- 대체 설명: 재고 복구 확인 안 됨 알림이 `StockRestoreAlertPort`로 더해져 알림을 부르는 port와 자리가 늘었다.
 
 ## Context
 
