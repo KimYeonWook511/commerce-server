@@ -54,7 +54,7 @@ public class ApprovePaymentUseCase {
 	 * @param pgPaymentKey 결제창 인증 뒤 결제사가 준 결제 키
 	 * @param windowAmount 결제창 금액
 	 */
-	public PaymentView approve(Long memberId, String paymentNumber, String pgPaymentKey, int windowAmount) {
+	public PaymentView approve(Long memberId, String paymentNumber, String pgPaymentKey, long windowAmount) {
 		// 형식이 다른 번호, 없는 번호, 남의 번호는 모두 같은 결제 없음이다. 다르게 답하면 남의 결제가 있다는
 		// 것이 드러난다.
 		if (!Payment.isPaymentNumberFormat(paymentNumber)) {
@@ -74,7 +74,7 @@ public class ApprovePaymentUseCase {
 	 * 요청을 판정하고 결제사를 부르기 직전까지 간다. 여기서 경합에 지면 결제사를 부르지 않고 이 판정을 처음부터
 	 * 다시 한다.
 	 */
-	private Prepared prepare(Long memberId, String paymentNumber, String pgPaymentKey, int windowAmount) {
+	private Prepared prepare(Long memberId, String paymentNumber, String pgPaymentKey, long windowAmount) {
 		Payment attempt = paymentRepository.findByPaymentNumberAndMemberId(paymentNumber, memberId)
 			.orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
 		Order order = orderOf(attempt);
@@ -117,7 +117,7 @@ public class ApprovePaymentUseCase {
 	 *
 	 * <p>부른 결과는 답을 반영하기 전에 서킷에 알린다. 다시 확인이 서킷의 허락을 새로 받기 때문이다.
 	 */
-	private void callAndReflect(Payment calling, PgCallPermit permit, int windowAmount) {
+	private void callAndReflect(Payment calling, PgCallPermit permit, long windowAmount) {
 		Optional<SendApprovalUseCase.Sent> sent;
 		try {
 			sent = sendApprovalUseCase.send(calling, windowAmount, PgCallSource.MEMBER_REQUEST);

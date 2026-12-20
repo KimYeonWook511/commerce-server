@@ -17,6 +17,6 @@ public class ApprovePaymentRequest {
 	/** 결제창 금액 */
 	@NotNull(message = "결제 금액은 필수입니다")
 	@Positive(message = "결제 금액은 양의 정수입니다")
-	private Integer amount;
+	private Long amount;
 
 }

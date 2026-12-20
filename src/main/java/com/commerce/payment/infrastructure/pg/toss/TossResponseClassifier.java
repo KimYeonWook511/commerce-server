@@ -162,8 +162,8 @@ class TossResponseClassifier {
 
 	private static PgPaymentSnapshot snapshot(JsonNode body) {
 		JsonNode totalAmount = body.get("totalAmount");
-		Integer amount = totalAmount != null && totalAmount.isIntegralNumber() && totalAmount.canConvertToInt()
-			? totalAmount.intValue()
+		Long amount = totalAmount != null && totalAmount.isIntegralNumber() && totalAmount.canConvertToLong()
+			? totalAmount.longValue()
 			: null;
 		return new PgPaymentSnapshot(
 			text(body, "orderId"),

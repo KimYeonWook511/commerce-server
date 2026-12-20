@@ -28,7 +28,7 @@ public final class ApprovalAcceptance {
 	public static ApprovalDecision decide(
 		PaymentStatus attemptStatus,
 		boolean orderInit,
-		int orderAmount,
+		long orderAmount,
 		PgApproval approval
 	) {
 		if (attemptStatus == PaymentStatus.SUCCEEDED || attemptStatus == PaymentStatus.REJECTED) {

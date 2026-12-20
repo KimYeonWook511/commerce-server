@@ -51,7 +51,7 @@ public final class RefundRecheckPolicy {
 	public static RefundRecheckDecision decideOnLookup(
 		RefundStatus status,
 		RefundPendingAnswer pendingAnswer,
-		int refundAmount,
+		long refundAmount,
 		PgRefundLookup lookup,
 		boolean sendStopped
 	) {
@@ -95,7 +95,7 @@ public final class RefundRecheckPolicy {
 
 	private static RefundRecheckDecision decideUnknown(
 		RefundPendingAnswer pendingAnswer,
-		int refundAmount,
+		long refundAmount,
 		PgRefundLookup lookup,
 		boolean sendStopped
 	) {
@@ -132,7 +132,7 @@ public final class RefundRecheckPolicy {
 		};
 	}
 
-	private static boolean isShort(Long balanceAmount, int refundAmount) {
+	private static boolean isShort(Long balanceAmount, long refundAmount) {
 		return balanceAmount != null && balanceAmount < refundAmount;
 	}
 

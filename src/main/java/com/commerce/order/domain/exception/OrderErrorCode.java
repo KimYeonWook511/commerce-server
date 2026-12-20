@@ -13,8 +13,6 @@ public enum OrderErrorCode implements ErrorCode {
 	// 품절 상태이거나 재고가 주문 수량보다 적거나 재고 정보가 없는 상품.
 	ORDER_OUT_OF_STOCK(ErrorCategory.CONFLICT, "ORDER_OUT_OF_STOCK", "주문 수량만큼 살 수 없는 상품이 있습니다"),
 	ORDER_AMOUNT_CHANGED(ErrorCategory.CONFLICT, "ORDER_AMOUNT_CHANGED", "주문 금액이 바뀌었습니다"),
-	// 주문 금액이 int라 담을 수 없는 합계다. 계약은 이 주문도 만든다고 정하지만 금액 타입을 넓히기 전까지 서버 오류로 끝낸다.
-	ORDER_AMOUNT_OVERFLOW(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "주문 금액이 처리할 수 있는 범위를 넘었습니다"),
 	// 남의 주문이어도 같은 답이다. 다르게 답하면 그 주문 번호가 있다는 것이 드러난다.
 	ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다"),
 	// 그 회원에게 만료 시점 전이거나 확인 중인 결제가 있는 결제 전 주문이 있다.

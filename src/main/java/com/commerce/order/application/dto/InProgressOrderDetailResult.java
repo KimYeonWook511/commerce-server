@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 /** @param pendingPaymentNumber 결제를 확인 중일 때만 있고, 아니면 응답에서 빠진다 */
 public record InProgressOrderDetailResult(
 	Long orderId,
-	int totalPrice,
+	long totalPrice,
 	OrderSource orderSource,
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	String pendingPaymentNumber,

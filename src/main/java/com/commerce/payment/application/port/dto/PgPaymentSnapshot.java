@@ -18,7 +18,7 @@ import com.commerce.payment.domain.PgMethod;
 public record PgPaymentSnapshot(
 	String paymentNumber,
 	String pgPaymentKey,
-	Integer amount,
+	Long amount,
 	PgMethod method,
 	String pgTransactionId
 ) {

@@ -13,7 +13,7 @@ package com.commerce.payment.domain;
 public record PgLookupAnswer(
 	PgLookupOutcome outcome,
 	String orderId,
-	Integer amount,
+	Long amount,
 	String failureMessage,
 	PgApproval approval,
 	boolean canceledAfterApproval
@@ -25,19 +25,19 @@ public record PgLookupAnswer(
 	}
 
 	/** 더는 승인될 수 없다. 결제 번호는 반드시 있다 — 없으면 이 시도의 것인지 가를 수 없다 */
-	public static PgLookupAnswer notApprovable(String orderId, Integer amount, String failureMessage) {
+	public static PgLookupAnswer notApprovable(String orderId, Long amount, String failureMessage) {
 		return new PgLookupAnswer(PgLookupOutcome.NOT_APPROVABLE, requireOrderId(orderId), amount, failureMessage,
 			null, false);
 	}
 
 	/** 승인 전이다. 결제 번호는 반드시 있다 */
-	public static PgLookupAnswer awaitingApproval(String orderId, Integer amount, String failureMessage) {
+	public static PgLookupAnswer awaitingApproval(String orderId, Long amount, String failureMessage) {
 		return new PgLookupAnswer(PgLookupOutcome.AWAITING_APPROVAL, requireOrderId(orderId), amount, failureMessage,
 			null, false);
 	}
 
 	/** 끝나지 않았다. 결제 번호는 반드시 있다 */
-	public static PgLookupAnswer notFinished(String orderId, Integer amount, String failureMessage) {
+	public static PgLookupAnswer notFinished(String orderId, Long amount, String failureMessage) {
 		return new PgLookupAnswer(PgLookupOutcome.NOT_FINISHED, requireOrderId(orderId), amount, failureMessage,
 			null, false);
 	}

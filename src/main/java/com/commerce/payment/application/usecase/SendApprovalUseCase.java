@@ -47,7 +47,7 @@ public class SendApprovalUseCase {
 	 *
 	 * @return 보낸 승인과 그 답. 부르지 않았으면 비어 있다
 	 */
-	public Optional<Sent> send(Payment attempt, int amount, PgCallSource source) {
+	public Optional<Sent> send(Payment attempt, long amount, PgCallSource source) {
 		PgCallLog callLog;
 		try {
 			callLog = pgCallLogService.startApproveCall(

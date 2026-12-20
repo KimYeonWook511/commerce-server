@@ -100,11 +100,11 @@ public class Payment extends BaseTimeEntity {
 
 	/** 결제 시작 시점 주문 금액의 사본 */
 	@Column(nullable = false)
-	private int amount;
+	private long amount;
 
 	/** 결제사가 실제로 승인한 금액. 한도 계산의 기준이며 승인이 드러나기 전에는 없다 */
 	@Column(name = "approved_amount")
-	private Integer approvedAmount;
+	private Long approvedAmount;
 
 	/**
 	 * 돌려주기로 한 금액. 이 결제에 열린 모든 환불 금액의 합이며 성공한 것도 실패한 것도 다 들어 있다.
@@ -114,14 +114,14 @@ public class Payment extends BaseTimeEntity {
 	 * <p>주문 취소 응답이 같은 자리에서 이번 건 하나의 금액을 가리키므로 그 값과 헷갈리면 안 된다.
 	 */
 	@Column(name = "refund_opened_amount", nullable = false)
-	private int refundOpenedAmount;
+	private long refundOpenedAmount;
 
 	/**
 	 * 실제로 돌아간 금액. 위 금액 중 결제사 취소로 완료된 환불 금액의 합이며 {@link #confirmRefundByPg}만
 	 * 올린다.
 	 */
 	@Column(name = "refund_succeeded_amount", nullable = false)
-	private int refundSucceededAmount;
+	private long refundSucceededAmount;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
@@ -179,7 +179,7 @@ public class Payment extends BaseTimeEntity {
 		PaymentPg pg,
 		String paymentNumber,
 		String idempotencyKey,
-		int amount
+		long amount
 	) {
 		this.orderId = orderId;
 		this.memberId = memberId;
@@ -203,7 +203,7 @@ public class Payment extends BaseTimeEntity {
 		PaymentPg pg,
 		String paymentNumber,
 		String idempotencyKey,
-		int amount
+		long amount
 	) {
 		return new Payment(orderId, memberId, pg, paymentNumber, idempotencyKey, amount);
 	}
@@ -218,7 +218,7 @@ public class Payment extends BaseTimeEntity {
 	 * 않고 거절한다 — 다른 주문을 결제하려던 요청에 앞 주문의 결제창 값이 나가면 회원이 그 창에서
 	 * 인증해 엉뚱한 주문이 결제되고, 승인까지 성공하므로 어떤 실패 응답도 나가지 않는다.
 	 */
-	public void requireSameRequest(Long orderId, int amount) {
+	public void requireSameRequest(Long orderId, long amount) {
 		if (!this.orderId.equals(orderId) || this.amount != amount) {
 			throw new PaymentException(PaymentErrorCode.PAYMENT_IDEMPOTENCY_KEY_CONFLICT);
 		}
@@ -257,7 +257,7 @@ public class Payment extends BaseTimeEntity {
 	 *
 	 * @return 끝냈으면 true, 두 금액이 같아 바꾸지 않았으면 false
 	 */
-	public boolean failBeforeCall(int windowAmount, int orderAmount) {
+	public boolean failBeforeCall(long windowAmount, long orderAmount) {
 		requireStatusIn(PaymentStatus.READY);
 		if (windowAmount == orderAmount) {
 			return false;
@@ -399,7 +399,7 @@ public class Payment extends BaseTimeEntity {
 	public Refund openRefund(
 		Optional<Refund> existing,
 		Long memberId,
-		int amount,
+		long amount,
 		RefundReason reason,
 		String idempotencyKey
 	) {
@@ -525,7 +525,7 @@ public class Payment extends BaseTimeEntity {
 		RefundRequester requester,
 		Long memberId,
 		String idempotencyKey,
-		int amount,
+		long amount,
 		RefundReason reason
 	) {
 		if (amount > remainingRefundableAmount()) {
@@ -546,7 +546,7 @@ public class Payment extends BaseTimeEntity {
 	 * <p>주문 취소 응답이 "앞으로 더 취소할 수 있는 금액"으로 이 값을 그대로 싣는다. 한도를 재는 것과
 	 * 응답이 말하는 것이 같은 계산이어야 한도는 통과하는데 응답이 0을 말하는 어긋남이 생기지 않는다.
 	 */
-	public int remainingRefundableAmount() {
+	public long remainingRefundableAmount() {
 		if (approvedAmount == null) {
 			// 얼마를 돌려줘야 하는지가 정해지지 않았다.
 			throw new PaymentException(PaymentErrorCode.REFUND_APPROVED_AMOUNT_MISSING);

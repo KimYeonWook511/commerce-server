@@ -11,18 +11,18 @@ import java.util.List;
 public final class OrderCancelPlan {
 
 	private final List<OrderCancelLine> lines;
-	private final int cancelAmount;
+	private final long cancelAmount;
 
 	/** 요청이 품목을 골랐는지. 줄은 고르지 않은 요청에서도 남은 품목으로 채워지므로 줄로는 알 수 없다 */
 	private final boolean itemsSelected;
 
-	private OrderCancelPlan(List<OrderCancelLine> lines, int cancelAmount, boolean itemsSelected) {
+	private OrderCancelPlan(List<OrderCancelLine> lines, long cancelAmount, boolean itemsSelected) {
 		this.lines = lines;
 		this.cancelAmount = cancelAmount;
 		this.itemsSelected = itemsSelected;
 	}
 
-	static OrderCancelPlan of(List<OrderCancelLine> lines, int cancelAmount, boolean itemsSelected) {
+	static OrderCancelPlan of(List<OrderCancelLine> lines, long cancelAmount, boolean itemsSelected) {
 		return new OrderCancelPlan(List.copyOf(lines), cancelAmount, itemsSelected);
 	}
 
@@ -30,7 +30,7 @@ public final class OrderCancelPlan {
 		return lines;
 	}
 
-	public int cancelAmount() {
+	public long cancelAmount() {
 		return cancelAmount;
 	}
 

@@ -10,11 +10,11 @@ import lombok.Getter;
 public class OrderCreateResult {
 
 	private Long orderId;
-	private int totalPrice;
+	private long totalPrice;
 	private OrderStatus status;
 
 	@Builder
-	private OrderCreateResult(Long orderId, int totalPrice, OrderStatus status) {
+	private OrderCreateResult(Long orderId, long totalPrice, OrderStatus status) {
 		this.orderId = orderId;
 		this.totalPrice = totalPrice;
 		this.status = status;

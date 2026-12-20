@@ -20,7 +20,7 @@ public record ReviewRefundRow(
 	Long refundId,
 	Long orderId,
 	String paymentNumber,
-	int amount,
+	long amount,
 	LocalDateTime openedAt,
 	RefundReviewCode reviewCode,
 	String rejectReason
