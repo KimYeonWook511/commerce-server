@@ -76,10 +76,10 @@ outbox:
         enabled: true
         suffix: .DLT
       retry:
-        max-attempts: 3
+        max-attempts: 9
         initial-interval-millis: 1000
         multiplier: 2.0
-        max-interval-millis: 10000
+        max-interval-millis: 30000
     producer:
       cron: "*/10 * * * * *"
       batch-size: 100

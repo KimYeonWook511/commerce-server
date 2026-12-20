@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Component;
 
+import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.infrastructure.notification.SlackNotificationProperties.AlertKind;
 
@@ -19,7 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SlackNotificationAdapter implements NotificationPort {
+public class SlackNotificationAdapter implements NotificationPort, StockRestoreAlertPort {
 
 	private final SlackNotificationProperties properties;
 	private final SlackWebhookClient client;
@@ -58,6 +59,20 @@ public class SlackNotificationAdapter implements NotificationPort {
 		if (send(AlertKind.MANUAL_REVIEW, text)) {
 			log.info("Slack 알림 전송 key={} orderId={} paymentNumber={} refundKey={}",
 				AlertKind.MANUAL_REVIEW.key(), orderId, paymentNumber, refundKey);
+		}
+	}
+
+	@Override
+	public void notifyStockRestoreUnconfirmed(Long orderId, String eventId, String location, String reason,
+		boolean deadLettered) {
+		String text = "재고 복구가 확인되지 않았다\n주문 식별자: " + (orderId == null ? "읽지 못함(위치로 찾을 것)" : orderId)
+			+ "\n이벤트 식별자: " + (eventId == null ? "읽지 못함" : eventId)
+			+ "\n위치: " + location + "\n사유: " + reason
+			+ "\nDLT: " + (deadLettered ? "남았다" : "남지 않았다(DLT를 끈 설정)")
+			+ "\n재고가 돌아왔는지 확인되지 않았으니 손으로 재고를 맞추지 말 것";
+		if (send(AlertKind.MANUAL_REVIEW, text)) {
+			log.info("Slack 알림 전송 key={} orderId={} eventId={} location={}",
+				AlertKind.MANUAL_REVIEW.key(), orderId, eventId, location);
 		}
 	}
 
