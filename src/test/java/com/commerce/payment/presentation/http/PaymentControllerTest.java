@@ -1,7 +1,6 @@
 package com.commerce.payment.presentation.http;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,7 +60,7 @@ class PaymentControllerTest {
 	private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
 	private static final PaymentView READY_STARTED =
-		new PaymentView("PAY-000001", VisibleState.Status.READY, null, null, 1000);
+		new PaymentView("PAY-000001", VisibleState.Status.READY, null, null, 1000L);
 
 	private static final String REQUEST_BODY = """
 		{
@@ -286,7 +285,7 @@ class PaymentControllerTest {
 	void getPayment_whenRejected_returnsStatusWithRefundAmount() throws Exception {
 		stubForValidToken();
 		given(getPaymentUseCase.get(1L, "PAY-000001")).willReturn(
-			new PaymentView("PAY-000001", VisibleState.Status.REJECTED, null, 5000, null));
+			new PaymentView("PAY-000001", VisibleState.Status.REJECTED, null, 5000L, null));
 
 		mockMvc.perform(get("/payments/PAY-000001")
 				.header("Authorization", "Bearer access-token"))
@@ -361,7 +360,7 @@ class PaymentControllerTest {
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data.paymentKey").exists());
 
-		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyLong());
 	}
 
 	@DisplayName("결제창 금액이 없거나 양의 정수가 아니면 요청 형식 오류다")
@@ -375,7 +374,7 @@ class PaymentControllerTest {
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data.amount").exists());
 
-		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyLong());
 	}
 
 	@DisplayName("승인 요청 본문에 결제 키나 결제창 금액이 빠져 있으면 요청 형식 오류다")
@@ -395,7 +394,7 @@ class PaymentControllerTest {
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data." + absentField).exists());
 
-		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyLong());
 	}
 
 	@DisplayName("로그인하지 않은 승인 요청은 결제 없음이 아니라 UNAUTHORIZED를 받고 시도에 닿지 않는다")
@@ -407,14 +406,14 @@ class PaymentControllerTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
-		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyInt());
+		then(approvePaymentUseCase).should(never()).approve(any(), any(), any(), anyLong());
 	}
 
 	@DisplayName("결제사 장애로 승인을 보내지 못하면 503과 결제사 장애 코드로 답한다")
 	@Test
 	void approvePayment_whenGatewayUnavailable_returnsServiceUnavailable() throws Exception {
 		stubForValidToken();
-		given(approvePaymentUseCase.approve(anyLong(), eq("PAY-000001"), anyString(), anyInt()))
+		given(approvePaymentUseCase.approve(anyLong(), eq("PAY-000001"), anyString(), anyLong()))
 			.willThrow(new PaymentException(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE));
 
 		mockMvc.perform(approveRequest("pg-key-1", "1000"))

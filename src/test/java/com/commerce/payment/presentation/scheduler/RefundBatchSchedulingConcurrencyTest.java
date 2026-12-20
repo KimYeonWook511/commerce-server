@@ -75,8 +75,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class RefundBatchSchedulingConcurrencyTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	/** 환불 풀의 스레드 수. 결제사 답을 기다리는 발송과 대사가 이만큼 잡으면 풀이 다 찬다 */
 	private static final int REFUND_POOL_THREADS = 2;
 	/** 한 주기 위에 얹는 여유. 차례가 도는 시간과 DB 왕복을 덮는다 */

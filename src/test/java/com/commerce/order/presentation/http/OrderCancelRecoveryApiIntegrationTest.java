@@ -117,7 +117,7 @@ class OrderCancelRecoveryApiIntegrationTest {
 	private static final int APPLE_UNIT_PRICE = 10_000;
 	private static final int PEAR_UNIT_PRICE = 20_000;
 	private static final int APPLE_QUANTITY = 3;
-	private static final int APPROVED_AMOUNT = 50_000;
+	private static final long APPROVED_AMOUNT = 50_000;
 	private static final String TOKEN_PREFIX = "member-";
 	private static final String ADMIN_TOKEN = "admin";
 	/** 배치 차례 사이의 쉼 */
@@ -540,9 +540,9 @@ class OrderCancelRecoveryApiIntegrationTest {
 	}
 
 	private void assertSucceededWithinPgCanceled(BaseOrder base) {
-		int succeeded = refundPersistence.findAll().stream()
+		long succeeded = refundPersistence.findAll().stream()
 			.filter(refund -> refund.getStatus() == RefundStatus.SUCCEEDED)
-			.mapToInt(Refund::getAmount)
+			.mapToLong(Refund::getAmount)
 			.sum();
 		long pgCanceled = pgCancels(base).stream().filter(FakePgCancel::done).mapToLong(FakePgCancel::amount).sum();
 		assertThat((long)succeeded).isLessThanOrEqualTo(pgCanceled);
@@ -632,7 +632,7 @@ class OrderCancelRecoveryApiIntegrationTest {
 		String pgPaymentKey = "pg-payment-rejected-" + suffix;
 		Long memberId = memberPersistence.save(member()).getId();
 		Long orderId = orderPersistence.saveAndFlush(
-			directOrder(memberId, OrderFixture.line(1L, 1, APPROVED_AMOUNT))).getId();
+			directOrder(memberId, OrderFixture.line(1L, 1, Math.toIntExact(APPROVED_AMOUNT)))).getId();
 		Payment payment = paymentPersistence.save(Payment.start(orderId, memberId,
 			PaymentPg.TOSSPAYMENTS, "PK-rejected-" + suffix, "idem-rejected-" + suffix, APPROVED_AMOUNT));
 		payment.markInProgress(pgPaymentKey, LocalDateTime.now());

@@ -11,11 +11,11 @@ public class CartItemResult {
 	private final int price;
 	private final String imageUrl;
 	private final int quantity;
-	private final int lineAmount;
+	private final long lineAmount;
 	private final boolean unavailable;
 
 	@Builder
-	private CartItemResult(Long productId, String name, int price, String imageUrl, int quantity, int lineAmount,
+	private CartItemResult(Long productId, String name, int price, String imageUrl, int quantity, long lineAmount,
 		boolean unavailable) {
 		this.productId = productId;
 		this.name = name;

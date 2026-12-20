@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.common.jpa.JpaConfig;
 import com.commerce.payment.domain.Payment;
@@ -27,6 +29,8 @@ import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.PgApproval;
 import com.commerce.payment.domain.PgLookupAnswer;
 import com.commerce.payment.domain.PgMethod;
+import com.commerce.payment.domain.Refund;
+import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.exception.DuplicatePaymentAttemptException;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.ReconcileTarget;
@@ -123,6 +127,31 @@ class PaymentRepositoryAdapterIntegrationTest {
 		assertThat(paymentRepository.findByPaymentNumber("PK-revealed")).isPresent();
 	}
 
+	@DisplayName("int 상한을 넘는 결제 금액·승인 금액·돌려주기로 한 금액·돌려준 금액과 환불 금액이 잘리지 않고 저장되고 그대로 읽힌다")
+	@Test
+	void save_whenAmountsExceedInt_keepsThemWhole() {
+		long large = 2_970_000_000L;
+		Payment payment = Payment.start(++nextOrderId, MEMBER_ID, PaymentPg.TOSSPAYMENTS, "PK-large", "IDEM-large", large);
+		payment.markInProgress("tgen_large", NOW);
+		payment.succeed(approvalOf(payment, large, "tx-large"));
+		Payment saved = paymentRepository.save(payment);
+		Refund refund = saved.openRefund(Optional.empty(), MEMBER_ID, large, RefundReason.ORDER_CANCELED, "IDEM-refund");
+		entityManager.persist(refund);
+		ReflectionTestUtils.setField(saved, "refundSucceededAmount", large);
+		paymentRepository.saveChecked(saved);
+		entityManager.flush();
+		entityManager.clear();
+
+		Payment reloaded = paymentRepository.findById(saved.getId()).orElseThrow();
+		Refund reloadedRefund = entityManager.find(Refund.class, refund.getId());
+
+		assertThat(reloaded.getAmount()).isEqualTo(large);
+		assertThat(reloaded.getApprovedAmount()).isEqualTo(large);
+		assertThat(reloaded.getRefundOpenedAmount()).isEqualTo(large);
+		assertThat(reloaded.getRefundSucceededAmount()).isEqualTo(large);
+		assertThat(reloadedRefund.getAmount()).isEqualTo(large);
+	}
+
 	@DisplayName("64자 결제 번호와 200자 결제 키로 다른 번호의 승인이 드러난 실패가 잘리지 않고 저장된다")
 	@Test
 	void saveChecked_whenRevealedOtherWithLongestValues_keepsThemWhole() {
@@ -134,7 +163,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 			"IDEM-long-other", 10_000);
 		payment.markInProgress(sentKey, NOW);
 		Payment saved = paymentRepository.save(payment);
-		saved.failByRevealedOther(PgApproval.of(revealedNumber, revealedKey, 10_000, PgMethod.CARD, "tx-1"));
+		saved.failByRevealedOther(PgApproval.of(revealedNumber, revealedKey, 10_000L, PgMethod.CARD, "tx-1"));
 		paymentRepository.saveChecked(saved);
 		String closeDetail = saved.getCloseDetail();
 		entityManager.clear();
@@ -155,7 +184,7 @@ class PaymentRepositoryAdapterIntegrationTest {
 		byLookup.markInProgress("pg-long-lookup", NOW);
 		byLookup = paymentRepository.save(byLookup);
 		byLookup.failByLookup(PaymentCloseCode.PG_DECLINED,
-			PgLookupAnswer.notApprovable(byLookup.getPaymentNumber(), 10_000, message), closeDetail);
+			PgLookupAnswer.notApprovable(byLookup.getPaymentNumber(), 10_000L, message), closeDetail);
 		paymentRepository.saveChecked(byLookup);
 		Payment declined = startedPayment(++nextOrderId, "long-decline");
 		declined.markInProgress("pg-long-decline", NOW);

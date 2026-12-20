@@ -1,0 +1,378 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260529-pr166-explicit-persistence-call.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md",
+    "20261205-pr446-slack-webhook-required-in-prod.md",
+    "20261211-pr452-not-found-lookup-fails-after-10min.md",
+    "20261211-pr452-notify-never-notified-first.md",
+    "20261212-pr454-cancel-call-log.md",
+    "20261212-pr454-member-cancel-key-unique.md",
+    "20261214-pr457-attempt-request-reconcile-vocabulary.md",
+    "20261214-pr457-failure-reason-from-this-attempt-only.md",
+    "20261214-pr457-lookup-fail-only-when-unapprovable.md",
+    "20261214-pr457-reconcile-timestamps-notify-threshold.md",
+    "20261214-pr457-toss-approval-three-outcomes.md",
+    "20261214-pr457-toss-approve-read-timeout-by-caller.md",
+    "20261214-pr457-unknown-result-lookup-first.md",
+    "20261215-pr461-reconcile-every-10s-intervals-from-zero.md",
+    "20261215-pr461-refund-intervals-own-setting.md",
+    "20261215-pr461-resend-approval-while-awaiting.md",
+    "20261215-pr466-ci-before-prod-deploy.md",
+    "20261216-pr467-git-flow-semver-cd-tag.md",
+    "20261217-pr474-foreign-cancel-by-reason-prefix.md",
+    "20261217-pr474-operator-refund-claim.md",
+    "20261217-pr474-operator-refund-only-exit.md",
+    "20261217-pr474-operator-refund-refundable-amount.md",
+    "20261217-pr474-refund-batch-read-timeout.md",
+    "20261217-pr474-refund-batch-thread-pool.md",
+    "20261217-pr474-refund-hand-over-no-recheck.md",
+    "20261217-pr474-refund-key-from-last-answer.md",
+    "20261217-pr474-refund-policy-split.md",
+    "20261217-pr474-review-reason-from-code.md",
+    "20261218-pr475-idempotency-key-binary-collation.md",
+    "20261219-pr476-abandon-pre-payment-order.md",
+    "20261219-pr476-cart-subtract-on-payment-complete.md",
+    "20261219-pr476-infra-unavailable-503.md",
+    "20261219-pr476-order-amount-overflow-internal-error.md",
+    "20261219-pr476-order-create-abandon-contention-redecide.md",
+    "20261219-pr476-order-in-progress-slot-unique.md",
+    "20261219-pr476-payment-answers-closeability.md",
+    "20261219-pr479-operator-refund-call-source.md",
+    "20261219-pr479-order-deadline-decides-payability.md",
+    "20261219-pr479-order-expiry-closes-payment.md",
+    "20261219-pr479-order-history-single-snapshot.md",
+    "20261219-pr479-order-history-status-at-query.md",
+    "20261219-pr479-refund-confirm-raises-payment-amount.md",
+    "20261219-pr479-refund-reason-enumerated.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261219-pr476-order-amount-overflow-internal-error.md",
+      "quote": "`Order.create`가 합계를 64비트로 더해 int 범위를 넘으면 `ORDER_AMOUNT_OVERFLOW`(분류 `INTERNAL`, 응답 코드 `INTERNAL_ERROR`)로 거부한다.",
+      "code": "Order.java Order.create, OrderErrorCode.java",
+      "by": "20261220-pr481-amount-64bit.md"
+    },
+    {
+      "adr": "20261219-pr476-order-amount-overflow-internal-error.md",
+      "quote": "int를 넘는 본 금액은 합계가 넘치면 위 거부, 아니면 합계와 달라 `ORDER_AMOUNT_CHANGED`다.",
+      "code": "Order.java Order.create",
+      "by": "20261220-pr481-amount-64bit.md"
+    },
+    {
+      "adr": "20261214-pr457-unknown-result-lookup-first.md",
+      "quote": "결제사 port는 승인(`approve(Payment, int, PgCallSource)`), 결제 키 조회(`lookup(String pgPaymentKey, PgCallSource)`), 환불 취소(`cancel(PgCancelRequest, PgCallSource)`), 이 환불의 취소 조회(`findRefundCancel(String pgPaymentKey, String refundKey, long refundAmount, PgCallSource)`) 넷이다.",
+      "code": "PaymentGatewayPort.java approve, TossPaymentGatewayAdapter.java approve",
+      "by": "20261220-pr481-unknown-result-lookup-first.md"
+    },
+    {
+      "adr": "20261217-pr474-refund-batch-read-timeout.md",
+      "quote": "승인은 우리 결제 행을, 결제 키 조회는 결제 키를 받는다(`approve(Payment, int, PgCallSource)`, `lookup(String pgPaymentKey, PgCallSource)`).",
+      "code": "PaymentGatewayPort.java approve, TossPaymentGatewayAdapter.java approve",
+      "by": "20261220-pr481-refund-batch-read-timeout.md"
+    }
+  ],
+  "decisions": {
+    "20261219-pr476-order-amount-overflow-internal-error.md": [
+      {
+        "quote": "주문 합계가 int 범위를 넘으면 주문을 만들지 않고 서버 오류로 끝낸다",
+        "state": "gone"
+      },
+      {
+        "quote": "`Order.create`가 합계를 64비트로 더해 int 범위를 넘으면 `ORDER_AMOUNT_OVERFLOW`(분류 `INTERNAL`, 응답 코드 `INTERNAL_ERROR`)로 거부한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "본 금액 비교보다 앞이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "아무것도 저장하지 않고 재고를 바꾸지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "요청의 본 금액은 64비트 정수로 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "int를 넘는 본 금액은 합계가 넘치면 위 거부, 아니면 합계와 달라 `ORDER_AMOUNT_CHANGED`다.",
+        "state": "gone"
+      },
+      {
+        "quote": "주문·결제·환불 금액을 64비트로 넓히기: 계약을 그대로 지키지만 결제·환불 코드와 컬럼이 함께 바뀐다. 따로 한다.",
+        "state": "note"
+      },
+      {
+        "quote": "int 범위를 넘는 주문은 계약과 달리 만들어지지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "금액 타입을 넓히면 이 결정을 대체한다.",
+        "state": "note"
+      }
+    ],
+    "20261214-pr457-unknown-result-lookup-first.md": [
+      {
+        "quote": "결과를 모르는 환불과 승인은 다시 보내기 전에 매번 결제를 조회한다",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 대사는 `UNKNOWN`과 보낸 지 90초가 지난 `IN_PROGRESS`를 차례마다 먼저 조회한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이 환불의 취소가 있으면 완료로 하고, 없을 때만 같은 키나 새 키로 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 port는 승인(`approve(Payment, int, PgCallSource)`), 결제 키 조회(`lookup(String pgPaymentKey, PgCallSource)`), 환불 취소(`cancel(PgCancelRequest, PgCallSource)`), 이 환불의 취소 조회(`findRefundCancel(String pgPaymentKey, String refundKey, long refundAmount, PgCallSource)`) 넷이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결과를 모르는 승인은 먼저 결제 키로 조회해 확정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "조회한 답이 승인 전이면 대사가 승인을 다시 보내 그 답으로도 확정한다(\"확인 중인 시도는 조회 답이 승인 전이면 대사가 승인 요청부터 10분까지 같은 멱등키로 승인을 다시 보낸다\", PR#457).",
+        "state": "alive"
+      },
+      {
+        "quote": "회원의 승인 요청 안에서는 다시 보내지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "토스 멱등키는 결제 번호로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 확인은 `GET /v1/payments/{paymentKey}` 하나다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결과를 모르는 승인 요청은 그 자리의 다시 확인으로 끝나지 않으면 시도를 확인 중으로 두고 200 PENDING으로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**응답을 못 받은 그 자리에서는 여전히 부르지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사가 답하지 않은 승인 요청에서는 그 자리의 결제 키 조회를 하지 않고 대사에 맡긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 키 조회가 \"그 결제가 없다\"와 \"답을 받지 못했다\"를 갈라야 한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "인증 실패·잘못된 요청처럼 답을 받지 못한 것은 우리 쪽 문제일 수 있으므로 확정하지 않고 확인 중으로 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청에 `Idempotency-Key: <결제 번호>`를 싣는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "HTTP 클라이언트는 POST를 저절로 다시 보내지 않는 `JdkClientHttpRequestFactory`를 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "JDK `HttpURLConnection`은 끊긴 keep-alive 연결에서 POST를 다시 보낼 수 있어 결제사 호출에 쓰지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "조회는 돈을 움직이지 않고, 이미 성립한 취소를 다시 보내는 길을 키 보장 기간과 상관없이 막는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다음 행동 판정도 `RefundRecheckPolicy` 하나에 모인다.",
+        "state": "alive"
+      }
+    ],
+    "20261217-pr474-refund-batch-read-timeout.md": [
+      {
+        "quote": "환불 배치의 토스 취소·조회는 읽기 제한 시간을 65초로 둔다",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 배치(발송·대사)의 토스 취소·조회는 읽기 65초, 연결 3초로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 환불의 조회와 취소는 회원 요청과 같은 10초다(\"회원 취소의 환불은 접수를 커밋한 뒤 그 흐름에서 바로 토스로 보내고, 운영자 환불은 운영자 요청 출처로 서킷 없이 부른다\", PR#474).",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 요청 흐름의 취소는 10초, 결제 대사는 5초 그대로다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 대사의 5초는 조회와 다시 보내는 승인에 모두 건다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 대사의 호출은 회원이 기다리는 자리보다 짧게 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 배치는 이 기준에서 뺀다.",
+        "state": "alive"
+      },
+      {
+        "quote": "제한 시간을 넘겨도 돈이 두 번 나가거나 잘못 확정되지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "시간을 넘긴 승인은 확인 중이 되어 결제 키 조회나 다시 보낸 승인의 답으로 끝나며(\"확인 중인 시도는 조회 답이 승인 전이면 대사가 승인 요청부터 10분까지 같은 멱등키로 승인을 다시 보낸다\", PR#457), 시간을 넘긴 환불 취소는 다음 차례의 조회로 정해진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 환불 배치의 값이 짧으면 운영자 환불 대상으로 넘어가는 환불이 는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "보낸 뒤 유예 90초는 65초와 3초의 합보다 길게, 보내기 멈춤 55분은 그 합을 더해도 1시간 전이 되게 둔다(\"1시간이 된 환불은 토스를 부르지 않고 넘기고 자동 흐름은 55분부터 새 취소를 멈추며, 넘긴 뒤에는 서버가 스스로 조회하지 않는다\", PR#474).",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 전용 타입을 인프라에 가두고 나가는 호출을 어댑터 하나와 읽기 제한 시간 아래 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제사 전용 타입에 대한 의존이 인프라 밖으로 나가지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "그 타입들은 `infrastructure/pg/<결제사>/` 안에서만 나오고, 도메인·응용 계층은 그것을 알지 못한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**나가는 인터페이스는 하나다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "승인과 결제 키 조회를 `PaymentGatewayPort` 하나에 담고, 결제사마다 그것을 구현하는 어댑터를 하나씩 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 하나가 어댑터 하나로 붙고 떨어진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 취소와 이 환불의 취소 조회도 같은 port에 담는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인은 우리 결제 행을, 결제 키 조회는 결제 키를 받는다(`approve(Payment, int, PgCallSource)`, `lookup(String pgPaymentKey, PgCallSource)`).",
+        "state": "gone"
+      },
+      {
+        "quote": "**어댑터는 예외를 던지지 않는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "타임아웃·서버 오류·모르는 응답을 전부 정해진 결과로 접어 돌려준다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 결제 키 조회에서는 **\"그 결제가 없다\"(`NOT_FOUND`)와 \"답을 받지 못했다\"(`UNANSWERED`)를 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**나가는 호출에는 전부 읽기 제한 시간을 건다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "대사가 부르는 결제 키 조회와 승인도 포함한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 배치는 전용 풀(\"토스를 부르는 환불 배치는 환불 전용 스레드 풀에서, 1시간 넘기기는 전용 스레드 하나에서 돈다\", PR#454)에서 돌아 오래 걸려도 다른 후처리를 막지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 배치의 토스 취소·조회는 읽기 제한 시간을 65초로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "토스가 느리면 환불 배치 한 차례가 길어진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 전용 풀의 스레드가 2개라 동시에 기다리는 호출은 많아야 둘이다.",
+        "state": "alive"
+      }
+    ]
+  }
+}

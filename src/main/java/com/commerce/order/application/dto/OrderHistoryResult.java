@@ -18,7 +18,7 @@ public record OrderHistoryResult(
 	Long orderId,
 	@JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ssXXX")
 	OffsetDateTime orderedAt,
-	int totalPrice,
+	long totalPrice,
 	String productName,
 	int itemCount,
 	OrderHistoryStatus historyStatus,

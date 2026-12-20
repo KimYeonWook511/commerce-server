@@ -23,6 +23,7 @@
 - **멱등 키를 바이트 그대로 비교**: `V21__make_idempotency_keys_case_sensitive.sql` 으로 `tbl_order`·`tbl_payment`·`tbl_refund` 의 `idempotency_key` 비교 방식을 `utf8mb4_0900_bin` 으로 바꿨다 (2026-12-18). 테이블 기본값 `utf8mb4_0900_ai_ci` 는 대소문자·악센트를 무시해, 바이트 그대로 비교하는 Redis 처리 중 표시·Java 비교와 어긋났다. `utf8mb4_bin` 은 끝 공백을 무시해 쓰지 않았다. 바이트 비교가 더 잘게 가르므로 기존 행이 새로 겹치지 않는다.
 - **주문 경로와 진행 중 자리**: `V22__add_order_source_and_in_progress_slot.sql` 으로 `tbl_order` 에 `order_source`·`in_progress_member_id` 컬럼과 `uk_order_in_progress_member` 를 더했다 (2026-12-19). 기존 주문은 만들 때 이미 장바구니에서 뺐으므로 `order_source` 를 `DIRECT` 로 채운 뒤 기본값을 지웠다. 코드가 값을 빠뜨리면 `NOT NULL` 위반으로 드러난다. `in_progress_member_id` 는 회원마다 가장 최근(id가 가장 큰) `INIT` 주문에만 채워, 한 회원에게 `INIT` 주문이 여럿이어도 유일 제약을 걸 수 있다. 자리 없이 남은 `INIT` 주문은 만료 배치가 정리한다.
 - **주문 내역의 결제 시도 인덱스**: `V23__add_payment_member_order_index.sql` 으로 `tbl_payment` 에 `idx_payment_member_order` 를 더했다 (2026-12-19). 컬럼과 행은 바뀌지 않는다.
+- **금액 컬럼 64비트**: `V24__widen_order_payment_refund_amounts.sql` 으로 `tbl_order.total_price`, `tbl_payment` 의 `amount`·`approved_amount`·`refund_opened_amount`·`refund_succeeded_amount`, `tbl_refund.amount` 를 `BIGINT` 로 넓혔다 (2026-12-20). 주문 금액은 단가에 수량을 곱해 더한 값이라 int 상한을 넘을 수 있고 결제·환불 금액은 그 금액에서 이어진다. NULL 허용·기본값과 기존 값은 그대로다. 곱하거나 더하지 않는 상품 가격과 주문 품목 단가는 `INT` 로 둔다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -125,7 +126,7 @@ COLUMNS:
 - `id (PK)`
 - `version`
 - `member_id`
-- `total_price`
+- `total_price BIGINT` (V24)
 - `status`
 - `idempotency_key (NULL 허용)` — 비교 방식 `utf8mb4_0900_bin` (V21)
 - `order_source` — 주문 경로(`CART`·`DIRECT`). 만든 뒤 바뀌지 않는다 (V22)
@@ -217,10 +218,10 @@ COLUMNS:
 - `idempotency_key VARCHAR(64) NOT NULL` — 결제 시작 멱등키. 밖에서 받은 값. 비교 방식 `utf8mb4_0900_bin` (V21)
 - `pg_payment_key VARCHAR(200) NULL` — 결제창 인증 뒤 결제사가 준 결제 키. 승인 요청 때 채워지므로 NULL 허용. 다시 확인은 이 값으로 결제사에 조회한다 (V18에서 `pg_payment_id`를 바꿨다)
 - `pg_transaction_id VARCHAR(64) NULL` — 결제사 거래 번호. 정산 대조·문의 조사용이며 판정에는 쓰지 않는다
-- `amount INT NOT NULL` — 결제 시작 시점 주문 금액의 사본
-- `approved_amount INT NULL` — 결제사가 승인한 금액. 환불 한도 계산의 기준
-- `refund_opened_amount INT NOT NULL DEFAULT 0` — 이 결제에 열린 모든 환불 금액의 합. 성공한 것도 실패한 것도 들어 있으며 한도 판정이 읽는 유일한 값
-- `refund_succeeded_amount INT NOT NULL DEFAULT 0` — 그중 결제사 응답으로 성공이 확정된 몫의 합. 실제로 나간 돈과 어긋날 수 있고 그 방향이 하나가 아니라, 읽는 쪽이 한쪽을 가정하면 안 된다
+- `amount BIGINT NOT NULL` — 결제 시작 시점 주문 금액의 사본
+- `approved_amount BIGINT NULL` — 결제사가 승인한 금액. 환불 한도 계산의 기준
+- `refund_opened_amount BIGINT NOT NULL DEFAULT 0` — 이 결제에 열린 모든 환불 금액의 합. 성공한 것도 실패한 것도 들어 있으며 한도 판정이 읽는 유일한 값
+- `refund_succeeded_amount BIGINT NOT NULL DEFAULT 0` — 그중 결제사 응답으로 성공이 확정된 몫의 합. 실제로 나간 돈과 어긋날 수 있고 그 방향이 하나가 아니라, 읽는 쪽이 한쪽을 가정하면 안 된다
 - `pg VARCHAR NOT NULL` — enum. 어느 결제사인가
 - `status VARCHAR NOT NULL` — enum. `READY` / `IN_PROGRESS` / `UNKNOWN` / `SUCCEEDED` / `FAILED` / `REJECTED` / `EXPIRED`
 - `active_order_key BIGINT NULL` — 활성 슬롯. 살아 있으면 `order_id`, 종결되면 NULL (NULL 트릭)
@@ -263,7 +264,7 @@ COLUMNS:
 - `refund_key VARCHAR(40) NOT NULL` — 환불 사건 키. `RF-` + 32자로 모두 길이가 같다. 시도 번호를 붙여 결제사 호출 멱등키를 만들고, 결제사 취소 내역에서는 취소 사유 맨 앞의 이 값으로 이 환불의 취소를 가른다. 길이가 같아 한 환불 키가 다른 환불 키의 앞부분이 되지 않는다. 파생값이 결제사 한도(64자)를 넘지 못하게 컬럼을 40자로 좁혔다
 - `idempotency_key VARCHAR(64) NOT NULL` — 환불 요청 멱등키. 회원 환불은 밖에서 받은 취소 멱등 키를, 시스템이 만드는 환불은 `reason` 값을 담는다 (비우면 유일 검사에서 빠져 DB가 중복을 못 막는다). 비교 방식 `utf8mb4_0900_bin` (V21)
 - `requester VARCHAR(20) NOT NULL` — enum. `MEMBER` / `SYSTEM`. 유일 제약에 들어가는 enum 이라 예외적으로 길이를 명시한다
-- `amount INT NOT NULL` — 이번 환불 금액
+- `amount BIGINT NOT NULL` — 이번 환불 금액
 - `reason VARCHAR NOT NULL` — enum. `ORDER_CANCELED` / `AMOUNT_MISMATCH` / `METHOD_NOT_ALLOWED` / `ATTEMPT_NOT_PENDING` / `ORDER_NOT_INIT`
 - `pg_idempotency_key VARCHAR(64) NOT NULL` — 결제사 호출 멱등키. `<refund_key>-<attempt_seq>` 다
 - `status VARCHAR NOT NULL` — enum. `READY` / `IN_PROGRESS` / `UNKNOWN` / `SUCCEEDED` / `MANUAL_REVIEW`. 운영자 환불 대상인지는 이 값만 말한다

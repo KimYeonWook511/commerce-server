@@ -89,8 +89,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class RetryRefundConcurrencyTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final int THREADS = 8;
 	private static final long WAIT_SECONDS = 10;
 	private static final String REJECT_MESSAGE = "환불이 거절되었습니다.";

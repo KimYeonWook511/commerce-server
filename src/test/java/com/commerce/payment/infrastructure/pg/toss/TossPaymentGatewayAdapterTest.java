@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -63,7 +64,8 @@ class TossPaymentGatewayAdapterTest {
 	private static final String PAYMENT_NUMBER = "PAY-01ADAPTERTEST";
 	private static final String PG_PAYMENT_KEY = "tgen_20261203adaptertest";
 	private static final String TRANSACTION_KEY = "txkey-1";
-	private static final int AMOUNT = 1_000;
+	private static final long AMOUNT = 1_000;
+	private static final long LARGE_AMOUNT = 2_970_000_000L;
 
 	private static final String PHONE_NUMBER = "01099998888";
 	private static final String ACCOUNT_NUMBER = "11122233344455";
@@ -140,6 +142,20 @@ class TossPaymentGatewayAdapterTest {
 			assertThat(body.get("paymentKey").asText()).isEqualTo(PG_PAYMENT_KEY);
 			assertThat(body.get("orderId").asText()).isEqualTo(PAYMENT_NUMBER);
 			assertThat(body.get("amount").asInt()).isEqualTo(900);
+		}
+
+		@DisplayName("int 상한을 넘는 금액을 본문에 그대로 싣고, 그 금액의 DONE 답을 같은 금액의 승인으로 읽는다")
+		@Test
+		void approve_whenAmountExceedsInt_sendsAndReadsFullAmount() throws Exception {
+			server.reply(Reply.of(200,
+				paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, LARGE_AMOUNT, LARGE_AMOUNT, "카드")));
+
+			PgApproveResult result = adapter.approve(payment, LARGE_AMOUNT, PgCallSource.MEMBER_REQUEST);
+
+			JsonNode body = objectMapper.readTree(server.received().get(0).body());
+			assertThat(body.get("amount").asLong()).isEqualTo(LARGE_AMOUNT);
+			assertThat(result.outcome()).isEqualTo(PgApproveResult.Outcome.APPROVED);
+			assertThat(result.payment().amount()).isEqualTo(LARGE_AMOUNT);
 		}
 
 		@DisplayName("결제수단은 카드면 CARD, 간편결제면 EASY_PAY, 그 밖과 빈 값은 OTHER다")
@@ -389,6 +405,19 @@ class TossPaymentGatewayAdapterTest {
 			assertThat(result.gatewayFault()).isFalse();
 		}
 
+		@DisplayName("int 상한을 넘는 금액의 DONE은 그 금액을 담은 승인이다")
+		@Test
+		void lookup_whenDoneWithAmountExceedingInt_isApprovedWithFullAmount() {
+			server.reply(Reply.of(200,
+				paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, LARGE_AMOUNT, LARGE_AMOUNT, "카드")));
+
+			PgLookupResult result = adapter.lookup(PG_PAYMENT_KEY, PgCallSource.MEMBER_REQUEST);
+
+			assertThat(result.outcome()).isEqualTo(PgLookupResult.Outcome.FOUND);
+			assertThat(result.status()).isEqualTo(PgLookupResult.Status.APPROVED);
+			assertThat(result.payment().amount()).isEqualTo(LARGE_AMOUNT);
+		}
+
 		@DisplayName("부분 취소된 결제의 승인 금액은 남은 금액이 아니라 처음 승인한 금액이고 승인 뒤 취소됨이다")
 		@Test
 		void lookup_whenPartialCanceled_usesTotalAmountAndMarksCanceled() {
@@ -588,6 +617,9 @@ class TossPaymentGatewayAdapterTest {
 			Arguments.of("금액 0", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, 0, 0, "카드")),
 			Arguments.of("금액 음수", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, -1, -1, "카드")),
 			Arguments.of("금액 없음", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, null, null, "카드")),
+			Arguments.of("금액이 64비트 정수 밖", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY,
+				BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE), null, "카드")),
+			Arguments.of("금액이 정수 아님", paymentBody("DONE", PAYMENT_NUMBER, PG_PAYMENT_KEY, 1_000.5, null, "카드")),
 			Arguments.of("결제 번호 없음", paymentBody("DONE", null, PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")),
 			Arguments.of("결제 번호 빈 값", paymentBody("DONE", " ", PG_PAYMENT_KEY, AMOUNT, AMOUNT, "카드")),
 			Arguments.of("결제 키 없음", paymentBody("DONE", PAYMENT_NUMBER, null, AMOUNT, AMOUNT, "카드"))
@@ -619,8 +651,8 @@ class TossPaymentGatewayAdapterTest {
 	}
 
 	/** 토스 결제 응답처럼 개인정보 필드를 함께 싣는다. 값이 null이면 그 필드를 뺀다 */
-	static String paymentBody(String status, String orderId, String paymentKey, Integer totalAmount,
-		Integer balanceAmount, String method) {
+	static String paymentBody(String status, String orderId, String paymentKey, Number totalAmount,
+		Number balanceAmount, String method) {
 		StringBuilder body = new StringBuilder("{");
 		appendField(body, "status", status);
 		appendField(body, "orderId", orderId);

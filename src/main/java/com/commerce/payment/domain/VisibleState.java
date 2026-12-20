@@ -10,7 +10,7 @@ package com.commerce.payment.domain;
 public record VisibleState(
 	Status status,
 	String failureReason,
-	Integer refundAmount
+	Long refundAmount
 ) {
 
 	public enum Status {

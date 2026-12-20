@@ -189,7 +189,7 @@ class OrderQueryServiceConcurrencyTest {
 		// given
 		Order order = savedOrder();
 		Payment payment = pendingAttempt(order);
-		int approvedAmount = order.getTotalPrice() + 500;
+		long approvedAmount = order.getTotalPrice() + 500;
 
 		// when
 		Query<OrderListResult> query = queryWhilePaused(
@@ -213,7 +213,7 @@ class OrderQueryServiceConcurrencyTest {
 		// given
 		Order order = savedOrder();
 		Payment payment = pendingAttempt(order);
-		int approvedAmount = order.getTotalPrice() + 500;
+		long approvedAmount = order.getTotalPrice() + 500;
 
 		// when
 		Query<OrderHistoryDetailResult> query = queryWhilePaused(
@@ -322,7 +322,7 @@ class OrderQueryServiceConcurrencyTest {
 	}
 
 	/** 주문 금액과 다른 승인이 드러나 그 시도를 받아들이지 않고 승인 금액만큼 환불을 연다 */
-	private void reject(Order order, Payment payment, int approvedAmount) {
+	private void reject(Order order, Payment payment, long approvedAmount) {
 		paymentApprovalService.complete(payment.getId(), order.getId(),
 			approvalOf(payment, approvedAmount, "pg-tx-" + payment.getId()));
 	}

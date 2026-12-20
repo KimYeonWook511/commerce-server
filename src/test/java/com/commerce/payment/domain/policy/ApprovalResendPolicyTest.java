@@ -22,7 +22,7 @@ import com.commerce.payment.domain.PgMethod;
 class ApprovalResendPolicyTest {
 
 	private static final String PAYMENT_NUMBER = "PAY-1";
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final LocalDateTime REQUESTED_AT = LocalDateTime.of(2026, 1, 1, 12, 0);
 	private static final LocalDateTime WITHIN = REQUESTED_AT.plusMinutes(1);
 	private static final PgLookupAnswer AWAITING = PgLookupAnswer.awaitingApproval(PAYMENT_NUMBER, AMOUNT, null);

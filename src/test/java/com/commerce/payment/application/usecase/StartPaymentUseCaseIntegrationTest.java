@@ -540,7 +540,7 @@ class StartPaymentUseCaseIntegrationTest {
 		PaymentView rejected = startPaymentUseCase.start(command(rejectedMember, rejectedOrder, "idem-rejected"));
 		Payment rejectedAttempt = paymentPersistence.findByPaymentNumber(rejected.paymentNumber()).orElseThrow();
 		rejectedAttempt.markInProgress("pg-key-rejected", LocalDateTime.now());
-		int approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
+		long approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
 		rejectedAttempt.reject(PaymentCloseCode.AMOUNT_MISMATCH,
 			approvalOf(rejectedAttempt, approvedAmount, "pg-tx-rejected"));
 		paymentPersistence.save(rejectedAttempt);

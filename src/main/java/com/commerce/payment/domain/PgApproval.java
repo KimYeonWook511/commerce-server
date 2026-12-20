@@ -12,14 +12,14 @@ public final class PgApproval {
 
 	private final String paymentNumber;
 	private final String pgPaymentKey;
-	private final int approvedAmount;
+	private final long approvedAmount;
 	private final PgMethod method;
 	private final String pgTransactionId;
 
 	private PgApproval(
 		String paymentNumber,
 		String pgPaymentKey,
-		int approvedAmount,
+		long approvedAmount,
 		PgMethod method,
 		String pgTransactionId
 	) {
@@ -40,7 +40,7 @@ public final class PgApproval {
 	public static PgApproval of(
 		String paymentNumber,
 		String pgPaymentKey,
-		Integer approvedAmount,
+		Long approvedAmount,
 		PgMethod method,
 		String pgTransactionId
 	) {
@@ -68,7 +68,7 @@ public final class PgApproval {
 		return pgPaymentKey;
 	}
 
-	public int approvedAmount() {
+	public long approvedAmount() {
 		return approvedAmount;
 	}
 

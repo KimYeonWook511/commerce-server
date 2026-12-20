@@ -115,7 +115,7 @@ public class Refund extends BaseTimeEntity {
 
 	/** 이번 환불 금액. 만들어진 뒤 바뀌지 않는다 — 결제 행의 돌려주기로 한 금액이 그 전제 위에 서 있다 */
 	@Column(nullable = false)
-	private int amount;
+	private long amount;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
@@ -201,7 +201,7 @@ public class Refund extends BaseTimeEntity {
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
-		int amount,
+		long amount,
 		RefundReason reason
 	) {
 		this.paymentId = paymentId;
@@ -229,7 +229,7 @@ public class Refund extends BaseTimeEntity {
 		String refundKey,
 		RefundRequester requester,
 		String idempotencyKey,
-		int amount,
+		long amount,
 		RefundReason reason
 	) {
 		if (amount <= 0) {
@@ -264,7 +264,7 @@ public class Refund extends BaseTimeEntity {
 	 * <p>금액과 사유를 모두 본다. 전액환불만 하는 동안에는 둘 다 늘 같아 거절될 일이 없지만, 부분환불이
 	 * 오면 금액 비교가 그 방어의 전부가 된다.
 	 */
-	public void requireSameRequest(int amount, RefundReason reason) {
+	public void requireSameRequest(long amount, RefundReason reason) {
 		if (this.amount != amount || this.reason != reason) {
 			throw new PaymentException(PaymentErrorCode.REFUND_IDEMPOTENCY_KEY_CONFLICT);
 		}

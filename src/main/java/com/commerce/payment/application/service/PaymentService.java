@@ -49,7 +49,7 @@ public class PaymentService {
 	 * 유일 제약에 부딪혀도 그대로 던진다. 어느 경우든 부르는 쪽이 처음부터 다시 판정한다.
 	 */
 	@Transactional
-	public Payment start(Long orderId, Long memberId, PaymentPg pg, String idempotencyKey, int amount) {
+	public Payment start(Long orderId, Long memberId, PaymentPg pg, String idempotencyKey, long amount) {
 		paymentRepository.findActiveByOrderId(orderId).ifPresent(this::supersede);
 		return create(orderId, memberId, pg, idempotencyKey, amount);
 	}
@@ -68,7 +68,7 @@ public class PaymentService {
 	 * @return 끝냈으면 true, 두 금액이 같아 바꾸지 않았으면 false
 	 */
 	@Transactional
-	public boolean failBeforeCall(Long id, int windowAmount, int orderAmount, LocalDateTime now) {
+	public boolean failBeforeCall(Long id, long windowAmount, long orderAmount, LocalDateTime now) {
 		Payment payment = load(id);
 		rejectIfOrderUnpayable(payment, now);
 		if (!payment.failBeforeCall(windowAmount, orderAmount)) {
@@ -206,7 +206,7 @@ public class PaymentService {
 	}
 
 	/** 앞 결제가 없을 때의 생성. 결제사에 보낼 결제 번호를 새로 발급하고 그 자리에서 활성 슬롯을 잡는다 */
-	private Payment create(Long orderId, Long memberId, PaymentPg pg, String idempotencyKey, int amount) {
+	private Payment create(Long orderId, Long memberId, PaymentPg pg, String idempotencyKey, long amount) {
 		Payment payment = Payment.start(orderId, memberId, pg, generatePaymentNumber(), idempotencyKey, amount);
 		return paymentRepository.save(payment);
 	}

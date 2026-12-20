@@ -57,7 +57,7 @@ import com.commerce.support.TestcontainersSupport;
 })
 class RefundPostProcessConcurrencyTest {
 
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final int THREADS = 2;
 
 	@Autowired

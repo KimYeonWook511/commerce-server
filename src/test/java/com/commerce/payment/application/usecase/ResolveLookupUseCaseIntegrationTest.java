@@ -484,7 +484,7 @@ class ResolveLookupUseCaseIntegrationTest {
 		String key = "k".repeat(200);
 
 		paymentApprovalService.completeOtherAndFail(null, null, fixture.paymentId(),
-			PgApproval.of(number, key, UNIT_PRICE, PgMethod.CARD, "tx-1"));
+			PgApproval.of(number, key, (long)UNIT_PRICE, PgMethod.CARD, "tx-1"));
 
 		Payment failed = reload(fixture);
 		assertThat(failed.getStatus()).isEqualTo(PaymentStatus.FAILED);

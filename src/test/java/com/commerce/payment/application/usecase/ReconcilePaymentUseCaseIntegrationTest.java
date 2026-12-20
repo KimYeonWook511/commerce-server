@@ -799,7 +799,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 		return lookupAwaitingApproval(attempt.getPaymentNumber(), UNIT_PRICE);
 	}
 
-	private static PgApproveResult approvedAnswer(Payment attempt, int amount) {
+	private static PgApproveResult approvedAnswer(Payment attempt, long amount) {
 		return approved(attempt.getPaymentNumber(), attempt.getPgPaymentKey(), amount, PgMethod.CARD);
 	}
 
@@ -917,7 +917,7 @@ class ReconcilePaymentUseCaseIntegrationTest {
 
 	private record Fixture(Member member, Order order, Payment payment) {
 
-		private int amount() {
+		private long amount() {
 			return payment.getAmount();
 		}
 	}

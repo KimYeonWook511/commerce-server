@@ -160,7 +160,7 @@ class CancelOrderUseCaseCreateOrderConcurrencyTest {
 		order.completePayment();
 		Order savedOrder = orderPersistence.saveAndFlush(order);
 
-		int totalPrice = savedOrder.getTotalPrice();
+		long totalPrice = savedOrder.getTotalPrice();
 		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-deadlock-" + suffix, "idem-deadlock-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-deadlock-" + suffix, LocalDateTime.now());

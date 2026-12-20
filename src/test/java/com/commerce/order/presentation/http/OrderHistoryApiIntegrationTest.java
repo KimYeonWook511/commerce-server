@@ -404,6 +404,28 @@ class OrderHistoryApiIntegrationTest {
 			item -> assertThat(item.get("cancelledQuantity").asInt()).isEqualTo(item.get("quantity").asInt()));
 	}
 
+	@DisplayName("int 상한을 넘는 주문은 목록과 주문 상세의 주문 금액이 그 합계이고, 모두 취소한 뒤 취소 환불 금액도 그 합계다")
+	@Test
+	void list_whenTotalExceedsInt_showsFullAmounts() throws Exception {
+		Long memberId = member();
+		Long first = product("첫째", 10_000_000);
+		Long second = product("둘째", 10_000_000);
+		Long third = product("셋째", 10_000_000);
+		long orderId = order(memberId, 2_970_000_000L, item(first, 99), item(second, 99), item(third, 99));
+		pay(memberId, orderId);
+
+		JsonNode paid = onlyEntry(memberId);
+		assertSameAsDetail(memberId, paid);
+		cancel(memberId, orderId, null);
+		JsonNode canceled = onlyEntry(memberId);
+		assertSameAsDetail(memberId, canceled);
+
+		assertThat(paid.get("totalPrice").asLong()).isEqualTo(2_970_000_000L);
+		assertThat(canceled.get("totalPrice").asLong()).isEqualTo(2_970_000_000L);
+		assertThat(canceled.get("cancelRefund").get("amount").asLong()).isEqualTo(2_970_000_000L);
+		assertThat(canceled.get("cancelRefund").get("status").asText()).isEqualTo("SUCCEEDED");
+	}
+
 	// ── 결제 불성립 ──────────────────────────────────────────────
 
 	@DisplayName("받아들이지 않음 시도가 있고 완료·확인 중이 없으면 뒤 시도가 어떻게 끝났든, 주문이 취소됐든 결제 불성립이다")
@@ -910,7 +932,7 @@ class OrderHistoryApiIntegrationTest {
 			.header("Authorization", token(memberId))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"paymentKey\": \"" + pgPaymentKey(paymentNumber) + "\", \"amount\": "
-				+ started.get("amount").asInt() + "}"));
+				+ started.get("amount").asLong() + "}"));
 	}
 
 	/** 결제사의 승인 답을 정해 시도 하나를 끝내고, 다음 시도를 위해 기본 답인 카드 승인으로 되돌린다 */

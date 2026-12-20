@@ -64,8 +64,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class SendRefundUseCaseConcurrencyTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final long WAIT_SECONDS = 10;
 
 	@Autowired
@@ -183,9 +183,9 @@ class SendRefundUseCaseConcurrencyTest {
 		Refund rejected = reload(second);
 		assertThat(rejected.getStatus()).isEqualTo(RefundStatus.UNKNOWN);
 		assertThat(rejected.getPendingAnswer()).isEqualTo(RefundPendingAnswer.REJECTED);
-		int succeededSum = refundPersistence.findAll().stream()
+		long succeededSum = refundPersistence.findAll().stream()
 			.filter(refund -> refund.getStatus() == RefundStatus.SUCCEEDED)
-			.mapToInt(Refund::getAmount)
+			.mapToLong(Refund::getAmount)
 			.sum();
 		long pgCanceledSum = pg.pgCancels(fixture.pgPaymentKey()).stream()
 			.filter(FakePgCancel::done).mapToLong(FakePgCancel::amount).sum();

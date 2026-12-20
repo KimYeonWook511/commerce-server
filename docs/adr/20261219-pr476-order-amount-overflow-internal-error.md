@@ -1,7 +1,8 @@
 # 주문 합계가 int 범위를 넘으면 주문을 만들지 않고 서버 오류로 끝낸다
 
-- Status: accepted
+- Status: superseded by [20261220-pr481-amount-64bit](20261220-pr481-amount-64bit.md)
 - Date: 2026-12-19
+- 대체 설명: 금액을 64비트로 넓혀 int를 넘는 주문도 만들고 넘침 거부를 없앴다.
 
 ## Context
 

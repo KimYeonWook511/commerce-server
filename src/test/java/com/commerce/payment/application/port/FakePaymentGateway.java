@@ -1,7 +1,6 @@
 package com.commerce.payment.application.port;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.willAnswer;
 
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -65,7 +64,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	/** 상점관리자에서 직접 한 취소의 사유. 서버의 표시가 없다 */
 	private static final String MERCHANT_CANCEL_REASON = "상점관리자 직접 취소";
 
-	private volatile BiFunction<Payment, Integer, PgApproveResult> approveAnswer =
+	private volatile BiFunction<Payment, Long, PgApproveResult> approveAnswer =
 		(payment, amount) -> approved(payment.getPaymentNumber(), payment.getPgPaymentKey(), amount, PgMethod.CARD);
 	private volatile Function<String, PgLookupResult> lookupAnswer = pgPaymentKey -> PgLookupResult.unanswered(false);
 
@@ -104,7 +103,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		FakePaymentGateway fake = new FakePaymentGateway();
 		willAnswer(invocation -> fake.approve(
 			invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)))
-			.given(port).approve(any(), anyInt(), any());
+			.given(port).approve(any(), anyLong(), any());
 		willAnswer(invocation -> fake.lookup(invocation.getArgument(0), invocation.getArgument(1)))
 			.given(port).lookup(any(), any());
 		willAnswer(invocation -> fake.cancel(invocation.getArgument(0), invocation.getArgument(1)))
@@ -116,7 +115,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	}
 
 	@Override
-	public PgApproveResult approve(Payment payment, int amount, PgCallSource source) {
+	public PgApproveResult approve(Payment payment, long amount, PgCallSource source) {
 		approveSources.add(source);
 		approvePaymentNumbers.add(payment.getPaymentNumber());
 		CountDownLatch hold = holdApproval;
@@ -147,7 +146,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 		return result;
 	}
 
-	public void answerApproval(BiFunction<Payment, Integer, PgApproveResult> answer) {
+	public void answerApproval(BiFunction<Payment, Long, PgApproveResult> answer) {
 		this.approveAnswer = answer;
 	}
 
@@ -501,7 +500,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 
 	// ── 답 만들기 ────────────────────────────────────────────────
 
-	public static PgApproveResult approved(String paymentNumber, String pgPaymentKey, int amount, PgMethod method) {
+	public static PgApproveResult approved(String paymentNumber, String pgPaymentKey, long amount, PgMethod method) {
 		return PgApproveResult.approved(
 			new PgPaymentSnapshot(paymentNumber, pgPaymentKey, amount, method, "tx-" + paymentNumber), record());
 	}
@@ -535,7 +534,7 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 	public static PgLookupResult lookupApproved(
 		String paymentNumber,
 		String pgPaymentKey,
-		int amount,
+		long amount,
 		PgMethod method,
 		boolean canceledAfterApproval
 	) {
@@ -544,17 +543,17 @@ public class FakePaymentGateway implements PaymentGatewayPort {
 			null, canceledAfterApproval);
 	}
 
-	public static PgLookupResult lookupNotApprovable(String paymentNumber, Integer amount, String failureMessage) {
+	public static PgLookupResult lookupNotApprovable(String paymentNumber, long amount, String failureMessage) {
 		return PgLookupResult.found(PgLookupResult.Status.NOT_APPROVABLE,
 			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), failureMessage, false);
 	}
 
-	public static PgLookupResult lookupAwaitingApproval(String paymentNumber, Integer amount) {
+	public static PgLookupResult lookupAwaitingApproval(String paymentNumber, long amount) {
 		return PgLookupResult.found(PgLookupResult.Status.AWAITING_APPROVAL,
 			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), null, false);
 	}
 
-	public static PgLookupResult lookupNotFinished(String paymentNumber, Integer amount) {
+	public static PgLookupResult lookupNotFinished(String paymentNumber, long amount) {
 		return PgLookupResult.found(PgLookupResult.Status.NOT_FINISHED,
 			new PgPaymentSnapshot(paymentNumber, null, amount, null, null), null, false);
 	}

@@ -239,10 +239,10 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	void confirm_whenApprovalAnswerAndReconcileOverlap_subtractsOnce() throws InterruptedException {
 		for (boolean loserReadsFirst : new boolean[] {true, false}) {
 			Fixture fixture = inProgressCartAttempt(5, 2);
-			PgApproval approval = PgApproval.of(fixture.paymentNumber(), fixture.key(), UNIT_PRICE * 2,
+			PgApproval approval = PgApproval.of(fixture.paymentNumber(), fixture.key(), UNIT_PRICE * 2L,
 				PgMethod.CARD, "tx-" + fixture.paymentNumber());
 			gateway.answerLookup(
-				lookupApproved(fixture.paymentNumber(), fixture.key(), UNIT_PRICE * 2, PgMethod.CARD, false));
+				lookupApproved(fixture.paymentNumber(), fixture.key(), UNIT_PRICE * 2L, PgMethod.CARD, false));
 
 			raceConfirm(loserReadsFirst,
 				() -> resolveLookupUseCase.resolve(fixture.paymentId(), fixture.key(), PgCallSource.BATCH),
@@ -476,7 +476,7 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 		Long paymentId,
 		String paymentNumber,
 		String key,
-		int amount
+		long amount
 	) {
 	}
 

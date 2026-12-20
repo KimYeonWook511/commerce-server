@@ -14,8 +14,8 @@ public record PaymentView(
 	String paymentNumber,
 	VisibleState.Status status,
 	String failureReason,
-	Integer refundAmount,
-	Integer amount
+	Long refundAmount,
+	Long amount
 ) {
 
 	public static PaymentView of(Payment payment, boolean orderUnpayable) {

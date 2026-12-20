@@ -58,7 +58,7 @@ public class Order extends BaseTimeEntity {
 	private Long memberId;
 
 	@Column(nullable = false)
-	private int totalPrice;
+	private long totalPrice;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
@@ -83,22 +83,21 @@ public class Order extends BaseTimeEntity {
 	@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<OrderItem> orderItems = new ArrayList<>();
 
-	private Order(Long memberId, String idempotencyKey, OrderSource orderSource) {
+	private Order(Long memberId, String idempotencyKey, OrderSource orderSource, long totalPrice) {
 		this.memberId = memberId;
 		this.status = OrderStatus.INIT;
 		this.idempotencyKey = idempotencyKey;
 		this.orderSource = orderSource;
 		this.inProgressMemberId = memberId;
-		this.totalPrice = 0;
+		this.totalPrice = totalPrice;
 	}
 
 	/**
 	 * 결제 전 주문을 만드는 하나뿐인 관문이다. 품목은 실려 온 줄 순서대로 둔다.
 	 *
 	 * <p>줄이 비었거나 같은 상품이 두 줄이거나 단가·수량이 범위 밖이면 요청 검사가 먼저 걸렀어야 하는 결함이라
-	 * {@link IllegalArgumentException}이다. 합계를 64비트로 더해 int 범위를 넘으면 주문 금액을 담을 수 없어 서버
-	 * 오류로, 합계가 본 금액과 다르면 금액이 바뀌었다는 거부로 끝낸다. 넘침을 먼저 보는 것은 넘친 합계로 비교하면
-	 * 구매자가 까닭을 알 수 없는 금액 변경 거부를 계속 받기 때문이다.
+	 * {@link IllegalArgumentException}이다. 합계가 본 금액과 다르면 금액이 바뀌었다는 거부로 끝낸다. 본 금액과
+	 * 비교한 그 합계를 주문 금액으로 저장한다.
 	 */
 	public static Order create(Long memberId, String idempotencyKey, OrderSource orderSource,
 		List<OrderLine> lines, long expectedAmount) {
@@ -111,14 +110,11 @@ public class Order extends BaseTimeEntity {
 		for (OrderLine line : lines) {
 			total += (long)line.unitPrice() * line.quantity();
 		}
-		if (total > Integer.MAX_VALUE) {
-			throw new OrderException(OrderErrorCode.ORDER_AMOUNT_OVERFLOW);
-		}
 		if (total != expectedAmount) {
 			throw new OrderException(OrderErrorCode.ORDER_AMOUNT_CHANGED);
 		}
 
-		Order order = new Order(memberId, idempotencyKey, orderSource);
+		Order order = new Order(memberId, idempotencyKey, orderSource, total);
 		for (OrderLine line : lines) {
 			order.addOrderItem(line.productId(), line.quantity(), line.unitPrice());
 		}
@@ -145,7 +141,6 @@ public class Order extends BaseTimeEntity {
 
 	private void addOrderItem(Long productId, int quantity, int unitPrice) {
 		this.orderItems.add(OrderItem.of(this, productId, quantity, unitPrice));
-		this.totalPrice += unitPrice * quantity;
 	}
 
 	/**
@@ -274,7 +269,7 @@ public class Order extends BaseTimeEntity {
 			throw new OrderException(OrderErrorCode.ORDER_NOT_CANCELLABLE);
 		}
 
-		int cancelAmount = 0;
+		long cancelAmount = 0;
 		for (OrderCancelLine line : targetLines) {
 			cancelAmount += findOrderItem(line.orderItemId()).cancellationValue(line.quantity());
 		}

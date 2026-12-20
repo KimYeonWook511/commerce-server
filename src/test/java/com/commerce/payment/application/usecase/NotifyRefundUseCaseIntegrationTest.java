@@ -59,7 +59,7 @@ import com.commerce.support.TestcontainersSupport;
 })
 class NotifyRefundUseCaseIntegrationTest {
 
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final int BATCH_SIZE = 100;
 
 	@Autowired

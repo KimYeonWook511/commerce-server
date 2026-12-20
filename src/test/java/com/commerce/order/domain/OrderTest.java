@@ -32,6 +32,12 @@ class OrderTest {
 
 	private static final LocalDateTime EXPIRES_AT = CREATED_AT.plusMinutes(60);
 
+	/** 1,000만 원짜리 상품 세 종류를 99개씩. 합계가 int 상한을 넘는다 */
+	private static final List<OrderLine> LARGE_LINES = List.of(
+		line(10L, 99, 10_000_000), line(11L, 99, 10_000_000), line(12L, 99, 10_000_000));
+
+	private static final long LARGE_TOTAL = 2_970_000_000L;
+
 	@DisplayName("관문으로 만든 주문은 결제 전이고, 실린 순서대로 품목을 두며 주문 금액이 단가 곱하기 수량의 합이다")
 	@Test
 	void create_whenValidLines_createsInitOrderWithItemsInGivenOrder() {
@@ -93,15 +99,32 @@ class OrderTest {
 		assertThat(order.getTotalPrice()).isEqualTo(Integer.MAX_VALUE);
 	}
 
-	@DisplayName("합계가 int 상한을 넘으면 본 금액과 같아도 금액 넘침으로 거부한다")
+	@DisplayName("합계가 int 상한을 넘어도 본 금액과 같으면 주문을 만들고 그 합계가 주문 금액이다")
 	@Test
-	void create_whenTotalOverflowsInt_throwsAmountOverflow() {
-		List<OrderLine> lines = List.of(line(10L, 1, Integer.MAX_VALUE), line(11L, 1, 1));
+	void create_whenTotalExceedsIntAndMatchesExpected_createsWithThatTotal() {
+		Order order = Order.create(1L, "key-1", OrderSource.DIRECT, LARGE_LINES, LARGE_TOTAL);
 
-		assertThatThrownBy(() -> Order.create(1L, "key-1", OrderSource.DIRECT, lines, OrderFixture.totalOf(lines)))
+		assertThat(order.getStatus()).isEqualTo(OrderStatus.INIT);
+		assertThat(order.getTotalPrice()).isEqualTo(2_970_000_000L);
+	}
+
+	@DisplayName("단가 곱하기 수량 하나가 int 상한을 넘어도 잘리지 않은 값이 주문 금액이다")
+	@Test
+	void create_whenSingleLineExceedsInt_keepsFullAmount() {
+		Order order = Order.create(1L, "key-1", OrderSource.DIRECT,
+			List.of(line(10L, 99, 22_000_000)), 2_178_000_000L);
+
+		assertThat(order.getTotalPrice()).isEqualTo(2_178_000_000L);
+	}
+
+	@DisplayName("합계가 int 상한을 넘는 주문에서 본 금액이 다르면 정확히 2의 32제곱 차이여도 금액이 바뀌었다는 거부를 한다")
+	@ParameterizedTest(name = "본 금액 {0}")
+	@ValueSource(longs = {2_969_999_999L, 2_970_000_001L, 2_970_000_000L + (1L << 32), 2_970_000_000L - (1L << 32)})
+	void create_whenLargeTotalDiffersFromExpected_throwsAmountChanged(long expectedAmount) {
+		assertThatThrownBy(() -> Order.create(1L, "key-1", OrderSource.DIRECT, LARGE_LINES, expectedAmount))
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode())
-				.isEqualTo(OrderErrorCode.ORDER_AMOUNT_OVERFLOW));
+				.isEqualTo(OrderErrorCode.ORDER_AMOUNT_CHANGED));
 	}
 
 	@DisplayName("합계가 본 금액보다 크거나 작으면 금액이 바뀌었다는 거부를 한다")
@@ -143,6 +166,17 @@ class OrderTest {
 			Arguments.of("다른 본 금액", Map.of(10L, 2, 11L, 1), 5001L, OrderSource.CART),
 			Arguments.of("다른 주문 경로", Map.of(10L, 2, 11L, 1), 5000L, OrderSource.DIRECT)
 		);
+	}
+
+	@DisplayName("합계가 int 상한을 넘는 주문도 같은 내용이면 같은 주문 생성이고, 본 금액이 2의 32제곱만큼 다르면 아니다")
+	@Test
+	void matchesCreateRequest_whenTotalExceedsInt_comparesFullAmount() {
+		Order order = Order.create(1L, "key-1", OrderSource.CART, LARGE_LINES, LARGE_TOTAL);
+		Map<Long, Integer> quantities = Map.of(10L, 99, 11L, 99, 12L, 99);
+
+		assertThat(order.matchesCreateRequest(quantities, LARGE_TOTAL, OrderSource.CART)).isTrue();
+		assertThat(order.matchesCreateRequest(quantities, LARGE_TOTAL + (1L << 32), OrderSource.CART)).isFalse();
+		assertThat(order.matchesCreateRequest(quantities, LARGE_TOTAL - (1L << 32), OrderSource.CART)).isFalse();
 	}
 
 	@DisplayName("장바구니에서 시작한 주문만 결제가 완료되면 장바구니에서 뺄 주문이다")

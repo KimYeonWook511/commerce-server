@@ -23,7 +23,7 @@ import com.commerce.payment.domain.policy.RefundRecheckDecision.Action;
 class RefundRecheckPolicyTest {
 
 	private static final String REFUND_KEY = "RF-0123456789abcdef0123456789abcdef";
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final List<PgRefundCancel> CANCELS = List.of(
 		new PgRefundCancel(REFUND_KEY, true, AMOUNT, "tx-1", OffsetDateTime.parse("2026-01-01T12:00:00+09:00")));
 
@@ -199,6 +199,21 @@ class RefundRecheckPolicyTest {
 
 			assertThat(decision.action()).isEqualTo(Action.RESEND_NEW_KEY);
 			assertThat(decision.sendKey()).contains(RefundSendKey.NEW);
+		}
+
+		@DisplayName("처리하지 않았다는 답 뒤 int 상한을 넘는 환불 금액은 잔액이 그 금액이면 새 키로 보내고 1원 모자라면 사람이 처리로 넘긴다")
+		@Test
+		void decideOnLookup_whenRefundAmountExceedsInt_comparesFullAmountWithBalance() {
+			long refundAmount = 2_970_000_000L;
+
+			RefundRecheckDecision enough = RefundRecheckPolicy.decideOnLookup(RefundStatus.UNKNOWN,
+				RefundPendingAnswer.REJECTED, refundAmount, PgRefundLookup.none(2_970_000_000L), false);
+			RefundRecheckDecision short1 = RefundRecheckPolicy.decideOnLookup(RefundStatus.UNKNOWN,
+				RefundPendingAnswer.REJECTED, refundAmount, PgRefundLookup.none(2_969_999_999L), false);
+
+			assertThat(enough.action()).isEqualTo(Action.RESEND_NEW_KEY);
+			assertThat(short1.action()).isEqualTo(Action.MANUAL_REVIEW);
+			assertThat(short1.reviewCode()).isEqualTo(RefundReviewCode.REFUNDABLE_AMOUNT_EXCEEDED);
 		}
 
 		@DisplayName("처리했다고 답했거나 답을 받지 못한 환불은 취소가 안 보이고 잔액이 모자라도 금액 초과로 넘기지 않는다")

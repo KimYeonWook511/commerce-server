@@ -50,7 +50,7 @@ class OrderCancelUseCaseTest {
 
 	private static final Long MEMBER_ID = 1L;
 	private static final Long ORDER_ID = 100L;
-	private static final int APPROVED_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 10_000;
 	private static final String IDEMPOTENCY_KEY = "cancel-key-1";
 
 	@Mock
@@ -268,7 +268,7 @@ class OrderCancelUseCaseTest {
 		given(refundRepository.findById(canceled.refund().getId())).willReturn(Optional.of(current));
 		given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(canceled.order()));
 		given(paymentRepository.findById(current.getPaymentId())).willReturn(Optional.of(payment));
-		given(payment.remainingRefundableAmount()).willReturn(0);
+		given(payment.remainingRefundableAmount()).willReturn(0L);
 	}
 
 	/** 트랜잭션이 커밋해 돌려주는 것은 이미 취소된 주문이다 */

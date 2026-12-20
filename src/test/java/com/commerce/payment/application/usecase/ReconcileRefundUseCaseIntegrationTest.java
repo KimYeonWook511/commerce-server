@@ -76,8 +76,8 @@ import ch.qos.logback.core.read.ListAppender;
 })
 class ReconcileRefundUseCaseIntegrationTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final LocalDateTime OPENED = LocalDateTime.of(2026, 12, 1, 10, 0);
 	/** 발송 배치가 보내는 때. 보낸 시각이 간격표와 유예의 기준이 된다 */
 	private static final LocalDateTime SENT = OPENED.plusSeconds(11);

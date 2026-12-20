@@ -148,13 +148,13 @@ public class CancelPaidOrderService {
 	 *                        한도를 재는 것과 같은 계산이라 응답이 그것을 그대로 쓴다
 	 * @param replayed        같은 요청 키의 환불이 이미 있어 앞선 결과를 그대로 돌려준 것인지
 	 */
-	public record CancelPaidOrderResult(Order order, Refund refund, int remainingAmount, boolean replayed) {
+	public record CancelPaidOrderResult(Order order, Refund refund, long remainingAmount, boolean replayed) {
 
-		public static CancelPaidOrderResult accepted(Order order, Refund refund, int remainingAmount) {
+		public static CancelPaidOrderResult accepted(Order order, Refund refund, long remainingAmount) {
 			return new CancelPaidOrderResult(order, refund, remainingAmount, false);
 		}
 
-		public static CancelPaidOrderResult replayed(Order order, Refund refund, int remainingAmount) {
+		public static CancelPaidOrderResult replayed(Order order, Refund refund, long remainingAmount) {
 			return new CancelPaidOrderResult(order, refund, remainingAmount, true);
 		}
 	}

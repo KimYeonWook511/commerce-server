@@ -57,7 +57,7 @@ public class TossClient {
 	/**
 	 * 승인을 요청한다. 멱등키를 결제 번호로 두어, 전송 중 같은 요청이 두 번 닿아도 토스가 하나로 받는다.
 	 */
-	TossExchange approve(String pgPaymentKey, String paymentNumber, int amount, PgCallSource source) {
+	TossExchange approve(String pgPaymentKey, String paymentNumber, long amount, PgCallSource source) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("paymentKey", pgPaymentKey);
 		body.put("orderId", paymentNumber);

@@ -293,6 +293,33 @@ class OrderCancellationTest {
 		assertThat(order.getTotalPrice()).isEqualTo(50_000);
 	}
 
+	@DisplayName("세 품목을 함께 취소한 값어치가 int 상한을 넘어도 단가 곱하기 수량의 합 그대로다")
+	@Test
+	void planCancellation_whenAmountExceedsInt_keepsFullAmount() {
+		// Given
+		Order order = paidOrder(
+			line(10L, 99, 10_000_000), line(11L, 99, 10_000_000), line(12L, 99, 10_000_000));
+
+		// When
+		OrderCancelPlan plan = order.planCancellation(List.of());
+
+		// Then
+		assertThat(plan.cancelAmount()).isEqualTo(2_970_000_000L);
+	}
+
+	@DisplayName("한 품목의 취소 값어치가 int 상한을 넘어도 잘리지 않는다")
+	@Test
+	void planCancellation_whenSingleLineExceedsInt_keepsFullAmount() {
+		// Given
+		Order order = paidOrder(line(10L, 99, 22_000_000));
+
+		// When
+		OrderCancelPlan plan = order.planCancellation(List.of(new OrderCancelLine(1L, 99)));
+
+		// Then
+		assertThat(plan.cancelAmount()).isEqualTo(2_178_000_000L);
+	}
+
 	@DisplayName("같은 환불의 내역과 요청 줄이 순서만 다르면 같은 요청으로 본다")
 	@Test
 	void matchesCancellation_whenOnlyOrderDiffers_returnTrue() {
@@ -432,6 +459,16 @@ class OrderCancellationTest {
 			line(PEAR_PRODUCT_ID, 1, PEAR_UNIT_PRICE));
 		ReflectionTestUtils.setField(order.getOrderItems().get(0), "id", APPLE_ITEM_ID);
 		ReflectionTestUtils.setField(order.getOrderItems().get(1), "id", PEAR_ITEM_ID);
+		ReflectionTestUtils.setField(order, "status", OrderStatus.PAID);
+		return order;
+	}
+
+	/** 품목 식별자를 1부터 차례로 붙인 결제 완료 주문 */
+	private Order paidOrder(OrderLine... lines) {
+		Order order = directOrder(MEMBER_ID, lines);
+		for (int i = 0; i < lines.length; i++) {
+			ReflectionTestUtils.setField(order.getOrderItems().get(i), "id", i + 1L);
+		}
 		ReflectionTestUtils.setField(order, "status", OrderStatus.PAID);
 		return order;
 	}

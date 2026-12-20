@@ -1,0 +1,542 @@
+{
+  "generated_at": "2026-12-19T18:34:44+09:00",
+  "closed_at": "2026-12-19T18:55:44.917410+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "access": [
+      "엔드포인트·경로·인증 인자를 바꾸지 않고 새 응답 필드가 없다"
+    ],
+    "concurrency": [
+      "잠금·버전·유일 제약과 트랜잭션 경계가 바뀌지 않고, 금액을 담는 세 테이블의 컬럼을 V24가 모두 넓힌다. 마이그레이션 중에는 앱이 내려가 있다"
+    ],
+    "round3": "닫기 전 회차(검사관 7) 모두 CRITICAL·HIGH 없음: traceability, domain, concurrency, access, rules, clarity, domain-expert"
+  },
+  "coverage": [
+    {
+      "key": "F07-FR-001",
+      "scenarios": [
+        "F07-SCN-001",
+        "F07-SCN-049",
+        "F07-SCN-050",
+        "F07-SCN-052",
+        "F07-SCN-059",
+        "P-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F07-FR-005",
+      "scenarios": [
+        "F07-SCN-010",
+        "F07-SCN-011",
+        "F07-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F07-FR-006",
+      "scenarios": [
+        "F07-SCN-001",
+        "F07-SCN-003",
+        "F07-SCN-013",
+        "P-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F07-FR-007",
+      "scenarios": [
+        "F07-SCN-014",
+        "F07-SCN-015",
+        "F07-SCN-016",
+        "F07-SCN-017",
+        "F07-SCN-018",
+        "F07-SCN-031",
+        "F07-SCN-032",
+        "F07-SCN-034",
+        "F07-SCN-054",
+        "F07-SCN-060"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F07-FR-016",
+      "scenarios": [
+        "F07-SCN-038"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-004",
+        "P-SCN-010"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-006",
+        "P-SCN-007",
+        "P-SCN-010",
+        "P-SCN-011",
+        "P-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-008",
+        "P-SCN-010"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-009"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "clarify_decisions": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "F1",
+          "category": "미강제 전제로 메운 금액 경계",
+          "severity": "CRITICAL",
+          "location": "data-model.md#두는 금액, data-model.md#금액을 다루는 규칙, spec.md#플랫폼 요구, adr.md#ADR-L1",
+          "summary": "품목 하나의 금액(단가 × 수량)을 int로 두는 경계가 서버가 지키지 않는 상품 가격 1,000만 원 상한에 기대고, 설계가 지금 그 넘침을 막는 유일한 장치(ORDER_AMOUNT_OVERFLOW)를 없앤다",
+          "recommendation": "가격 상한 전제를 빼고 단가 × 수량을 모든 자리(addOrderItem, cancellationValue, 장바구니 줄 금액)에서 long으로 곱하며 단가 × 99가 int를 넘는 상품의 시나리오를 더한다. 또는 상품 등록·수정과 Order.checkLines에 1,000만 원 상한을 둔다(F04 구현 범위)",
+          "recommendation_kind": "weaken",
+          "scenario": "운영자가 가격 5,000만 원 상품을 등록하면(서버는 @Positive만 검사) 구매자가 99개를 본 금액 4,950,000,000으로 주문할 때 long 합계는 통과하지만 addOrderItem의 int 곱셈이 655,032,704로 감겨 주문·결제 금액이 되고, 취소 환불 금액과 장바구니 줄 금액도 같은 원인으로 감긴다",
+          "conditions": 2,
+          "evidence": "Product.validatePrice는 price <= 0만 막는다; AdminProductCreateRequest.price는 @NotNull @Positive뿐; Order.addOrderItem 'this.totalPrice += unitPrice * quantity'; OrderItem.cancellationValue 'return unitPrice * requestedQuantity'",
+          "same_kind": [
+            "OrderItem.cancellationValue",
+            "GetMyCartService 줄 금액",
+            "data-model.md의 93억 종류 근거",
+            "adr.md ADR-L1 결과의 가격 상한 문장"
+          ],
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "상품 가격과 주문 품목 단가는 int로 두고, 단가 × 수량은 주문 품목 추가·취소 금액·장바구니 줄 금액 모든 자리에서 long으로 곱한다. 장바구니 줄 금액 응답도 long으로 넓힌다. 상품 가격 상한 검사는 이 작업의 범위가 아니다(사용자가 별도 이슈로 빼기로 함)",
+            "reason": "서버가 상품 가격 1,000만 원 상한을 지키지 않아, 넘침 거부를 없애면 비싼 상품의 품목 금액 int 곱셈이 잘린다. long 곱셈이면 가격 상한과 상관없이 금액이 맞고 잃는 것이 없다",
+            "evidence": [
+              {
+                "source": "src/main/java/com/commerce/product/domain/Product.java:99",
+                "quote": "if (price <= 0) {"
+              },
+              {
+                "source": "src/main/java/com/commerce/product/presentation/http/request/AdminProductCreateRequest.java:18",
+                "quote": "@Positive(message = \"가격은 양수여야 합니다\")"
+              },
+              {
+                "source": "src/main/java/com/commerce/order/domain/Order.java:148",
+                "quote": "this.totalPrice += unitPrice * quantity;"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F07-v7-order-amount-64bit/spec.md",
+                "quote": "상품 등록·수정의 가격 1,000만 원 상한 검사: 상품 기능(F04)의 별도 작업이 맡는다."
+              }
+            ],
+            "relies_on": [
+              "상품 가격과 주문 품목 단가는 int 범위 안이다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-19T18:49:20+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-19T18:50:45+09:00"
+            },
+            "rechecked_at": "2026-12-19T18:55:22+09:00",
+            "confirmed_at": "2026-12-19T18:55:44.846050+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "spec 폴더(common-handling-checks.md 없음), spec.md#Clarifications",
+          "summary": "exception.md가 spec을 쓸 때 만들라고 한 common-handling-checks.md가 없고, 적지 않은 예외를 공통 처리로 두는 것을 승인받은 기록이 없다",
+          "recommendation": "사용자에게 승인 여부를 물어 Clarifications에 적고 빈 common-handling-checks.md를 만든다",
+          "recommendation_kind": "add",
+          "scenario": "구현하는 agent가 spec에 없는 예외를 만나면 승인 기록이 없어 blocked로 멈추거나, 적을 파일이 없어 PR·머지 전 확인 관문이 작동하지 않는다",
+          "conditions": 2,
+          "evidence": "docs/conventions/exception.md '공통 처리를 먼저 고른다' \"이 파일은 spec을 쓸 때 빈 목록으로 만들고\"",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 공통 처리 승인을 골랐다. spec.md Clarifications에 적고 빈 common-handling-checks.md를 만들었다"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "ADR 대체 규칙",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L1 '대체하는 루트 ADR'",
+          "summary": "결제사 port의 승인 금액을 int로 적은 accepted ADR 둘(20261214-pr457-unknown-result-lookup-first, 20261217-pr474-refund-batch-read-timeout)이 대체 목록에 없다",
+          "recommendation": "Decision 문장이 틀리게 되는 accepted ADR을 대체 목록에 올리거나, 대체하지 않기로 사용자가 정하고 그 판단을 남긴다",
+          "recommendation_kind": "add",
+          "scenario": "Root Sync 뒤에도 두 ADR이 승인 금액을 int로 적고 있어, 나중에 결제사 adapter를 고치는 사람이 int로 맞추면 큰 결제가 다시 잘린다",
+          "conditions": 2,
+          "evidence": "docs/adr/20261214-pr457-unknown-result-lookup-first.md \"approve(Payment, int, PgCallSource)\"; docs/adr/20261217-pr474-refund-batch-read-timeout.md 같은 문장",
+          "same_kind": [
+            "docs/adr/20260529-pr166-cross-aggregate-id-reference.md 후속 문단의 '(Long orderId, int amount, ...)'"
+          ],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 두 ADR을 모두 대체하기로 했다. adr.md에 ADR-L2·L3으로 승인 인자를 long으로 바꾸고 나머지 결정을 옮긴다고 적었다. pr166 ADR의 createCompleted는 이미 코드에 없는 옛 기록이라 이번 변경이 틀리게 만드는 것이 아니다"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "플랫폼 요구 대응 시나리오 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "P-FR-002와 data-model이 넓힌다고 적은 환불 재확인 판정, 승인 응답의 환불 금액, 결제사에 보내는 잔액 확인 값을 확인하는 시나리오가 없다",
+          "recommendation": "세 경우를 P-SCN에 더하거나 P-FR-002에서 뺀다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 2,
+          "evidence": null,
+          "same_kind": [
+            "승인 응답의 환불 금액",
+            "잔액 확인 값"
+          ],
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "중복 규칙",
+          "severity": "MEDIUM",
+          "location": "data-model.md, adr.md, db-schema.md, spec.md, plan.md",
+          "summary": "넓히는 금액 목록, 컬럼 목록, long 넘침 근거가 여러 문서에 따로 적혀 있다",
+          "recommendation": "금액 목록의 정본을 data-model.md, 컬럼 목록의 정본을 db-schema.md로 두고 나머지는 가리키는 한 줄로 줄인다",
+          "recommendation_kind": "weaken",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": null,
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "결과 미정",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-002·003·004",
+          "summary": "2^32 불일치와 64비트를 넘는 응답의 결과가 '실패'·'받아들이지 않는다'로만 적혀 있다",
+          "recommendation": "int 범위의 불일치 때와 같은 결과(오류 코드·결제 상태)를 지목해 적는다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": null,
+          "same_kind": [
+            "P-SCN-003"
+          ],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "spec과 설계 범위 불일치",
+          "severity": "MEDIUM",
+          "location": "spec.md#플랫폼 요구, data-model.md#넓히는 금액",
+          "summary": "data-model.md가 넓히는 주문 취소 금액·환불 재확인 판정을 spec.md 요구가 이름으로 다루지 않는다",
+          "recommendation": "P-FR-002에 고른 품목을 합산하는 취소 금액을 넣고, P-FR로 덮이지 않는 항목이 어느 P-FR에서 이어지는지 적는다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": null,
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "테스트 규칙",
+          "severity": "MEDIUM",
+          "location": "verification.md, plan.md#원칙 점검",
+          "summary": "토스 adapter의 승인 금액 인자와 응답 금액 읽기를 고치는데 testing.md가 손으로 돌리라고 한 sandboxTest가 계획에 없다",
+          "recommendation": "adapter를 고친 뒤 sandboxTest를 손으로 돌리고 결과를 남긴다고 verification.md에 적는다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 2,
+          "evidence": null,
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "넓힐 금액 목록 누락",
+          "severity": "LOW",
+          "location": "data-model.md#넓히는 금액",
+          "summary": "결제 시작 응답의 금액(PaymentView.amount)과 결제 상태의 환불 금액(VisibleState.refundAmount)이 목록에 이름으로 없다",
+          "recommendation": "두 곳을 목록에 적는다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": null,
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "문서 작성 규칙",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "근거를 docs/conventions/deploy.md:13처럼 줄 번호로 가리켰다",
+          "recommendation": "절 이름과 인용으로 가리킨다",
+          "recommendation_kind": "add",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": null,
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 모두 고치기로 했다. 다음 회차가 어차피 필요해 함께 고치는 비용이 작다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "R6",
+          "category": "ADR 대체 규칙",
+          "severity": "HIGH",
+          "location": "adr.md#ADR-L2, adr.md#ADR-L3",
+          "summary": "대체 ADR이 남는 결정을 옮겨 적지 않고 'Decision 전부', '옛 ADR과 같다'라는 가리킴으로 대신했다",
+          "recommendation": "남는 결정(Decision 전문과 Consequences)을 본문에 옮겨 적는다",
+          "recommendation_kind": "add",
+          "scenario": "Root Sync에서 그대로 옮기면 유효한 ADR에 승인 인자 한 줄만 남고 조회 먼저·제한 시간 같은 실제 결정은 대체된 옛 파일에만 남는다",
+          "conditions": 1,
+          "evidence": "docs/adr/README.md '대체를 적는 법' \"바뀐 결정과 그대로 남는 결정을 합쳐 새 ADR을 쓰고\"",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 고른 'ADR 둘 다 대체(나머지 결정을 그대로 옮긴다)'를 그대로 반영해 옛 두 ADR의 Context·Decision·Consequences를 승인 인자만 long으로 바꿔 옮겨 적었다"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "시나리오 관련 칸 누락",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-004",
+          "summary": "P-SCN-004가 승인 응답의 환불 금액을 확인하는데 관련 요구에 P-FR-002가 없다",
+          "recommendation": "P-SCN-004 관련 칸에 P-FR-002를 더한다",
+          "recommendation_kind": "add",
+          "scenario": "P-FR-002에서 따라가는 사람이 P-SCN-004를 찾지 못한다",
+          "conditions": 1,
+          "evidence": "P-SCN-004 관련 칸 'P-FR-001'",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "한 단어를 더하는 수정이라 함께 고쳤다"
+          }
+        }
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "ee515e6db83a",
+    "verification.md": "c3e499bcfb87",
+    "plan.md": "087d9c733dba",
+    "data-model.md": "fa19ce595e9d",
+    "db-schema.md": "6a605336e3b5",
+    "adr.md": "17a63923e213",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "resolved": {
+    "rules": [
+      "R6"
+    ],
+    "domain": [
+      "F1",
+      "D2"
+    ],
+    "domain-expert": [
+      "F1"
+    ]
+  },
+  "edited_after_review": {
+    "files": [
+      "data-model.md",
+      "db-schema.md",
+      "plan.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-19T18:55:44.910047+09:00"
+  }
+}

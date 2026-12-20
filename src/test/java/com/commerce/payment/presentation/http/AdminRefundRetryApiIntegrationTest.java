@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +57,7 @@ import com.commerce.member.domain.MemberUsername;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.order.domain.Order;
 import com.commerce.order.domain.OrderFixture;
+import com.commerce.order.domain.OrderLine;
 import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTestSupport;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
@@ -124,7 +126,8 @@ class AdminRefundRetryApiIntegrationTest {
 	private static final int APPLE_UNIT_PRICE = 10_000;
 	private static final int PEAR_UNIT_PRICE = 20_000;
 	private static final int APPLE_QUANTITY = 3;
-	private static final int APPROVED_AMOUNT = 50_000;
+	private static final long APPROVED_AMOUNT = 50_000;
+	private static final long LARGE_TOTAL = 2_970_000_000L;
 	private static final String TOKEN_PREFIX = "member-";
 	private static final String ADMIN_TOKEN = "admin";
 	/** 배치 차례 사이의 쉼 */
@@ -294,6 +297,23 @@ class AdminRefundRetryApiIntegrationTest {
 		assertThat(pg.cancelCalls()).isEqualTo(cancelCalls);
 		assertThat(pg.refundLookupCalls()).isEqualTo(lookupCalls);
 		assertThat(pgCancels(base)).hasSize(1);
+	}
+
+	@DisplayName("int 상한을 넘는 주문의 넘어간 환불은 목록에 그 금액 그대로 보이고, 운영자 환불이 그 금액과 조회한 잔액 그대로 취소를 보내 완료된다")
+	@Test
+	void retry_whenRefundAmountExceedsInt_listsAndSendsFullAmount() throws Exception {
+		BaseOrder base = largeOrder();
+		Refund handedOver = handOverAfterOutage(base, "large", null);
+
+		JsonNode row = listed(handedOver.getId()).orElseThrow();
+		JsonNode result = retry(handedOver.getId());
+
+		assertThat(row.get("refundedAmount").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(result.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		PgCancelRequest adminRequest = pg.cancelRequests().getLast();
+		assertThat(adminRequest.amount()).isEqualTo(LARGE_TOTAL);
+		assertThat(adminRequest.refundableAmount()).isEqualTo(LARGE_TOTAL);
+		assertThat(pgCancels(base)).singleElement().extracting(FakePgCancel::amount).isEqualTo(LARGE_TOTAL);
 	}
 
 	@DisplayName("결제사가 거절해 넘어간 환불을 거절이 풀린 뒤 운영자 환불하면 90초 안에는 보내지 않고 진행 중이며, 90초 뒤에는 새 키로 보내 완료된다")
@@ -981,6 +1001,33 @@ class AdminRefundRetryApiIntegrationTest {
 			savedOrder.getOrderItems().get(0).getId());
 	}
 
+	/** 1,000만 원짜리 상품 세 종류를 99개씩 카드로 결제한 주문. 주문 금액이 int 상한을 넘고 재고는 0이다 */
+	private BaseOrder largeOrder() {
+		int suffix = ++uniqueSuffix;
+		Long memberId = memberPersistence.save(member()).getId();
+		List<OrderLine> lines = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			Product product = productPersistence.save(product(10_000_000));
+			stockPersistence.save(Stock.create(product.getId(), 0));
+			lines.add(OrderFixture.line(product.getId(), 99, 10_000_000));
+		}
+		Order order = directOrder(memberId, lines.toArray(OrderLine[]::new));
+		order.completePayment();
+		Order savedOrder = orderPersistence.saveAndFlush(order);
+
+		String pgPaymentKey = "pg-payment-retry-large-" + suffix;
+		Payment payment = Payment.start(savedOrder.getId(), memberId, PaymentPg.TOSSPAYMENTS,
+			"PK-retry-large-" + suffix, "idem-retry-large-" + suffix, LARGE_TOTAL);
+		payment.markInProgress(pgPaymentKey, LocalDateTime.now());
+		payment.succeed(PgApproval.of(
+			payment.getPaymentNumber(), pgPaymentKey, LARGE_TOTAL, PgMethod.CARD, "pg-tx-retry-large-" + suffix));
+		Payment savedPayment = paymentPersistence.save(payment);
+		pg.registerPayment(pgPaymentKey, LARGE_TOTAL);
+
+		return new BaseOrder(memberId, savedOrder.getId(), savedPayment.getId(), pgPaymentKey,
+			savedOrder.getOrderItems().get(0).getId());
+	}
+
 	/**
 	 * 결제 전 주문의 결제 시도에 승인이 늦게 드러나 받아들이지 않은 시도. 그 승인 금액 전부의 시스템 환불이 접수돼 있다.
 	 */
@@ -989,7 +1036,7 @@ class AdminRefundRetryApiIntegrationTest {
 		String pgPaymentKey = "pg-payment-retry-rejected-" + suffix;
 		Long memberId = memberPersistence.save(member()).getId();
 		Long orderId = orderPersistence.saveAndFlush(
-			directOrder(memberId, OrderFixture.line(1L, 1, APPROVED_AMOUNT))).getId();
+			directOrder(memberId, OrderFixture.line(1L, 1, Math.toIntExact(APPROVED_AMOUNT)))).getId();
 		Payment payment = paymentPersistence.save(Payment.start(orderId, memberId,
 			PaymentPg.TOSSPAYMENTS, "PK-retry-rejected-" + suffix, "idem-retry-rejected-" + suffix, APPROVED_AMOUNT));
 		payment.markInProgress(pgPaymentKey, LocalDateTime.now());

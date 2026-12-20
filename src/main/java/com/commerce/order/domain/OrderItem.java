@@ -92,8 +92,8 @@ public class OrderItem extends BaseTimeEntity {
 	}
 
 	/** 이 수량을 취소했을 때의 값어치. 단가가 주문 시점 사본이라 상품 판매가가 바뀌어도 달라지지 않는다 */
-	int cancellationValue(int requestedQuantity) {
-		return unitPrice * requestedQuantity;
+	long cancellationValue(int requestedQuantity) {
+		return (long)unitPrice * requestedQuantity;
 	}
 
 	/** 그 환불로 이 품목을 취소한 내역 */

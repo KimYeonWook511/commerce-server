@@ -14,9 +14,9 @@ import com.commerce.payment.domain.PgMethod;
 
 class ApprovalAcceptanceTest {
 
-	private static final int ORDER_AMOUNT = 10_000;
+	private static final long ORDER_AMOUNT = 10_000;
 
-	private static PgApproval approval(int amount, PgMethod method) {
+	private static PgApproval approval(long amount, PgMethod method) {
 		return PgApproval.of("PAY-1", "tgen_1", amount, method, "tx-1");
 	}
 
@@ -76,5 +76,18 @@ class ApprovalAcceptanceTest {
 			.isEqualTo(ApprovalDecision.complete());
 		assertThat(ApprovalAcceptance.decide(status, true, ORDER_AMOUNT, approval(ORDER_AMOUNT, PgMethod.EASY_PAY)))
 			.isEqualTo(ApprovalDecision.complete());
+	}
+
+	@DisplayName("int 상한을 넘는 주문 금액은 같은 승인 금액이면 완료이고 정확히 2의 32제곱 큰 승인 금액이면 금액 다름이다")
+	@Test
+	void decide_whenOrderAmountExceedsInt_comparesFullAmount() {
+		long orderAmount = 2_970_000_000L;
+
+		assertThat(ApprovalAcceptance.decide(PaymentStatus.IN_PROGRESS, true, orderAmount,
+			approval(orderAmount, PgMethod.CARD)))
+			.isEqualTo(ApprovalDecision.complete());
+		assertThat(ApprovalAcceptance.decide(PaymentStatus.IN_PROGRESS, true, orderAmount,
+			approval(orderAmount + (1L << 32), PgMethod.CARD)))
+			.isEqualTo(ApprovalDecision.reject(PaymentCloseCode.AMOUNT_MISMATCH));
 	}
 }

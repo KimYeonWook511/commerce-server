@@ -24,7 +24,7 @@ class PgLookupVerdictTest {
 
 	private static final String PAYMENT_NUMBER = "PAY-1";
 	private static final String OTHER_PAYMENT_NUMBER = "PAY-OTHER";
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final LocalDateTime REQUESTED_AT = LocalDateTime.of(2026, 1, 1, 12, 0);
 	private static final LocalDateTime SENT_AT = REQUESTED_AT.plusMinutes(1);
 
@@ -205,7 +205,7 @@ class PgLookupVerdictTest {
 		@EnumSource(PaymentStatus.class)
 		void decide_whenAwaitingApproval_matchesNotFinished(PaymentStatus status) {
 			for (String number : List.of(PAYMENT_NUMBER, OTHER_PAYMENT_NUMBER)) {
-				for (Integer amount : Arrays.asList(AMOUNT, AMOUNT + 1, null)) {
+				for (Long amount : Arrays.asList(AMOUNT, AMOUNT + 1, null)) {
 					assertThat(PgLookupVerdict.decide(paymentIn(status),
 						PgLookupAnswer.awaitingApproval(number, amount, null), SENT_AT))
 						.as("number=%s amount=%s", number, amount)

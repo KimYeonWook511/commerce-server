@@ -25,7 +25,7 @@ class PaymentTest {
 	private static final Long ORDER_ID = 100L;
 	private static final Long MEMBER_ID = 7L;
 	private static final Long PAYMENT_ID = 55L;
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final String PAYMENT_NUMBER = "PAY-1";
 	private static final String OTHER_PAYMENT_NUMBER = "PAY-OTHER";
 	private static final String SENT_PG_PAYMENT_KEY = "tgen_sent";
@@ -90,13 +90,13 @@ class PaymentTest {
 		return payment;
 	}
 
-	private Payment approvedPayment(int approvedAmount) {
+	private Payment approvedPayment(long approvedAmount) {
 		Payment payment = inProgressPayment();
 		payment.succeed(approval(PAYMENT_NUMBER, approvedAmount));
 		return identified(payment, PAYMENT_ID);
 	}
 
-	private static PgApproval approval(String paymentNumber, int approvedAmount) {
+	private static PgApproval approval(String paymentNumber, long approvedAmount) {
 		return PgApproval.of(paymentNumber, REVEALED_PG_PAYMENT_KEY, approvedAmount, PgMethod.CARD, "pg-tx-1");
 	}
 
@@ -559,8 +559,8 @@ class PaymentTest {
 		@EnumSource(value = PaymentStatus.class, names = {"SUCCEEDED", "REJECTED"})
 		void reject_whenSettled_returnsEmptyAndKeepsPayment(PaymentStatus status) {
 			Payment payment = identified(paymentIn(status), PAYMENT_ID);
-			int openedBefore = payment.getRefundOpenedAmount();
-			Integer approvedBefore = payment.getApprovedAmount();
+			long openedBefore = payment.getRefundOpenedAmount();
+			Long approvedBefore = payment.getApprovedAmount();
 
 			Optional<Refund> refund = payment.reject(PaymentCloseCode.AMOUNT_MISMATCH,
 				approval(PAYMENT_NUMBER, AMOUNT + 5));
@@ -982,7 +982,7 @@ class PaymentTest {
 	@DisplayName("결제사 취소로 환불 완료")
 	class ConfirmRefundByPg {
 
-		private static final int REFUND_AMOUNT = 4_000;
+		private static final long REFUND_AMOUNT = 4_000;
 		private static final RefundPostProcessPolicy POLICY = new RefundPostProcessPolicy(
 			List.of(Duration.ofSeconds(10)), Duration.ofHours(1), 500);
 		private static final OffsetDateTime CANCELED_AT = OffsetDateTime.parse("2026-01-01T12:00:01+09:00");
@@ -1149,6 +1149,107 @@ class PaymentTest {
 			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.STALE);
 			assertThat(refund.getStatus()).isEqualTo(RefundStatus.MANUAL_REVIEW);
 			assertThat(payment.getRefundSucceededAmount()).isZero();
+		}
+	}
+
+	@Nested
+	@DisplayName("int 상한을 넘는 금액")
+	class LargeAmount {
+
+		private static final long LARGE = 2_970_000_000L;
+		private static final long TWO_TO_32 = 1L << 32;
+
+		private Payment largeInProgressPayment() {
+			Payment payment = Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, PAYMENT_NUMBER, "IDEM-1", LARGE);
+			payment.markInProgress(SENT_PG_PAYMENT_KEY, NOW);
+			return identified(payment, PAYMENT_ID);
+		}
+
+		private Payment largeApprovedPayment() {
+			Payment payment = largeInProgressPayment();
+			payment.succeed(approval(PAYMENT_NUMBER, LARGE));
+			return payment;
+		}
+
+		@DisplayName("결제창 금액이 주문 금액보다 정확히 2의 32제곱 크면 승인을 보내지 않고 실패로 끝낸다")
+		@Test
+		void failBeforeCall_whenWindowAmountDiffersByTwoToThe32_fails() {
+			Payment payment = Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, PAYMENT_NUMBER, "IDEM-1", LARGE);
+
+			boolean closed = payment.failBeforeCall(LARGE + TWO_TO_32, LARGE);
+
+			assertThat(closed).isTrue();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(payment.getCloseCode()).isEqualTo(PaymentCloseCode.WINDOW_AMOUNT_MISMATCH);
+		}
+
+		@DisplayName("결제창 금액이 주문 금액과 같으면 int 상한을 넘어도 바꾸지 않는다")
+		@Test
+		void failBeforeCall_whenWindowAmountEqualsLargeOrderAmount_keepsReady() {
+			Payment payment = Payment.start(ORDER_ID, MEMBER_ID, PaymentPg.TOSSPAYMENTS, PAYMENT_NUMBER, "IDEM-1", LARGE);
+
+			assertThat(payment.failBeforeCall(LARGE, LARGE)).isFalse();
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
+		}
+
+		@DisplayName("승인을 받아들이면 int 상한을 넘는 승인 금액이 그대로 남는다")
+		@Test
+		void succeed_whenApprovedAmountExceedsInt_storesFullAmount() {
+			Payment payment = largeApprovedPayment();
+
+			assertThat(payment.getAmount()).isEqualTo(LARGE);
+			assertThat(payment.getApprovedAmount()).isEqualTo(LARGE);
+			assertThat(payment.remainingRefundableAmount()).isEqualTo(LARGE);
+		}
+
+		@DisplayName("정확히 2의 32제곱 큰 금액으로 승인됐으면 결제사가 승인한 금액 그대로 환불이 열리고 상태에도 그 금액이 실린다")
+		@Test
+		void reject_whenApprovedAmountDiffersByTwoToThe32_opensRefundOfApprovedAmount() {
+			Payment payment = largeInProgressPayment();
+
+			Refund refund = payment.reject(PaymentCloseCode.AMOUNT_MISMATCH, approval(PAYMENT_NUMBER, LARGE + TWO_TO_32))
+				.orElseThrow();
+
+			assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REJECTED);
+			assertThat(refund.getAmount()).isEqualTo(LARGE + TWO_TO_32);
+			assertThat(payment.getRefundOpenedAmount()).isEqualTo(LARGE + TWO_TO_32);
+			assertThat(payment.visibleState(false).refundAmount()).isEqualTo(LARGE + TWO_TO_32);
+		}
+
+		@DisplayName("2,500,000,000원 환불 뒤 남은 470,000,000원을 넘는 환불은 한도 초과이고 470,000,000원은 열린다")
+		@Test
+		void openRefund_whenLargeApprovedAmount_limitsByRemainingAmount() {
+			Payment payment = largeApprovedPayment();
+			payment.openRefund(Optional.empty(), MEMBER_ID, 2_500_000_000L, RefundReason.ORDER_CANCELED, "IDEM-1");
+
+			assertThatThrownBy(() -> payment.openRefund(
+				Optional.empty(), MEMBER_ID, 470_000_001L, RefundReason.ORDER_CANCELED, "IDEM-2"))
+				.isInstanceOf(PaymentException.class)
+				.hasMessage(PaymentErrorCode.REFUND_LIMIT_EXCEEDED.getMessage());
+			Refund last = payment.openRefund(
+				Optional.empty(), MEMBER_ID, 470_000_000L, RefundReason.ORDER_CANCELED, "IDEM-3");
+
+			assertThat(last.getAmount()).isEqualTo(470_000_000L);
+			assertThat(payment.getRefundOpenedAmount()).isEqualTo(LARGE);
+			assertThat(payment.remainingRefundableAmount()).isZero();
+		}
+
+		@DisplayName("int 상한을 넘는 환불이 결제사 취소로 완료되면 돌려준 금액이 그 금액만큼 오른다")
+		@Test
+		void confirmRefundByPg_whenRefundAmountExceedsInt_raisesSucceededAmount() {
+			Payment payment = largeApprovedPayment();
+			Refund refund = payment.openRefund(
+				Optional.empty(), MEMBER_ID, LARGE, RefundReason.ORDER_CANCELED, "IDEM-1");
+			ReflectionTestUtils.setField(refund, "createdAt", NOW);
+			RefundBasis basis = refund.claimForSend(refund.basis(), RefundSendKey.SAME, NOW.plusSeconds(1),
+				new RefundPostProcessPolicy(List.of(Duration.ofSeconds(10)), Duration.ofHours(1), 500)).orElseThrow();
+			PgRefundCancel cancel = new PgRefundCancel(refund.getRefundKey(), true, LARGE, "tx-1",
+				OffsetDateTime.parse("2026-01-01T12:00:01+09:00"));
+
+			RefundConfirmation result = payment.confirmRefundByPg(refund, List.of(cancel), basis, RefundStatus.IN_PROGRESS);
+
+			assertThat(result.outcome()).isEqualTo(RefundConfirmation.Outcome.CONFIRMED);
+			assertThat(payment.getRefundSucceededAmount()).isEqualTo(LARGE);
 		}
 	}
 }
