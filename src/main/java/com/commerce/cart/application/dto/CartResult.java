@@ -9,10 +9,10 @@ import lombok.Getter;
 public class CartResult {
 
 	private final List<CartItemResult> items;
-	private final int totalAmount;
+	private final long totalAmount;
 
 	@Builder
-	private CartResult(List<CartItemResult> items, int totalAmount) {
+	private CartResult(List<CartItemResult> items, long totalAmount) {
 		this.items = items;
 		this.totalAmount = totalAmount;
 	}

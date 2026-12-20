@@ -54,9 +54,9 @@ public class GetMyCartService {
 			items.add(toCartItemResult(cartItem, product));
 		}
 
-		int totalAmount = items.stream()
+		long totalAmount = items.stream()
 			.filter(item -> !item.isUnavailable())
-			.mapToInt(CartItemResult::getLineAmount)
+			.mapToLong(CartItemResult::getLineAmount)
 			.sum();
 
 		return CartResult.builder()
@@ -67,7 +67,7 @@ public class GetMyCartService {
 
 	private CartItemResult toCartItemResult(CartItem cartItem, Product product) {
 		boolean unavailable = product.getStatus() == ProductStatus.STOPPED || product.getDeletedAt() != null;
-		int lineAmount = product.getPrice() * cartItem.getQuantity();
+		long lineAmount = (long)product.getPrice() * cartItem.getQuantity();
 		return CartItemResult.builder()
 			.productId(product.getId())
 			.name(product.getName())
