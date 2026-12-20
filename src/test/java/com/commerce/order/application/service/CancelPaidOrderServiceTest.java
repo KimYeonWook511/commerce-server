@@ -46,7 +46,7 @@ class CancelPaidOrderServiceTest {
 
 	private static final Long MEMBER_ID = 1L;
 	private static final Long ORDER_ID = 100L;
-	private static final int APPROVED_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 10_000;
 	private static final Long PRODUCT_ID = 10L;
 	private static final Long ORDER_ITEM_ID = 500L;
 	private static final Long SAVED_REFUND_ID = 900L;

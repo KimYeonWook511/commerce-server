@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -928,7 +927,7 @@ class ApprovePaymentUseCaseIntegrationTest {
 
 		assertRejected(() -> approve(fixture, key(), UNIT_PRICE - 1), PaymentErrorCode.ORDER_NOT_PAYABLE);
 
-		then(paymentService).should().failBeforeCall(anyLong(), anyInt(), anyInt(), eq(deadline.plusSeconds(1)));
+		then(paymentService).should().failBeforeCall(anyLong(), anyLong(), anyLong(), eq(deadline.plusSeconds(1)));
 		assertThat(reload(fixture).getStatus()).isEqualTo(PaymentStatus.READY);
 		assertThat(get(fixture).status()).isEqualTo(VisibleState.Status.EXPIRED);
 		assertThat(gateway.approveCalls()).isZero();

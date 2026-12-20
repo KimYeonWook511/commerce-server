@@ -70,8 +70,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class HandOverOverdueRefundUseCaseIntegrationTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final LocalDateTime OPENED = LocalDateTime.of(2026, 12, 1, 10, 0);
 	private static final LocalDateTime HAND_OVER = OPENED.plusHours(1);
 	/** 배치 차례 사이의 쉼과 한 차례가 도는 시간 */

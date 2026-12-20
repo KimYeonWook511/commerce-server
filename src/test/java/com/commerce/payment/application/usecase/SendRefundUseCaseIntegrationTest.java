@@ -74,8 +74,8 @@ import ch.qos.logback.core.read.ListAppender;
 })
 class SendRefundUseCaseIntegrationTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 
 	@Autowired
 	private SendRefundUseCase sendRefundUseCase;

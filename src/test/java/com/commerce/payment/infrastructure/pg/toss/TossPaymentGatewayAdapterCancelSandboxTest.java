@@ -79,7 +79,7 @@ class TossPaymentGatewayAdapterCancelSandboxTest {
 	private static final String TEST_CODE_HEADER = "TossPayments-Test-Code";
 
 	/** 결제창을 이 금액으로 열어 인증한다 */
-	private static final int APPROVED_AMOUNT = 1_000;
+	private static final long APPROVED_AMOUNT = 1_000;
 	private static final long FIRST_PARTIAL_AMOUNT = 300;
 	private static final long SECOND_PARTIAL_AMOUNT = APPROVED_AMOUNT - FIRST_PARTIAL_AMOUNT;
 	private static final long STALE_BALANCE_CANCEL_AMOUNT = 200;

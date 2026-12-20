@@ -613,6 +613,6 @@ class PaymentCompleteCartRemovalIntegrationTest {
 		return request;
 	}
 
-	private record Attempt(Long memberId, Long orderId, String paymentNumber, int amount) {
+	private record Attempt(Long memberId, Long orderId, String paymentNumber, long amount) {
 	}
 }

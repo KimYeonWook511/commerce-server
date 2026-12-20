@@ -5,7 +5,6 @@ import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.undetermined;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -473,7 +472,7 @@ class ApprovePaymentUseCaseConcurrencyTest {
 		Gate gate = new Gate();
 		switch (point) {
 			case MARK_IN_PROGRESS -> willAnswer(gate::pause).given(paymentService).markInProgress(anyLong(), anyString(), any());
-			case FAIL_BEFORE_CALL -> willAnswer(gate::pause).given(paymentService).failBeforeCall(anyLong(), anyInt(), anyInt(), any());
+			case FAIL_BEFORE_CALL -> willAnswer(gate::pause).given(paymentService).failBeforeCall(anyLong(), anyLong(), anyLong(), any());
 		}
 		return gate;
 	}

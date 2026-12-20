@@ -61,6 +61,7 @@ class CreateOrderServiceTest {
 	private static final String KEY = "idem-key";
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 18, 12, 0);
 	private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(60);
+	private static final long LARGE_TOTAL = 2_970_000_000L;
 
 	@Mock
 	private ProductRepository productRepository;
@@ -142,6 +143,53 @@ class CreateOrderServiceTest {
 		// when & then
 		assertRejected(command(2000, OrderSource.CART, item(10L, 2)), OrderErrorCode.ORDER_IDEMPOTENCY_KEY_CONFLICT);
 		then(productRepository).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("합계가 int 상한을 넘어도 본 금액과 같으면 주문을 저장하고 그 합계를 주문 금액으로 돌려준다")
+	@Test
+	void execute_whenTotalExceedsIntAndMatchesExpected_createsLargeOrder() {
+		// given
+		givenLargeProducts();
+		givenSaveAssignsId(100L);
+
+		// when
+		OrderCreateResult result = createOrderService.execute(largeCommand(LARGE_TOTAL), NOW);
+
+		// then
+		assertThat(result.getTotalPrice()).isEqualTo(2_970_000_000L);
+		assertThat(result.getStatus()).isEqualTo(OrderStatus.INIT);
+	}
+
+	@DisplayName("합계가 int 상한을 넘는 주문에서 본 금액이 합계보다 정확히 2의 32제곱 크면 금액 변경으로 거부한다")
+	@Test
+	void execute_whenExpectedDiffersFromLargeTotalByTwoToThe32_throwsAmountChanged() {
+		givenLargeProducts();
+
+		assertRejected(largeCommand(LARGE_TOTAL + (1L << 32)), OrderErrorCode.ORDER_AMOUNT_CHANGED);
+	}
+
+	@DisplayName("합계가 int 상한을 넘는 주문에 묶인 키로 같은 내용이 다시 오면 같은 주문 금액으로 그 주문을 돌려준다")
+	@Test
+	void execute_whenKeyBoundToLargeOrderAndSameContent_returnsSameTotal() {
+		// given
+		given(orderRepository.findByMemberIdAndIdempotencyKey(MEMBER_ID, KEY)).willReturn(Optional.of(largeBoundOrder()));
+
+		// when
+		OrderCreateResult result = createOrderService.execute(largeCommand(LARGE_TOTAL), NOW);
+
+		// then
+		assertThat(result.getOrderId()).isEqualTo(78L);
+		assertThat(result.getTotalPrice()).isEqualTo(2_970_000_000L);
+		then(orderRepository).should(never()).save(any());
+	}
+
+	@DisplayName("합계가 int 상한을 넘는 주문에 묶인 키에 2의 32제곱만큼 다른 본 금액이 오면 멱등 키 충돌로 거부한다")
+	@Test
+	void execute_whenKeyBoundToLargeOrderAndExpectedDiffersByTwoToThe32_throwsKeyConflict() {
+		given(orderRepository.findByMemberIdAndIdempotencyKey(MEMBER_ID, KEY)).willReturn(Optional.of(largeBoundOrder()));
+
+		assertRejected(largeCommand(LARGE_TOTAL + (1L << 32)), OrderErrorCode.ORDER_IDEMPOTENCY_KEY_CONFLICT);
+		assertRejected(largeCommand(LARGE_TOTAL - (1L << 32)), OrderErrorCode.ORDER_IDEMPOTENCY_KEY_CONFLICT);
 	}
 
 	@DisplayName("없는 상품이 있으면 살 수 없는 상품으로 거부한다")
@@ -271,6 +319,25 @@ class CreateOrderServiceTest {
 	private Order boundOrder() {
 		Order order = Order.create(MEMBER_ID, KEY, OrderSource.DIRECT, List.of(line(10L, 2, 1000)), 2000);
 		ReflectionTestUtils.setField(order, "id", 77L);
+		return order;
+	}
+
+	/** 1,000만 원짜리 상품 10·11·12번 */
+	private void givenLargeProducts() {
+		givenProducts(product(10L, 10_000_000, ProductStatus.ON_SALE), product(11L, 10_000_000, ProductStatus.ON_SALE),
+			product(12L, 10_000_000, ProductStatus.ON_SALE));
+	}
+
+	/** 1,000만 원짜리 상품 세 종류를 99개씩 담은 바로 주문 생성 */
+	private static OrderCreateCommand largeCommand(long expectedAmount) {
+		return command(expectedAmount, OrderSource.DIRECT, item(10L, 99), item(11L, 99), item(12L, 99));
+	}
+
+	/** 키 {@link #KEY}에 묶인, 1,000만 원짜리 상품 세 종류를 99개씩 담은 바로 주문 */
+	private Order largeBoundOrder() {
+		Order order = Order.create(MEMBER_ID, KEY, OrderSource.DIRECT,
+			List.of(line(10L, 99, 10_000_000), line(11L, 99, 10_000_000), line(12L, 99, 10_000_000)), LARGE_TOTAL);
+		ReflectionTestUtils.setField(order, "id", 78L);
 		return order;
 	}
 

@@ -496,7 +496,7 @@ class CancelOrderUseCaseIntegrationTest {
 		assertThat(result.getRefundedAmount()).isEqualTo(PEAR_UNIT_PRICE);
 		assertThat(refundPersistence.findAll()).hasSize(2);
 		assertThat(refundPersistence.findAll()).extracting(Refund::getAmount)
-			.containsExactlyInAnyOrder(APPLE_UNIT_PRICE, PEAR_UNIT_PRICE);
+			.containsExactlyInAnyOrder((long)APPLE_UNIT_PRICE, (long)PEAR_UNIT_PRICE);
 	}
 
 	@DisplayName("품목 목록을 싣지 않으면 남은 수량 전부가 취소되고 주문이 취소로 전이한다")
@@ -717,7 +717,7 @@ class CancelOrderUseCaseIntegrationTest {
 		stockPersistence.save(Stock.create(apple.getId(), 0));
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
-		int totalPrice = savedOrder.getTotalPrice();
+		long totalPrice = savedOrder.getTotalPrice();
 		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-base-" + suffix, "idem-base-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-base-" + suffix, LocalDateTime.now());

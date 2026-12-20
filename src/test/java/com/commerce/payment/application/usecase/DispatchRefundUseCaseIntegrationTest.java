@@ -65,8 +65,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class DispatchRefundUseCaseIntegrationTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final LocalDateTime OPENED = LocalDateTime.of(2026, 12, 1, 10, 0);
 
 	@Autowired

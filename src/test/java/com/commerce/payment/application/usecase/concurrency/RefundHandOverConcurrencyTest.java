@@ -71,8 +71,8 @@ import com.commerce.support.TestcontainersSupport;
 })
 class RefundHandOverConcurrencyTest {
 
-	private static final int APPROVED_AMOUNT = 30_000;
-	private static final int REFUND_AMOUNT = 10_000;
+	private static final long APPROVED_AMOUNT = 30_000;
+	private static final long REFUND_AMOUNT = 10_000;
 	private static final long WAIT_SECONDS = 10;
 	private static final Duration PAST_HAND_OVER = Duration.ofHours(1).plusSeconds(1);
 

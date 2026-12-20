@@ -1,6 +1,7 @@
 package com.commerce.order.presentation.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,11 +62,15 @@ import com.commerce.payment.application.port.FakePgCallGuard;
 import com.commerce.payment.application.port.NotificationPort;
 import com.commerce.payment.application.port.PaymentGatewayPort;
 import com.commerce.payment.application.port.PgCallGuard;
+import com.commerce.payment.application.port.dto.PgCancelRequest;
 import com.commerce.payment.application.service.PaymentService;
 import com.commerce.payment.application.support.PgAuthFailureAlert;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentStatus;
+import com.commerce.payment.domain.PgMethod;
+import com.commerce.payment.domain.Refund;
+import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.PgCallLogPersistenceTestSupport;
 import com.commerce.payment.infrastructure.persistence.support.RefundPersistenceTestSupport;
@@ -113,6 +118,8 @@ class OrderCreateApiIntegrationTest {
 	private static final int APPLE_PRICE = 10_000;
 	private static final int PEAR_PRICE = 3_000;
 	private static final int STOCK = 100;
+	private static final long LARGE_TOTAL = 2_970_000_000L;
+	private static final long TWO_TO_32 = 1L << 32;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -544,21 +551,6 @@ class OrderCreateApiIntegrationTest {
 		assertThat(data.get("totalPrice").asLong()).isEqualTo(APPLE_PRICE + PEAR_PRICE);
 	}
 
-	@DisplayName("합계가 int 상한을 넘으면 서버 오류이고 주문이 생기지 않으며 재고가 그대로다")
-	@Test
-	void createOrder_whenTotalOverflowsInt_answersInternalErrorWithoutChange() throws Exception {
-		Long memberId = member();
-		List<Long> products = List.of(product(10_000_000, STOCK), product(10_000_000, STOCK), product(10_000_000, STOCK));
-		String body = body(2_970_000_000L, "DIRECT",
-			item(products.get(0), 99), item(products.get(1), 99), item(products.get(2), 99));
-
-		rejected(memberId, "overflow", body, 500, "INTERNAL_ERROR");
-
-		assertThat(products).allSatisfy(product -> assertThat(stockOf(product)).isEqualTo(STOCK));
-		assertThat(orderPersistence.count()).isZero();
-		assertNothingInProgress(memberId);
-	}
-
 	@DisplayName("int 상한을 넘는 본 금액은 합계가 넘치지 않으면 금액이 바뀌었다는 거부다")
 	@Test
 	void createOrder_whenExpectedAmountBeyondIntButTotalFits_rejectsAsAmountChanged() throws Exception {
@@ -679,13 +671,120 @@ class OrderCreateApiIntegrationTest {
 			product.getName(), APPLE_PRICE * 3, null, null, ProductStatus.ON_SALE));
 
 		JsonNode started = startPayment(memberId, orderId);
-		approve(memberId, started.get("paymentNumber").asText(), started.get("amount").asInt());
+		approve(memberId, started.get("paymentNumber").asText(), started.get("amount").asLong());
 		Long appleItemId = orderPersistence.findItemIds(orderId).getFirst();
 		JsonNode canceled = cancel(memberId, orderId,
 			"{\"items\": [{\"orderItemId\": " + appleItemId + ", \"quantity\": 1}]}");
 
 		assertThat(started.get("amount").asInt()).isEqualTo(APPLE_PRICE * 2 + PEAR_PRICE);
 		assertThat(canceled.get("refundedAmount").asInt()).isEqualTo(APPLE_PRICE);
+	}
+
+	// ── int 상한을 넘는 주문 ─────────────────────────────────────────────
+
+	@DisplayName("1,000만 원짜리 상품 세 종류를 99개씩 주문하면 int 상한을 넘는 합계로 주문이 만들어지고 저장값·진행 중인 주문·결제 시작 금액이 그 합계다")
+	@Test
+	void createOrder_whenTotalExceedsInt_createsWithFullAmount() throws Exception {
+		Long memberId = member();
+		List<Long> products = largeProducts();
+
+		JsonNode data = created(memberId, "large", largeBody(products, LARGE_TOTAL));
+		long orderId = data.get("orderId").asLong();
+
+		assertThat(data.get("totalPrice").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(data.get("status").asText()).isEqualTo("INIT");
+		assertThat(orderPersistence.findById(orderId).orElseThrow().getTotalPrice()).isEqualTo(LARGE_TOTAL);
+		assertThat(inProgressOrder(memberId).get("totalPrice").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(startPayment(memberId, orderId).get("amount").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(stockOf(products.get(0))).isEqualTo(STOCK - 99);
+	}
+
+	@DisplayName("가격이 2,200만 원인 상품 99개를 주문하면 주문 금액·결제 시작 금액·그 품목을 모두 취소한 환불 금액이 2,178,000,000이다")
+	@Test
+	void payAndCancel_whenSingleLineExceedsInt_keepsFullAmount() throws Exception {
+		Long memberId = member();
+		Long product = product(22_000_000, STOCK);
+		long orderId = created(memberId, "large-line", body(2_178_000_000L, "DIRECT", item(product, 99)))
+			.get("orderId").asLong();
+
+		JsonNode started = startPayment(memberId, orderId);
+		approve(memberId, started.get("paymentNumber").asText(), started.get("amount").asLong());
+		JsonNode canceled = cancel(memberId, orderId,
+			"{\"items\": [{\"orderItemId\": " + orderPersistence.findItemIds(orderId).getFirst() + ", \"quantity\": 99}]}");
+
+		assertThat(started.get("amount").asLong()).isEqualTo(2_178_000_000L);
+		assertThat(canceled.get("refundedAmount").asLong()).isEqualTo(2_178_000_000L);
+		assertThat(pg.cancelRequests()).extracting(PgCancelRequest::amount).containsExactly(2_178_000_000L);
+	}
+
+	@DisplayName("int 상한을 넘는 주문 뒤 가격을 내려도 결제 금액은 주문 금액이고, 세 품목을 함께 취소하면 주문 때 단가로 계산한 그 금액 그대로 결제사 취소를 보내 환불한다")
+	@Test
+	void payAndCancel_whenTotalExceedsInt_usesFullAmountThroughRefund() throws Exception {
+		Long memberId = member();
+		List<Long> products = largeProducts();
+		long orderId = created(memberId, "large-pay", largeBody(products, LARGE_TOTAL)).get("orderId").asLong();
+		changeProduct(products.get(0), product -> product.update(product.getName(), 1_000, null, null,
+			ProductStatus.ON_SALE));
+
+		JsonNode started = startPayment(memberId, orderId);
+		String paymentNumber = started.get("paymentNumber").asText();
+		JsonNode approved = approve(memberId, paymentNumber, started.get("amount").asLong());
+		Payment paid = paymentPersistence.findByPaymentNumber(paymentNumber).orElseThrow();
+		List<Long> itemIds = orderPersistence.findItemIds(orderId);
+		JsonNode canceled = cancel(memberId, orderId, "{\"items\": ["
+			+ "{\"orderItemId\": " + itemIds.get(0) + ", \"quantity\": 99}, "
+			+ "{\"orderItemId\": " + itemIds.get(1) + ", \"quantity\": 99}, "
+			+ "{\"orderItemId\": " + itemIds.get(2) + ", \"quantity\": 99}]}");
+
+		assertThat(started.get("amount").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(approved.get("status").asText()).isEqualTo("SUCCEEDED");
+		assertThat(paid.getAmount()).isEqualTo(LARGE_TOTAL);
+		assertThat(paid.getApprovedAmount()).isEqualTo(LARGE_TOTAL);
+		assertThat(canceled.get("refundStatus").asText()).isEqualTo("SUCCEEDED");
+		assertThat(canceled.get("refundedAmount").asLong()).isEqualTo(LARGE_TOTAL);
+		assertThat(canceled.get("remainingAmount").asLong()).isZero();
+		assertThat(pg.cancelRequests()).extracting(PgCancelRequest::amount).containsExactly(LARGE_TOTAL);
+		assertThat(refundPersistence.findAll()).extracting(Refund::getAmount, Refund::getStatus)
+			.containsExactly(tuple(LARGE_TOTAL, RefundStatus.SUCCEEDED));
+		Payment refunded = paymentPersistence.findByPaymentNumber(paymentNumber).orElseThrow();
+		assertThat(refunded.getRefundOpenedAmount()).isEqualTo(LARGE_TOTAL);
+		assertThat(refunded.getRefundSucceededAmount()).isEqualTo(LARGE_TOTAL);
+	}
+
+	@DisplayName("int 상한을 넘는 주문의 결제창 금액이 주문 금액보다 정확히 2의 32제곱 크면 결제사를 부르지 않고 결제 실패다")
+	@Test
+	void approve_whenWindowAmountDiffersFromLargeOrderByTwoToThe32_failsWithoutCallingGateway() throws Exception {
+		Long memberId = member();
+		long orderId = created(memberId, "large-window", largeBody(largeProducts(), LARGE_TOTAL))
+			.get("orderId").asLong();
+		String paymentNumber = startPayment(memberId, orderId).get("paymentNumber").asText();
+
+		JsonNode answered = approve(memberId, paymentNumber, LARGE_TOTAL + TWO_TO_32);
+
+		assertThat(answered.get("status").asText()).isEqualTo("FAILED");
+		assertThat(paymentPersistence.findByPaymentNumber(paymentNumber).orElseThrow().getCloseCode())
+			.isEqualTo(PaymentCloseCode.WINDOW_AMOUNT_MISMATCH);
+		assertThat(pg.approveCalls()).isZero();
+	}
+
+	@DisplayName("결제사가 int 상한을 넘는 주문 금액보다 정확히 2의 32제곱 큰 금액으로 승인했다고 답하면 받아들이지 않고 승인한 금액 그대로 환불을 연다")
+	@Test
+	void approve_whenApprovedAmountDiffersFromLargeOrderByTwoToThe32_rejectsAndRefundsApprovedAmount() throws Exception {
+		Long memberId = member();
+		long orderId = created(memberId, "large-mismatch", largeBody(largeProducts(), LARGE_TOTAL))
+			.get("orderId").asLong();
+		String paymentNumber = startPayment(memberId, orderId).get("paymentNumber").asText();
+		pg.answerApproval((payment, amount) -> FakePaymentGateway.approved(
+			payment.getPaymentNumber(), payment.getPgPaymentKey(), amount + TWO_TO_32, PgMethod.CARD));
+
+		JsonNode answered = approve(memberId, paymentNumber, LARGE_TOTAL);
+
+		Payment rejected = paymentPersistence.findByPaymentNumber(paymentNumber).orElseThrow();
+		assertThat(answered.get("status").asText()).isEqualTo("REJECTED");
+		assertThat(answered.get("refundAmount").asLong()).isEqualTo(LARGE_TOTAL + TWO_TO_32);
+		assertThat(rejected.getCloseCode()).isEqualTo(PaymentCloseCode.AMOUNT_MISMATCH);
+		assertThat(rejected.getApprovedAmount()).isEqualTo(LARGE_TOTAL + TWO_TO_32);
+		assertThat(refundPersistence.findAll()).extracting(Refund::getAmount).containsExactly(LARGE_TOTAL + TWO_TO_32);
 	}
 
 	// ── 진행 중인 주문 ─────────────────────────────────────────────
@@ -915,6 +1014,17 @@ class OrderCreateApiIntegrationTest {
 			+ ", \"orderSource\": \"" + orderSource + "\"}";
 	}
 
+	/** 1,000만 원짜리 상품 세 종류 */
+	private List<Long> largeProducts() {
+		return List.of(product(10_000_000, STOCK), product(10_000_000, STOCK), product(10_000_000, STOCK));
+	}
+
+	/** 상품마다 99개씩 담은 바로 주문 */
+	private static String largeBody(List<Long> products, long expectedAmount) {
+		return body(expectedAmount, "DIRECT",
+			item(products.get(0), 99), item(products.get(1), 99), item(products.get(2), 99));
+	}
+
 	private static String item(Long productId, int quantity) {
 		return "{\"productId\": " + productId + ", \"quantity\": " + quantity + "}";
 	}
@@ -947,7 +1057,7 @@ class OrderCreateApiIntegrationTest {
 			.content("{\"orderId\": " + orderId + ", \"provider\": \"TOSSPAYMENTS\"}"), 200).get("data");
 	}
 
-	private JsonNode approve(Long memberId, String paymentNumber, int amount) throws Exception {
+	private JsonNode approve(Long memberId, String paymentNumber, long amount) throws Exception {
 		return perform(post("/payments/" + paymentNumber + "/approve")
 			.header("Authorization", token(memberId))
 			.contentType(MediaType.APPLICATION_JSON)
@@ -956,7 +1066,7 @@ class OrderCreateApiIntegrationTest {
 
 	private JsonNode pay(Long memberId, long orderId) throws Exception {
 		JsonNode started = startPayment(memberId, orderId);
-		return approve(memberId, started.get("paymentNumber").asText(), started.get("amount").asInt());
+		return approve(memberId, started.get("paymentNumber").asText(), started.get("amount").asLong());
 	}
 
 	private JsonNode cancel(Long memberId, long orderId, String body) throws Exception {

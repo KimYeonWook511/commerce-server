@@ -125,7 +125,7 @@ class GetPaymentUseCaseIntegrationTest {
 		paymentPersistence.save(failed);
 		Order rejectedOrder = saveOrder(member);
 		Payment rejected = saveInProgress(member, rejectedOrder);
-		int approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
+		long approvedAmount = rejectedOrder.getTotalPrice() + 1_000;
 		rejected.reject(PaymentCloseCode.AMOUNT_MISMATCH, approvalOf(rejected, approvedAmount, "pg-tx-rejected"));
 		paymentPersistence.save(rejected);
 

@@ -36,7 +36,7 @@ class TossPaymentGatewayAdapterSandboxTest {
 	/** 형식만 흉내 낸 틀린 키 */
 	private static final String WRONG_SECRET_KEY = "test_sk_WrongKeyForSandboxTest01";
 
-	private static final int AMOUNT = 1_000;
+	private static final long AMOUNT = 1_000;
 
 	@DisplayName("틀린 시크릿 키로 승인하면 답을 받은 판단할 수 없음이고 서킷이 세지 않는다")
 	@Test

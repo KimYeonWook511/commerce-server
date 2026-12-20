@@ -105,7 +105,7 @@ class OrderCancelApiIntegrationTest {
 	private static final int APPLE_UNIT_PRICE = 10_000;
 	private static final int PEAR_UNIT_PRICE = 20_000;
 	private static final int APPLE_QUANTITY = 3;
-	private static final int APPROVED_AMOUNT = 50_000;
+	private static final long APPROVED_AMOUNT = 50_000;
 	private static final String TOKEN_PREFIX = "member-";
 
 	@Autowired
@@ -442,7 +442,7 @@ class OrderCancelApiIntegrationTest {
 		assertThat(snapshot(base)).isEqualTo(before);
 		assertThat(oneApple.get("remainingAmount").asInt()).isEqualTo(PEAR_UNIT_PRICE);
 		assertThat(refundPersistence.findAll()).extracting(Refund::getAmount).containsExactlyInAnyOrder(
-			2 * APPLE_UNIT_PRICE, APPLE_UNIT_PRICE);
+			2L * APPLE_UNIT_PRICE, (long)APPLE_UNIT_PRICE);
 		assertThat(paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount())
 			.isLessThanOrEqualTo(APPROVED_AMOUNT);
 	}
@@ -698,7 +698,7 @@ class OrderCancelApiIntegrationTest {
 	/** 거부된 요청이 바꾸지 않아야 하는 것. 결제사 취소 내역도 그대로여야 한다 */
 	private record Snapshot(
 		OrderStatus orderStatus, int appleCancelled, int pearCancelled, int appleStock, int pearStock,
-		int refundCount, int refundOpenedAmount, List<FakePgCancel> pgCancels) {
+		int refundCount, long refundOpenedAmount, List<FakePgCancel> pgCancels) {
 	}
 
 	private Snapshot snapshot(BaseOrder base) {
@@ -710,7 +710,7 @@ class OrderCancelApiIntegrationTest {
 			stockOf(base.pearProductId()),
 			refundPersistence.findAll().size(),
 			base.paymentId() == null
-				? 0 : paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount(),
+				? 0L : paymentPersistence.findById(base.paymentId()).orElseThrow().getRefundOpenedAmount(),
 			pgCancels(base));
 	}
 

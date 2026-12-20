@@ -74,7 +74,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 })
 class AdminRefundListApiIntegrationTest {
 
-	private static final int AMOUNT = 10_000;
+	private static final long AMOUNT = 10_000;
 	private static final String ADMIN_TOKEN = "admin";
 	private static final String MEMBER_TOKEN = "member";
 	private static final Set<String> ROW_FIELDS = Set.of(

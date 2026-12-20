@@ -182,7 +182,7 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 			.allSatisfy(rejection -> assertThat(rejection)
 				.isInstanceOfSatisfying(OrderException.class,
 					ex -> assertThat(ex.getErrorCode()).isEqualTo(OrderErrorCode.CANCEL_QUANTITY_EXCEEDED)));
-		int acceptedRefundSum = race.succeeded.values().stream().mapToInt(OrderCancelResult::getRefundedAmount).sum();
+		long acceptedRefundSum = race.succeeded.values().stream().mapToLong(OrderCancelResult::getRefundedAmount).sum();
 		assertThat(acceptedRefundSum).isEqualTo(APPLE_QUANTITY * APPLE_UNIT_PRICE);
 		Payment payment = reload(base);
 		assertThat(payment.getRefundOpenedAmount()).isEqualTo(acceptedRefundSum)
@@ -308,7 +308,7 @@ class PartialCancelOrderUseCaseConcurrencyTest {
 		stockPersistence.save(Stock.create(apple.getId(), 0));
 		stockPersistence.save(Stock.create(pear.getId(), 0));
 
-		int totalPrice = savedOrder.getTotalPrice();
+		long totalPrice = savedOrder.getTotalPrice();
 		Payment payment = Payment.start(savedOrder.getId(), member.getId(), PaymentPg.TOSSPAYMENTS,
 			"PK-partial-" + suffix, "idem-partial-" + suffix, totalPrice);
 		payment.markInProgress("pg-payment-partial-" + suffix, LocalDateTime.now());
