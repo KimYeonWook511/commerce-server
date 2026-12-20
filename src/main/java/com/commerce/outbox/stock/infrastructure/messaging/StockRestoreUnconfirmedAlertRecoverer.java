@@ -44,7 +44,7 @@ public class StockRestoreUnconfirmedAlertRecoverer implements ConsumerAwareRecor
 		String location = record.topic() + "-" + record.partition() + "@" + record.offset();
 		String reason = listenerCause(exception).getClass().getSimpleName();
 
-		log.error("재고 복구 소비 포기 orderId={} eventId={} location={} dltEnabled={}",
+		log.error("재고 복구 확인 안 됨 orderId={} eventId={} location={} dltEnabled={}",
 			orderId, eventId, location, deadLetterRecoverer != null, exception);
 
 		if (deadLetterRecoverer != null) {
