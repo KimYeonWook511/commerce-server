@@ -1,0 +1,536 @@
+{
+  "generated_at": "2026-12-21T16:52:48+09:00",
+  "closed_at": "2026-12-21T17:14:41.887413+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "출시 후 지표인 완료 기준: 없음. SC-001과 SC-002는 모두 기동 테스트로 확인할 수 있어 제외한 것이 없다",
+      "ddd의 aggregate·팩토리·상태 전이·레이어 의존 검사: 도메인 모델을 건드리지 않는 설정 검사 작업이라 추적성 관점에서 해당 없음",
+      "bdd의 동시성·멱등성·실패 시나리오 존재 검사: scenarios.md '해당 없는 경우' 절이 이유와 함께 밝혀 다른 검사관 몫이다"
+    ],
+    "clarity": [
+      "측정 기준 없는 형용사: FR-001~004와 SC-001·002는 기동 성공·실패와 메시지 내용으로 판정할 수 있어 해당 없음",
+      "plan.md와 spec.md의 엔티티 불일치: 둘 다 엔티티가 없다고 적어 해당 없음",
+      "step 순서 모순: step이 하나(1-main/step1)라 해당 없음",
+      "AC와 spec 불일치: step1 AC(./gradlew test)가 검증 대상 SCN-001~009를 덮고 spec이 정한 것과 다른 것을 확인하지 않음",
+      "미해소 표시: spec.md·plan.md·scenarios.md·step1.md에 TODO·???·NEEDS CLARIFICATION이 없음",
+      "R4(ADR-L2 참조 경로): 사용자가 Root Sync로 미루기로 정했고 LOW라 이번 회차 대상 아님",
+      "환경 전제 밖: 없음"
+    ],
+    "domain-expert": [
+      "requires_in_spec 용어집: spec.md '용어' 표에 세 용어가 있고 '알림 종류 키'는 코드의 AlertKind.key()와 값까지 같다",
+      "requires_in_spec aggregate 경계: spec.md에 '해당 없음(도메인 모델을 건드리지 않는다)'가 있고 코드와 맞다. SlackNotificationProperties를 쓰는 곳은 같은 패키지의 SlackNotificationConfig·SlackNotificationAdapter뿐이다",
+      "ddd/aggregate-refs-by-id: aggregate와 aggregate 사이 참조가 없다",
+      "ddd/invariants-at-factory: 대상인 도메인 엔티티가 없다. 형식 규칙 다섯 가지는 인프라 설정 record 생성자 한 곳에 모이고(plan.md 구조 결정, ADR-L3), 그 자리에 두는 근거는 SCN-009가 지킨다",
+      "ddd/state-transition-encapsulated: 상태 전이가 없고, record라 setter가 없다",
+      "ddd/state-or-time-rule-in-domain: 주소 형식은 배포 설정이 맞는지 보는 기술 검사이고 상태·시간에서 나오는 업무 규칙이 아니다. usecase·service·controller로 새는 판단이 없다",
+      "ddd/layer-dependency-inward: 새로 쓰는 JDK 클래스(URI, javax.net.ssl.SNIHostName)는 payment/infrastructure/notification 안에서만 쓰이고, 도메인 쪽에 새 의존이 생기지 않는다",
+      "환경 전제 밖: 없음"
+    ],
+    "access": [
+      "호출 주체가 정해지지 않았다: 호출되는 기능·엔드포인트가 없다. 서버 기동 때 SlackNotificationProperties 생성자에서 설정을 검사할 뿐이고 plan.md 설계 문서 구성에 'API 변경이 없다'고 적혀 있다. 기동시키는 운영자는 신뢰된 행위자다(환경 전제 2).",
+      "신원을 무엇으로 확인하는지 정해지지 않았다: 요청을 받는 흐름이 없다. 환경 변수를 넣고 기동하는 것은 시스템 밖의 경로다(환경 전제 1).",
+      "식별자만 알면 남의 데이터가 보이는 경로: 조회 경로가 없다. 비밀 값인 webhook 주소가 기동 실패 메시지·원인 사슬·기동 실패 보고로 새는 경로는 FR-002, 불변 시나리오 SCN-003·SCN-009, plan.md 구조 결정과 step1.md 주의사항(검사 중 난 예외를 cause·메시지·로그로 내보내지 않음, 2회차에 더한 SNIHostName 검사의 예외도 포함)이 막는다. src/main/resources와 build.gradle에 actuator·management 설정이 없다.",
+      "목록·검색이 소유자·권한으로 걸러지지 않는다: 목록·검색 기능이 없다.",
+      "상태를 바꾸는 요청에 권한 검사가 없다: 상태를 바꾸는 요청이 없다(spec.md 핵심 엔티티 '저장하는 데이터와 상태 전이는 없다').",
+      "응답이 그 호출자에게 필요 없는 필드를 담는다: API 응답이 없다. 유일한 출력인 기동 실패 메시지는 키 이름만 싣는다(FR-002).",
+      "권한 실패와 없는 자원의 응답이 달라 존재 여부가 새어 나간다: 권한 검사와 자원 조회가 없다.",
+      "2회차에 고친 문장(형식 규칙 표, FR-001, SCN-002·SCN-005 값, Clarifications): 모두 주소 형식 규칙에 관한 것이고 호출 주체·신원 확인에 관한 문장을 새로 만들지 않았다.",
+      "방법론 adds_checks(ddd, bdd): 도메인 모델·레이어와 시나리오 모양·사슬에 관한 규칙이라 접근 제어 관점에 해당하는 항목이 없다. 1회차 판단을 이어받았고 이번에 manifest를 다시 읽지 않았다."
+    ],
+    "concurrency": [
+      "2회차에 고친 문장(형식 규칙 다섯 가지, SCN-002·SCN-005 값 추가, Clarifications)이 만든 새 문제: 없음. 모두 기동할 때 한 번 도는 결정적 검사라 새 외부 호출·저장·공유 상태가 없다. SCN-005의 전송은 테스트 안에서 127.0.0.1·localhost의 듣지 않는 포트로 보내는 일회성 연결 실패 확인이고 상태를 남기지 않는다",
+      "같은 자원을 동시에 만들거나 갱신: 해당 없음. SlackNotificationProperties 생성자가 기동 때 설정 값을 한 번 읽어 검사할 뿐 저장 데이터와 상태 전이가 없다(spec.md 핵심 엔티티). 여러 인스턴스가 동시에 기동해도 읽기만 한다",
+      "외부 호출 성공 뒤 로컬 커밋 실패: 해당 없음. 검사는 외부 호출도 DB 커밋도 하지 않고, 실패하면 서버가 뜨지 않을 뿐 남는 것이 없다(scenarios.md 해당 없는 경우 실패·복구)",
+      "실제 경합을 재현하는 AC: 해당 없음. 동시에 실행해도 결과가 하나로 정해져야 하는 step이 없다(step1은 결정적인 기동 검사 하나)",
+      "멱등성: 해당 없음. 요청을 받는 흐름이 아니고 같은 설정이면 다시 기동해도 같은 결과다",
+      "트랜잭션 경계 안의 외부 호출: 해당 없음. 이번 변경에 트랜잭션이 없다(plan.md 원칙 점검)",
+      "재시도·타임아웃 정책: 해당 없음. 새 외부 호출이 없다. 기존 SlackWebhookClient의 재전송·429 미처리는 ADR-L2와 spec.md 범위>제외가 대가와 함께 정했다",
+      "배포 도중 검사 실패: 서버가 뜨지 않는다는 결과가 spec.md 제약사항과 ADR-L1 결과에 정해져 있다",
+      "bdd has-concurrency-case·has-idempotency-case·has-failure-case·not-applicable-declared: scenarios.md 해당 없는 경우가 이유와 함께 밝혔고, 입력 검증 실패는 SCN-002·003·006·007·009가 다룬다",
+      "ddd adds_checks: 이 관점에 해당하는 항목이 없다"
+    ],
+    "domain": [
+      "상태 전이·도달할 수 없는 상태·빠져나올 수 없는 상태·금지할 전이: 상태를 가진 엔티티가 없다. SlackNotificationProperties는 기동 때 한 번 만들어지는 불변 record이고 기동 성공·실패는 엔티티 상태가 아니다. 환경 변수를 고쳐 다시 배포하면 되므로 되돌릴 수 없는 전이가 없다",
+      "식별·유일성: 한 건을 가르는 기준은 AlertKind의 고정된 두 키(manual-review, reconcile-backlog)다",
+      "spec.md와 data-model.md의 어긋남: data-model.md가 없고 spec.md 핵심 엔티티 절이 '해당 없음, 저장하는 데이터와 상태 전이는 없다'고 적었으며 plan.md 설계 문서 구성과 맞다",
+      "돈·데이터 값의 미확정: 바뀌는 값은 webhook 주소의 형식 규칙이고 plan.md 구조 결정 표의 다섯 규칙으로 닫혔다. 다섯 규칙을 통과했는데 보낼 때 IllegalArgumentException이 나는 확인된 반례를 찾지 못했다(밑줄·하이픈 시작·숫자 시작 마지막 조각·비ASCII 호스트는 규칙 3, 포트는 규칙 4, 끝의 점·63자 초과 조각은 규칙 5에 걸린다). JDK가 새로 거절하기 시작할 경우의 대가는 ADR-L1 결과에 적혀 있다",
+      "bdd/stability-marked 중 SCN-004·SCN-007·SCN-008의 유동: 틀리면 기동이 막히거나 재배포 횟수·로컬 기동에만 영향이 있어 위험영역이 아니다. 대문자 스킴으로 보내는 경로는 불변인 SCN-005가 함께 확인한다",
+      "ddd/aggregate-refs-by-id, invariants-at-factory, state-transition-encapsulated, state-or-time-rule-in-domain, layer-dependency-inward: 도메인 모델을 건드리지 않는다(spec.md 'Aggregate 경계: 해당 없음'). 변경은 payment/infrastructure/notification 안에서 끝난다"
+    ],
+    "rules": [
+      "핵심 산출물: spec.md, plan.md, scenarios.md가 모두 있다",
+      "레이어·의존 방향(package-structure.md, ddd/layer-dependency-inward): 형식 규칙 5의 javax.net.ssl.SNIHostName은 JDK 클래스이고 쓰는 곳이 payment/infrastructure/notification/SlackNotificationProperties 안이다. ArchitectureRulesTest는 infrastructure의 이 사용을 막지 않고, domain·application 변경이 없다",
+      "ddd의 aggregate-refs-by-id, invariants-at-factory, state-transition-encapsulated, state-or-time-rule-in-domain: 엔티티·Aggregate·상태 전이가 없다(spec.md 핵심 엔티티·Aggregate 경계가 해당 없음)",
+      "bdd adds_checks: 시나리오 모양과 요구-시나리오 사슬을 보는 검사라 저장소 규칙 관점 밖이다",
+      "persistence.md, optimistic-lock.md: 저장 데이터·마이그레이션·엔티티 갱신이 없다",
+      "spec-constitution.md: 위험영역에 닿지 않는다. plan.md 원칙 점검과 맞다",
+      "exception.md 공통 처리 기록: common-handling-checks.md가 빈 목록으로 있고 step1.md 구현 지시 6이 멈춤(status: blocked)과 기록을 지시한다. 공통 처리 사전 승인이 없어 멈추는 쪽이다",
+      "exception.md·logging.md 예외 노출: 검사 중에 난 예외(URI.create, JDK 요청 생성, SNIHostName)를 cause·메시지·로그로 내보내지 말라는 지시가 plan.md 구조 결정과 step1.md 주의사항에 있다. 새 예외 타입이나 새 로그가 없다",
+      "testing.md: SCN-009는 SlackNotificationConfig만 올린 기동을 docker 태그 없이 ./gradlew test에서 돌린다. SCN-005는 127.0.0.1과 localhost의 듣지 않는 포트로 보내 외부로 나가지 않는다",
+      "CLAUDE.md 핵심 규칙 4: scenarios.md와 step1.md가 테스트명·주석에 ID를 남기지 말라고 적었다",
+      "CLAUDE.md 핵심 규칙 3과 ADR 대체 규칙: ADR-L1은 빈 주소 검사를 다룬 기존 루트 ADR을 바꾸지 않고 넓힌다",
+      "ADR-L2가 spec 폴더의 interview.md를 가리키는 문제(R4, LOW): 사용자가 Root Sync에서 고치기로 했다(deferred). 닫기 전 회차 기준(CRITICAL·HIGH)에 들지 않아 다시 올리지 않는다",
+      "step이 spec·plan에 없는 것을 참조: step1.md 관련 문서는 모두 이미 있는 파일이거나 spec 폴더 문서다. 이번 수정으로 새 참조가 생기지 않았다",
+      "규칙 문서끼리 어긋나는 곳: 이번 범위에서 찾지 못했다",
+      "환경 전제 밖으로 뺀 시나리오: 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-004",
+        "SCN-005",
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-003",
+        "SCN-009"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-006",
+        "SCN-007"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-004",
+      "scenarios": [
+        "SCN-008"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-002",
+        "SCN-003",
+        "SCN-009"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-001"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "a01e2e32442d",
+    "plan.md": "432591fd8b34",
+    "scenarios.md": "45d4443894c8",
+    "adr.md": "723dd62ecda0",
+    "phases/1-main/step1.md": "d336c3225583"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "CL1",
+          "category": "미해소 표시",
+          "severity": "MEDIUM",
+          "location": "interview.md#남은 미확정",
+          "summary": "spec.md Clarifications에서 이미 정한 두 질문이 interview.md에 미확정으로 남아 있다",
+          "scenario": "Steps 구현자가 interview.md만 읽으면 호스트가 Slack이어야 하는지와 검사를 끈 프로필의 형식 처리를 열린 질문으로 보고, 호스트 검사를 넣거나 끈 프로필에서도 형식을 본다 -> step1.md가 금지한 동작이 구현된다",
+          "conditions": 1,
+          "evidence": "interview.md '남은 미확정: \"형식이 맞다\"의 경계: ... 호스트가 Slack인지까지 보는지' / spec.md Clarifications가 둘 다 확정",
+          "same_kind": [],
+          "recommendation_kind": "remove",
+          "recommendation": "확정된 항목은 미확정 절에서 지우거나 spec.md Clarifications에서 확정했다고 가리킨다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "interview.md 남은 미확정을 \"없음\"으로 고치고 Clarifications에서 정했다고 가리킨다."
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "시나리오 모호",
+          "severity": "MEDIUM",
+          "location": "scenarios.md#SCN-005, SCN-001, SCN-004",
+          "summary": "응답하는 서버가 없다고 했지만 예시 주소는 실제 Slack 호스트라 테스트가 다르게 만들어질 수 있다",
+          "scenario": "구현자가 SCN-001의 hooks.slack.com 주소를 SCN-005 테스트에 그대로 쓴다 -> 실제 Slack에 요청이 나가 연결 실패가 아닌 응답이 오고 테스트가 기대와 달라진다. 다른 구현자는 hooks.slack.example을 써서 서로 다르게 만든다",
+          "conditions": 1,
+          "evidence": "SCN-005 '그 주소에 응답하는 서버는 없다' / SCN-001 'https://hooks.slack.com/services/... 꼴의 주소'",
+          "same_kind": [
+            "scenarios.md SCN-004의 주소 예시"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "전송 시나리오는 연결할 수 없는 호스트(예: hooks.slack.example)를 쓴다고 명시하고, 성공 경로 예시 주소도 같은 호스트로 정한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "참고(발견 아님)"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "SCN-005는 127.0.0.1의 아무도 듣지 않는 포트로 보내 연결 실패를 확인하고, 형식이 맞는 예시 주소는 기존 테스트처럼 hooks.slack.example로 맞춘다.",
+            "reason": "테스트가 실제 Slack으로 나가면 외부 요청이 생기고 연결 실패 대신 Slack 응답이 와서 확인하려던 것이 가려진다.",
+            "evidence": [
+              {
+                "source": "src/test/java/com/commerce/payment/infrastructure/notification/SlackNotificationPropertiesTest.java:22",
+                "quote": "hooks.slack.example"
+              }
+            ],
+            "relies_on": [
+              "기존 테스트가 hooks.slack.example을 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T16:40:37+09:00",
+            "rechecked_at": "2026-12-21T16:52:48+09:00",
+            "confirmed_at": "2026-12-21T17:14:41.805092+09:00"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "같은 값 여러 문서",
+          "severity": "MEDIUM",
+          "location": "spec.md#배경·범위, adr.md#ADR-L2, interview.md#근거",
+          "summary": "속도 제한을 두지 않는 대가와 측정치가 세 문서에 따로 적혀 있다",
+          "scenario": "측정을 다시 해서 값이 바뀌면 한 문서만 고치기 쉽다 -> spec.md는 초당 약 9건, interview.md는 8.7건(7~10건)처럼 어긋난다. 반올림이 이미 다르다",
+          "conditions": 1,
+          "evidence": "spec.md '초당 약 9건, 23초, 200건' / adr.md ADR-L2 근거 같은 수치 / interview.md '초당 8.7건'",
+          "same_kind": [
+            "한 번만 보내는 알림은 ERROR 로그만 남는다는 대가 문장(spec.md 범위, interview.md, adr.md 결과)"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "측정치와 대가는 interview.md#근거를 정본으로 두고, spec.md와 adr.md는 결론 한 줄과 그 절을 가리키는 참조만 남긴다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "측정 수치는 interview.md 근거 한 곳에만 두고, 속도 제한 대비를 두지 않는 대가는 adr.md ADR-L2 결과 한 곳에 두어 spec.md·interview.md·adr.md는 그곳을 가리킨다."
+          }
+        },
+        {
+          "id": "D1",
+          "category": "유동-위험영역 / bdd/stability-marked",
+          "severity": "CRITICAL",
+          "location": "scenarios.md#SCN-005, spec.md#FR-001",
+          "summary": "'검사를 통과한 주소는 보낼 때 주소 형식 오류가 나지 않는다'는 보장이 운영자 알림 연동이 끊기지 않게 하는 핵심인데, 유일한 시나리오 SCN-005가 근거 없이 유동이고 보장 자체도 URI.create만 보는 검사로는 모든 주소에서 성립하지 않을 수 있다",
+          "scenario": "운영자가 운영 환경 변수에 https://hooks.slack.com:70000/services/...처럼 포트를 잘못 넣는다(운영자) → URI.create는 포트 범위를 보지 않아 기동 검사를 통과하고 서버가 뜬다 → 보낼 때 JDK HttpClient가 port out of range IllegalArgumentException을 던지면 SlackWebhookClient가 '주소 형식 오류'로 바꿔 모든 수동 확인·재고 복구 미확인 알림이 ERROR 로그만 남기고 사라진다. 같은 원인으로, 나중에 보내는 쪽을 더 엄격하게 바꿔도 SCN-005가 유동이라 테스트를 고쳐 버리면 같은 증상이 운영에서 다시 생긴다",
+          "conditions": 2,
+          "evidence": "spec.md FR-001 '이 검사를 통과한 주소는 보낼 때 \"주소 형식 오류\"로 실패하지 않아야 한다' / Clarifications '검사가 보내는 쪽과 같은 방식으로 주소를 읽어야 참이다' / scenarios.md 표 'SCN-005 | FR-001 | — | 유동'(유동 근거 없음) / plan.md 구조 결정은 URI.create만 쓴다 / 코드: SlackNotificationConfig가 JdkClientHttpRequestFactory를 쓰고 SlackWebhookClient의 catch (IllegalArgumentException)가 exchange 안의 IAE도 모두 주소 형식 오류로 바꾼다. 포트 범위 반례는 실행해 확인하지 않음",
+          "same_kind": [
+            "plan.md 구조 결정 '이렇게 해야 검사를 통과한 주소가 보낼 때 주소 형식 오류로 실패하지 않는다(SCN-005)'",
+            "adr.md ADR-L1 근거 '보내는 쪽과 같은 방식으로 읽어야 검사를 통과한 주소가 보낼 때 형식 오류로 실패하지 않는다'"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "FR-001 마지막 문장과 같은 종류의 문장을 'URI.create로 읽히고 스킴이 https이고 호스트가 있는 주소만 통과시킨다'처럼 기동 검사가 실제로 지키는 규칙으로 좁히고 그 시나리오를 불변으로 두거나, 보장을 유지하려면 보내는 쪽이 거절하는 경우(포트 범위 등)까지 기동 검사에 넣고 SCN-005를 불변으로 바꿔 그 반례 주소를 시나리오 값에 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "A: 기동 검사에 보내는 쪽(URI.create, JDK 요청 생성, 포트 범위, https 호스트 이름 검사)의 거절을 모두 넣고 \"통과한 주소는 보낼 때 형식 오류가 나지 않는다\"(SCN-005)를 불변으로 지킨다. 이유: 포트를 잘못 붙이거나 호스트 끝에 점이 붙은 주소로 배포하면 서버가 뜬 뒤 모든 운영자 알림이 사라져, 이번 작업이 막으려던 증상 그대로다."
+          }
+        },
+        {
+          "id": "R1",
+          "category": "exception-convention",
+          "severity": "CRITICAL",
+          "location": "docs/spec-harness/specs/slack-webhook-url-format/ (common-handling-checks.md 없음), phases/1-main/step1.md#구현 지시",
+          "summary": "common-handling-checks.md가 없고 step에 spec에 없는 예외를 만나면 멈추고 기록하라는 지시가 없다",
+          "scenario": "developer 에이전트가 step1을 구현하다 spec이 정하지 않은 예외 상황(예: 포트가 범위를 넘는 주소처럼 URI.create는 통과하지만 보낼 때 다르게 실패할 수 있는 값)을 만난다 → step에 멈추라는 지시가 없어 스스로 공통 처리를 골라 진행하고, 적을 파일도 없어 그 판단이 남지 않는다 → PR 생성과 머지 전의 '체크되지 않은 항목 보고' 절차에 걸릴 것이 없어 사용자가 확인하지 못한 판단이 머지된다 (질문 출처: developer 에이전트의 구현 판단)",
+          "conditions": 1,
+          "evidence": "docs/conventions/exception.md '공통 처리를 먼저 고른다' — '이 파일은 spec을 쓸 때 빈 목록으로 만들고, spec-harness의 모든 step 문서(phases/<phase>/step<N>.md)에 여기에 적으라고 쓴다', 승인이 없으면 '멈추고 묻는다'. spec 폴더에 common-handling-checks.md가 없고, step1.md의 구현 지시와 주의사항에 해당 문장이 없으며, interview.md와 spec.md에 공통 처리 승인이 없다",
+          "same_kind": [
+            "앞으로 더해질 모든 step 문서"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "spec 폴더에 빈 목록인 common-handling-checks.md를 만들고, 모든 step 문서에 'spec에 적히지 않은 예외 상황을 만나면 멈추고 status: blocked로 끝내며, 사용자가 공통 처리로 두기로 한 것은 이 파일에 - [ ] 한 항목으로 적는다'를 넣는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "spec 폴더에 빈 목록인 common-handling-checks.md를 만들고 step1.md 구현 지시에 \"spec에 적히지 않은 예외를 만나면 멈추고 status: blocked로 끝내며, 사용자가 공통 처리로 두기로 한 것은 이 파일에 적는다\"를 더한다. 공통 처리 사전 승인은 받지 않았으므로 멈추는 쪽이다.",
+            "reason": "저장소 예외 규칙이 정한 그대로이고 머지된 내부 spec들이 같은 문장을 쓴다. 되돌리기 쉽고 약속을 깨지 않는다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md:13",
+                "quote": "이 파일은 spec을 쓸 때 빈 목록으로 만들고, spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다"
+              }
+            ],
+            "relies_on": [
+              "저장소 예외 규칙이 spec마다 common-handling-checks.md와 step의 기록 지시를 요구한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T16:40:37+09:00",
+            "rechecked_at": "2026-12-21T16:52:48+09:00",
+            "confirmed_at": "2026-12-21T17:14:41.805092+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "testing-convention",
+          "severity": "HIGH",
+          "location": "scenarios.md#SCN-009, phases/1-main/step1.md#구현 지시 2",
+          "summary": "실제 기동 실패 보고를 보는 테스트가 무엇을 띄우는지 정하지 않아 전체 컨텍스트 기동과 Docker 없는 test task가 엇갈린다",
+          "scenario": "developer 에이전트가 '애플리케이션을 실제로 기동'을 메인 애플리케이션 클래스 기동으로 읽는다 → Docker 없는 ./gradlew test에서 DataSource나 Flyway가 MySQL에 붙지 못해 기동이 먼저 실패할 수 있다 → 그래도 '기동 실패 + 출력에 비밀 문자열 없음'을 만족해 통과하므로 형식 검사가 막았는지 확인되지 않는다. 이를 피하려 docker 태그를 붙이면 AC 명령(./gradlew test)에서 그 테스트가 돌지 않는다. 다른 구현자는 설정 클래스 하나로 띄워 구현이 갈린다 (질문 출처: developer 에이전트의 테스트 구성 판단)",
+          "conditions": 1,
+          "evidence": "testing.md '기본 원칙' — '@SpringBootTest처럼 전체 컨텍스트를 띄우는 테스트보다 목적에 맞는 슬라이스·단위 테스트를 쓴다', 'task와 CI' — '기본 test task는 단위·슬라이스 테스트만 돌려 Docker가 필요 없고'. build.gradle test task는 excludeTags에 docker를 둔다. step1.md 구현 지시 2 'SpringApplication을 실제로 기동해' — 무엇을 띄우는지 없고 AC는 './gradlew test'다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "SpringApplication을 실제로 띄우는 테스트는 Slack 설정 클래스(SlackNotificationConfig)만 올린 최소 컨텍스트로 docker 태그 없이 ./gradlew test에서 돌게 하고, 실패 원인이 형식 검사 예외인지도 함께 확인한다고 step과 plan의 원칙 점검에 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "SCN-009 테스트는 SlackNotificationConfig만 올린 SpringApplication을 실제로 기동하고, docker 태그 없이 ./gradlew test에서 돌며, 기동 실패 보고에 형식이 틀린 키 이름이 있는지도 본다.",
+            "reason": "전체 애플리케이션을 띄우면 DB 연결이 먼저 실패해 형식 검사가 막았는지 확인할 수 없다. 설정 클래스 하나로 띄우는 방식은 Design 때 실제 기동해 확인했다.",
+            "evidence": [
+              {
+                "source": "docs/conventions/testing.md:7",
+                "quote": "`@SpringBootTest`처럼 전체 컨텍스트를 띄우는 테스트보다 목적에 맞는 슬라이스·단위 테스트를 쓴다"
+              }
+            ],
+            "relies_on": [
+              "SlackNotificationConfig만 올린 기동은 DB 없이 실패 보고까지 찍는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T16:40:37+09:00",
+            "rechecked_at": "2026-12-21T16:52:48+09:00",
+            "confirmed_at": "2026-12-21T17:14:41.805092+09:00"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "adr-convention",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1",
+          "summary": "ADR-L1이 형식 기준과 검사 자리처럼 근거가 다른 결정을 한 ADR에 묶었다",
+          "scenario": "나중에 Spring Boot를 올리면서 기동 실패 보고의 동작이 바뀌어 검사 자리만 옮겨야 한다 → '결정이 하나라도 바뀌면 합쳐 새 ADR' 규칙 때문에 바뀌지 않은 형식 기준까지 옮겨 적은 새 ADR로 이 ADR 전체를 대체해야 한다 (질문 출처: 이후에 이 코드를 고치는 사람)",
+          "conditions": 1,
+          "evidence": "docs/adr/README.md 'ADR 본문 구조' — 'Decision — 하나만 적고, 결정이 여럿이면 ADR을 나눈다'. adr.md ADR-L1 결정 내용에 'URI.create로 읽어…', '검사는 설정 묶음 전체의 생성자에서 한다'가 각자 다른 근거로 함께 있고, 제목도 두 결정을 쉼표로 이었다",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "Root Sync에서 옮기기 전에 근거가 다른 결정은 따로 나눈다(형식 기준과 키 이름만 싣는 메시지 / 검사를 생성자에 두는 결정). 아니면 검사 자리는 ADR이 아니라 코드 주석으로 내린다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "ADR-L1을 나눠 검사를 생성자에 두는 결정을 ADR-L3으로 따로 둔다. 기준과 자리는 근거가 달라 한쪽만 바뀔 수 있다."
+          }
+        },
+        {
+          "id": "R4",
+          "category": "adr-convention",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L2 근거",
+          "summary": "ADR-L2가 측정 기록을 '이 작업 spec의 interview.md'로 가리켜 루트로 옮긴 뒤 위치가 풀리지 않는다",
+          "scenario": "Root Sync가 ADR-L2를 docs/adr/로 그대로 옮긴다 → 루트 ADR을 읽는 사람은 '이 작업 spec'이 어느 폴더인지 모르고, 머지 뒤 spec 폴더는 _archive로 옮겨져 측정 기록을 찾지 못한다 (질문 출처: Root Sync 승격 작업)",
+          "conditions": 1,
+          "evidence": "adr.md ADR-L2 근거 '측정 기록은 이 작업 spec의 interview.md \"근거\"에 있다' / docs/adr/README.md '파일명 규칙' — '다른 문서에서 참조할 땐 PR#245로 짧게'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "루트로 옮길 때 spec 폴더를 가리키는 문장은 archive 경로나 PR#<번호>로 바꾼다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "deferred",
+            "note": "Root Sync에서 루트 ADR로 옮길 때 spec 폴더를 가리키는 문장을 archive 경로나 PR 번호로 바꾼다(사용자가 정함)."
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "D2",
+          "category": "지킬 수 없는 보장",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, scenarios.md#SCN-005",
+          "summary": "JDK의 TLS 서버 이름(SNI) 검사가 거절하는 경우가 끝의 점 하나로만 적혔고 SCN-005는 IP 호스트로만 보내 그 경로를 지나지 않는다",
+          "recommendation": "호스트 이름 규칙을 SNIHostName을 만들어 보는 판단 기준으로 적고 SCN-005에 이름 호스트를 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다(사용자). 메인이 64자 조각 호스트가 URI.create를 통과하고 보낼 때 IllegalArgumentException이 나는 것을 실제로 확인했다. 형식 규칙 5를 \"[로 시작하는 IPv6가 아니면 javax.net.ssl.SNIHostName으로 만들어진다\"로 두고, SCN-002에 64자 조각, SCN-005에 localhost와 63자 조각을 더했다. 이유: 사용자가 고른 보장(통과한 주소는 보낼 때 형식 오류가 나지 않는다)을 직접 깨는 재현된 빈틈이다."
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "요구 범위 불명확",
+          "severity": "MEDIUM",
+          "location": "spec.md#FR-001, phases/1-main/step1.md#구현 지시 3, plan.md#구조 결정",
+          "summary": "보내는 쪽이 거절하는 주소를 모두 막으라는 열린 요구와 다섯 가지 열거가 함께 있고 포트 0이 문장과 어긋난다",
+          "recommendation": "FR-001과 step1을 plan.md 표의 닫힌 규칙으로 좁히고 호스트로 읽을 수 없는 것을 getHost()가 null인 경우로 풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다(사용자). FR-001을 plan.md 형식 규칙 다섯 가지를 만족하는지 보는 닫힌 요구로 바꾸고 보장은 목표로 남겼다. 표를 규칙 다섯 개(URI.create, https, getHost null 아님, 포트 1~65535, SNIHostName)로 다시 쓰고 포트 0은 접속할 수 없는 포트라 막는다고 적었다. step1은 표의 다섯 가지만 검사한다고 맞췄다."
+          }
+        },
+        {
+          "id": "CL5",
+          "category": "남은 옛 문장",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "같은 방식으로 읽으면 참이라는 옛 문장이 남았다",
+          "recommendation": "보내는 쪽이 거절하는 주소는 모두 이 검사에서 걸린다로 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "고친다(사용자). 기대는 사실을 \"검사가 보내는 쪽이 거절하는 경우를 모두 막아야 참이다\"로 고쳤다."
+          }
+        },
+        {
+          "id": "R4",
+          "category": "adr-convention",
+          "severity": "LOW",
+          "location": "adr.md#ADR-L2 근거",
+          "summary": "ADR-L2가 측정 기록을 '이 작업 spec의 interview.md'로 가리켜 루트로 옮긴 뒤 위치가 풀리지 않는다",
+          "scenario": "Root Sync가 ADR-L2를 docs/adr/로 그대로 옮긴다 → 루트 ADR을 읽는 사람은 '이 작업 spec'이 어느 폴더인지 모르고, 머지 뒤 spec 폴더는 _archive로 옮겨져 측정 기록을 찾지 못한다 (질문 출처: Root Sync 승격 작업)",
+          "conditions": 1,
+          "evidence": "adr.md ADR-L2 근거 '측정 기록은 이 작업 spec의 interview.md \"근거\"에 있다' / docs/adr/README.md '파일명 규칙' — '다른 문서에서 참조할 땐 PR#245로 짧게'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "루트로 옮길 때 spec 폴더를 가리키는 문장은 archive 경로나 PR#<번호>로 바꾼다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": "사용자가 Root Sync에서 고치기로 함(기록만)",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "deferred",
+            "note": "Root Sync에서 루트 ADR로 옮길 때 spec 폴더를 가리키는 문장을 archive 경로나 PR 번호로 바꾼다(사용자가 정함)."
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "phases/1-main/step1.md",
+      "plan.md",
+      "scenarios.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-21T17:14:41.870938+09:00"
+  }
+}
