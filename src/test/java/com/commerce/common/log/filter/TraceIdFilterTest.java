@@ -45,17 +45,26 @@ class TraceIdFilterTest {
 		assertThat(traceId).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 	}
 
-	@DisplayName("유효한 incoming X-Trace-Id 헤더가 있으면 동일 값을 응답 헤더에 set한다")
+	@DisplayName("형식에 맞는 incoming X-Trace-Id 헤더가 있어도 무시하고 새 UUID를 발급해 MDC와 응답 헤더에 같은 값을 쓴다")
 	@Test
-	void validIncomingHeader_reusesValue() throws Exception {
+	void validIncomingHeader_ignoredAndNewUuidGenerated() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addHeader(LogContext.TRACE_ID_HEADER, "existing-trace-123");
 		MockHttpServletResponse response = new MockHttpServletResponse();
-		MockFilterChain chain = new MockFilterChain();
+
+		AtomicReference<String> mdcDuringChain = new AtomicReference<>();
+		FilterChain chain = mock(FilterChain.class);
+		doAnswer(invocation -> {
+			mdcDuringChain.set(LogContext.getTraceId());
+			return null;
+		}).when(chain).doFilter(any(), any());
 
 		filter.doFilter(request, response, chain);
 
-		assertThat(response.getHeader(LogContext.TRACE_ID_HEADER)).isEqualTo("existing-trace-123");
+		String traceId = response.getHeader(LogContext.TRACE_ID_HEADER);
+		assertThat(traceId).isNotEqualTo("existing-trace-123");
+		assertThat(traceId).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+		assertThat(mdcDuringChain.get()).isEqualTo(traceId);
 	}
 
 	@DisplayName("65자 초과 incoming 헤더는 유효하지 않으므로 새 UUID를 발급한다")

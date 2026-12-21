@@ -68,13 +68,34 @@ class TraceIdFilterIntegrationTest {
 		assertThat(traceId1).isNotEqualTo(traceId2);
 	}
 
-	@DisplayName("유효한 X-Trace-Id 요청 헤더가 있으면 응답 헤더에 동일 값이 돌아온다")
+	@DisplayName("형식에 맞는 X-Trace-Id 요청 헤더가 있어도 보낸 값이 아닌 새 UUID가 응답 헤더에 돌아온다")
 	@Test
-	void validIncomingHeader_sameValueInResponse() throws Exception {
-		mockMvc.perform(get("/__test__/trace")
+	void validIncomingHeader_newUuidInResponse() throws Exception {
+		MvcResult result = mockMvc.perform(get("/__test__/trace")
 				.header(LogContext.TRACE_ID_HEADER, "existing-trace-123"))
 			.andExpect(status().isOk())
-			.andExpect(header().string(LogContext.TRACE_ID_HEADER, "existing-trace-123"));
+			.andReturn();
+
+		String traceId = result.getResponse().getHeader(LogContext.TRACE_ID_HEADER);
+		assertThat(traceId).isNotEqualTo("existing-trace-123");
+		assertThat(traceId).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+	}
+
+	@DisplayName("같은 X-Trace-Id 요청 헤더로 두 번 호출해도 서로 다른 UUID가 발급된다")
+	@Test
+	void sameIncomingHeaderTwice_differentUuids() throws Exception {
+		MvcResult result1 = mockMvc.perform(get("/__test__/trace")
+			.header(LogContext.TRACE_ID_HEADER, "existing-trace-123")).andReturn();
+		MvcResult result2 = mockMvc.perform(get("/__test__/trace")
+			.header(LogContext.TRACE_ID_HEADER, "existing-trace-123")).andReturn();
+
+		String traceId1 = result1.getResponse().getHeader(LogContext.TRACE_ID_HEADER);
+		String traceId2 = result2.getResponse().getHeader(LogContext.TRACE_ID_HEADER);
+
+		String uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+		assertThat(traceId1).matches(uuidPattern);
+		assertThat(traceId2).matches(uuidPattern);
+		assertThat(traceId1).isNotEqualTo(traceId2);
 	}
 
 	@DisplayName("부적합한 X-Trace-Id 요청 헤더는 차단하고 새 UUID를 발급한다")
