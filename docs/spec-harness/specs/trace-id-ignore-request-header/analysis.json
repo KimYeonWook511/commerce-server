@@ -1,0 +1,194 @@
+{
+  "generated_at": "2026-12-21T18:46:04+09:00",
+  "closed_at": "2026-12-21T18:48:45.221220+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "C1",
+      "category": "AC가 spec이 정한 것과 다른 것을 확인한다",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#Acceptance Criteria",
+      "summary": "AC 마지막 줄의 `grep -q 'getHeader'`가 요구(X-Trace-Id를 읽지 않는다)보다 넓고, `# expect: 1`이 어느 명령에 붙는지 문서만 보고는 헷갈릴 수 있다.",
+      "recommendation": "grep 줄을 X-Trace-Id를 읽는 호출만 보게 좁히거나 뺀다. 테스트가 확인하므로 빼는 쪽이 낫다.",
+      "scenario": "`# expect: 1`을 직전 integrationTest 줄의 기대값으로 읽으면 grep 줄이 반대 뜻이 된다. 또 다른 용도로 getHeader를 쓰는 구현도 AC에서 실패한다.",
+      "conditions": 1,
+      "evidence": "step1.md AC: \"# expect: 1\" 다음 줄 \"grep -q 'getHeader' ...TraceIdFilter.java\"",
+      "same_kind": [],
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "deferred"
+      }
+    },
+    {
+      "id": "C2",
+      "category": "대상·측정 기준이 없는 요구",
+      "severity": "MEDIUM",
+      "location": "spec.md#Clarifications, adr.md#결정 내용, phases/1-main/step1.md#주의사항",
+      "summary": "'받은 값은 로그에도 남기지 않는다'가 FR에 없고 '로그'의 범위가 정해지지 않았으며 세 문서에 따로 있다.",
+      "recommendation": "FR로 올리고 범위를 한 문장으로 정한 뒤 ADR과 step이 그것을 가리키게 한다.",
+      "scenario": "구현자 A는 필터가 MDC에 넣지 않으면 끝으로 보고, 구현자 B는 저장소 전체에서 요청 헤더를 찍는 로그를 찾아 지운다.",
+      "conditions": 1,
+      "evidence": "spec.md Clarifications, adr.md 결정 내용, step1.md 주의사항",
+      "same_kind": [
+        "adr.md 결정 내용",
+        "step1.md 주의사항"
+      ],
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "deferred"
+      }
+    },
+    {
+      "id": "C3",
+      "category": "AC가 spec이 정한 것과 다른 것을 확인한다",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step1.md#구현 지시",
+      "summary": "SCN-003·SCN-004를 '기존 테스트가 이미 확인하면 그대로 둔다'는 지시가 '시나리오 값을 그대로 쓴다'와 어긋날 수 있다.",
+      "recommendation": "'이미 확인한다'의 기준을 시나리오 값을 쓰고 응답 헤더가 보낸 값이 아닌 UUID 형식임을 확인하는 것으로 못 박는다.",
+      "scenario": "기존 테스트가 다른 값을 쓰는데 구현자가 그대로 두면 SCN-004의 두 값이 검증되지 않는다.",
+      "conditions": 1,
+      "evidence": "step1.md 구현 지시 1, plan.md 구조 결정의 TraceIdFilterTest 항목",
+      "same_kind": [
+        "plan.md 구조 결정의 TraceIdFilterTest 항목"
+      ],
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "deferred"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "모든 요구·완료 기준이 시나리오와 step1 AC로 이어진다"
+    ],
+    "domain": [
+      "엔티티·상태 전이를 바꾸지 않는다. 아웃박스 trace_id는 형식·뜻이 그대로다"
+    ],
+    "concurrency": [
+      "공유 자원을 만들거나 바꾸지 않고 외부 호출·트랜잭션이 없다"
+    ],
+    "access": [
+      "traceId는 인증·권한 판단에 쓰이지 않고 새 엔드포인트가 없다"
+    ],
+    "rules": [
+      "common.log.filter 안에서만 바뀌고 MDC 정리·테스트 태그 규칙을 지킨다"
+    ],
+    "domain-expert": [
+      "도메인 모델을 건드리지 않아 ddd 검사 5개가 해당 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "FR-001",
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-002",
+      "scenarios": [
+        "SCN-001",
+        "SCN-003",
+        "SCN-004"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "FR-003",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": "기존 전파 테스트를 고치지 않고 실행"
+    },
+    {
+      "key": "SC-001",
+      "scenarios": [
+        "SCN-001"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-002",
+      "scenarios": [
+        "SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "SC-003",
+      "scenarios": [
+        "SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "2db41e527182",
+    "plan.md": "46def4310d34",
+    "scenarios.md": "b2fa7528a494",
+    "adr.md": "cddc7b0aea44",
+    "phases/1-main/step1.md": "e4775f1bd5b1"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-21T18:48:45.203862+09:00"
+  }
+}
