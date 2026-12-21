@@ -15,9 +15,9 @@
 
 ## 확정된 것
 
-- 앞 서버가 있나 → 없다. 배포 설정(`docker-compose.prod.yml`, `docs/conventions/deploy.md`)에 서버 앞 프록시·게이트웨이가 없어 요청의 `X-Trace-Id`는 모두 무시한다(메인 세션에서 사용자 확인).
-- 응답 헤더 → 지금처럼 서버가 만든 값을 싣는다(메인 세션에서 사용자 확인).
-- 아웃박스·Kafka traceId → 서버가 만든 값이라 그대로 둔다(메인 세션에서 사용자 확인).
+- 앞 서버가 있나 → 없다. 배포 설정(`docker-compose.prod.yml`, `docs/conventions/deploy.md`)에 서버 앞 프록시·게이트웨이가 없어 요청의 `X-Trace-Id`는 모두 무시한다(사용자 확인).
+- 응답 헤더 → 지금처럼 서버가 만든 값을 싣는다(사용자 확인).
+- 아웃박스·Kafka traceId → 서버가 만든 값이라 그대로 둔다(사용자 확인).
 - `LogContext.isValidTraceId`를 남기나 → 남긴다. 필터 말고도 Kafka 받는 쪽(`TraceIdRecordInterceptor`)·보내는 쪽(`TraceIdKafkaProducerInterceptor`), 아웃박스 생성(`StockRestoreOutboxCreateService`), relay(`StockRestoreOutboxRelayUseCase`)가 쓴다.
 - 고칠 문서 → `docs/architecture.md`의 필터 표는 이미 "모든 요청에 UUID traceId 발급"이라 이 작업으로 코드와 맞게 된다. `docs/conventions/logging.md`와 다른 루트 문서에 요청 헤더를 받는다고 적은 곳은 없다. `docs/db-schema.md`의 `trace_id` 형식 설명은 `isValidTraceId`를 가리키며 그대로 맞다.
 
