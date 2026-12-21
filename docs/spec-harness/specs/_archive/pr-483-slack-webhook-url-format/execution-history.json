@@ -1,0 +1,45 @@
+{
+  "spec": "slack-webhook-url-format",
+  "exported_at": "2026-12-21T17:40:38.938370+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-21T17:21:21.365804+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "reject-malformed-webhook-url",
+          "status": "completed",
+          "summary": "SlackNotificationProperties 생성자가 모든 주소 검사를 켰을 때 빈 키와 함께 형식 규칙 다섯 가지(URI.create로 읽힘, https 스킴(대소문자 무시), 호스트 있음, 포트 1~65535, IPv6가 아닌 호스트는 SNIHostName으로 만들어짐)를 어긴 키를 모아 키 이름만 담은 IllegalStateException 하나로 기동을 막고, 이를 ApplicationContextRunner 테스트·보내기 테스트·SpringApplication 실제 기동(OutputCaptureExtension) 테스트로 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-21T17:21:08.504009+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "규칙 문서를 못 찾았다는 하네스 설정 알림은 없었다. 판단해 정한 것: (1) 오류 메시지는 ’Slack webhook 주소를 쓸 수 없는 알림 종류 키가 있다: 주소가 비어 있는 키 [..], 주소 형식이 틀린 키 [..]’ 꼴로, 비어 있지 않은 목록만 싣는다. 빈 키는 형식 검사 대상에서 빼서 같은 키가 두 목록에 함께 나오지 않게 했다. (2) 보내기 테스트의 63자 이름 조각 호스트에는 ’<a 63자>.localhost’를 썼다. DNS 조회가 실패하면 연결 실패 대신 UnknownHostException으로 끝날 수 있으…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
