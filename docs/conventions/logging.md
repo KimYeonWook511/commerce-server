@@ -123,7 +123,7 @@ e.printStackTrace();
 
 ### 설정
 
-Filter가 요청 진입 시 `traceId`(모든 요청)와 `memberId`(인증된 경우만)를 MDC에 넣는다. `orderId`·`pgPaymentKey` 같은 도메인 식별자는 유스케이스에 들어올 때 넣고 끝날 때 뺀다. MDC 키 문자열은 공통 로그 컨텍스트 유틸(`common.log`)에서 한 곳에 모아 두고 흩어 쓰지 않는다.
+Filter가 요청 진입 시 `traceId`(모든 요청)와 `memberId`(인증된 경우만)를 MDC에 넣는다. `traceId`는 요청 헤더 `X-Trace-Id`를 받지 않고 요청마다 새 UUID로 만든다. `orderId`·`pgPaymentKey` 같은 도메인 식별자는 유스케이스에 들어올 때 넣고 끝날 때 뺀다. MDC 키 문자열은 공통 로그 컨텍스트 유틸(`common.log`)에서 한 곳에 모아 두고 흩어 쓰지 않는다.
 
 ### 정리
 

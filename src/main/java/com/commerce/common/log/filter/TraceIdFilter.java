@@ -20,8 +20,8 @@ public class TraceIdFilter extends OncePerRequestFilter {
 		FilterChain filterChain
 	) throws ServletException, IOException {
 
-		String incoming = request.getHeader(LogContext.TRACE_ID_HEADER);
-		String traceId = LogContext.isValidTraceId(incoming) ? incoming : UUID.randomUUID().toString();
+		// 밖에서 정한 값으로 여러 요청의 로그가 섞이지 않도록 요청 헤더는 읽지 않는다.
+		String traceId = UUID.randomUUID().toString();
 
 		LogContext.putTraceId(traceId);
 		try {
