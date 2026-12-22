@@ -24,6 +24,7 @@
 - **주문 경로와 진행 중 자리**: `V22__add_order_source_and_in_progress_slot.sql` 으로 `tbl_order` 에 `order_source`·`in_progress_member_id` 컬럼과 `uk_order_in_progress_member` 를 더했다 (2026-12-19). 기존 주문은 만들 때 이미 장바구니에서 뺐으므로 `order_source` 를 `DIRECT` 로 채운 뒤 기본값을 지웠다. 코드가 값을 빠뜨리면 `NOT NULL` 위반으로 드러난다. `in_progress_member_id` 는 회원마다 가장 최근(id가 가장 큰) `INIT` 주문에만 채워, 한 회원에게 `INIT` 주문이 여럿이어도 유일 제약을 걸 수 있다. 자리 없이 남은 `INIT` 주문은 만료 배치가 정리한다.
 - **주문 내역의 결제 시도 인덱스**: `V23__add_payment_member_order_index.sql` 으로 `tbl_payment` 에 `idx_payment_member_order` 를 더했다 (2026-12-19). 컬럼과 행은 바뀌지 않는다.
 - **금액 컬럼 64비트**: `V24__widen_order_payment_refund_amounts.sql` 으로 `tbl_order.total_price`, `tbl_payment` 의 `amount`·`approved_amount`·`refund_opened_amount`·`refund_succeeded_amount`, `tbl_refund.amount` 를 `BIGINT` 로 넓혔다 (2026-12-20). 주문 금액은 단가에 수량을 곱해 더한 값이라 int 상한을 넘을 수 있고 결제·환불 금액은 그 금액에서 이어진다. NULL 허용·기본값과 기존 값은 그대로다. 곱하거나 더하지 않는 상품 가격과 주문 품목 단가는 `INT` 로 둔다.
+- **상품 입력 제약과 검색용 이름**: `V25__align_product_with_input_rules.sql` 으로 `tbl_product` 의 `name`·`description`·`image_url` 길이를 입력 제약의 글자 수 상한에 맞추고 `search_name` 을 더했다 (2026-12-22). 그 전에 등록한 행은 삭제한 상품까지 제약에 맞춘다 — 이름과 대표 사진 주소의 앞뒤 공백(U+0020)을 떼고, 상한을 넘는 이름·설명을 자르고, 빈 값이나 공백뿐인 설명·대표 사진 주소와 소문자 `https://`로 시작하지 않거나 500자를 넘는 대표 사진 주소를 `NULL` 로 비운다. 그래도 가격이 1~10,000,000 밖이거나 이름이 비었거나 글자 수 상한을 넘는 삭제하지 않은 상품은 가격과 이름을 그대로 두고 `deleted_at` 을 채워 삭제한 상품으로 만든다. 운영자가 정하지 않은 가격으로 팔리지 않게 하려는 것이다. 글자 수는 서버와 같게 UTF-16 코드 단위로 세려고 `LENGTH(CONVERT(… USING utf16le)) / 2` 를 쓴다. 운영 DB에는 고칠 행이 없다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -78,15 +79,21 @@ INDEX:
 
 COLUMNS:
 - `id (PK)`
-- `name`
+- `name VARCHAR(50) NOT NULL` (V25)
+- `search_name VARCHAR(50) NOT NULL` — 검색용 이름. 비교 방식 `utf8mb4_bin` (V25)
 - `price`
-- `description`
-- `image_url`
+- `description VARCHAR(2000) NULL` (V25)
+- `image_url VARCHAR(500) NULL` (V25)
 - `status`
 - `deleted_at`
 
 INDEX:
 - 없음
+
+비고:
+- `name`·`image_url`은 앞뒤 공백을 뗀 값이고, 값이 없는 `description`·`image_url`은 `NULL`이다.
+- `search_name`은 `name`에서 영문 대문자 A~Z만 소문자로 바꾼 값이고, 상품 이름 검색이 이 컬럼을 `LIKE '%…%'`로 비교한다. 테이블 기본 비교 방식 `utf8mb4_0900_ai_ci`는 악센트·전각·대소문자를 같은 글자로 봐 검색 결과가 넓어지므로 이 컬럼만 바이트 비교다.
+- 상품 이름 검색은 앞에 `%`가 붙어 인덱스를 타지 못하므로 인덱스를 두지 않는다.
 
 ### `tbl_stock`
 
