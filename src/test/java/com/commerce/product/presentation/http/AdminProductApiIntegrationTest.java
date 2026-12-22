@@ -57,8 +57,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * 운영자의 상품 등록·수정과 관리자 상세를 실제 애플리케이션과 DB 위에서 HTTP로 보낸다. 거부된 요청이 상품을
- * 만들거나 바꾸지 않는지와 등록·수정한 값이 다음 조회에 보이는지는 커밋 경계를 지나야 드러나므로 대역으로 대신하지 않는다.
+ * 운영자의 상품 등록·수정·삭제와 관리자 상세를 실제 애플리케이션과 DB 위에서 HTTP로 보낸다. 거부된 요청이 상품을
+ * 만들거나 바꾸지 않는지와 등록·수정·삭제가 다음 조회에 보이는지는 커밋 경계를 지나야 드러나므로 대역으로 대신하지 않는다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -278,21 +278,9 @@ class AdminProductApiIntegrationTest {
 	@DisplayName("주문을 만든 뒤 그 상품의 가격을 바꿔도 그 주문의 단가와 주문 금액은 그대로다")
 	@Test
 	void updateProduct_whenPriceChangedAfterOrder_keepsOrderUnitPriceAndAmount() throws Exception {
-		Long memberId = memberPersistence.save(Member.createUser(
-			MemberEmail.from("price-change@example.com"), "password123", MemberUsername.from("pricechg"))).getId();
+		Long memberId = saveMember();
 		long productId = created(VALID_BODY).get("productId").asLong();
-		stockPersistence.save(Stock.create(productId, 10));
-		Long orderId = createOrderUseCase.createOrder(OrderCreateCommand.builder()
-			.memberId(memberId)
-			.idempotencyKey("price-change")
-			.items(List.of(OrderCreateItem.builder().productId(productId).quantity(2).build()))
-			.expectedAmount(20_000)
-			.orderSource(OrderSource.DIRECT)
-			.build()).getOrderId();
-		// 주문 상세는 결제 시도가 있는 주문만 보여 주므로 확인 중인 결제를 둔다.
-		Payment payment = Payment.start(orderId, memberId, PaymentPg.TOSSPAYMENTS, "PRICECHANGE1", "price-change", 20_000);
-		payment.markInProgress("pg-key", LocalDateTime.now());
-		paymentPersistence.save(payment);
+		Long orderId = createOrderWithPayment(memberId, productId);
 
 		perform(put("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN)
 			.contentType(MediaType.APPLICATION_JSON)
@@ -334,6 +322,67 @@ class AdminProductApiIntegrationTest {
 		stockPersistence.save(Stock.create(productId, 1));
 
 		assertThat(adminDetail(productId).get("soldOut").asBoolean()).isFalse();
+	}
+
+	// ── 삭제 ─────────────────────────────────────────────
+
+	@DisplayName("삭제는 data가 null인 200이고, 그 뒤 관리자 상세와 구매자 목록·상세에 보이지 않으며 다시 수정·삭제하면 PRODUCT_NOT_FOUND다")
+	@Test
+	void deleteProduct_whenDeleted_hiddenEverywhereAndNotFoundAgain() throws Exception {
+		long productId = created(VALID_BODY).get("productId").asLong();
+		stockPersistence.save(Stock.create(productId, 10));
+
+		JsonNode deleted = perform(delete("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN), 200);
+
+		assertThat(deleted.get("code").asText()).isEqualTo("SUCCESS");
+		assertThat(deleted.get("data").isNull()).isTrue();
+		assertThat(buyerProductIds()).doesNotContain(productId);
+		assertNotFound(get("/products/" + productId));
+		assertNotFound(get("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN));
+		assertNotFound(put("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN)
+			.contentType(MediaType.APPLICATION_JSON).content(VALID_BODY));
+		assertNotFound(delete("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN));
+		assertThat(productPersistence.findById(productId).map(Product::getDeletedAt)).isPresent();
+	}
+
+	@DisplayName("삭제한 상품이 든 주문의 주문 상세에는 그 상품의 이름이 그대로 온다")
+	@Test
+	void deleteProduct_whenOrderedBeforeDeletion_orderDetailKeepsProductName() throws Exception {
+		Long memberId = saveMember();
+		long productId = created(VALID_BODY).get("productId").asLong();
+		Long orderId = createOrderWithPayment(memberId, productId);
+
+		perform(delete("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN), 200);
+
+		OrderHistoryDetailResult order = orderQueryService.getMyOrder(memberId, orderId);
+		assertThat(order.productName()).isEqualTo("product");
+		assertThat(order.items()).singleElement()
+			.satisfies(item -> assertThat(item.productName()).isEqualTo("product"));
+	}
+
+	private void assertNotFound(MockHttpServletRequestBuilder request) throws Exception {
+		assertThat(perform(request, 404).get("code").asText()).isEqualTo("PRODUCT_NOT_FOUND");
+	}
+
+	private Long saveMember() {
+		return memberPersistence.save(Member.createUser(
+			MemberEmail.from("product-order@example.com"), "password123", MemberUsername.from("prodorder"))).getId();
+	}
+
+	/** 가격 10,000원인 상품 두 개의 주문을 만든다. 주문 상세는 결제 시도가 있는 주문만 보여 주므로 확인 중인 결제를 둔다 */
+	private Long createOrderWithPayment(Long memberId, long productId) {
+		stockPersistence.save(Stock.create(productId, 10));
+		Long orderId = createOrderUseCase.createOrder(OrderCreateCommand.builder()
+			.memberId(memberId)
+			.idempotencyKey("product-order")
+			.items(List.of(OrderCreateItem.builder().productId(productId).quantity(2).build()))
+			.expectedAmount(20_000)
+			.orderSource(OrderSource.DIRECT)
+			.build()).getOrderId();
+		Payment payment = Payment.start(orderId, memberId, PaymentPg.TOSSPAYMENTS, "PRODUCTORDER1", "product-order", 20_000);
+		payment.markInProgress("pg-key", LocalDateTime.now());
+		paymentPersistence.save(payment);
+		return orderId;
 	}
 
 	private JsonNode created(String body) throws Exception {
