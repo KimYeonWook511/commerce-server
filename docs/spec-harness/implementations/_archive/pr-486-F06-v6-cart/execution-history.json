@@ -1,0 +1,123 @@
+{
+  "spec": "F06-v6-cart",
+  "exported_at": "2026-12-23T01:19:55.586220+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T00:43:22.297689+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cart-query",
+          "status": "completed",
+          "summary": "GET /cart가 CartService.getMyCart(REPEATABLE_READ 읽기 전용)로 장바구니 상품마다 여덟 필드(availability·stockQuantity 포함, 없는 값은 null)와 itemCount를 createdAt desc, id desc 순으로 답한다. CartItemAvailability를 추가하고 GetMyCartService와 totalAmount·unavailable을 없앤다. 테스트 준비용 CartPersistenceTestSupport.moveCreatedAt을 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T22:27:53.536263+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 것과 ADR 충돌은 없다. 참고할 것: (1) 정렬을 보던 기존 CartItemRepositoryAdapterTest는 createdAt이 updatable=false라 시각 주입이 DB에 반영되지 않아 정렬을 실제로 확인하지 못했다. 행을 SQL로 직접 고쳐 createdAt과 id 순서가 어긋난 경우까지 보도록 바꿨다. (2) CartService의 격리 수준을 잠시 READ_COMMITTED로 낮춰 CartServiceConcurrencyTest가 실패하는 것을 확인하고 REPEATABLE_READ로 되돌렸다. (3) 저…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "cart-write",
+          "status": "completed",
+          "summary": "담기·수량 변경·삭제가 CartService(add·changeQuantity·remove·countItems)와 조건부 SQL(addQuantity·insertIfNotFull·changeQuantity·deleteAll)로 처리되고, usecase 셋이 CartChangedConcurrentlyException(유일 제약 위반·데드락)일 때만 세 번까지 다시 한 뒤 커밋 후 상품 수를 센다. V26이 tbl_cart_item.version을 지우고, DELETE /cart/items?productIds=가 단건 삭제를 대신한다. deleteAll과 결제 완료 조회의 인덱스 힌트는 아직 없으며 다음 step에서 함께 붙인다. 동시성 테스트는 CartConcurrencyTest(함께 시작)·CartWriteOverlapConcurrencyTest(순서 고정, 데드락)에 있다.",
+          "runs": [
+            {
+              "status": "blocked",
+              "recorded_at": "2026-12-22T22:51:01.264833+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "developer_blocked",
+                  "detail": "한 번도 담은 적 없는 회원 10명이 같은 순간에 처음 담으면, 드물게 한 요청이 세 번 다 데드락으로 져 CART_CONTENTION_EXHAUSTED(응답 INTERNAL_ERROR)를 받는다. 구현 지시 11번이 이 경우 테스트의 기대나 재시도 횟수를 바꾸지 말고 멈추라고 해서 멈췄다. 관측은 세 번이다. (1) 20번 되풀이 첫 실행은 모두 통과. (2) 300번 되풀이(담기 3,000건)에서 191·226번째 회차가 실패했고 각각 한 요청이 INTERNAL_ERROR를 받았다. (3) verify-ac의 20번 되풀이에서 …",
+                  "struggles": "1) 멈춘 이유는 blocked_reason에 적었다. 테스트의 기대와 재시도 횟수는 바꾸지 않았고, 그 테스트는 @RepeatedTest(20)으로 두었다. 그래서 이 상태로는 concurrencyTest가 실행마다 통과하기도 실패하기도 한다. 300번 되풀이는 확인용으로만 잠시 바꿨다가 되돌렸다. 2) spec과 다른 동작 하나를 공통 처리로 두고 common-handling-checks.md에 미체크 항목으로 적었다. 1000자리를 넘는 정수는 Jackson의 숫자 길이 상한에 걸려 CART_QUANTITY_OUT_OF_RAN…"
+                }
+              ],
+              "reason": "한 번도 담은 적 없는 회원 10명이 같은 순간에 처음 담으면, 드물게 한 요청이 세 번 다 데드락으로 져 CART_CONTENTION_EXHAUSTED(응답 INTERNAL_ERROR)를 받는다. 구현 지시 11번이 이 경우 테스트의 기대나 재시도 횟수를 바꾸지 말고 멈추라고 해서 멈췄다. 관측은 세 번이다. (1) 20번 되풀이 첫 실행은 모두 통과. (2) 300번 되풀이(담기 3,000건)에서 191·226번째 회차가 실패했고 각각 한 요청이 INTERNAL_ERROR를 받았다. (3) verify-ac의 20번 되풀이에서 8·11번째 회차가 실패했고 각각 한 요청이 INTERNAL_ERROR를 받았다. adr.md의 ADR-L1은 같은 조건(회원 2·10·30명, 20번씩)에서 세 번 다 진 담기가 0건이라고 적었는데 그 근거와 다르다. 받은 쪽은 롤백되어 담기지 않으며, 이 테스트에서 상한이나 수량이 틀어진 사례는 보지 못했다. 사람이 정할 것: (가) 담기의 재시도 횟수나 재시도 사이 대기 시간을 늘린다(ContentionRetry는 주문 등 다른 흐름도 함께 쓰므로 장바구니만 따로 줄지도 정해야 한다). (나) 빈 장바구니의 첫 담기가 같은 빈 구간을 잠그지 않도록 담기 SQL이나 잠금 방식을 바꾼다(ADR-L1 수정). (다) 드문 INTERNAL_ERROR를 받아들이고 P-SCN-006(신규 회원 10명이 동시에 처음 담아도 모두 담긴다)의 기대를 고친다. 이 셋의 효과는 재보지 않았다."
+            },
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T00:24:38.437748+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 이 step의 구현은 이전 실행이 신규 회원 10명 동시 첫 담기 테스트 때문에 blocked로 멈춘 작업 트리에 이미 있었다. 이번 실행은 그 코드와 테스트를 바뀐 명세와 대조했고, 고친 것은 CartConcurrencyTest뿐이다. 바뀐 구현 지시 11번대로 20번 되풀이하며, 되풀이마다 적어도 5명 성공, 성공한 회원의 장바구니에는 담은 수량, 실패는 CART_CONTENTION_EXHAUSTED뿐, 실패한 회원의 장바구니는 비어 있음을 확인한다. 재시도는 세 번 그대로다. 2) 명세와 다른 동작 하나를 공통 처리로 두…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "./gradlew concurrencyTest",
+                  "expectExit": 0,
+                  "actualExit": 1
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "cart-overlap-lock-order-and-count",
+          "status": "completed",
+          "summary": "deleteAll과 결제 완료의 잠금 조회(native query, FOR UPDATE)가 uk_cart_item_member_product 인덱스 힌트를 함께 써서 상품 번호 순으로 잠근다. 응답의 상품 수(CartItemCountConcurrencyTest), 섞은 요청이 어떤 한 순서의 결과와 같은지(CartConcurrencyTest), 읽은 뒤 삭제로 빠진 상품과 삭제의 잠금 순서(CartWriteOverlapConcurrencyTest), 결제 완료와 겹친 담기·삭제와 잠금 순서(PaymentCompleteCartRemovalConcurrencyTest)를 동시성 테스트로 확인하고, 행이 잠겼는지 보는 CartPersistenceTestSupport.findLockedProductIds를 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T00:43:15.747181+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 곳과 ADR 충돌은 없다. 테스트가 결함을 잡는지는 운영 코드를 잠시 바꿔 확인하고 모두 되돌렸다. (1) 힌트가 둘 다 없으면 삭제와 결제 완료의 잠금 순서 테스트 둘이 실패하고, 결제 조회의 힌트만 빼면 결제 완료 쪽 테스트가 실패한다. (2) usecase 전체를 한 트랜잭션으로 묶어 상품 수를 쓰기 트랜잭션 안에서 세게 하면 CartItemCountConcurrencyTest 다섯 개가 모두 실패한다. 이 변경은 재시도까지 한 트랜잭션에 넣으므로 다른 장바구니 동시성 테스트도 여럿 실패한다. 한계: 20개 삭제와 20개…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
