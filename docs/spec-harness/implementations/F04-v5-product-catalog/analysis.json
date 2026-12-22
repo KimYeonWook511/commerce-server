@@ -1,0 +1,803 @@
+{
+  "generated_at": "2026-12-22T01:53:14+09:00",
+  "closed_at": "2026-12-22T15:58:47.841685+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "SC-001~005는 모두 확인할 수 있어 제외한 것이 없다",
+      "F04-SCN-002·030~034는 웹이 확인해 이 저장소 step에 대응하지 않아도 된다. SCN-012·014의 서버 부분은 step에 걸려 있다",
+      "F04-FR-006의 주문·장바구니 거부는 F07·F06으로 넘겼고 설계 검사 TR2가 처리했다",
+      "숨긴 상품의 값이 남는 문제는 설계 검사 DC1·TR5에서 사용자가 반려했다",
+      "1-write/step1의 '기존 동작 유지'는 회귀 확인이고 AC가 그대로 확인한다",
+      "# expect: 1 AC는 합치거나 지운 클래스가 없어졌는지 보는 것이라 시나리오 대응 대상이 아니다"
+    ],
+    "domain": [
+      "판매 상태 전이는 등록·수정으로만 바뀐다",
+      "삭제 전이는 잠금 조회와 엔티티 거절이 진입 조건이고 되돌리는 경로가 없다",
+      "식별: 상품 번호 AUTO_INCREMENT·재사용 없음, 이름 중복 허용, 재고는 상품당 하나",
+      "위험영역 유동 시나리오는 웹 화면뿐이다",
+      "검색용 이름 불변식 6: 이름을 바꾸는 곳은 create·update·V25뿐이고 시드는 step1이 덮는다",
+      "deletedAt 시간대는 null인지만 봐서 무관하다",
+      "DC1·TR5·DM1·DM3·DE3·IV8은 다시 올리지 않았다"
+    ],
+    "concurrency": [
+      "외부 호출 없음, 흐름마다 DB 트랜잭션 하나",
+      "같은 자원 동시 갱신은 비관 락으로 결과가 정해진다(ADR-L2)",
+      "같은 값 등록 둘은 계약이 상품 둘로 정했다",
+      "멱등성은 계약 '요청 규칙'이 정했다",
+      "목록은 REPEATABLE_READ 한 트랜잭션",
+      "V25 중간 실패: 1~5단계는 다시 해도 같은 결과, 운영 DB에는 행이 없다",
+      "bdd has-concurrency-case·has-idempotency-case·has-failure-case 갖춤"
+    ],
+    "access": [
+      "호출 주체: 계약이 일곱 엔드포인트의 '누가'를 정했고 step이 관리자 다섯에 모두 @RequireRole(ROLE_ADMIN)을 건다",
+      "신원 확인: 지금의 토큰 필터(401)와 인가 인터셉터(403)를 그대로 쓰고 /admin/products 아래는 모두 토큰이 필요하다",
+      "식별자로 남의 데이터 보기: 상품에는 주인이 없고 구매자 상세는 숨긴 상품과 없는 상품에 같은 PRODUCT_NOT_FOUND",
+      "목록 걸러내기: 판매 상태 조건은 서버가 정하고 요청은 keyword·sort·page만 읽는다",
+      "상태를 바꾸는 요청: 권한 검사가 본문·경로 읽기보다 먼저이고 F04-SCN-026이 다섯 기능을 모두 검증 대상으로 둔다",
+      "필요 없는 필드: 구매자 상세의 stockQuantity 공개는 가져온 openapi가 정했다",
+      "지금 코드의 동작이라 범위 밖: 필터의 앞부분 일치 비교를 꾸민 주소로 지나가도 관리자 메서드는 인터셉터가 403으로 막는다"
+    ],
+    "rules": [
+      "레이어·@Transactional 위치: ProductService 메서드에만, 잠금은 adapter의 ForUpdate 메서드, common 예외는 도메인을 모른다",
+      "예외 규약(공통 처리 지시 밖)은 맞는다",
+      "영속성: V25 이름 형식, V1~V24 수정 금지, search_name은 묶음 unique에 없다",
+      "테스트 태그와 task: AC의 test·integrationTest·concurrencyTest가 build.gradle과 맞는다",
+      "step1 AC가 concurrencyTest·batchTest를 돌리지 않아도 그 테스트들의 값이 새 규칙 안이다",
+      "로깅: 요청 값 오류 무로그, 등록·수정·삭제 INFO는 그대로",
+      "step이 가리키는 파일은 모두 architecture.md에 있거나 기존 파일이다",
+      "핵심 산출물이 모두 있다",
+      "bdd 두 번째 step 요구는 지킨다"
+    ],
+    "clarity": [
+      "step 순서: 규칙·V25 → 요청 읽기·서비스 합치기 → 삭제·겹침 → 목록 → 구매자 상세 순서에 모순이 없다",
+      "AC 대조: findVisibleProducts 제거 확인과 구 서비스·요청 클래스 삭제 확인은 architecture.md와 같다",
+      "step 지시와 설계 문서 충돌 없음",
+      "미해소 표시 없음"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id: isShownSoldOut(int)은 수량만 받는다",
+      "state-transition-encapsulated: update·softDelete로만 바뀌고 삭제한 상품은 거절(DE3)",
+      "state-or-time-rule-in-domain: 품절 판정은 Product, 재고 없음=0은 findQuantitiesByProductIds, 검색용 바꾸기는 ProductRules",
+      "layer-dependency-inward: 저장소 포트는 domain 타입만 받는다",
+      "V25·시드의 SQL search_name 계산은 불변식 8의 예외(IV8)이고 불변식 6과 맞는다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F04-FR-001",
+      "scenarios": [
+        "F04-SCN-001",
+        "F04-SCN-002(웹)"
+      ],
+      "steps": [
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-002",
+      "scenarios": [
+        "F04-SCN-003",
+        "F04-SCN-004",
+        "F04-SCN-005",
+        "F04-SCN-008",
+        "P-SCN-006",
+        "F04-SCN-031(웹)"
+      ],
+      "steps": [
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-003",
+      "scenarios": [
+        "F04-SCN-006",
+        "F04-SCN-008",
+        "F04-SCN-029"
+      ],
+      "steps": [
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-004",
+      "scenarios": [
+        "F04-SCN-007",
+        "F04-SCN-008",
+        "F04-SCN-009",
+        "F04-SCN-029",
+        "P-SCN-004"
+      ],
+      "steps": [
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-005",
+      "scenarios": [
+        "F04-SCN-010",
+        "F04-SCN-011",
+        "F04-SCN-012",
+        "P-SCN-005",
+        "F04-SCN-032(웹)"
+      ],
+      "steps": [
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-006",
+      "scenarios": [
+        "F04-SCN-013",
+        "F04-SCN-014",
+        "F04-SCN-015",
+        "F04-SCN-016"
+      ],
+      "steps": [
+        "1-write/step1",
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": "주문·장바구니 거부는 F07·F06 구현이 맡는다(spec.md)"
+    },
+    {
+      "key": "F04-FR-007",
+      "scenarios": [
+        "F04-SCN-017"
+      ],
+      "steps": [
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-008",
+      "scenarios": [
+        "F04-SCN-015",
+        "F04-SCN-018",
+        "F04-SCN-019",
+        "F04-SCN-028",
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-007",
+        "F04-SCN-030(웹)",
+        "F04-SCN-034(웹)"
+      ],
+      "steps": [
+        "1-write/step1",
+        "1-write/step2",
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-009",
+      "scenarios": [
+        "F04-SCN-017",
+        "F04-SCN-019",
+        "F04-SCN-020",
+        "F04-SCN-021",
+        "F04-SCN-022",
+        "F04-SCN-027"
+      ],
+      "steps": [
+        "1-write/step2",
+        "1-write/step3",
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-010",
+      "scenarios": [
+        "F04-SCN-011",
+        "F04-SCN-023",
+        "F04-SCN-027",
+        "F04-SCN-028",
+        "P-SCN-001",
+        "P-SCN-005",
+        "F04-SCN-033(웹)"
+      ],
+      "steps": [
+        "1-write/step3",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-011",
+      "scenarios": [
+        "F04-SCN-022",
+        "F04-SCN-024",
+        "F04-SCN-025",
+        "F04-SCN-033(웹)"
+      ],
+      "steps": [
+        "1-write/step2",
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-012",
+      "scenarios": [
+        "F04-SCN-016"
+      ],
+      "steps": [
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-013",
+      "scenarios": [
+        "F04-SCN-026"
+      ],
+      "steps": [
+        "1-write/step2",
+        "1-write/step3",
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-001",
+      "scenarios": [
+        "F04-SCN-001",
+        "F04-SCN-003",
+        "F04-SCN-006",
+        "F04-SCN-007",
+        "F04-SCN-008"
+      ],
+      "steps": [
+        "2-read/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-002",
+      "scenarios": [
+        "F04-SCN-013",
+        "F04-SCN-014",
+        "F04-SCN-015",
+        "F04-SCN-016"
+      ],
+      "steps": [
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-003",
+      "scenarios": [
+        "F04-SCN-001",
+        "F04-SCN-011",
+        "F04-SCN-022",
+        "F04-SCN-024"
+      ],
+      "steps": [
+        "2-read/step1",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-004",
+      "scenarios": [
+        "F04-SCN-001",
+        "F04-SCN-011",
+        "F04-SCN-023"
+      ],
+      "steps": [
+        "2-read/step1",
+        "2-read/step2",
+        "1-write/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-005",
+      "scenarios": [
+        "F04-SCN-017",
+        "F04-SCN-018"
+      ],
+      "steps": [
+        "1-write/step2",
+        "2-read/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-007"
+      ],
+      "steps": [
+        "1-write/step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [
+        "1-write/step2"
+      ],
+      "note": ""
+    }
+  ],
+  "clarify_decisions": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "D1",
+          "category": "데이터 모델/마이그레이션 범위",
+          "severity": "HIGH",
+          "location": "phases/1-write/step1.md#주의사항",
+          "summary": "step1 주의사항이 '숨긴 상품의 이름을 바꾸지 마라'고 적어, 모든 행에 하는 1~4단계를 숨길 상품에서 빼는 구현이 나올 수 있다",
+          "scenario": "로컬 DB에 가격 2,000만 원·이름 60자 상품이 있을 때 구현자가 1·2단계에서 숨길 상품을 빼면 6단계의 name varchar(50) 변경이 Data too long으로 실패해 V25가 실패 상태로 남고 앱이 뜨지 않는다",
+          "same_kind": [
+            "adr.md ADR-L4 '값을 그대로 두고'",
+            "spec.md Clarifications '값을 바꾸지 않고'"
+          ],
+          "recommendation": "step1 주의사항을 5단계는 deleted_at만 채우고 가격을 바꾸지 않으며 1~4단계는 숨길 상품도 포함한다로 바꾸고, ADR-L4를 좁히고, P-SCN-007 테스트에 그런 행을 넣는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "step1 주의사항을 1~4단계는 숨길 상품도 포함하고 5단계는 deleted_at만 바꾼다로 바꾸고, ADR-L4를 가격을 바꾸지 않고로 좁히고, 마이그레이션 테스트에 가격 범위 밖·이름 50자 초과 상품을 넣는다",
+            "reason": "db-schema.md가 1~4단계를 모든 행에 하라고 정했고, 숨길 상품을 빼면 6단계 컬럼 축소가 실패한다. spec.md는 설계 검사 뒤 바꾸지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/db-schema.md",
+                "quote": "1~4는 삭제한 상품을 포함한 모든 행에 한다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/1-write/step1.md",
+                "quote": "1~4단계는 숨길 상품과 삭제한 상품을 포함한 모든 행에 해야 6단계의 컬럼 축소가 실패하지 않는다"
+              }
+            ],
+            "relies_on": [
+              "6단계가 name을 varchar(50)으로 줄인다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T01:57:40+09:00"
+            },
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "CF2",
+          "category": "동시성 검증 재현성",
+          "severity": "MEDIUM",
+          "location": "phases/1-write/step3.md#구현 지시",
+          "summary": "겹침 테스트가 '뒤 요청이 잠금을 기다리기 시작했다'를 무엇으로 확인하는지 정해지지 않아, 잠금이 빠져도 통과하는 테스트가 나올 수 있다",
+          "scenario": "수정→삭제 순서에서 '삭제 요청을 보냈다'만 확인하고 수정을 이으면, 잠금이 빠진 코드에서도 삭제가 늦게 읽고 커밋해 '삭제된 채'로 끝나 테스트가 통과한다",
+          "same_kind": [
+            "F04-SCN-027의 세 순서",
+            "F04-SCN-028 삭제→삭제",
+            "P-SCN-001"
+          ],
+          "recommendation": "잠금 대기는 MySQL 잠금 대기 정보(performance_schema.data_lock_waits)를 조건 대기로 확인하고, 정한 시간 안에 끝남도 대기도 보이지 않으면 실패로 둔다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "step3 구현 지시 1에 잠금 대기를 performance_schema.data_lock_waits로 조건 대기해 확인하고, 정한 시간 안에 끝남도 대기도 없으면 실패로 둔다고 적는다",
+            "reason": "요청을 보낸 것만 보고 이으면 잠금이 빠져도 테스트가 통과한다. verification.md는 설계 검사 뒤 바꾸지 않으므로 step에 적는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/1-write/step3.md",
+                "quote": "`performance_schema.data_lock_waits`"
+              }
+            ],
+            "relies_on": [
+              "테스트는 Testcontainers MySQL 8에서 돈다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "RU1",
+          "category": "exception/공통 처리를 먼저 고른다",
+          "severity": "CRITICAL",
+          "location": "phases/*/step*.md",
+          "summary": "모든 step 문서에 '공통 처리로 둔 예외를 common-handling-checks.md에 적고, 위험영역·계약·피해면 status: blocked로 끝낸다'는 지시가 없다",
+          "scenario": "developer가 설계 밖 예외(예: text/plain 본문)를 기본 처리에 맡기고 기록하지 않아 PR·Archive 전 확인 관문이 아무것도 잡지 못하고, 돈·데이터·권한에 닿는 예외라도 멈추지 않고 직접 정한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "다섯 step의 관련 문서에 common-handling-checks.md를 넣고, 구현 지시 끝에 exception.md '공통 처리를 먼저 고른다'를 따르고 공통 처리로 두면 그 파일에 적으라는 항목을 더한다",
+            "reason": "규칙 문서가 모든 step 문서에 이 지시를 쓰라고 정했다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다"
+              }
+            ],
+            "relies_on": [
+              "common-handling-checks.md는 빈 목록으로 이미 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "RU2",
+          "category": "CLAUDE.md/핵심 규칙 4",
+          "severity": "MEDIUM",
+          "location": "phases/*/step*.md#주의사항",
+          "summary": "테스트명·주석에 spec ID를 남기지 말라는 지시가 없다",
+          "scenario": "developer가 검증 대상을 그대로 옮겨 @DisplayName에 F04-SCN-019를 쓰거나 // ADR-L2 주석을 단다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "다섯 step의 주의사항에 spec ID를 코드·테스트 이름·주석에 남기지 말라는 항목을 더한다",
+            "reason": "저장소 핵심 규칙이다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md",
+                "quote": "코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다"
+              }
+            ],
+            "relies_on": [
+              "검증 대상이 시나리오 번호로 적혀 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "RU3",
+          "category": "bdd/requires_in_steps",
+          "severity": "MEDIUM",
+          "location": "phases/1-write/step1·3, phases/2-read/step1·2#구현 지시",
+          "summary": "'시나리오가 적은 값·경계를 그대로 쓴다'가 네 step에 없다",
+          "scenario": "검색어 51자 거부를 100자로 테스트하면 상한을 51로 잘못 구현해도 통과한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "네 step의 구현 지시 1에 verification.md의 방법과 값·경계를 그대로 쓴다를 더한다",
+            "reason": "bdd 방법론의 step 요구다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/2-read/step1.md",
+                "quote": "`verification.md`의 각 줄이 정한 방법과 값·경계를 그대로 쓴다."
+              }
+            ],
+            "relies_on": [
+              "verification.md가 시나리오마다 값과 경계를 적었다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "step 순서 모순",
+          "severity": "MEDIUM",
+          "location": "phases/1-write/step2.md#구현 지시 5, phases/1-write/step3.md#구현 지시 2·Acceptance Criteria",
+          "summary": "AdminProductDeleteResult를 지우는 step이 step2(dto 행대로)와 step3(AC) 사이에서 갈린다",
+          "scenario": "step2 구현자가 dto 행대로 AdminProductDeleteResult를 지우면 같은 step의 삭제 응답이 컴파일되지 않고, 지우지 않으면 step3 AC가 실패하는데 step3 지시에는 지우라는 말이 없다",
+          "recommendation": "step2 dto 정리에서 AdminProductDeleteResult를 제외하고 step3 지시 2에 그 파일을 지운다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "step2는 AdminProductDeleteResult를 남기고 step3 지시 2가 지운다",
+            "reason": "삭제 응답이 바뀌는 step에서 지워야 컴파일과 AC가 맞는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/1-write/step3.md",
+                "quote": "`AdminProductDeleteResult`를 지운다"
+              }
+            ],
+            "relies_on": [
+              "삭제 응답은 step3에서 data null로 바뀐다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "step 지시 누락",
+          "severity": "MEDIUM",
+          "location": "phases/1-write/step2.md#구현 지시 5, phases/1-write/step3.md#구현 지시 3",
+          "summary": "findNotDeletedByIdForUpdate를 저장소에 더하는 지시가 어느 step에도 없다",
+          "scenario": "step2 구현자가 기존 findById로 수정·삭제를 구현해도 test·integrationTest가 통과하고, 잠금 누락은 step3 겹침 테스트에서야 드러난다",
+          "recommendation": "step2 지시에 ProductRepository의 findNotDeletedByIdForUpdate와 adapter의 @Lock(PESSIMISTIC_WRITE)를 더하라고 적고 step3 지시 3은 확인만 하게 줄인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "step2가 findNotDeletedByIdForUpdate와 adapter의 PESSIMISTIC_WRITE를 만들고 step3은 겹침 테스트로 확인만 한다",
+            "reason": "수정을 만드는 step에서 잠금도 만들어야 step2가 닫힌 뒤 되돌아가지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/1-write/step2.md",
+                "quote": "`ProductRepository`에 `findNotDeletedByIdForUpdate`를 더하고 adapter에서 `@Lock(PESSIMISTIC_WRITE)`로 읽게 해"
+              }
+            ],
+            "relies_on": [
+              "수정은 step2에서 만든다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "같은 값을 여러 문서에 따로 적음",
+          "severity": "MEDIUM",
+          "location": "plan.md#Phase 구성",
+          "summary": "phase 1 끝 조건의 시나리오 목록에 F04-SCN-018·023이 없는데 step 검증 대상에는 있다",
+          "scenario": "plan 목록으로 phase 완료를 판정하면 F04-SCN-018·023을 확인하지 않고 phase 1을 닫는다",
+          "recommendation": "plan의 끝 조건이 step의 검증 대상을 가리키게 한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "plan.md phase 1 끝 조건을 그 phase step들의 검증 대상이 통과한다로 바꾼다",
+            "reason": "시나리오 목록의 정본을 step의 검증 대상 한 곳에 둔다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/plan.md",
+                "quote": "이 phase에 속한 step들의 `## 검증 대상`이 `verification.md`가 정한 방법으로 통과한다"
+              }
+            ],
+            "relies_on": [
+              "step 문서마다 검증 대상 절이 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:53:14+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        },
+        {
+          "id": "DX1",
+          "category": "ddd/invariants-at-factory",
+          "severity": "HIGH",
+          "location": "phases/1-write/step1.md#구현 지시 2, phases/1-write/step2.md#구현 지시 3·주의사항, architecture.md#바뀌는 것(ProductRules)",
+          "summary": "ProductRules 가격 규칙이 받는 타입이 정해지지 않아, BigInteger를 int로 좁힌 뒤 규칙에 넘기면 범위 밖 가격이 범위 안 값으로 바뀌어 저장된다",
+          "scenario": "step1에서 가격 규칙을 int로 만들고 step2에서 BigInteger를 intValue()로 좁혀 넘기면, 가격 4,294,977,296이 10,000으로 바뀌어 10,000원 상품이 생긴다. P-SCN-002의 3,000,000,000과 64비트 초과 값은 좁히면 음수·0이라 테스트가 못 잡는다",
+          "recommendation": "가격 규칙은 좁히기 전의 넓은 값을 받아 범위를 먼저 보고 통과한 뒤에만 int로 바꾼다고 architecture.md와 step1에 적고, 좁히면 범위 안이 되는 정수를 테스트 값에 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "가격 규칙은 BigInteger를 받아 범위를 본 뒤 int로 바꾼다. 결정 검사가 찾은 1,000자리 초과 숫자(Jackson 숫자 길이 상한)는 data 없이 INVALID_REQUEST로 거부되는 한계로 받아들이고 architecture.md에 적는다. 사용자가 정했다(2026-12-22). 이유: 운영자 화면이 보낼 값이 아니고 상품이 생기지 않으며, 상한을 올리거나 직접 읽는 것은 새 실패 경로나 코드를 더한다",
+            "challenge_before_user": {
+              "verdict": "failed",
+              "found": [
+                {
+                  "source": "https://raw.githubusercontent.com/FasterXML/jackson-core/2.19/src/main/java/com/fasterxml/jackson/core/StreamReadConstraints.java",
+                  "quote": "public static final int DEFAULT_MAX_NUM_LEN = 1000;"
+                },
+                {
+                  "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                  "quote": "요청이 입력 제약을 어겼다. `data`의 키는 틀린 값의 요청 필드 이름이다"
+                }
+              ],
+              "at": "2026-12-22T01:57:40+09:00"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [],
+      "resolved": {
+        "clarity": [
+          "CL1",
+          "CL2",
+          "CL3"
+        ],
+        "domain": [
+          "D1"
+        ],
+        "domain-expert": [
+          "DX1"
+        ],
+        "concurrency": [
+          "CF2"
+        ],
+        "rules": [
+          "RU1",
+          "RU2",
+          "RU3",
+          "RU4"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "kind": "이어 보기(RU4)",
+      "findings": [
+        {
+          "id": "RU4",
+          "category": "testing/TestSupport 사용 규칙(공유 컨테이너)",
+          "severity": "MEDIUM",
+          "location": "phases/1-write/step3.md#구현 지시 1",
+          "summary": "잠금 대기를 performance_schema.data_lock_waits로 확인하라는 지시가 공유 컨테이너의 test 계정 권한으로 막힐 수 있어 전용 컨테이너나 금지된 확인 방식으로 밀린다",
+          "scenario": "test 계정 조회가 SELECT command denied로 거절되면 developer가 전용 컨테이너를 띄우거나, 요청을 보낸 것만 확인하고 잇거나, 멈춘다",
+          "external": "가정",
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "같은 공유 컨테이너에 root 계정으로 따로 연결해 읽고, 전용 컨테이너를 띄우지 않으며, 그래도 읽을 수 없으면 status: blocked로 끝낸다고 step3에 적는다",
+            "reason": "일반 계정 권한은 확인하지 못한 가정이라 맞든 틀리든 되는 길로 정했다. 공용 TestcontainersSupport는 건드리지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/phases/1-write/step3.md",
+                "quote": "같은 공유 컨테이너에 root 계정으로 따로 연결해 읽는다. 전용 컨테이너를 띄우지 않는다"
+              },
+              {
+                "source": "docs/conventions/testing.md",
+                "quote": "다른 이유로 전용 컨테이너를 만들지 않는다"
+              }
+            ],
+            "relies_on": [
+              "공유 컨테이너는 TestcontainersSupport가 test 계정으로 띄운 MySQL 8이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T01:55:47+09:00",
+            "rechecked_at": "2026-12-22T15:37:22+09:00",
+            "confirmed_at": "2026-12-22T15:58:47.754768+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "44a956268c4a",
+    "verification.md": "a901cb249cb9",
+    "plan.md": "0150a3ebc94c",
+    "architecture.md": "d97a09c9db05",
+    "data-model.md": "14b68f60f063",
+    "db-schema.md": "64e791e69719",
+    "adr.md": "4ef772e0b3b1",
+    "phases/1-write/step1.md": "241867248a85",
+    "phases/1-write/step2.md": "c2a952d68843",
+    "phases/1-write/step3.md": "d733dafcf1f9",
+    "phases/2-read/step1.md": "7dc949a416f0",
+    "phases/2-read/step2.md": "344619e68cc6",
+    "upstream/contract.md": "622ce1870fe6",
+    "upstream/glossary.md": "9cf9d287f684",
+    "upstream/interview.md": "c43f2ec37d66",
+    "upstream/openapi.yaml": "b0ad985b1015",
+    "upstream/scenarios.md": "0cec71ef5784",
+    "upstream/spec.md": "d00171dd4160"
+  },
+  "closing_round": {
+    "round": 4,
+    "kind": "닫기 전 회차",
+    "inspectors": [
+      "traceability",
+      "domain",
+      "concurrency",
+      "access",
+      "rules",
+      "clarity",
+      "domain-expert"
+    ],
+    "critical_high": 0,
+    "notes": [
+      "clarity: step3 '정한 시간'에 값이 없음(MEDIUM 이하, 대기도 끝남도 없으면 실패로 닫힘)",
+      "domain-expert: 공백뿐인 설명을 엔티티가 받을 때 처리, 구매자에게 보이는 상품 정의가 두 곳(둘 다 기준 미달)",
+      "concurrency: V25 6단계 DDL 중간 실패 시 Flyway repair 필요 가능(데이터 영향 없음, 환경 전제 9)"
+    ]
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "phases/1-write/step2.md",
+      "phases/1-write/step3.md",
+      "phases/2-read/step1.md",
+      "phases/2-read/step2.md",
+      "plan.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-22T15:58:47.824928+09:00"
+  }
+}

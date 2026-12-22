@@ -1,0 +1,1014 @@
+{
+  "generated_at": "2026-12-21T22:37:33+09:00",
+  "closed_at": "2026-12-22T01:44:11.860559+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "clarify_decisions": [],
+  "not_applicable": {
+    "access": [
+      "일곱 엔드포인트의 '누가'를 설계가 그대로 지킨다. 관리자 다섯 메서드 @RequireRole, 공개 두 경로는 필터 화이트리스트",
+      "401·403이 본문·경로 읽기보다 먼저다",
+      "구매자 목록·상세가 판매 중지·삭제 상품을 거르고 존재 여부가 새지 않는다"
+    ],
+    "concurrency": [
+      "외부 호출 없음",
+      "멱등성은 계약 '요청 규칙'이 정했다",
+      "데드락 위험 낮음: 상품 행을 잠그는 다른 흐름이 없다",
+      "반영 지연: 커밋 뒤 응답, 캐시·복제본 없음"
+    ],
+    "domain": [
+      "판매 상태 전이는 닫혀 있다",
+      "삭제는 의도한 끝 상태다",
+      "유동 시나리오는 화면 문구뿐이다"
+    ],
+    "rules": [
+      "P-FR이 가져온 요구를 약하게 만들지 않는다",
+      "계약 밖 상대 동작에 기대지 않는다",
+      "레이어·로깅·영속성·낙관 락 규칙 위반 없음"
+    ],
+    "clarity": [
+      "계약 오류 다섯 가지를 모두 낼 수 있다",
+      "미해소 표시 없음"
+    ],
+    "traceability": [
+      "SC-001~005 모두 만들어서 확인할 수 있다"
+    ],
+    "domain-expert": [
+      "aggregate-refs-by-id, invariants-at-factory, layer-dependency-inward 지킴"
+    ],
+    "round3": [
+      "닫기 전 회차(검사관 7)에서 CRITICAL·HIGH 없음",
+      "도메인: 부하 테스트 시드 두 파일이 search_name 없이 tbl_product에 넣는다(환경 전제 1 밖). architecture.md에 시드에도 search_name을 넣는다고 더했다",
+      "domain-expert: 값이 없음을 null로 바꾸는 곳이 없었다(MEDIUM 이하). ProductWriteRequest 행에 더했다",
+      "명료성: phase 1 끝 조건의 F04-SCN-026이 phase 2의 관리자 목록을 포함했다. 관리자 목록 밖으로 좁혔다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F04-FR-001",
+      "scenarios": [
+        "SCN-001, SCN-002"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-002",
+      "scenarios": [
+        "SCN-003~005, SCN-008, SCN-031, P-SCN-006"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-003",
+      "scenarios": [
+        "SCN-006, SCN-008, SCN-029"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-004",
+      "scenarios": [
+        "SCN-007~009, SCN-029, P-SCN-004"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-005",
+      "scenarios": [
+        "SCN-010~012, SCN-032, P-SCN-005"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-006",
+      "scenarios": [
+        "SCN-013~016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-007",
+      "scenarios": [
+        "SCN-017"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-008",
+      "scenarios": [
+        "SCN-015, 018, 019, 028, 030, 034, P-SCN-002·003·007"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-009",
+      "scenarios": [
+        "SCN-017, 019~022, 027, 030"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-010",
+      "scenarios": [
+        "SCN-011, 023, 027, 028, 033, P-SCN-001·005·008"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-011",
+      "scenarios": [
+        "SCN-022, 024, 025, 033"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-012",
+      "scenarios": [
+        "SCN-016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-FR-013",
+      "scenarios": [
+        "SCN-026"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-001",
+      "scenarios": [
+        "SCN-001~003, 006~008"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-002",
+      "scenarios": [
+        "SCN-013~016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-003",
+      "scenarios": [
+        "SCN-001, 011, 022, 024"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-004",
+      "scenarios": [
+        "SCN-001, 011, 023"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F04-SC-005",
+      "scenarios": [
+        "SCN-017, 018"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "44a956268c4a",
+    "verification.md": "a901cb249cb9",
+    "plan.md": "8a94f654b8fb",
+    "architecture.md": "bbb5059e569c",
+    "data-model.md": "14b68f60f063",
+    "db-schema.md": "64e791e69719",
+    "adr.md": "0c44da74df41",
+    "upstream/contract.md": "622ce1870fe6",
+    "upstream/glossary.md": "9cf9d287f684",
+    "upstream/interview.md": "c43f2ec37d66",
+    "upstream/openapi.yaml": "b0ad985b1015",
+    "upstream/scenarios.md": "0cec71ef5784",
+    "upstream/spec.md": "d00171dd4160"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "R1",
+          "category": "package-structure/서비스는 도메인 경계로",
+          "severity": "CRITICAL",
+          "location": "architecture.md#바뀌는 것, plan.md#구조 결정",
+          "summary": "상품 도메인 안에서만 끝나는 트랜잭션을 네 서비스 클래스로 나눈 채 두었다",
+          "recommendation": "ProductService 하나로 모으거나 규칙 예외로 기록한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "상품의 조회·등록·수정·삭제를 ProductService 한 클래스로 합친다",
+            "reason": "규칙 문서가 한 도메인 안에서 끝나는 것은 한 클래스에 모으라고 정했고, 이번 작업이 네 서비스를 모두 고쳐 합치는 비용이 작다. 재고는 읽기만 해 다른 도메인을 바꾸지 않는다",
+            "evidence": [
+              {
+                "source": "docs/conventions/package-structure.md",
+                "quote": "한 도메인 안에서 끝나는 것은 한 클래스에 모은다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/architecture.md",
+                "quote": "모두 상품 도메인 안에서 끝나 한 클래스에 둔다"
+              }
+            ],
+            "relies_on": [
+              "상품 서비스는 재고를 읽기만 하고 바꾸지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          },
+          "scenario": "개발자가 네 클래스로 만들어 올리면 리뷰에서 반려되거나, 다른 개발자는 하나로 합쳐 구조가 갈린다",
+          "same_kind": [
+            "GetProductService"
+          ]
+        },
+        {
+          "id": "TR1",
+          "category": "불변 시나리오 검증 방법 부재",
+          "severity": "HIGH",
+          "location": "verification.md#플랫폼 시나리오 (P-SCN-007)",
+          "summary": "기존 상품 정리 마이그레이션을 확인하는 방법이 없다",
+          "recommendation": "V24까지 적용한 전용 컨테이너에 위반 행을 넣고 V25를 적용해 확인한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "verification.md 머리에 마이그레이션 확인 방법(전용 컨테이너, V24까지 적용, 위반 행, V25 적용)을 두고 P-SCN-007이 그것을 가리킨다",
+            "reason": "공유 컨테이너는 최신까지 적용돼 V25 직전 상태를 만들 수 없고, 저장소 규칙이 이 경우만 전용 컨테이너를 허용한다",
+            "evidence": [
+              {
+                "source": "docs/conventions/testing.md",
+                "quote": "그 테스트만 자기 컨테이너를 띄우고 왜 공유할 수 없는지를 테스트 문서 주석에 남긴다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/verification.md",
+                "quote": "Flyway를 V24까지 적용하고 위반 행을 넣은 뒤 V25를 적용해 값과 삭제 여부를 본다"
+              }
+            ],
+            "relies_on": [
+              "공유 테스트 컨테이너는 첫 컨텍스트에서 마이그레이션을 최신까지 적용한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          },
+          "scenario": "V25 SQL이 검증 없이 합쳐져 로컬 상품이 잘못 삭제되거나 제약을 어긴 상품이 응답에 실린다",
+          "same_kind": []
+        },
+        {
+          "id": "TR2",
+          "category": "완료 기준 확인 방법 일부 부재",
+          "severity": "MEDIUM",
+          "location": "spec.md#다른 구현 spec이 맡는 것",
+          "summary": "주문·장바구니 거부를 이 작업이 확인하지 않는다",
+          "recommendation": "후속 작업을 가리키고 지금 상태를 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문 생성은 지금도 판매 상태 품절·재고 부족을 거부하고, 장바구니 담기는 판매 상태 품절을 받으며 F06 작업이 고친다고 spec.md에 적는다",
+            "reason": "지금 코드 상태를 적어 확인 책임이 어디 있는지 추적할 수 있게 한다. 거부 구현은 다른 구현 spec의 범위다",
+            "evidence": [
+              {
+                "source": "src/main/java/com/commerce/order/application/service/CreateOrderService.java",
+                "quote": "if (productsById.get(item.getProductId()).isSoldOut()) {"
+              },
+              {
+                "source": "src/main/java/com/commerce/cart/application/service/AddCartItemService.java",
+                "quote": "if (product.getStatus() == ProductStatus.STOPPED) {"
+              }
+            ],
+            "relies_on": [
+              "주문 생성은 판매 상태가 품절인 상품을 거부한다",
+              "장바구니 담기는 판매 중지만 거부한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "TR3",
+          "category": "플랫폼 요구 대상 불분명·검증 누락",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-002, verification.md#P-SCN-008",
+          "summary": "P-FR-002의 '주문 생성의 동시성 실험 경로'가 무엇인지 불분명하고 확인 시나리오가 없다",
+          "recommendation": "경로를 이름으로 적고 오류 값 하나를 바꾸는 것인지 정한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "P-FR-002를 재고 등록 API의 응답으로 좁혀 쓰고, 오류 값 하나를 바꾸는 것이며 주문 생성의 동시성 실험 서비스는 API가 없어 응답이 바뀌지 않는다고 적는다. P-SCN-008은 그대로 둔다",
+            "reason": "그 서비스는 테스트에서만 부르고 API로 열려 있지 않아 확인할 응답이 없다",
+            "evidence": [
+              {
+                "source": "src/main/java/com/commerce/product/domain/exception/ProductErrorCode.java",
+                "quote": "PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND, \"PRODUCT-404\""
+              },
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/spec.md",
+                "quote": "이 값을 쓰는 곳은 그 밖에 주문 생성의 동시성 실험 서비스뿐이고, API가 없어 응답이 바뀌지 않는다"
+              }
+            ],
+            "relies_on": [
+              "OrderCreateConcurrencyService를 부르는 곳은 테스트뿐이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "규칙 우선순위 모호",
+          "severity": "MEDIUM",
+          "location": "architecture.md#본문 읽기, data-model.md#용어",
+          "summary": "공백뿐인데 길이 상한을 넘는 설명·사진 주소를 거부할지 값 없음으로 볼지 정해지지 않았다",
+          "recommendation": "값 없음 판정을 먼저 한다고 정하고 검증에 사례를 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "설명·대표 사진 주소는 값이 없음인지 길이·형식보다 먼저 본다. F04-SCN-019 검증에 U+0020만 2,500자 설명과 600자 사진 주소를 더한다",
+            "reason": "계약이 공백뿐인 값을 없는 것과 같다고 정했고, 마이그레이션도 같은 순서가 된다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                "quote": "빈 문자열이나 공백뿐인 값은 없는 것과 같다."
+              }
+            ],
+            "relies_on": [
+              "설명과 대표 사진 주소는 선택 값이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "같은 규칙을 여러 문서에 적음",
+          "severity": "MEDIUM",
+          "location": "architecture.md#본문 읽기, data-model.md#불변식",
+          "summary": "입력 제약 숫자를 여러 문서에 따로 적었다",
+          "recommendation": "정본을 정하고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "값의 범위는 data-model.md 불변식을 정본으로 두고 architecture.md 본문 읽기 표는 불변식 번호를 가리킨다. db-schema.md의 컬럼 길이·SQL 숫자는 물리 스키마라 남기고, 정리 순서는 db-schema.md가 정본이고 ADR-L4는 이미 그곳을 가리킨다",
+            "reason": "한 곳만 고쳐 어긋나는 것을 막는다. 컬럼 길이는 숫자 없이 적을 수 없다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/architecture.md",
+                "quote": "값의 범위는 `data-model.md` '불변식'이 정본이다"
+              }
+            ],
+            "relies_on": [
+              "컬럼 길이와 마이그레이션 SQL은 숫자를 적어야 한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "phase 경계 모호",
+          "severity": "MEDIUM",
+          "location": "plan.md#Phase 구성",
+          "summary": "phase 1 끝 조건의 P-SCN-005가 phase 2의 구매자 상세를 포함한다",
+          "recommendation": "phase마다 나눠 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "phase 1 끝 조건에는 P-SCN-005의 관리자 상세·수정·삭제만 넣는다. 구매자 상세는 phase 2의 '서버 시나리오 모두'에 든다",
+            "reason": "구매자 상세는 phase 2에서 만든다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/plan.md",
+                "quote": "P-SCN-005의 관리자 상세·수정·삭제"
+              }
+            ],
+            "relies_on": [
+              "구매자 상세는 phase 2에서 만든다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DE1",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "architecture.md#바뀌는 것, #목록 쿼리",
+          "summary": "목록 저장소 조건의 타입과 검색어를 검색용으로 바꾸는 곳이 정해지지 않았다",
+          "recommendation": "저장소는 domain 값만 받고 adapter는 이스케이프만 한다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "저장소 메서드는 판매 상태 목록, ProductRules로 바꾼 검색어, ProductSort만 받고 adapter는 이스케이프와 앞뒤 %만 한다. P-SCN-006에 영문 밖 대문자 이름을 찾는 경우를 더한다",
+            "reason": "검색용 바꾸기 규칙은 domain에 하나만 둔다. application dto를 domain 포트에 넘기면 ArchUnit이 막는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/data-model.md",
+                "quote": "다듬은 상품 이름에서 영문 대문자 A~Z만 소문자로 바꾼 값"
+              },
+              {
+                "source": "src/test/java/com/commerce/architecture/ArchitectureRulesTest.java",
+                "quote": "domainDoesNotDependOnOuterLayers"
+              }
+            ],
+            "relies_on": [
+              "domain은 application 타입을 참조할 수 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DE2",
+          "category": "ddd/ubiquitous-language",
+          "severity": "MEDIUM",
+          "location": "data-model.md#용어",
+          "summary": "Product.isSoldOut()과 응답 soldOut의 뜻 구분이 없다",
+          "recommendation": "용어 표에 구분을 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "용어 표에 isSoldOut()은 판매 상태만 보고 응답 soldOut에 쓰지 않는다고 적는다. 이름은 바꾸지 않는다",
+            "reason": "이름을 바꾸면 주문 생성 코드까지 닿는다. 뜻을 적어 혼동을 막는다",
+            "evidence": [
+              {
+                "source": "src/main/java/com/commerce/product/domain/Product.java",
+                "quote": "return status == ProductStatus.SOLD_OUT;"
+              }
+            ],
+            "relies_on": [
+              "isSoldOut()은 판매 상태가 SOLD_OUT인지만 본다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DE3",
+          "category": "ddd/state-transition-encapsulated",
+          "severity": "MEDIUM",
+          "location": "data-model.md#상태 전이 (lifecycle)",
+          "summary": "삭제한 상품의 수정·재삭제 금지가 조회 조건에만 있고 엔티티에는 없다",
+          "recommendation": "Product.update·softDelete가 삭제한 상품이면 거절한다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "Product.update·softDelete는 삭제한 상품이면 IllegalStateException으로 거절하고 불변식 8로 적는다. 없는 상품 응답은 잠금 조회가 정한다",
+            "reason": "삭제 여부를 보지 않는 조회가 저장소에 함께 있어, 엔티티가 막아야 다른 흐름의 결함을 막는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/data-model.md",
+                "quote": "`Product`의 메서드는 삭제한 상품의 값과 삭제한 때를 바꾸지 않는다."
+              }
+            ],
+            "relies_on": [
+              "이번 서비스는 잠금 조회로 삭제하지 않은 상품만 읽는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DE4",
+          "category": "ddd/state-or-time-rule-in-domain",
+          "severity": "MEDIUM",
+          "location": "architecture.md#목록 흐름, #상세 흐름, #등록·수정·삭제 흐름",
+          "summary": "재고 행이 없으면 0 규칙을 흐름마다 따로 적용한다",
+          "recommendation": "한 곳에 둔다",
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "StockRepository.findQuantitiesByProductIds가 요청한 상품 번호마다 수량을 담고 행이 없으면 0으로 돌려준다. 네 흐름은 이 값만 쓴다",
+            "reason": "기본값을 한 곳에 두어 흐름마다 빠뜨리지 않게 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/glossary.md",
+                "quote": "재고 정보가 없는 상품은 0이다"
+              }
+            ],
+            "relies_on": [
+              "재고 수량을 읽는 곳은 이 메서드 하나다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DM1",
+          "category": "데이터 모델/마이그레이션 범위",
+          "severity": "MEDIUM",
+          "location": "db-schema.md#마이그레이션 고려사항",
+          "summary": "고치기 단계가 이미 삭제한 상품에도 걸리는지 정해지지 않았다",
+          "recommendation": "단계마다 대상 행을 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "값을 고치는 단계(다듬기·자르기·비우기)는 삭제한 상품을 포함한 모든 행에 하고, 삭제로 숨기는 단계만 삭제하지 않은 상품에 한다. 삭제한 상품의 이름도 주문 내역에 다듬고 자른 값으로 보인다는 것을 Clarifications에 적는다",
+            "reason": "계약이 응답에 실리는 모든 상품의 값이 제약에 맞는다고 정했고 주문 내역은 삭제한 상품의 이름도 상품 행에서 읽는다. 컬럼을 줄이려면 모든 행이 맞아야 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                "quote": "이 규칙이 생기기 전에 등록한 상품도 같다."
+              },
+              {
+                "source": "src/main/java/com/commerce/product/infrastructure/persistence/ProductNameReaderAdapter.java",
+                "quote": "productRepository.findAllById(productIds)"
+              }
+            ],
+            "relies_on": [
+              "주문 내역은 삭제한 상품의 이름도 상품 행에서 읽는다",
+              "정리 대상은 로컬 DB에만 있다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-21T23:26:03+09:00"
+            },
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "DM3",
+          "category": "데이터 모델/마이그레이션 순서",
+          "severity": "LOW",
+          "location": "db-schema.md#마이그레이션 고려사항",
+          "summary": "공백뿐인 설명을 비우는 단계가 자르기보다 먼저라 잘라서 공백만 남은 설명이 남는다",
+          "recommendation": "비우기를 자르기 뒤로 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "자르기를 비우기보다 앞에 둔다(2 자르기, 3 비우기)",
+            "reason": "잘라서 공백만 남은 설명도 값이 없음이어야 계약에 맞는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                "quote": "빈 문자열이나 공백뿐인 값은 없는 것과 같다."
+              }
+            ],
+            "relies_on": [
+              "설명은 다듬지 않고 자르기만 한다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-21T23:26:03+09:00"
+            },
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "CF1",
+          "category": "동시성 검증 재현성",
+          "severity": "MEDIUM",
+          "location": "verification.md#F04-SCN-027·028, #P-SCN-001",
+          "summary": "겹침 검증이 순서를 고정하지 않아 잠금이 빠져도 통과할 수 있다",
+          "recommendation": "결정론적 제어 패턴으로 순서마다 만든다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "겹침은 testing.md의 결정론적 제어 패턴으로, 앞선 요청을 실제 서비스 안에서 읽은 직후 멈추고 뒤 요청이 끝났거나 잠금을 기다리기 시작한 것을 확인한 뒤 잇는다. 수정→수정, 삭제→수정, 수정→삭제, 삭제→삭제마다 결과를 적는다",
+            "reason": "알려진 결함(삭제한 상품이 되살아남)을 잠그는 테스트라 순서를 정해야 잠금이 빠진 것을 반드시 잡는다",
+            "evidence": [
+              {
+                "source": "docs/conventions/testing.md",
+                "quote": "알려진 race 버그를 잠그는 용도"
+              }
+            ],
+            "relies_on": [
+              "수정·삭제는 상품 행 하나만 잠근다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "exception/도메인 예외의 타입과 상속",
+          "severity": "MEDIUM",
+          "location": "architecture.md#바뀌는 것 (common), #예외 및 실패 처리",
+          "summary": "새 공통 예외의 상속과 상태 결정 경로가 없다",
+          "recommendation": "두 질문의 답을 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "InvalidRequestException은 CustomException(CommonErrorCode.INVALID_REQUEST)를 상속하고 전용 처리기가 statusOf로 상태를 정해 표를 data로 답한다",
+            "reason": "필드 표를 실어야 해 전용 타입이 필요하고, 새어 나가도 400 INVALID_REQUEST가 맞는 답이다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "새어 나가도 그 분류가 맞는 답이면 `CustomException` 계열로 둔다."
+              }
+            ],
+            "relies_on": [
+              "CommonErrorCode.INVALID_REQUEST가 이미 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "CLAUDE.md/문서 작성",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "근거를 줄 번호로 가리킨다",
+          "recommendation": "절 이름과 인용으로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "Clarifications의 근거를 upstream/contract.md의 절 이름과 인용으로 바꾼다",
+            "reason": "저장소 규칙이 줄 번호를 쓰지 말라고 정했다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md",
+                "quote": "줄·장 번호는 문서가 조금만 바뀌어도 어긋나므로 쓰지 않는다."
+              }
+            ],
+            "relies_on": [
+              "하네스의 근거 검사는 줄 번호를 보지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        }
+      ],
+      "clarify_decisions": [
+        {
+          "id": "CL1",
+          "summary": "이 작업 전에 등록한 상품(삭제한 상품 포함)의 입력 제약 위반 값을 마이그레이션 한 번으로 고치고, 고칠 수 없는 상품은 값을 바꾸지 않고 삭제한 상품으로 만든다",
+          "disposition": {
+            "kind": "decided",
+            "decision": "다듬기·자르기·비우기·사진 주소 비우기는 모든 행에서 고치고, 가격이 범위 밖이거나 이름이 비거나 잘라도 글자 수가 넘는 삭제하지 않은 상품은 값을 그대로 두고 삭제한 상품으로 만든다",
+            "reason": "고칠 수 있는 값은 뜻을 바꾸지 않고 고치고 뜻을 바꿔야 하는 값(가격)은 팔리지 않게 숨긴다. 운영 DB에는 상품이 없다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                "quote": "이 규칙이 생기기 전에 등록한 상품도 같다."
+              },
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                "quote": "빈 문자열이나 공백뿐인 값은 없는 것과 같다."
+              }
+            ],
+            "relies_on": [
+              "정리 대상은 로컬 DB에만 있다(환경 전제 9)",
+              "이미 만든 주문은 자기 단가를 따로 갖는다",
+              "주문 내역은 삭제한 상품의 이름도 상품 행에서 읽는다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-21T22:37:33+09:00",
+            "challenge": {
+              "verdict": "failed",
+              "at": "2026-12-21T23:26:03+09:00",
+              "found": [
+                {
+                  "source": "docs/spec-harness/implementations/F04-v5-product-catalog/upstream/contract.md",
+                  "quote": "응답에 실리는 모든 상품의 값은 이 절과 입력 제약에 맞는다. 이 규칙이 생기기 전에 등록한 상품도 같다.",
+                  "why": "숨긴 상품의 값이 그대로 남는다"
+                },
+                {
+                  "source": "src/main/java/com/commerce/product/infrastructure/persistence/ProductNameReaderAdapter.java",
+                  "quote": "return productRepository.findAllById(productIds).stream()",
+                  "why": "주문 내역은 삭제한 상품의 이름도 싣는다"
+                },
+                {
+                  "source": "src/main/java/com/commerce/cart/application/service/GetMyCartService.java",
+                  "quote": ".price(product.getPrice())",
+                  "why": "장바구니는 삭제한 상품의 가격도 싣는다"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "DC1",
+          "category": "결정 검사 실패",
+          "severity": "HIGH",
+          "location": "spec.md#Clarifications, #P-FR-001",
+          "summary": "기존 상품 정리에서 숨긴 상품의 값이 장바구니·주문 내역에 남아 계약 '모든 상품'과 어긋난다",
+          "recommendation": "숨긴 상품의 값도 맞추거나 로컬 한계를 적는다",
+          "reported_by": [
+            {
+              "inspector": "decision-checker",
+              "severity": "HIGH"
+            }
+          ],
+          "scenario": "로컬 DB의 2,000만 원 상품을 숨긴 뒤 장바구니에 2,000만 원이, 이모지 긴 이름이 주문 내역에 보인다",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "사용자가 정함(2026-12-21): 정리는 로컬 데이터가 깨지지 않을 만큼만 하고 숨긴 상품의 값이 로컬의 장바구니·주문 내역에 남는 것을 받아들인다. 운영 DB에는 상품이 없어(환경 전제 9) 운영 응답은 계약에 맞는다. spec.md P-FR-001·Edge Cases·Clarifications와 ADR-L4 결과에 적었다"
+          }
+        },
+        {
+          "id": "TR5",
+          "category": "플랫폼 시나리오 범위 누락",
+          "severity": "LOW",
+          "location": "db-schema.md#마이그레이션 고려사항 5, verification.md#P-SCN-007",
+          "summary": "이미 삭제한 상품 중 고칠 수 없는 이름이 정리되지 않는다",
+          "recommendation": "처리를 정하거나 범위 밖이라고 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "DC1에서 사용자가 숨긴 상품의 값이 로컬에 남는 것을 받아들였다. 같은 한계로 spec.md Edge Cases에 적었다"
+          }
+        },
+        {
+          "id": "C5",
+          "category": "같은 규칙을 여러 문서에 적음",
+          "severity": "LOW",
+          "location": "architecture.md#본문 읽기, data-model.md#용어",
+          "summary": "값 없음 판정 순서가 두 곳에 적혀 있다",
+          "recommendation": "architecture.md는 data-model.md를 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "architecture.md 문장을 data-model.md '용어'의 값이 없음을 따른다로 줄인다",
+            "reason": "정본 한 곳에 둔다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/architecture.md",
+                "quote": "판정 순서는 `data-model.md` '용어'의 값이 없음을 따른다."
+              }
+            ],
+            "relies_on": [
+              "data-model.md 값이 없음 행에 순서가 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T23:26:03+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "IV8",
+          "category": "데이터 모델/불변식 문장",
+          "severity": "LOW",
+          "location": "data-model.md#불변식",
+          "summary": "불변식 8이 이미 삭제한 상품도 고치는 마이그레이션과 문장으로 부딪친다",
+          "recommendation": "불변식 8을 엔티티 동작으로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "불변식 8을 Product의 메서드가 바꾸지 않는다로 좁히고 V25 정리를 예외로 적는다. 절 끝 문장도 고치거나 숨긴다로 맞춘다",
+            "reason": "엔티티 규칙과 한 번 정리를 가른다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/data-model.md",
+                "quote": "V25의 한 번 정리는 예외다"
+              }
+            ],
+            "relies_on": [
+              "V25는 엔티티 메서드를 거치지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T23:26:03+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        },
+        {
+          "id": "TR4",
+          "category": "phase 끝 조건과 확인 방법 불일치",
+          "severity": "LOW",
+          "location": "plan.md#Phase 구성",
+          "summary": "phase 1 끝 조건이 마이그레이션 확인 방법을 빠뜨린다",
+          "recommendation": "verification.md가 정한 방법으로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "끝 조건을 verification.md가 정한 방법으로 통과한다로 바꾼다",
+            "reason": "방법의 정본은 verification.md다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F04-v5-product-catalog/plan.md",
+                "quote": "`verification.md`가 정한 방법으로 통과한다"
+              }
+            ],
+            "relies_on": [
+              "verification.md 머리에 네 가지 확인 방법이 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-21T23:26:03+09:00",
+            "rechecked_at": "2026-12-21T23:32:14+09:00",
+            "confirmed_at": "2026-12-22T01:44:11.784546+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "data-model.md",
+      "db-schema.md",
+      "plan.md",
+      "spec.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-22T01:44:11.850884+09:00"
+  }
+}
