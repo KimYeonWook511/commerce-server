@@ -196,7 +196,7 @@
 구매자에게 보이는 상품은 삭제하지 않았고 `status`가 `ON_SALE` 또는 `SOLD_OUT`인 상품입니다. 두 API 모두 로그인이 필요 없습니다.
 
 - 공백은 U+0020 하나만 뜻하고, 글자 수는 UTF-16 코드 단위로 셉니다.
-- 경로의 `productId`가 1 이상의 정수가 아니면(64비트를 넘는 수 포함) 없는 상품으로 보고 `404 PRODUCT_NOT_FOUND`로 답합니다.
+- 경로의 `productId`가 1 이상이고 64비트 정수 범위 안의 수가 아니면 없는 상품으로 보고 `404 PRODUCT_NOT_FOUND`로 답합니다.
 - `soldOut`: 품절로 보이는지. `status`가 `SOLD_OUT`이거나 재고 수량이 0이면 `true`입니다. 재고 레코드가 없으면 재고 수량을 0으로 봅니다.
 - `description`·`imageUrl`: 값이 없으면 `null`입니다.
 
@@ -220,8 +220,8 @@
   "code": "SUCCESS",
   "message": "OK",
   "data": {
-    "totalCount": 21,
-    "totalPages": 2,
+    "totalCount": 1,
+    "totalPages": 1,
     "products": [
       {
         "productId": 21,
@@ -294,7 +294,7 @@
 
 ## 관리자 상품
 
-다섯 API 모두 `ROLE_ADMIN` 권한이 필요합니다. 로그인과 권한을 다른 오류보다 먼저 따지므로, 입력이 틀렸거나 없는 상품이어도 `401 UNAUTHORIZED`·`403 FORBIDDEN`이 먼저입니다. 경로의 `productId`와 `soldOut`은 '상품' 절과 같습니다. 목록의 항목과 상세·등록·수정의 응답 `data`는 아래 모양입니다.
+다섯 API 모두 `ROLE_ADMIN` 권한이 필요합니다. 로그인과 권한을 다른 오류보다 먼저 따지므로, 입력이 틀렸거나 없는 상품이어도 `401 UNAUTHORIZED`·`403 FORBIDDEN`이 먼저입니다. 경로의 `productId`, `soldOut`, 공백과 글자 수를 세는 법은 '상품' 절과 같습니다. 등록·수정·삭제가 `500 INTERNAL_ERROR`를 받으면 처리됐는지 알 수 없습니다. 목록의 항목과 상세·등록·수정의 응답 `data`는 아래 모양입니다.
 
 ```json
 {
@@ -340,12 +340,10 @@
 }
 ```
 
-`500 INTERNAL_ERROR`를 받은 등록·수정·삭제는 처리됐는지 알 수 없습니다.
-
 ### `GET /admin/products`
 
 설명:
-- 삭제하지 않은 모든 상품을 판매 중지(`STOPPED`)까지 포함해 조회합니다. 나눠 보기·검색·정렬과 응답의 `totalCount`·`totalPages`는 `GET /products`와 같습니다.
+- 삭제하지 않은 모든 상품을 판매 중지(`STOPPED`)까지 포함해 조회합니다. 페이지 나누기·검색·정렬과 응답의 `totalCount`·`totalPages`는 `GET /products`와 같습니다.
 
 요청:
 - Query Parameter
