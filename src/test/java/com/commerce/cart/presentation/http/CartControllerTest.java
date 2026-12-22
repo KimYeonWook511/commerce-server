@@ -1,5 +1,6 @@
 package com.commerce.cart.presentation.http;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,10 +33,11 @@ import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.context.AuthenticationContext;
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
-import com.commerce.cart.application.service.GetMyCartService;
+import com.commerce.cart.application.service.CartService;
 import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.application.dto.CartItemSummaryResult;
+import com.commerce.cart.domain.CartItemAvailability;
 import com.commerce.cart.domain.exception.CartErrorCode;
 import com.commerce.cart.domain.exception.CartException;
 import com.commerce.cart.application.dto.CartItemResult;
@@ -65,7 +67,7 @@ class CartControllerTest {
 	private AddCartItemUseCase addCartItemUseCase;
 
 	@MockitoBean
-	private GetMyCartService getMyCartService;
+	private CartService cartService;
 
 	@MockitoBean
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
@@ -140,7 +142,7 @@ class CartControllerTest {
 			.andExpect(status().isBadRequest());
 	}
 
-	@DisplayName("상품이 존재하지 않으면 CART_ITEM_PRODUCT_NOT_FOUND 4xx를 반환한다 (결정 6-5)")
+	@DisplayName("상품이 존재하지 않으면 CART_ITEM_PRODUCT_NOT_FOUND 4xx를 반환한다")
 	@Test
 	void addCartItem_whenProductNotFound_returnNotFound() throws Exception {
 		stubForToken();
@@ -156,7 +158,7 @@ class CartControllerTest {
 			.andExpect(status().isNotFound());
 	}
 
-	@DisplayName("상품이 STOPPED면 CART_ITEM_PRODUCT_UNAVAILABLE 409를 반환한다 (결정 6-5)")
+	@DisplayName("상품이 STOPPED면 CART_ITEM_PRODUCT_UNAVAILABLE 409를 반환한다")
 	@Test
 	void addCartItem_whenProductUnavailable_returnConflict() throws Exception {
 		stubForToken();
@@ -172,36 +174,70 @@ class CartControllerTest {
 			.andExpect(status().isConflict());
 	}
 
-	@DisplayName("내 장바구니 조회는 200을 반환한다")
+	@DisplayName("내 장바구니 조회는 상품마다 여덟 필드와 장바구니 상품 수를 주고 합계는 주지 않는다")
 	@Test
-	void getMyCart_whenAuthenticated_returnOk() throws Exception {
+	void getMyCart_whenAuthenticated_returnsEightFieldsAndItemCountWithoutTotal() throws Exception {
 		stubForToken();
-		CartItemResult itemView = CartItemResult.builder()
+		given(cartService.getMyCart(1L)).willReturn(new CartResult(List.of(CartItemResult.builder()
 			.productId(10L)
-			.name("product-1")
+			.name("shirt")
+			.imageUrl("https://example.com/shirt.png")
 			.price(1000)
-			.imageUrl("https://img/1.png")
-			.quantity(2)
-			.lineAmount(2000)
-			.unavailable(false)
-			.build();
-		given(getMyCartService.get(anyLong()))
-			.willReturn(CartResult.builder()
-				.items(List.of(itemView))
-				.totalAmount(2000)
-				.build());
+			.quantity(5)
+			.lineAmount(5000L)
+			.availability(CartItemAvailability.INSUFFICIENT_STOCK)
+			.stockQuantity(3)
+			.build())));
 
 		mockMvc.perform(get("/cart")
 				.header("Authorization", "Bearer access-token"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.length()").value(2))
+			.andExpect(jsonPath("$.data.itemCount").value(1))
+			.andExpect(jsonPath("$.data.totalAmount").doesNotHaveJsonPath())
+			.andExpect(jsonPath("$.data.items.length()").value(1))
+			.andExpect(jsonPath("$.data.items[0].length()").value(8))
 			.andExpect(jsonPath("$.data.items[0].productId").value(10))
-			.andExpect(jsonPath("$.data.items[0].name").value("product-1"))
+			.andExpect(jsonPath("$.data.items[0].name").value("shirt"))
+			.andExpect(jsonPath("$.data.items[0].imageUrl").value("https://example.com/shirt.png"))
 			.andExpect(jsonPath("$.data.items[0].price").value(1000))
-			.andExpect(jsonPath("$.data.items[0].quantity").value(2))
-			.andExpect(jsonPath("$.data.items[0].lineAmount").value(2000))
-			.andExpect(jsonPath("$.data.items[0].unavailable").value(false))
-			.andExpect(jsonPath("$.data.totalAmount").value(2000));
+			.andExpect(jsonPath("$.data.items[0].quantity").value(5))
+			.andExpect(jsonPath("$.data.items[0].lineAmount").value(5000))
+			.andExpect(jsonPath("$.data.items[0].availability").value("INSUFFICIENT_STOCK"))
+			.andExpect(jsonPath("$.data.items[0].stockQuantity").value(3));
+	}
+
+	@DisplayName("값이 없는 필드도 빠지지 않고 null로 온다")
+	@Test
+	void getMyCart_whenItemDiscontinued_returnsAbsentValuesAsNull() throws Exception {
+		stubForToken();
+		given(cartService.getMyCart(1L)).willReturn(new CartResult(List.of(CartItemResult.builder()
+			.productId(10L)
+			.name("shirt")
+			.quantity(2)
+			.availability(CartItemAvailability.DISCONTINUED)
+			.build())));
+
+		mockMvc.perform(get("/cart")
+				.header("Authorization", "Bearer access-token"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[0].length()").value(8))
+			.andExpect(jsonPath("$.data.items[0].availability").value("DISCONTINUED"))
+			.andExpect(jsonPath("$.data.items[0].imageUrl").value(nullValue()))
+			.andExpect(jsonPath("$.data.items[0].price").value(nullValue()))
+			.andExpect(jsonPath("$.data.items[0].lineAmount").value(nullValue()))
+			.andExpect(jsonPath("$.data.items[0].stockQuantity").value(nullValue()));
+	}
+
+	@DisplayName("로그인하지 않은 장바구니 조회는 UNAUTHORIZED를 받고 조회하지 않는다")
+	@Test
+	void getMyCart_whenNotLoggedIn_returnsUnauthorized() throws Exception {
+		mockMvc.perform(get("/cart"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+		then(cartService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("유효한 수량 변경 요청이면 200을 반환한다")
@@ -268,7 +304,7 @@ class CartControllerTest {
 		then(removeCartItemUseCase).should().remove(anyLong(), eq(123L));
 	}
 
-	@DisplayName("존재하지 않는 항목 삭제 요청은 CART_ITEM_NOT_FOUND 4xx를 반환한다 (결정 6-4)")
+	@DisplayName("존재하지 않는 항목 삭제 요청은 CART_ITEM_NOT_FOUND 4xx를 반환한다")
 	@Test
 	void removeCartItem_whenNotExists_returnNotFound() throws Exception {
 		stubForToken();

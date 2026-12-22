@@ -14,7 +14,6 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.cart.domain.CartItem;
 import com.commerce.cart.domain.repository.CartItemRepository;
@@ -56,9 +55,9 @@ class CartItemRepositoryAdapterTest {
 		assertThat(found.get().getQuantity()).isEqualTo(3);
 	}
 
-	@DisplayName("findAllByMemberIdOrderByCreatedAtDesc는 다른 회원의 cart 항목을 제외한다")
+	@DisplayName("findAllByMemberIdOrderByCreatedAtDescIdDesc는 다른 회원의 cart 항목을 제외한다")
 	@Test
-	void findAllByMemberIdOrderByCreatedAtDesc_whenOtherMemberHasItems_excludesOtherMembers() {
+	void findAllByMemberIdOrderByCreatedAtDescIdDesc_whenOtherMemberHasItems_excludesOtherMembers() {
 		// given
 		CartItem mine = cartItemRepository.save(CartItem.create(MEMBER_ID, PRODUCT_ID, 1));
 		cartItemRepository.save(CartItem.create(MEMBER_ID, OTHER_PRODUCT_ID, 2));
@@ -67,7 +66,7 @@ class CartItemRepositoryAdapterTest {
 		entityManager.clear();
 
 		// when
-		List<CartItem> results = cartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(MEMBER_ID);
+		List<CartItem> results = cartItemRepository.findAllByMemberIdOrderByCreatedAtDescIdDesc(MEMBER_ID);
 
 		// then
 		assertThat(results).hasSize(2);
@@ -82,26 +81,28 @@ class CartItemRepositoryAdapterTest {
 			.contains(mine.getId());
 	}
 
-	@DisplayName("findAllByMemberIdOrderByCreatedAtDesc는 createdAt 내림차순으로 반환한다 (결정 6-3)")
+	@DisplayName("장바구니 상품은 담은 때가 늦은 것부터 오고, 담은 때가 같으면 늦게 저장된 것부터 온다")
 	@Test
-	void findAllByMemberIdOrderByCreatedAtDesc_sortsByCreatedAtDesc() {
-		// given — createdAt을 명시 주입하여 DB DATETIME 해상도/CI clock skew에 의존하지 않는 결정론적 검증
-		CartItem first = cartItemRepository.save(CartItem.create(MEMBER_ID, PRODUCT_ID, 1));
-		CartItem second = cartItemRepository.save(CartItem.create(MEMBER_ID, OTHER_PRODUCT_ID, 2));
+	void findAllByMemberIdOrderByCreatedAtDescIdDesc_sortsByCreatedAtDescThenIdDesc() {
+		// given
+		CartItem latest = cartItemRepository.save(CartItem.create(MEMBER_ID, 100L, 1));
+		CartItem sameTimeEarlier = cartItemRepository.save(CartItem.create(MEMBER_ID, 200L, 1));
+		CartItem sameTimeLater = cartItemRepository.save(CartItem.create(MEMBER_ID, 300L, 1));
+		CartItem oldest = cartItemRepository.save(CartItem.create(MEMBER_ID, 400L, 1));
 		entityManager.flush();
-		LocalDateTime now = LocalDateTime.now();
-		ReflectionTestUtils.setField(first, "createdAt", now.minusSeconds(60));
-		ReflectionTestUtils.setField(second, "createdAt", now);
-		entityManager.flush();
+		LocalDateTime base = LocalDateTime.of(2026, 12, 1, 10, 0);
+		moveCreatedAt(latest, base.plusMinutes(2));
+		moveCreatedAt(sameTimeEarlier, base.plusMinutes(1));
+		moveCreatedAt(sameTimeLater, base.plusMinutes(1));
+		moveCreatedAt(oldest, base);
 		entityManager.clear();
 
 		// when
-		List<CartItem> results = cartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(MEMBER_ID);
+		List<CartItem> results = cartItemRepository.findAllByMemberIdOrderByCreatedAtDescIdDesc(MEMBER_ID);
 
 		// then
-		assertThat(results).hasSize(2);
-		assertThat(results.get(0).getId()).isEqualTo(second.getId());
-		assertThat(results.get(1).getId()).isEqualTo(first.getId());
+		assertThat(results).extracting(CartItem::getId)
+			.containsExactly(latest.getId(), sameTimeLater.getId(), sameTimeEarlier.getId(), oldest.getId());
 	}
 
 	@DisplayName("같은 (memberId, productId)로 두 번 저장하면 UNIQUE 위반으로 예외가 발생한다")
@@ -136,5 +137,13 @@ class CartItemRepositoryAdapterTest {
 		assertThat(cartItemRepository.findByMemberIdAndProductId(MEMBER_ID, PRODUCT_ID)).isEmpty();
 		assertThat(cartItemRepository.findByMemberIdAndProductId(MEMBER_ID, OTHER_PRODUCT_ID)).isPresent();
 		assertThat(cartItemRepository.findByMemberIdAndProductId(OTHER_MEMBER_ID, PRODUCT_ID)).isPresent();
+	}
+
+	/** 담은 때는 감사 컬럼이라 엔티티로는 바뀌지 않는다 */
+	private void moveCreatedAt(CartItem cartItem, LocalDateTime createdAt) {
+		entityManager.createNativeQuery("UPDATE tbl_cart_item SET created_at = :createdAt WHERE id = :id")
+			.setParameter("createdAt", createdAt)
+			.setParameter("id", cartItem.getId())
+			.executeUpdate();
 	}
 }
