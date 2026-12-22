@@ -1,5 +1,6 @@
 package com.commerce.product.domain;
 
+import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 import com.commerce.common.jpa.BaseTimeEntity;
@@ -27,14 +28,20 @@ public class Product extends BaseTimeEntity {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(nullable = false)
+	@Column(nullable = false, length = ProductRules.NAME_MAX_LENGTH)
 	private String name;
+
+	/** 상품 이름에서 영문 대문자만 소문자로 바꾼 값. 이름 검색이 이 값을 비교한다 */
+	@Column(nullable = false, length = ProductRules.NAME_MAX_LENGTH)
+	private String searchName;
 
 	@Column(nullable = false)
 	private int price;
 
+	@Column(length = ProductRules.DESCRIPTION_MAX_LENGTH)
 	private String description;
 
+	@Column(length = ProductRules.IMAGE_URL_MAX_LENGTH)
 	private String imageUrl;
 
 	@Enumerated(EnumType.STRING)
@@ -45,34 +52,23 @@ public class Product extends BaseTimeEntity {
 	private LocalDateTime deletedAt;
 
 	private Product(String name, int price, String description, String imageUrl, ProductStatus status) {
-		validateName(name);
-		validatePrice(price);
-		validateStatus(status);
-
-		this.name = name;
-		this.price = price;
-		this.description = description;
-		this.imageUrl = imageUrl;
-		this.status = status;
+		assign(name, price, description, imageUrl, status);
 	}
 
+	/** 이름과 대표 사진 주소는 다듬어 담는다. 규칙을 어긴 값이면 {@link IllegalArgumentException}이다 */
 	public static Product create(String name, int price, String description, String imageUrl, ProductStatus status) {
 		return new Product(name, price, description, imageUrl, status);
 	}
 
+	/** {@link #create}와 같은 규칙으로 담는다. 삭제한 상품이면 {@link IllegalStateException}이다 */
 	public void update(String name, int price, String description, String imageUrl, ProductStatus status) {
-		validateName(name);
-		validatePrice(price);
-		validateStatus(status);
-
-		this.name = name;
-		this.price = price;
-		this.description = description;
-		this.imageUrl = imageUrl;
-		this.status = status;
+		validateNotDeleted();
+		assign(name, price, description, imageUrl, status);
 	}
 
+	/** 삭제한 상품이면 {@link IllegalStateException}이다 */
 	public void softDelete() {
+		validateNotDeleted();
 		this.deletedAt = LocalDateTime.now();
 	}
 
@@ -81,23 +77,64 @@ public class Product extends BaseTimeEntity {
 		return deletedAt == null && status != ProductStatus.STOPPED;
 	}
 
+	/** 판매 상태만 본다. 재고까지 보는 판정은 {@link #isShownSoldOut(int)}이다 */
 	public boolean isSoldOut() {
 		return status == ProductStatus.SOLD_OUT;
+	}
+
+	/** 판매 상태가 품절이거나 재고가 없으면 품절로 보인다. 재고 행이 없는 상품은 수량 0으로 넘긴다 */
+	public boolean isShownSoldOut(int stockQuantity) {
+		return isSoldOut() || stockQuantity <= 0;
 	}
 
 	public boolean isPubliclyVisible() {
 		return deletedAt == null && status.isPubliclyVisible();
 	}
 
+	private void assign(String name, int price, String description, String imageUrl, ProductStatus status) {
+		String trimmedName = ProductRules.trim(name);
+		String trimmedImageUrl = ProductRules.trim(imageUrl);
+		validateName(trimmedName);
+		validatePrice(price);
+		validateDescription(description);
+		validateImageUrl(trimmedImageUrl);
+		validateStatus(status);
+
+		this.name = trimmedName;
+		this.searchName = ProductRules.toSearchName(trimmedName);
+		this.price = price;
+		this.description = description;
+		this.imageUrl = trimmedImageUrl;
+		this.status = status;
+	}
+
+	private void validateNotDeleted() {
+		if (deletedAt != null) {
+			throw new IllegalStateException("Deleted product cannot be changed.");
+		}
+	}
+
 	private void validateName(String name) {
-		if (name == null || name.isBlank()) {
-			throw new IllegalArgumentException("Product name is required.");
+		if (!ProductRules.isValidName(name)) {
+			throw new IllegalArgumentException("Product name must be 1 to 50 characters after trimming.");
 		}
 	}
 
 	private void validatePrice(int price) {
-		if (price <= 0) {
-			throw new IllegalArgumentException("Product price must be greater than 0.");
+		if (!ProductRules.isValidPrice(BigInteger.valueOf(price))) {
+			throw new IllegalArgumentException("Product price must be between 1 and 10000000.");
+		}
+	}
+
+	private void validateDescription(String description) {
+		if (description != null && !ProductRules.isValidDescription(description)) {
+			throw new IllegalArgumentException("Product description must be null or up to 2000 characters, not only spaces.");
+		}
+	}
+
+	private void validateImageUrl(String imageUrl) {
+		if (imageUrl != null && !ProductRules.isValidImageUrl(imageUrl)) {
+			throw new IllegalArgumentException("Product image URL must be null or an https:// URL up to 500 characters.");
 		}
 	}
 
