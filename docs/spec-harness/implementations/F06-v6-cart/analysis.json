@@ -1,0 +1,690 @@
+{
+  "generated_at": "2026-12-22T22:07:11+09:00",
+  "closed_at": "2026-12-22T22:14:23.634104+09:00",
+  "inspectors": [
+    "access",
+    "domain",
+    "concurrency",
+    "rules",
+    "traceability",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [
+    {
+      "id": "Y1",
+      "category": "동시성 AC의 안정성",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md",
+      "summary": "신규 회원 10명이 동시에 처음 담는 테스트가 드물게 실패할 때 무엇을 할지 step 2에 없다",
+      "scenario": "느린 CI에서 한 회원이 세 번 다 데드락으로 져 테스트가 실패하면 구현하는 쪽이 기대나 횟수를 임의로 바꾼다",
+      "conditions": 3,
+      "recommendation": "20번 되풀이해 확인하고, 세 번 다 진 요청이 나오면 blocked로 멈춘다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": "설계 검사 C2: 재시도 세 번을 그대로 둔다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "20번 되풀이해 확인하고, 세 번 다 진 요청이 나오면 테스트의 기대나 재시도 횟수를 바꾸지 않고 멈춘다",
+        "reason": "재시도 횟수는 설계 검사에서 확인받은 값이라 구현하는 쪽이 임의로 바꾸면 안 된다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+            "quote": "세 번 다 진 담기는 0건"
+          }
+        ],
+        "relies_on": [
+          "ContentionRetry는 처음을 포함해 세 번까지 한다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "Y2",
+      "category": "AC가 실제 경합을 재현하지 않음",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md",
+      "summary": "데드락에서 상대가 지면 다시 처리하는 코드가 틀려도 테스트가 통과한다",
+      "scenario": "수량 변경과 겹친 상대가 롤백돼 테스트가 통과하고, 1213을 바꾸지 못하는 결함이 남아 운영에서 500이 나간다",
+      "conditions": 2,
+      "recommendation": "장바구니 요청이 지게 만들고 쓰기가 다시 불린 것까지 확인한다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "담기(있는 상품·새 상품)·수량 변경·삭제마다 장바구니 요청이 지게 만들고 다시 불린 것까지 확인한다",
+        "reason": "verification.md가 정한 확인을 실제로 하려면 장바구니 요청이 져야 한다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/verification.md",
+            "quote": "담기·수량 변경·삭제가 데드락으로 롤백되면 다시 처리되어 계약의 답을 받는다"
+          }
+        ],
+        "relies_on": [
+          "MySQL 8.0.46에서 적은 방법으로 네 경우를 네 번씩 돌려 모두 장바구니 요청이 롤백됐다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "Y3",
+      "category": "기존 동시성 테스트의 처리",
+      "severity": "LOW",
+      "location": "phases/1-main/step2.md",
+      "summary": "CartConcurrencyTest가 H2에서 돌고 진 요청을 허용하는데 step 2가 다루지 않고, step 3은 순서를 만드는 도구라고 잘못 가리킨다",
+      "scenario": "이름만 바꿔 옮기면 이미 있는 상품의 겹친 담기를 MySQL에서 확인하지 않은 채 통과한다",
+      "conditions": 2,
+      "recommendation": "MySQL로 옮기고 단언을 고친다. step 3의 참조를 바꾼다",
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "LOW"
+        },
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "MySQL로 옮기고 한도 안의 겹친 담기는 모두 성공해야 통과하게 한다. step 3은 ProductServiceConcurrencyTest를 가리킨다",
+        "reason": "동시성은 MySQL로 확인하기로 이미 정했다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/verification.md",
+            "quote": "`concurrency` 태그 통합 테스트(MySQL)"
+          }
+        ],
+        "relies_on": [
+          "CartConcurrencyTest는 MySQL 컨테이너를 등록하지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "R1",
+      "category": "의존 방향",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md",
+      "summary": "application이 presentation 요청 클래스를 받는 지금 코드를 끊으라는 지시가 없다",
+      "scenario": "지금처럼 CartItemAddRequest를 서비스로 넘겨 의존 방향이 거꾸로 남고 AC는 통과한다",
+      "conditions": 1,
+      "recommendation": "usecase와 CartService는 command나 값만 받는다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "usecase와 CartService는 command나 값만 받고 요청 클래스를 import하지 않는다",
+        "reason": "저장소 규칙이 정한 의존 방향이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/architecture.md",
+            "quote": "요청 값을 읽어 command로 바꾼다"
+          }
+        ],
+        "relies_on": [
+          "지금 usecase 둘과 서비스 둘이 요청 클래스를 import한다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "R2",
+      "category": "규칙 문서와 step의 어긋남",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md",
+      "summary": "일부러 다르게 하는 규칙 문서와 그 예외를 승인한 plan.md를 가리키지 않는다",
+      "scenario": "구현하는 쪽이 규칙 문서와 부딪힌다고 보고 멈추거나 재시도를 되돌린다",
+      "conditions": 1,
+      "recommendation": "두 문서와 plan.md를 관련 문서에 더하고 ADR-L1·L3을 따른다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "두 규칙 문서와 plan.md를 관련 문서에 더하고, 승인된 예외라 ADR-L1·ADR-L3을 따른다고 적는다",
+        "reason": "이미 정한 예외를 step 문서에 옮기는 것이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/plan.md",
+            "quote": "회원 요청 가운데 장바구니 쓰기만 데드락을 다시 시도한다"
+          }
+        ],
+        "relies_on": [
+          "두 규칙 문서는 Root Sync에서 고친다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "R3",
+      "category": "ADR 내부 ID",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md",
+      "summary": "고치는 파일에 남은 옛 ADR 번호를 지우라는 지시가 없다",
+      "scenario": "없어진 낙관 락 결정을 근거로 가리키는 테스트 이름이 남는다",
+      "conditions": 1,
+      "recommendation": "옛 '결정 N' 표기도 지운다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "고치거나 옮기는 장바구니 코드와 테스트의 옛 '결정 N' 표기를 지운다",
+        "reason": "저장소 핵심 규칙을 그대로 따른다",
+        "evidence": [
+          {
+            "source": "CLAUDE.md",
+            "quote": "코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다"
+          }
+        ],
+        "relies_on": [
+          "옛 표기는 장바구니 코드와 테스트에만 있다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "D1",
+      "category": "쓰이지 않는 코드",
+      "severity": "LOW",
+      "location": "phases/1-main/step2.md",
+      "summary": "쓰이지 않게 되는 CartItem의 수량 변경 메서드와 상수를 지우라는 지시가 없다",
+      "scenario": "나중에 increaseQuantity로 저장하는 코드가 생기면 다른 탭의 수량 변경을 덮어쓴다",
+      "conditions": 3,
+      "recommendation": "두 메서드를 지우고 수량 범위는 CartRules만 갖는다고 적는다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW"
+        },
+        {
+          "inspector": "domain-expert",
+          "severity": "LOW"
+        },
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "changeQuantity·increaseQuantity를 테스트와 함께 지우고 수량 범위 상수는 CartRules에만 둔다",
+        "reason": "설계가 남길 메서드를 이미 셋으로 정했다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/architecture.md",
+            "quote": "더한 수량을 확인하는 `quantityAfterAdding`, 결제 완료가 쓰는 `subtractOrdered`를 둔다"
+          }
+        ],
+        "relies_on": [
+          "두 메서드를 부르는 운영 코드는 이번에 없애는 서비스 둘뿐이다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "A1",
+      "category": "다른 회원의 장바구니",
+      "severity": "LOW",
+      "location": "phases/1-main/step2.md",
+      "summary": "쓰기 응답의 상품 수가 요청한 회원의 것만 센 값인지 확인하지 않는다",
+      "scenario": "세는 쿼리에서 회원 조건이 빠지면 첫 상품을 담은 회원이 1이 아니라 21을 받는다",
+      "conditions": 2,
+      "recommendation": "다른 회원의 상품이 있는 채로 확인하는 통합 테스트를 더한다",
+      "reported_by": [
+        {
+          "inspector": "access",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "다른 회원의 상품이 20개 담긴 채로 세 쓰기 응답의 상품 수를 확인한다",
+        "reason": "용어 정의를 테스트로 옮기는 것이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/data-model.md",
+            "quote": "그 회원의 장바구니 상품 개수"
+          }
+        ],
+        "relies_on": [
+          "verification.md는 설계 검사 뒤 바뀌면 닫히지 않아 step 2에 적는다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "C1",
+      "category": "두 가지로 읽히는 규칙",
+      "severity": "LOW",
+      "location": "architecture.md#요청 읽기",
+      "summary": "삭제의 productIds가 쉼표로 끝날 때 거부하는지가 분명하지 않다",
+      "scenario": "split으로 나눈 구현은 1과 2를 지우고, 빈 값까지 보는 구현은 거부한다",
+      "conditions": 1,
+      "recommendation": "빈 값은 어디에 있든 INVALID_REQUEST라고 적는다",
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "빈 값은 앞·중간·끝 어디에 있든 INVALID_REQUEST로 거부한다",
+        "reason": "이미 거부하기로 한 1,,2와 같은 기준이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/verification.md",
+            "quote": "양의 정수가 아닌 값이 하나라도 있으면 `INVALID_REQUEST`(`data.productIds`)이고 아무것도 지워지지 않는다"
+          }
+        ],
+        "relies_on": [
+          "빈 값은 양의 정수가 아니다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    },
+    {
+      "id": "T1",
+      "category": "검증 대상의 완료 기준 표기 누락",
+      "severity": "LOW",
+      "location": "phases/1-main/step1.md, step2.md",
+      "summary": "검증 대상의 괄호에 완료 기준 번호가 없다",
+      "scenario": "구현 결과는 달라지지 않는다",
+      "conditions": 1,
+      "recommendation": "원본 시나리오의 완료 기준 번호를 함께 적는다",
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "원본 시나리오에 있는 완료 기준 번호를 괄호에 함께 적는다",
+        "reason": "단계 문서의 형식 규칙이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/upstream/scenarios.md",
+            "quote": "F06-FR-001 | F06-SC-001"
+          }
+        ],
+        "relies_on": [
+          "번호는 원본에서 기계적으로 옮겼다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-22T22:07:11+09:00",
+        "rechecked_at": "2026-12-22T22:08:36+09:00",
+        "confirmed_at": "2026-12-22T22:14:23.550985+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "호출 주체·신원·소유자 조건은 모두 정해져 있고 응답과 로그에 불필요한 값이 없다"
+    ],
+    "domain": [
+      "불변식 넷과 상태 전이가 모두 step에 옮겨졌고 단계 사이에서도 데이터가 깨지지 않는다"
+    ],
+    "concurrency": [
+      "설계의 결정이 모두 옮겨졌고 step마다 concurrencyTest가 AC에 있다"
+    ],
+    "rules": [
+      "구조·예외·영속성·로깅·테스트 규칙 위반이 없다. step이 가리키는 대상이 모두 있다"
+    ],
+    "traceability": [
+      "끊긴 사슬이 없다. 서버가 맡는 시나리오가 모두 AC까지 이어진다"
+    ],
+    "clarity": [
+      "step 순서의 모순, 미해소 표시, 충돌하는 요구가 없다"
+    ],
+    "domain-expert": [
+      "ddd 규칙 다섯 가지의 위반이 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F06-FR-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-003",
+        "F06-SCN-020",
+        "F06-SCN-022",
+        "P-SCN-001",
+        "P-SCN-005",
+        "P-SCN-006",
+        "P-SCN-019",
+        "F06-SCN-030",
+        "P-SCN-007",
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-002",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-004",
+        "F06-SCN-010",
+        "F06-SCN-022",
+        "P-SCN-004"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-003",
+      "scenarios": [
+        "F06-SCN-006",
+        "F06-SCN-020",
+        "F06-SCN-022",
+        "P-SCN-012",
+        "P-SCN-015",
+        "P-SCN-019",
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-004",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-023",
+        "P-SCN-016",
+        "P-SCN-017",
+        "P-SCN-018"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-005",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-010"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-006",
+      "scenarios": [
+        "F06-SCN-011",
+        "F06-SCN-012",
+        "F06-SCN-022",
+        "P-SCN-001",
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-007",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-007",
+      "scenarios": [
+        "F06-SCN-013",
+        "P-SCN-003",
+        "P-SCN-004",
+        "P-SCN-010",
+        "F06-SCN-030",
+        "P-SCN-007",
+        "P-SCN-022",
+        "P-SCN-023"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-008",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 저장소가 맡는다"
+    },
+    {
+      "key": "F06-FR-009",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 저장소가 맡는다"
+    },
+    {
+      "key": "F06-FR-010",
+      "scenarios": [
+        "F06-SCN-017",
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-011",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "P-SCN-016",
+        "F06-SCN-024"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-012",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 저장소가 맡는다"
+    },
+    {
+      "key": "F06-FR-013",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "P-SCN-011",
+        "F06-SCN-030"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-001",
+      "scenarios": [
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-011",
+        "F06-SCN-013"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-002",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-003",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 저장소가 맡는다"
+    },
+    {
+      "key": "F06-SC-004",
+      "scenarios": [],
+      "steps": [],
+      "note": "웹 저장소가 맡는다"
+    },
+    {
+      "key": "F06-SC-005",
+      "scenarios": [
+        "F06-SCN-003",
+        "F06-SCN-004",
+        "F06-SCN-006"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-008",
+        "P-SCN-009",
+        "P-SCN-014",
+        "P-SCN-020",
+        "P-SCN-023"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-006",
+        "P-SCN-013",
+        "P-SCN-019",
+        "P-SCN-007"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    }
+  ],
+  "previous_rounds": [],
+  "fingerprint": {
+    "spec.md": "44353e107341",
+    "verification.md": "ac26ad7ebdc0",
+    "plan.md": "9f2eea5659b7",
+    "architecture.md": "379756c11956",
+    "data-model.md": "438c20198b05",
+    "db-schema.md": "8143651f8d09",
+    "adr.md": "bfc783ded9ec",
+    "phases/1-main/step1.md": "2d7fb6717892",
+    "phases/1-main/step2.md": "b9026313485e",
+    "phases/1-main/step3.md": "793310aa8c37",
+    "upstream/contract.md": "42599f1fa5f9",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "65df5f6117ee",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "f30c3bd665c7",
+    "upstream/spec.md": "d364e53ce340"
+  },
+  "edited_after_review": {
+    "files": [
+      "architecture.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md"
+    ],
+    "reason": "MEDIUM·LOW 지적 10건 반영, 문장 다듬기",
+    "at": "2026-12-22T22:14:23.617240+09:00"
+  }
+}
