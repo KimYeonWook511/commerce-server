@@ -95,6 +95,7 @@ public class ProductService {
 			command.getImageUrl(),
 			command.getStatus()
 		);
+		productRepository.save(product);
 
 		log.info("상품 수정 productId={}", product.getId());
 		return adminResult(product);
@@ -105,6 +106,7 @@ public class ProductService {
 		Product product = productRepository.findNotDeletedByIdForUpdate(productId)
 			.orElseThrow(ProductService::notFound);
 		product.softDelete();
+		productRepository.save(product);
 
 		log.info("상품 삭제 productId={}", product.getId());
 	}
