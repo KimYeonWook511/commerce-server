@@ -9,15 +9,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.common.ApiResponse;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.annotation.RequireRole;
 import com.commerce.product.application.dto.AdminProductResult;
+import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.application.service.ProductService;
 import com.commerce.product.presentation.http.request.ProductIdPath;
+import com.commerce.product.presentation.http.request.ProductListRequest;
 import com.commerce.product.presentation.http.request.ProductWriteRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -29,6 +32,20 @@ import lombok.RequiredArgsConstructor;
 public class AdminProductController {
 
 	private final ProductService productService;
+
+	@GetMapping
+	@RequireRole(Role.ROLE_ADMIN)
+	public ResponseEntity<ApiResponse<ProductPageResult<AdminProductResult>>> getProducts(
+		@RequestParam(required = false) String keyword,
+		@RequestParam(required = false) String sort,
+		@RequestParam(required = false) String page
+	) {
+		ProductPageResult<AdminProductResult> result =
+			productService.getAdminProducts(ProductListRequest.read(keyword, sort, page));
+
+		return ResponseEntity.status(HttpStatus.OK)
+			.body(ApiResponse.of(result));
+	}
 
 	@GetMapping("/{productId}")
 	@RequireRole(Role.ROLE_ADMIN)

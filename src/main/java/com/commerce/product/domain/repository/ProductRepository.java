@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.commerce.product.domain.Product;
+import com.commerce.product.domain.ProductSort;
 import com.commerce.product.domain.ProductStatus;
 
 public interface ProductRepository {
@@ -14,7 +15,11 @@ public interface ProductRepository {
 
 	Optional<Product> findById(Long productId);
 
-	List<Product> findVisibleProducts(List<ProductStatus> statuses);
+	/** 삭제하지 않았고 판매 상태가 목록 안인 상품 수. 검색어는 검색용으로 바꾼 값이고 없으면 null이다 */
+	long count(List<ProductStatus> statuses, String searchKeyword);
+
+	/** {@link #count}와 같은 조건의 상품을 정렬해 offset만큼 건너뛰고 limit개까지 읽는다. offset은 limit의 배수다 */
+	List<Product> findPage(List<ProductStatus> statuses, String searchKeyword, ProductSort sort, long offset, int limit);
 
 	Optional<Product> findVisibleProduct(Long productId, List<ProductStatus> statuses);
 
