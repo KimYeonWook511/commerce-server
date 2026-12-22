@@ -6,14 +6,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.commerce.cart.domain.CartItem;
-
-import jakarta.persistence.LockModeType;
 
 public interface JpaCartItemRepository extends JpaRepository<CartItem, Long> {
 
@@ -23,12 +20,16 @@ public interface JpaCartItemRepository extends JpaRepository<CartItem, Long> {
 
 	int countByMemberId(Long memberId);
 
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("""
-		select c from CartItem c
-		where c.memberId = :memberId
-		and c.productId in :productIds
-		order by c.productId
+	/**
+	 * {@link #deleteAll}과 힌트를 함께 둔다. 힌트가 없으면 작은 테이블에서 잠그는 순서가 달라져 결제 완료가 데드락으로
+	 * 롤백될 수 있다.
+	 */
+	@Query(nativeQuery = true, value = """
+		SELECT /*+ INDEX(tbl_cart_item uk_cart_item_member_product) */ *
+		FROM tbl_cart_item
+		WHERE member_id = :memberId AND product_id IN (:productIds)
+		ORDER BY product_id
+		FOR UPDATE
 		""")
 	List<CartItem> findAllByMemberIdAndProductIdInForUpdate(
 		@Param("memberId") Long memberId,
@@ -87,9 +88,13 @@ public interface JpaCartItemRepository extends JpaRepository<CartItem, Long> {
 		@Param("now") LocalDateTime now
 	);
 
+	/**
+	 * {@link #findAllByMemberIdAndProductIdInForUpdate}와 힌트를 함께 둔다. 힌트가 없으면 작은 테이블에서 잠그는 순서가
+	 * 달라져 결제 완료가 데드락으로 롤백될 수 있다.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-		DELETE FROM tbl_cart_item
+		DELETE /*+ INDEX(tbl_cart_item uk_cart_item_member_product) */ FROM tbl_cart_item
 		WHERE member_id = :memberId AND product_id IN (:productIds)
 		""")
 	int deleteAll(
