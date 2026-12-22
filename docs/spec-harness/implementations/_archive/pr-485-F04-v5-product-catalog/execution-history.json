@@ -1,0 +1,181 @@
+{
+  "spec": "F04-v5-product-catalog",
+  "exported_at": "2026-12-22T18:03:39.014503+09:00",
+  "phases": [
+    {
+      "phase": "1-write",
+      "completed_at": "2026-12-22T16:50:01.192678+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "product-rules-and-migration",
+          "status": "completed",
+          "summary": "상품 값 규칙을 domain의 ProductRules(다듬기·값이 없음·이름·가격(BigInteger)·설명·대표 사진 주소·검색용 이름)로 모으고, Product가 create·update에서 이 규칙으로 값을 다듬고 검사해 searchName을 채우며, 삭제한 상품의 update·softDelete를 IllegalStateException으로 거절하고 isShownSoldOut(int)을 제공한다. 기존 상품을 입력 제약에 맞추고 search_name(utf8mb4_bin)을 더하는 Flyway V25와 전용 컨테이너 마이그레이션 테스트를 더하고, 부하 테스트 시드에 search_name을 넣는다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T16:19:23.368184+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) V24 스키마에서 description·image_url은 varchar(255)라, 2,000자를 넘는 설명·500자를 넘는 사진 주소와 ’잘라서 U+0020만 남는 설명’을 그대로는 넣을 수 없다. step 지시대로 이 경우까지 확인하려고 마이그레이션 테스트(ProductInputRulesMigrationIntegrationTest)는 전용 컨테이너에서 V24 적용 뒤 두 컬럼을 넓힌 다음 위반 행을 넣고 V25를 적용한다. 실제 DB에서는 생길 수 없는 값이므로 V25의 2단계 설명 자르기는 운영·로컬 모두 사실상 아무 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "./gradlew test",
+                  "expectExit": 0,
+                  "actualExit": 1
+                },
+                {
+                  "command": "./gradlew integrationTest",
+                  "expectExit": 0,
+                  "actualExit": 1
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "admin-product-write-and-detail",
+          "status": "completed",
+          "summary": "상품 서비스 네 개를 ProductService 하나로 합친다. 관리자 상세(GET /admin/products/{productId})를 더하고, 수정을 PUT으로 바꾸며, 수정과 삭제는 findNotDeletedByIdForUpdate(PESSIMISTIC_WRITE)로 상품을 잠가 읽는다. 등록·수정 본문은 ProductWriteRequest가 JsonNode에서 직접 읽는다. 가격은 정수 토큰을 BigInteger로 읽어 범위를 본 뒤에만 int로 바꾼다. 틀린 필드는 common의 InvalidRequestException이 모두 모아 400 INVALID_REQUEST로 답하고, data에 필드 이름과 사유를 담는다. 경로의 상품 번호는 ProductIdPath가 읽어 양의 정수가 아니거나 64비트를 넘으면 PRODUCT_NOT_FOUND로 답한다. ProductErrorCode의 응답 코드를 PRODUCT_NOT_FOUND로 바꾼다. 등록·수정·관리자 상세 응답에는 StockRepository.findQuantitiesByProductIds로 계산한 soldOut을 싣는다. 삭제 응답(AdminProductDeleteResult)과 삭제 경로의 Long 검사는 다음 step을 위해 그대로 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T16:38:47.227980+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) architecture.md의 application dto 행에 있는 ProductListQuery·ProductPageResult는 만들지 않았다. 이번 step은 구매자 목록·상세를 옮기기만 하고, 목록은 phase 2 범위라 쓰이지 않는 코드가 되기 때문이다. ProductSummaryResult·ProductDetailResult도 그대로 둔다. 2) 주문 뒤 가격을 바꿔도 단가와 주문 금액이 그대로인지 보는 통합 테스트에서 처음엔 문제가 있었다. 주문 상세(OrderQueryService.getMyOrder)는 결제 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "admin-product-delete-and-overlap",
+          "status": "completed",
+          "summary": "상품 삭제 API가 경로 번호를 ProductIdPath로 읽고 data: null로 답하게 하고 AdminProductDeleteResult를 지운다. 삭제의 슬라이스·통합 테스트(응답 data null, 삭제 뒤 관리자 상세·구매자 목록·상세에서 사라짐, 다시 수정·삭제하면 PRODUCT_NOT_FOUND, 삭제 전 주문의 상품 이름 유지, 401·403, 64비트를 넘는 번호)를 더한다. ProductServiceConcurrencyTest는 수정→수정, 삭제→수정, 수정→삭제, 삭제→삭제의 겹침을 실제 서비스·DB·행 잠금 위에서 만든다. 앞선 요청을 잠가 읽은 직후 세우고, 뒤 요청의 잠금 대기를 공유 컨테이너 root 연결로 performance_schema.data_lock_waits에서 확인한 뒤 앞선 요청을 잇는다. root 연결은 TestcontainersSupport.openMySqlRootConnection을 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T16:49:53.866964+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "data_lock_waits는 공유 컨테이너에 root로 연결해 읽도록 TestcontainersSupport에 openMySqlRootConnection()을 더했다. Testcontainers MySQL 모듈은 root 비밀번호를 테스트 계정 비밀번호와 같게 둔다. 대기 조회는 data_locks와 이어 붙여 tbl_product의 PRIMARY 잠금 가운데 lock_data가 상품 번호인 것으로 거른다. 겹침 테스트가 실제로 잠금을 확인하는지 보려고 JpaProductRepository.findNotDeletedByIdForU…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-read",
+      "completed_at": "2026-12-22T17:13:21.603107+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "product-list",
+          "status": "completed",
+          "summary": "구매자 목록(GET /products)과 관리자 목록(GET /admin/products)이 ProductListRequest로 keyword·sort·page를 읽고, ProductService.getProducts/getAdminProducts가 ProductRepository.count·findPage와 findQuantitiesByProductIds로 검색·정렬·20개씩 나눠 보기·soldOut을 담은 ProductPageResult를 돌려준다. findVisibleProducts는 지웠다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T17:03:08.219362+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) JPA의 건너뛰기 값은 결국 int로 들어가므로, ProductRepositoryAdapter.findPage는 PageRequest.of(offset / limit, limit, sort)로 바꾼다. 그래서 offset이 limit의 배수여야 하고, 배수가 아니면 IllegalArgumentException을 던지며 이 조건을 ProductRepository 문서 주석에 적었다. 서비스는 늘 (page-1)×20을 넘기고, 건너뛸 수를 상품 수와 BigInteger로 견준 뒤에야 long으로 바꾼다. 2) JPQL의 `esc…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "buyer-product-detail",
+          "status": "completed",
+          "summary": "구매자 상세(GET /products/{productId})가 경로 번호를 ProductIdPath로 읽어 양의 정수가 아니거나 64비트를 넘으면 PRODUCT_NOT_FOUND로 답하고, ProductService.getProduct가 findQuantitiesByProductIds의 재고 수량으로 productId·name·price·description·imageUrl·soldOut·stockQuantity 일곱 값을 담은 ProductDetailResult를 돌려준다. 상세의 값·찾을 수 없음·품절 표시·수정/판매 중지/삭제 반영은 ProductDetailApiIntegrationTest가 검증한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T17:13:16.437359+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "재고를 0으로 줄였다가 다시 늘리는 통합 테스트는 관리자 재고 API 대신 StockPersistenceTestSupport로 재고 행을 읽고 Stock.decrease/increase로 바꾼 뒤 저장해 커밋했다. 관리자 재고 API를 쓰면 tbl_stock_history에 행이 남는데, 이를 지울 테스트 지원 클래스가 없어서다. 상품 삭제 뒤 네 조회에서 안 보이는 경우는 기존 AdminProductApiIntegrationTest가 구매자 목록·상세와 관리자 상세를 이미 확인하므로, 새 테스트에서 관리자 목록 확인을 더했다(구매…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
