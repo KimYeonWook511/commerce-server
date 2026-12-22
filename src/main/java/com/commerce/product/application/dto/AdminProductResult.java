@@ -15,6 +15,7 @@ public class AdminProductResult {
 	private String description;
 	private String imageUrl;
 	private ProductStatus status;
+	private boolean soldOut;
 
 	@Builder
 	private AdminProductResult(
@@ -23,7 +24,8 @@ public class AdminProductResult {
 		int price,
 		String description,
 		String imageUrl,
-		ProductStatus status
+		ProductStatus status,
+		boolean soldOut
 	) {
 		this.productId = productId;
 		this.name = name;
@@ -31,9 +33,10 @@ public class AdminProductResult {
 		this.description = description;
 		this.imageUrl = imageUrl;
 		this.status = status;
+		this.soldOut = soldOut;
 	}
 
-	public static AdminProductResult from(Product product) {
+	public static AdminProductResult from(Product product, int stockQuantity) {
 		return AdminProductResult.builder()
 			.productId(product.getId())
 			.name(product.getName())
@@ -41,6 +44,7 @@ public class AdminProductResult {
 			.description(product.getDescription())
 			.imageUrl(product.getImageUrl())
 			.status(product.getStatus())
+			.soldOut(product.isShownSoldOut(stockQuantity))
 			.build();
 	}
 }

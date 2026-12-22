@@ -1,6 +1,9 @@
 package com.commerce.stock.infrastructure.persistence;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
@@ -24,6 +27,18 @@ public class StockRepositoryAdapter implements StockRepository {
 	@Override
 	public Optional<Integer> findQuantityByProductId(Long productId) {
 		return jpaStockRepository.findQuantityByProductId(productId);
+	}
+
+	@Override
+	public Map<Long, Integer> findQuantitiesByProductIds(Collection<Long> productIds) {
+		Map<Long, Integer> quantities = new HashMap<>();
+		if (productIds.isEmpty()) {
+			return quantities;
+		}
+		productIds.forEach(productId -> quantities.put(productId, 0));
+		jpaStockRepository.findAllByProductIdIn(productIds)
+			.forEach(stock -> quantities.put(stock.getProductId(), stock.getQuantity()));
+		return quantities;
 	}
 
 	@Override

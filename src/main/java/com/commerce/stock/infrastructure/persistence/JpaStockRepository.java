@@ -1,5 +1,6 @@
 package com.commerce.stock.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,8 @@ public interface JpaStockRepository extends JpaRepository<Stock, Long> {
 
 	@Query("select s.quantity from Stock s where s.productId = :productId")
 	Optional<Integer> findQuantityByProductId(@Param("productId") Long productId);
+
+	List<Stock> findAllByProductIdIn(Collection<Long> productIds);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from Stock s where s.productId = :productId")

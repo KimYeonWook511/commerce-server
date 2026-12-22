@@ -1,5 +1,8 @@
 package com.commerce.support;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +57,18 @@ public final class TestcontainersSupport {
 		// integrationTest는 Flyway가 V1 적용 — test profile의 flyway.enabled: false override 무효화
 		registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
 		registry.add("spring.flyway.enabled", () -> true);
+	}
+
+	/**
+	 * 공유 MySQL 컨테이너에 root로 연결한다. 테스트 계정이 읽지 못하는 서버 상태(잠금 대기 등)를 볼 때만 쓴다.
+	 * Testcontainers MySQL 모듈은 root 비밀번호를 테스트 계정 비밀번호와 같게 둔다.
+	 */
+	public static Connection openMySqlRootConnection() throws SQLException {
+		MySQLContainer<?> container = mysql;
+		if (container == null) {
+			throw new IllegalStateException("MySQL 컨테이너가 아직 시작되지 않았다. registerMySql을 먼저 불러야 한다.");
+		}
+		return DriverManager.getConnection(container.getJdbcUrl(), "root", container.getPassword());
 	}
 
 	public static void registerRedis(DynamicPropertyRegistry registry) {

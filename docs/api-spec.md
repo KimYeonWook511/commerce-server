@@ -193,18 +193,25 @@
 
 ## 상품
 
+구매자에게 보이는 상품은 삭제하지 않았고 `status`가 `ON_SALE` 또는 `SOLD_OUT`인 상품입니다. 두 API 모두 로그인이 필요 없습니다.
+
+- 공백은 U+0020 하나만 뜻하고, 글자 수는 UTF-16 코드 단위로 셉니다.
+- 경로의 `productId`가 1 이상이고 64비트 정수 범위 안의 수가 아니면 없는 상품으로 보고 `404 PRODUCT_NOT_FOUND`로 답합니다.
+- `soldOut`: 품절로 보이는지. `status`가 `SOLD_OUT`이거나 재고 수량이 0이면 `true`입니다. 재고 레코드가 없으면 재고 수량을 0으로 봅니다.
+- `description`·`imageUrl`: 값이 없으면 `null`입니다.
+
 ### `GET /products`
 
 설명:
-- 비로그인 사용자도 호출 가능한 공개 상품 목록 조회 API입니다.
-- 삭제되지 않고 `status`가 `ON_SALE` 또는 `SOLD_OUT`인 상품만 조회합니다.
-- 상품은 `createdAt DESC` 기준 최신 등록순으로 조회합니다.
-- 목록 응답에는 재고 정보를 포함하지 않습니다.
+- 구매자에게 보이는 상품을 20개씩 나눠 조회합니다. 한 페이지의 개수는 바꿀 수 없고 `size` 같은 매개변수는 읽지 않습니다.
+- 검색과 정렬은 나누기 전의 전체 상품에 적용합니다.
+- 응답 하나의 상품 수·상품·재고는 같은 때의 값입니다.
 
 요청:
-- 요청 바디 없음
-- 요청 파라미터 없음
-- 인증 헤더 없음
+- Query Parameter
+  - `keyword`: 선택. 상품 이름의 어디에든 이 검색어가 든 상품을 찾습니다. 앞뒤 공백을 뗀 값으로 찾고, 뗀 값이 비면 검색하지 않습니다. 뗀 값은 50자 이하. 영문 대소문자(A~Z)만 같게 보고 악센트·전각이 다른 글자는 가릅니다. `%`·`_`·`\`는 그 글자 그대로 찾습니다.
+  - `sort`: 선택. `LATEST`(최신 등록순, 기본값)·`PRICE_ASC`(가격 낮은 순)·`PRICE_DESC`(가격 높은 순) 중 하나와 똑같은 값. 가격이 같으면 나중에 등록한 상품이 먼저이고, 등록한 때까지 같으면 `productId`가 큰 상품이 먼저입니다.
+  - `page`: 선택, 1 이상의 정수. 기본값 1
 
 응답:
 
@@ -212,34 +219,47 @@
 {
   "code": "SUCCESS",
   "message": "OK",
-  "data": [
-    {
-      "productId": 2,
-      "name": "latest-product",
-      "price": 3000
-    },
-    {
-      "productId": 1,
-      "name": "old-product",
-      "price": 1000
-    }
-  ]
+  "data": {
+    "totalCount": 1,
+    "totalPages": 1,
+    "products": [
+      {
+        "productId": 21,
+        "name": "latest-product",
+        "price": 3000,
+        "imageUrl": "https://example.com/latest.png",
+        "soldOut": false
+      }
+    ]
+  }
+}
+```
+
+- `totalCount`: 조건에 맞는 전체 상품 수
+- `totalPages`: `totalCount`를 20으로 나눠 올림한 값. 상품이 없으면 0. 마지막 쪽보다 큰 `page`는 빈 `products`를 돌려줍니다.
+
+실패 응답:
+- `400 INVALID_REQUEST`: `keyword`·`sort`·`page`가 위 제약을 어김. 틀린 매개변수를 모두 `data`에 필드 이름과 사유로 담습니다.
+
+```json
+{
+  "code": "INVALID_REQUEST",
+  "message": "요청 값이 올바르지 않습니다",
+  "data": {
+    "sort": "정렬은 LATEST, PRICE_ASC, PRICE_DESC 중 하나여야 합니다",
+    "page": "페이지 번호는 1 이상인 정수여야 합니다"
+  }
 }
 ```
 
 ### `GET /products/{productId}`
 
 설명:
-- 비로그인 사용자도 호출 가능한 공개 상품 상세 조회 API입니다.
-- 삭제되지 않고 `status`가 `ON_SALE` 또는 `SOLD_OUT`인 상품만 조회할 수 있습니다.
-- 상품 기본 정보와 현재 재고 수량을 함께 반환합니다.
-- 재고 레코드가 없으면 `stockQuantity`는 `0`으로 응답합니다.
+- 구매자에게 보이는 상품 하나를 현재 재고 수량과 함께 조회합니다.
 
 요청:
 - Path
-  - `productId`: 양수, 필수
-- 요청 바디 없음
-- 인증 헤더 없음
+  - `productId`: 상품 번호
 
 응답:
 
@@ -251,16 +271,22 @@
     "productId": 2,
     "name": "latest-product",
     "price": 3000,
+    "description": "description",
+    "imageUrl": "https://example.com/latest.png",
+    "soldOut": false,
     "stockQuantity": 7
   }
 }
 ```
 
-존재하지 않거나 공개 대상이 아닌 상품 상세 조회 응답:
+- `stockQuantity`: 재고 레코드가 없으면 `0`
+
+실패 응답:
+- `404 PRODUCT_NOT_FOUND`: 없거나 구매자에게 보이지 않는 상품
 
 ```json
 {
-  "code": "PRODUCT-404",
+  "code": "PRODUCT_NOT_FOUND",
   "message": "상품을 찾을 수 없습니다",
   "data": null
 }
@@ -268,15 +294,21 @@
 
 ## 관리자 상품
 
-### `POST /admin/products`
+다섯 API 모두 `ROLE_ADMIN` 권한이 필요합니다. 로그인과 권한을 다른 오류보다 먼저 따지므로, 입력이 틀렸거나 없는 상품이어도 `401 UNAUTHORIZED`·`403 FORBIDDEN`이 먼저입니다. 경로의 `productId`, `soldOut`, 공백과 글자 수를 세는 법은 '상품' 절과 같습니다. 등록·수정·삭제가 `500 INTERNAL_ERROR`를 받으면 처리됐는지 알 수 없습니다. 목록의 항목과 상세·등록·수정의 응답 `data`는 아래 모양입니다.
 
-설명:
-- 관리자 상품 등록 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 상품 등록 시 재고 레코드는 생성하지 않습니다.
+```json
+{
+  "productId": 1,
+  "name": "product",
+  "price": 10000,
+  "description": "description",
+  "imageUrl": "https://example.com/product.png",
+  "status": "ON_SALE",
+  "soldOut": false
+}
+```
 
-요청:
-- Body
+등록과 수정은 같은 본문을 받습니다.
 
 ```json
 {
@@ -288,99 +320,131 @@
 }
 ```
 
-- `name`: blank 불가, 필수
-- `price`: 0보다 커야 함, 필수
-- `description`: 선택
-- `imageUrl`: 선택
-- `status`: `ON_SALE`, `SOLD_OUT`, `STOPPED` 중 하나, 필수
+- `name`: 필수, 문자열. 앞뒤 공백을 뗀 값이 1~50자이고 뗀 값으로 저장합니다. 같은 이름의 상품이 여럿이어도 됩니다.
+- `price`: 필수, 원 단위 정수. 1 이상 10,000,000 이하. `1.5`·`1e3`·`"1000"`은 받지 않습니다.
+- `status`: 필수. `ON_SALE`·`SOLD_OUT`·`STOPPED` 중 하나와 똑같은 문자열
+- `description`: 선택, 문자열. 2,000자 이하. 다듬지 않고 그대로 저장합니다.
+- `imageUrl`: 선택, 문자열. 앞뒤 공백을 뗀 값이 소문자 `https://`로 시작하고 500자 이하이며 뗀 값으로 저장합니다.
+- `description`·`imageUrl`이 없거나 `null`이거나 빈 문자열·공백뿐이면 값이 없는 것으로 보고 `null`로 저장합니다.
+- 다섯 필드 밖의 키는 무시합니다.
+- 틀린 필드는 모두 모아 `400 INVALID_REQUEST`로 거부하고 `data`에 필드 이름과 사유를 담습니다. 본문이 JSON 객체가 아니거나 JSON으로 읽을 수 없으면(1,000자리를 넘는 숫자 포함) `data`는 `null`입니다.
+
+```json
+{
+  "code": "INVALID_REQUEST",
+  "message": "요청 값이 올바르지 않습니다",
+  "data": {
+    "name": "상품 이름은 앞뒤 공백을 떼고 1자 이상 50자 이하인 문자열이어야 합니다",
+    "price": "가격은 1 이상 10000000 이하인 정수여야 합니다"
+  }
+}
+```
+
+### `GET /admin/products`
+
+설명:
+- 삭제하지 않은 모든 상품을 판매 중지(`STOPPED`)까지 포함해 조회합니다. 페이지 나누기·검색·정렬과 응답의 `totalCount`·`totalPages`는 `GET /products`와 같습니다.
+
+요청:
+- Query Parameter
+  - `keyword`·`sort`·`page`: `GET /products`와 같습니다.
 
 응답:
-- HTTP Status: `201 Created`
 
 ```json
 {
   "code": "SUCCESS",
   "message": "OK",
   "data": {
-    "productId": 1,
-    "name": "product",
-    "price": 10000,
-    "description": "description",
-    "imageUrl": "https://example.com/product.png",
-    "status": "ON_SALE"
+    "totalCount": 1,
+    "totalPages": 1,
+    "products": [
+      {
+        "productId": 1,
+        "name": "product",
+        "price": 10000,
+        "description": "description",
+        "imageUrl": "https://example.com/product.png",
+        "status": "STOPPED",
+        "soldOut": false
+      }
+    ]
   }
 }
 ```
 
-### `PATCH /admin/products/{productId}`
+실패 응답:
+- `400 INVALID_REQUEST`: `GET /products`와 같습니다.
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+### `GET /admin/products/{productId}`
 
 설명:
-- 관리자 상품 수정 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 삭제된 상품은 수정할 수 없습니다.
+- 삭제하지 않은 상품 하나를 판매 상태와 상관없이 조회합니다.
 
 요청:
 - Path
-  - `productId`: 양수, 필수
-- Body
-
-```json
-{
-  "name": "updated-product",
-  "price": 12000,
-  "description": "updated description",
-  "imageUrl": "https://example.com/updated.png",
-  "status": "SOLD_OUT"
-}
-```
-
-- `name`: blank 불가, 필수
-- `price`: 0보다 커야 함, 필수
-- `description`: 선택
-- `imageUrl`: 선택
-- `status`: `ON_SALE`, `SOLD_OUT`, `STOPPED` 중 하나, 필수
+  - `productId`: 상품 번호
 
 응답:
+- `200`, 위 관리자 상품 `data`
 
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "productId": 1,
-    "name": "updated-product",
-    "price": 12000,
-    "description": "updated description",
-    "imageUrl": "https://example.com/updated.png",
-    "status": "SOLD_OUT"
-  }
-}
-```
+실패 응답:
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 삭제한 상품
+
+### `POST /admin/products`
+
+설명:
+- 상품을 등록합니다. 재고 레코드는 만들지 않으므로 등록한 상품은 재고를 만들기 전까지 `soldOut`이 `true`입니다.
+- 멱등 키가 없어 같은 본문을 두 번 보내면 상품이 둘 생깁니다.
+
+요청:
+- Body: 위 등록·수정 본문
+
+응답:
+- `201`, 위 관리자 상품 `data`
+
+실패 응답:
+- `400 INVALID_REQUEST`: 본문이 입력 제약을 어김
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+### `PUT /admin/products/{productId}`
+
+설명:
+- 상품의 값을 모두 본문 값으로 바꿉니다. 싣지 않았거나 `null`인 `description`·`imageUrl`은 비웁니다.
+- 입력 제약을 상품이 있는지보다 먼저 따집니다.
+- 같은 상품의 수정·삭제가 겹치면 하나씩 처리합니다. 먼저 끝난 삭제 뒤의 수정은 `PRODUCT_NOT_FOUND`이고, 겹친 수정끼리 값이 섞이지 않습니다.
+
+요청:
+- Path
+  - `productId`: 상품 번호
+- Body: 위 등록·수정 본문
+
+응답:
+- `200`, 위 관리자 상품 `data`
+
+실패 응답:
+- `400 INVALID_REQUEST`: 본문이 입력 제약을 어김
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 삭제한 상품
 
 ### `DELETE /admin/products/{productId}`
 
 설명:
-- 관리자 상품 soft delete API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 삭제된 상품은 공개 조회와 관리자 수정/삭제 대상에서 제외됩니다.
+- 상품을 soft delete합니다. 삭제한 상품은 구매자·관리자 목록과 상세에 나오지 않고 수정·삭제할 수 없습니다.
 
 요청:
 - Path
-  - `productId`: 양수, 필수
+  - `productId`: 상품 번호
 - 요청 바디 없음
 
 응답:
+- `200`, `data: null`
 
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": {
-    "productId": 1,
-    "deleted": true
-  }
-}
-```
+실패 응답:
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 이미 삭제한 상품
 
 ## 관리자 재고
 
@@ -537,7 +601,7 @@
 ```
 
 관리자 재고 API 실패 응답:
-- 존재하지 않거나 삭제된 상품의 초기 재고 생성: `PRODUCT-404`
+- 존재하지 않거나 삭제된 상품의 초기 재고 생성: `PRODUCT_NOT_FOUND`
 - 존재하지 않는 재고의 증가/감소/이력 조회: `STOCK-404`
 - 재고 부족: `STOCK-409`
 - 이미 재고 존재: `STOCK-409-2`

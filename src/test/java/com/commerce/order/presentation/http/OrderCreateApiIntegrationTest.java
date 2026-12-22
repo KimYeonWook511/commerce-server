@@ -703,12 +703,12 @@ class OrderCreateApiIntegrationTest {
 		assertThat(stockOf(products.get(0))).isEqualTo(STOCK - 99);
 	}
 
-	@DisplayName("가격이 2,200만 원인 상품 99개를 주문하면 주문 금액·결제 시작 금액·그 품목을 모두 취소한 환불 금액이 2,178,000,000이다")
+	@DisplayName("가격이 1,000만 원인 상품 99개를 주문하면 주문 금액·결제 시작 금액·그 품목을 모두 취소한 환불 금액이 990,000,000이다")
 	@Test
-	void payAndCancel_whenSingleLineExceedsInt_keepsFullAmount() throws Exception {
+	void payAndCancel_whenSingleLineAtMaxPrice_keepsFullAmount() throws Exception {
 		Long memberId = member();
-		Long product = product(22_000_000, STOCK);
-		long orderId = created(memberId, "large-line", body(2_178_000_000L, "DIRECT", item(product, 99)))
+		Long product = product(10_000_000, STOCK);
+		long orderId = created(memberId, "large-line", body(990_000_000L, "DIRECT", item(product, 99)))
 			.get("orderId").asLong();
 
 		JsonNode started = startPayment(memberId, orderId);
@@ -716,9 +716,9 @@ class OrderCreateApiIntegrationTest {
 		JsonNode canceled = cancel(memberId, orderId,
 			"{\"items\": [{\"orderItemId\": " + orderPersistence.findItemIds(orderId).getFirst() + ", \"quantity\": 99}]}");
 
-		assertThat(started.get("amount").asLong()).isEqualTo(2_178_000_000L);
-		assertThat(canceled.get("refundedAmount").asLong()).isEqualTo(2_178_000_000L);
-		assertThat(pg.cancelRequests()).extracting(PgCancelRequest::amount).containsExactly(2_178_000_000L);
+		assertThat(started.get("amount").asLong()).isEqualTo(990_000_000L);
+		assertThat(canceled.get("refundedAmount").asLong()).isEqualTo(990_000_000L);
+		assertThat(pg.cancelRequests()).extracting(PgCancelRequest::amount).containsExactly(990_000_000L);
 	}
 
 	@DisplayName("int 상한을 넘는 주문 뒤 가격을 내려도 결제 금액은 주문 금액이고, 세 품목을 함께 취소하면 주문 때 단가로 계산한 그 금액 그대로 결제사 취소를 보내 환불한다")

@@ -3,27 +3,27 @@ package com.commerce.product.presentation.http;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.commerce.common.security.annotation.RequireRole;
 import com.commerce.common.ApiResponse;
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.common.security.Role;
-import com.commerce.product.application.service.AdminCreateProductService;
-import com.commerce.product.application.service.AdminUpdateProductService;
-import com.commerce.product.application.service.AdminDeleteProductService;
-import com.commerce.product.application.dto.AdminProductDeleteResult;
+import com.commerce.common.security.annotation.RequireRole;
 import com.commerce.product.application.dto.AdminProductResult;
-import com.commerce.product.presentation.http.request.AdminProductCreateRequest;
-import com.commerce.product.presentation.http.request.AdminProductUpdateRequest;
+import com.commerce.product.application.dto.ProductPageResult;
+import com.commerce.product.application.dto.ProductWriteCommand;
+import com.commerce.product.application.service.ProductService;
+import com.commerce.product.presentation.http.request.ProductIdPath;
+import com.commerce.product.presentation.http.request.ProductListRequest;
+import com.commerce.product.presentation.http.request.ProductWriteRequest;
+import com.fasterxml.jackson.databind.JsonNode;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -31,30 +31,49 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/products")
 public class AdminProductController {
 
-	private final AdminCreateProductService adminCreateProductService;
-	private final AdminUpdateProductService adminUpdateProductService;
-	private final AdminDeleteProductService adminDeleteProductService;
+	private final ProductService productService;
+
+	@GetMapping
+	@RequireRole(Role.ROLE_ADMIN)
+	public ResponseEntity<ApiResponse<ProductPageResult<AdminProductResult>>> getProducts(
+		@RequestParam(required = false) String keyword,
+		@RequestParam(required = false) String sort,
+		@RequestParam(required = false) String page
+	) {
+		ProductPageResult<AdminProductResult> result =
+			productService.getAdminProducts(ProductListRequest.read(keyword, sort, page));
+
+		return ResponseEntity.status(HttpStatus.OK)
+			.body(ApiResponse.of(result));
+	}
+
+	@GetMapping("/{productId}")
+	@RequireRole(Role.ROLE_ADMIN)
+	public ResponseEntity<ApiResponse<AdminProductResult>> getProduct(@PathVariable String productId) {
+		AdminProductResult result = productService.getAdminProduct(ProductIdPath.read(productId));
+
+		return ResponseEntity.status(HttpStatus.OK)
+			.body(ApiResponse.of(result));
+	}
 
 	@PostMapping
 	@RequireRole(Role.ROLE_ADMIN)
-	public ResponseEntity<ApiResponse<AdminProductResult>> createProduct(
-		@Valid @RequestBody AdminProductCreateRequest request
-	) {
-		AdminProductResult result = adminCreateProductService.createProduct(request.toCommand());
+	public ResponseEntity<ApiResponse<AdminProductResult>> createProduct(@RequestBody JsonNode body) {
+		AdminProductResult result = productService.createProduct(ProductWriteRequest.read(body));
 
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(ApiResponse.of(result));
 	}
 
-	@PatchMapping("/{productId}")
+	/** 입력 제약을 상품이 있는지보다 먼저 보므로 본문을 경로의 상품 번호보다 먼저 읽는다 */
+	@PutMapping("/{productId}")
 	@RequireRole(Role.ROLE_ADMIN)
 	public ResponseEntity<ApiResponse<AdminProductResult>> updateProduct(
-		@PathVariable Long productId,
-		@Valid @RequestBody AdminProductUpdateRequest request
+		@PathVariable String productId,
+		@RequestBody JsonNode body
 	) {
-		validateProductId(productId);
-
-		AdminProductResult result = adminUpdateProductService.updateProduct(request.toCommand(productId));
+		ProductWriteCommand command = ProductWriteRequest.read(body);
+		AdminProductResult result = productService.updateProduct(ProductIdPath.read(productId), command);
 
 		return ResponseEntity.status(HttpStatus.OK)
 			.body(ApiResponse.of(result));
@@ -62,18 +81,10 @@ public class AdminProductController {
 
 	@DeleteMapping("/{productId}")
 	@RequireRole(Role.ROLE_ADMIN)
-	public ResponseEntity<ApiResponse<AdminProductDeleteResult>> deleteProduct(@PathVariable Long productId) {
-		validateProductId(productId);
-
-		AdminProductDeleteResult result = adminDeleteProductService.deleteProduct(productId);
+	public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable String productId) {
+		productService.deleteProduct(ProductIdPath.read(productId));
 
 		return ResponseEntity.status(HttpStatus.OK)
-			.body(ApiResponse.of(result));
-	}
-
-	private void validateProductId(Long productId) {
-		if (productId == null || productId < 1) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
+			.body(ApiResponse.of(null));
 	}
 }

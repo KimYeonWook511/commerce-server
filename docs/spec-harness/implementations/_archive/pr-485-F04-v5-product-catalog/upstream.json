@@ -1,0 +1,18 @@
+{
+  "feature": "F04",
+  "version": "F04-v5",
+  "folder": "features/F04-product",
+  "source": {
+    "commit": "dcfb245fc2a366cfc3565ce76bb9568f2295c917",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "622ce1870fe6",
+    "glossary.md": "9cf9d287f684",
+    "interview.md": "c43f2ec37d66",
+    "openapi.yaml": "b0ad985b1015",
+    "scenarios.md": "0cec71ef5784",
+    "spec.md": "d00171dd4160"
+  },
+  "imported_at": "2026-12-21T21:45:30.155236+09:00"
+}
