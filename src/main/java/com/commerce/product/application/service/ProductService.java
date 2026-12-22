@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.commerce.product.application.dto.AdminProductDeleteResult;
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductDetailResult;
 import com.commerce.product.application.dto.ProductSummaryResult;
@@ -92,13 +91,12 @@ public class ProductService {
 	}
 
 	@Transactional
-	public AdminProductDeleteResult deleteProduct(Long productId) {
+	public void deleteProduct(Long productId) {
 		Product product = productRepository.findNotDeletedByIdForUpdate(productId)
 			.orElseThrow(ProductService::notFound);
 		product.softDelete();
 
 		log.info("상품 삭제 productId={}", product.getId());
-		return AdminProductDeleteResult.of(product.getId());
 	}
 
 	private AdminProductResult adminResult(Product product) {

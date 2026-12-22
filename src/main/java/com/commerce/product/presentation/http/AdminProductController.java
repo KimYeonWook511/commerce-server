@@ -12,11 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.common.ApiResponse;
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.common.security.Role;
 import com.commerce.common.security.annotation.RequireRole;
-import com.commerce.product.application.dto.AdminProductDeleteResult;
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.application.service.ProductService;
@@ -67,18 +64,10 @@ public class AdminProductController {
 
 	@DeleteMapping("/{productId}")
 	@RequireRole(Role.ROLE_ADMIN)
-	public ResponseEntity<ApiResponse<AdminProductDeleteResult>> deleteProduct(@PathVariable Long productId) {
-		validateProductId(productId);
-
-		AdminProductDeleteResult result = productService.deleteProduct(productId);
+	public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable String productId) {
+		productService.deleteProduct(ProductIdPath.read(productId));
 
 		return ResponseEntity.status(HttpStatus.OK)
-			.body(ApiResponse.of(result));
-	}
-
-	private void validateProductId(Long productId) {
-		if (productId == null || productId < 1) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
+			.body(ApiResponse.of(null));
 	}
 }

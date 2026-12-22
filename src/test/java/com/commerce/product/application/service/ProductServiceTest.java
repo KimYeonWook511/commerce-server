@@ -20,7 +20,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.commerce.product.application.dto.AdminProductDeleteResult;
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductDetailResult;
 import com.commerce.product.application.dto.ProductSummaryResult;
@@ -257,10 +256,9 @@ class ProductServiceTest {
 		given(productRepository.findNotDeletedByIdForUpdate(1L)).willReturn(Optional.of(product));
 
 		// when
-		AdminProductDeleteResult result = productService.deleteProduct(1L);
+		productService.deleteProduct(1L);
 
 		// then
-		assertThat(result.getProductId()).isEqualTo(1L);
 		assertThat(product.getDeletedAt()).isNotNull();
 	}
 

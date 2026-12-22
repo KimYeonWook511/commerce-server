@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,7 +43,6 @@ import com.commerce.common.security.filter.TokenAuthenticationFilter;
 import com.commerce.common.security.interceptor.AuthorizationInterceptor;
 import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
-import com.commerce.product.application.dto.AdminProductDeleteResult;
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.application.service.ProductService;
@@ -460,24 +460,52 @@ class AdminProductControllerTest {
 
 	// ── 삭제 ─────────────────────────────────────────────
 
-	@DisplayName("관리자는 상품을 삭제할 수 있다")
+	@DisplayName("삭제는 200이고 data가 null이다")
 	@Test
-	void deleteProduct_whenAdminRequest_returnOk() throws Exception {
+	void deleteProduct_whenAdminRequest_returnsOkWithNullData() throws Exception {
 		// given
 		stubForToken(Role.ROLE_ADMIN);
-		given(productService.deleteProduct(1L)).willReturn(AdminProductDeleteResult.of(1L));
 
 		// when & then
 		mockMvc.perform(delete("/admin/products/1").header(AUTHORIZATION, BEARER))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
-			.andExpect(jsonPath("$.data.productId").value(1L))
-			.andExpect(jsonPath("$.data.deleted").value(true));
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
+
+		then(productService).should().deleteProduct(1L);
+	}
+
+	@DisplayName("삭제는 삭제했거나 없는 상품이면 PRODUCT_NOT_FOUND를 받는다")
+	@Test
+	void deleteProduct_whenProductMissing_returnsProductNotFound() throws Exception {
+		// given
+		stubForToken(Role.ROLE_ADMIN);
+		willThrow(new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND)).given(productService).deleteProduct(999L);
+
+		// when & then
+		mockMvc.perform(delete("/admin/products/999").header(AUTHORIZATION, BEARER))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+	}
+
+	@DisplayName("삭제는 경로의 상품 번호가 양의 정수가 아니거나 64비트를 넘으면 PRODUCT_NOT_FOUND를 받는다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"0", "-1", "abc", "9223372036854775808", "99999999999999999999"})
+	void deleteProduct_whenPathIsNotProductId_returnsProductNotFound(String productId) throws Exception {
+		// given
+		stubForToken(Role.ROLE_ADMIN);
+
+		// when & then
+		mockMvc.perform(delete("/admin/products/" + productId).header(AUTHORIZATION, BEARER))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+
+		then(productService).shouldHaveNoInteractions();
 	}
 
 	// ── 로그인과 권한 ─────────────────────────────────────────────
 
-	@DisplayName("로그인하지 않은 관리자 상세·등록·수정은 값이 틀렸거나 없는 상품 번호여도 UNAUTHORIZED를 받는다")
+	@DisplayName("로그인하지 않은 관리자 상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 UNAUTHORIZED를 받는다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("adminRequests")
 	void adminRequest_whenNotLoggedIn_returnsUnauthorized(String description, MockHttpServletRequestBuilder request)
@@ -489,7 +517,7 @@ class AdminProductControllerTest {
 		then(productService).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("운영자가 아닌 회원의 관리자 상세·등록·수정은 값이 틀렸거나 없는 상품 번호여도 FORBIDDEN을 받는다")
+	@DisplayName("운영자가 아닌 회원의 관리자 상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 FORBIDDEN을 받는다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("adminRequests")
 	void adminRequest_whenNotAdmin_returnsForbidden(String description, MockHttpServletRequestBuilder request)
@@ -518,7 +546,10 @@ class AdminProductControllerTest {
 			Arguments.of("없는 번호의 수정",
 				put("/admin/products/999").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY)),
 			Arguments.of("틀린 값과 번호의 수정",
-				put("/admin/products/0").contentType(MediaType.APPLICATION_JSON).content(invalidBody))
+				put("/admin/products/0").contentType(MediaType.APPLICATION_JSON).content(invalidBody)),
+			Arguments.of("삭제", delete("/admin/products/1")),
+			Arguments.of("없는 번호의 삭제", delete("/admin/products/999")),
+			Arguments.of("양의 정수가 아닌 번호의 삭제", delete("/admin/products/abc"))
 		);
 	}
 
