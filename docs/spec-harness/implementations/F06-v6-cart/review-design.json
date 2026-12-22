@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-22T18:57:13+09:00",
-  "closed_at": "2026-12-22T21:58:02.861689+09:00",
+  "closed_at": "2026-12-23T00:15:09.742103+09:00",
   "inspectors": [
     "traceability",
     "domain",
@@ -35,8 +35,8 @@
           "found": [],
           "at": "2026-12-22T19:19:33+09:00"
         },
-        "rechecked_at": "2026-12-22T21:29:28+09:00",
-        "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+        "rechecked_at": "2026-12-22T23:25:23+09:00",
+        "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
       }
     }
   ],
@@ -308,12 +308,12 @@
   ],
   "fingerprint": {
     "spec.md": "44353e107341",
-    "verification.md": "ac26ad7ebdc0",
+    "verification.md": "8bdaba33df9f",
     "plan.md": "9f2eea5659b7",
-    "architecture.md": "06380c7d564c",
+    "architecture.md": "a9989f6fb54e",
     "data-model.md": "438c20198b05",
     "db-schema.md": "8143651f8d09",
-    "adr.md": "bfc783ded9ec",
+    "adr.md": "36f3293a009d",
     "upstream/contract.md": "42599f1fa5f9",
     "upstream/glossary.md": "c9fa5c3d8cf0",
     "upstream/interview.md": "65df5f6117ee",
@@ -395,8 +395,8 @@
               "found": [],
               "at": "2026-12-22T19:19:33+09:00"
             },
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -431,8 +431,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -486,8 +486,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           },
           "external": "확인됨(실험에서 재현되지 않음)"
         },
@@ -548,22 +548,8 @@
           "origin": null,
           "carried_disposition": null,
           "disposition": {
-            "kind": "decided",
-            "decision": "재시도 세 번을 그대로 두고 측정 결과와 이 대가를 ADR-L1에 적는다",
-            "reason": "30명이 같은 순간에 담기를 20번 되풀이해도 세 번 다 진 담기가 없었다",
-            "evidence": [
-              {
-                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
-                "quote": "세 번 다 진 담기는 0건"
-              }
-            ],
-            "relies_on": [
-              "시도 사이에 10~50ms를 무작위로 기다린다"
-            ],
-            "money_data": false,
-            "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "kind": "fixed",
+            "decision": "사용자가 정했다. 재시도는 세 번을 유지하고, 드물게 세 번 다 져 INTERNAL_ERROR를 받는 것을 받아들인다. 처음 근거로 삼은 '0건'은 표본이 적어 틀렸고, 구현한 코드로 다시 잰 값을 ADR-L1에 적었다"
           },
           "external": "확인됨"
         },
@@ -599,8 +585,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -639,8 +625,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -679,8 +665,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -715,8 +701,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         },
         {
@@ -751,8 +737,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T18:57:13+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         }
       ]
@@ -808,8 +794,8 @@
             ],
             "money_data": false,
             "decided_at": "2026-12-22T19:19:33+09:00",
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         }
       ],
@@ -909,8 +895,8 @@
               "found": [],
               "at": "2026-12-22T21:27:03+09:00"
             },
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         }
       ],
@@ -971,8 +957,8 @@
               "found": [],
               "at": "2026-12-22T21:27:03+09:00"
             },
-            "rechecked_at": "2026-12-22T21:29:28+09:00",
-            "confirmed_at": "2026-12-22T21:58:02.787831+09:00"
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
           }
         }
       ],
@@ -991,25 +977,137 @@
           "K2"
         ]
       }
+    },
+    {
+      "round": 6,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "C2-N1",
+          "category": "낡은 결정 기록",
+          "severity": "MEDIUM",
+          "location": "review-design.json#C2",
+          "summary": "첫 담기 데드락의 처리 기록이 '세 번 다 진 담기는 0건'을 근거로 들고 있다",
+          "scenario": "닫기 명령이 인용문을 찾지 못해 거절한다",
+          "conditions": 1,
+          "recommendation": "이번에 정한 내용으로 다시 적는다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "C2의 처리를 사용자가 이번에 정한 내용으로 바꿨다"
+          }
+        },
+        {
+          "id": "T2-N1",
+          "category": "결과를 확인하지 못하는 시나리오",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-006",
+          "summary": "신규 회원 10명이 모두 INTERNAL_ERROR를 받아도 통과한다",
+          "scenario": "재시도 사이의 무작위 대기가 빠져 대부분 세 번 다 진다 → 실패가 허용된 오류뿐이라 통과한다",
+          "conditions": 2,
+          "recommendation": "성공 수에 느슨한 하한을 둔다",
+          "same_kind": [
+            "phases/1-main/step2.md"
+          ],
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "되풀이마다 10명 가운데 적어도 5명은 성공해야 한다",
+            "reason": "드문 실패만 받아들이기로 했으므로 절반이 넘게 지면 결함이다. 커밋을 15ms 늦춰도 진 담기가 2,000건 중 49건이라 정상 동작에서는 걸리지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "15ms 늦추면 2,000건 중 49건"
+              }
+            ],
+            "relies_on": [
+              "한 번에 겹치는 담기는 10건이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T23:23:26+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "Z1",
+          "category": "동시성 시나리오의 허용 범위",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-007",
+          "summary": "세 번 다 진 INTERNAL_ERROR를 수량 변경과 삭제에도 허용한다",
+          "scenario": "삭제의 잠금 방식이 바뀌어 삭제가 매번 진다 → 허용된 오류로 보아 통과한다",
+          "conditions": 2,
+          "recommendation": "허용을 담기로 좁히고 step 3에 가려내는 방법을 적는다",
+          "same_kind": [
+            "phases/1-main/step3.md"
+          ],
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "서버 오류는 담기가 세 번 다 진 것만 허용하고, 수량 변경과 삭제에는 허용하지 않는다",
+            "reason": "세 번 다 진 것이 측정된 것은 담기뿐이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "삭제 2,793번·수량 변경 978번·결제 완료의 빼기 450번의 데드락 0건"
+              }
+            ],
+            "relies_on": [
+              "수량 변경과 삭제는 빈 구간에 새 행을 넣지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T23:23:26+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "kind": "이어 보기",
+      "findings": []
     }
   ],
   "resolved": {
     "concurrency": [
       "K1",
-      "K2"
+      "K2",
+      "Z1"
+    ],
+    "traceability": [
+      "T2-N1"
     ]
   },
   "edited_after_review": {
     "files": [
       "adr.md",
       "architecture.md",
-      "data-model.md",
-      "db-schema.md",
-      "plan.md",
-      "spec.md",
       "verification.md"
     ],
-    "reason": "문장 다듬기, adr.md 실험 표에 측정 시점 설명 한 문장 추가",
-    "at": "2026-12-22T21:58:02.852812+09:00"
+    "reason": "문장 다듬기, ADR-L1 측정 숫자의 단위를 담기 건수로 표시",
+    "at": "2026-12-23T00:15:09.708069+09:00"
   }
 }

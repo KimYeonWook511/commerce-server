@@ -7,7 +7,7 @@
 | 레이어 | 클래스 | 무엇을 |
 | --- | --- | --- |
 | presentation | `CartController` | 본문은 `JsonNode`, 경로의 상품 번호와 `productIds`는 문자열로 받아 아래 요청 클래스가 읽는다. `DELETE /cart/items/{productId}`를 없애고 `DELETE /cart/items?productIds=`를 둔다 |
-| presentation | `CartItemAddRequest`·`CartItemUpdateRequest`·`CartItemRemoveRequest` | 요청 값을 읽어 command로 바꾼다. 아래 '요청 읽기' |
+| presentation | `CartItemAddRequest`·`CartItemUpdateRequest`·`CartItemRemoveRequest` | 요청 값을 읽어 담기는 command로 바꾸고, 수량 변경과 삭제는 command 없이 값만 꺼낸다. 정수를 읽는 공통 부분은 `CartRequestValues`에 둔다. 아래 '요청 읽기' |
 | application usecase | `AddCartItemUseCase` | 담기를 부르고, 겹쳐서 졌으면 `ContentionRetry`로 다시 한다. 끝나면 상품 수를 센다 |
 | application usecase | `UpdateCartItemQuantityUseCase`·`RemoveCartItemsUseCase` | 쓰기를 부르고, 데드락으로 졌으면 `ContentionRetry`로 다시 한다. 끝나면 상품 수를 센다 |
 | application service | `CartService` (기존 서비스 넷을 합친다) | `add`·`changeQuantity`·`remove`·`countItems`·`getMyCart`. 메서드마다 트랜잭션 하나 |
@@ -45,9 +45,9 @@
    - "이미 있다"는 3에서 읽은 뒤에 다른 요청이 같은 상품을 담은 경우다. 이 조건이 없으면 19개에서 같은 새 상품을 겹쳐 담을 때, 늦은 쪽이 수량을 더하지 못하고 `CART_FULL`을 받는다.
 6. 있던 상품이면 바뀐 수량을 같은 트랜잭션에서 다시 읽어 답한다.
 
-`AddCartItemUseCase`는 `CartChangedConcurrentlyException`만 `ContentionRetry`로 처음부터 다시 한다(모두 세 번). 다 지면 `CART_CONTENTION_EXHAUSTED`로 500이다.
+`AddCartItemUseCase`는 `CartChangedConcurrentlyException`만 `ContentionRetry`로 처음부터 다시 한다(모두 세 번). 다 지면 `CART_CONTENTION_EXHAUSTED`로 500이다. 이 500은 담기 셋 이상이 같은 빈 구간에서 겹칠 때 드물게 나온다(ADR-L1의 측정).
 
-**`UPDATE`를 먼저 해 보고 바뀐 행이 없으면 `INSERT`하는 순서로 바꾸지 않는다.** `REPEATABLE READ`에서 없는 행의 `UPDATE`는 빈 구간을 잠그고, 겹친 두 담기가 서로의 구간에 막혀 데드락이 는다. ADR-L1의 실험에서 이 순서에서만 세 번 다 지는 요청이 나왔다.
+**`UPDATE`를 먼저 해 보고 바뀐 행이 없으면 `INSERT`하는 순서로 바꾸지 않는다.** `REPEATABLE READ`에서 없는 행의 `UPDATE`는 빈 구간을 잠그고, 겹친 두 담기가 서로의 구간에 막혀 데드락이 는다. ADR-L1의 섞은 부하 실험에서는 이 순서에서만 세 번 다 지는 요청이 나왔다.
 
 ## 수량 변경·삭제 흐름
 

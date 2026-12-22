@@ -33,8 +33,9 @@
 1. 위 검증 대상을 테스트로 옮기는 것부터 한다. `verification.md`의 각 줄이 정한 방법(슬라이스·단위·통합·동시성·마이그레이션)과 값·경계를 그대로 쓴다.
 2. `deleteAll`과 `findAllByMemberIdAndProductIdInForUpdate`에 `/*+ INDEX(tbl_cart_item uk_cart_item_member_product) */` 힌트를 함께 붙인다. SQL은 `architecture.md` '쓰는 SQL'의 문장을 그대로 쓴다. 결제 완료의 조회는 native query가 되므로 `@Lock(PESSIMISTIC_WRITE)`을 빼고 문장 안의 `FOR UPDATE`로 잠근다.
 3. 두 SQL 옆 주석에 힌트를 함께 두는 이유를 한 문장으로 적는다. 힌트가 없으면 작은 테이블에서 잠그는 순서가 달라져 결제 완료가 데드락으로 롤백될 수 있다는 내용이다.
-4. 결제 완료의 조회를 H2에서 부르던 테스트가 남아 있으면 Testcontainers MySQL로 옮긴다.
-5. spec에 없는 예외를 만나거나 멈출 때(`status: blocked`)는 `docs/conventions/exception.md`의 '공통 처리를 먼저 고른다'를 따른다. 공통 처리로 두었으면 `docs/spec-harness/implementations/F06-v6-cart/common-handling-checks.md`에 `- [ ]` 한 항목으로 어떤 상황인지와, 피해가 없다고 본 이유를 적는다.
+4. 담기·수량 변경·삭제를 섞는 테스트에서 허용하는 서버 오류는 담기의 `CART_CONTENTION_EXHAUSTED`뿐이다. 응답 코드 `INTERNAL_ERROR`만 보고 판별하지 않는다. 락 대기 시간 초과도 같은 응답이기 때문이다. 장바구니에 없는 번호가 섞인 삭제와 겹치는 새 상품 담기는 둘까지만 둔다. 셋 이상이면 삭제도 드물게 세 번 다 질 수 있다.
+5. 결제 완료의 조회를 H2에서 부르던 테스트가 남아 있으면 Testcontainers MySQL로 옮긴다.
+6. spec에 없는 예외를 만나거나 멈출 때(`status: blocked`)는 `docs/conventions/exception.md`의 '공통 처리를 먼저 고른다'를 따른다. 공통 처리로 두었으면 `docs/spec-harness/implementations/F06-v6-cart/common-handling-checks.md`에 `- [ ]` 한 항목으로 어떤 상황인지와, 피해가 없다고 본 이유를 적는다.
 
 ## 주의사항
 
