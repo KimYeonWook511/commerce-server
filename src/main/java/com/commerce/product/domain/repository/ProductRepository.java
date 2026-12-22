@@ -19,4 +19,7 @@ public interface ProductRepository {
 	Optional<Product> findVisibleProduct(Long productId, List<ProductStatus> statuses);
 
 	Optional<Product> findNotDeletedProduct(Long productId);
+
+	/** 삭제하지 않은 상품을 행 잠금으로 읽는다. 잠금은 트랜잭션이 끝날 때 풀린다 */
+	Optional<Product> findNotDeletedByIdForUpdate(Long productId);
 }

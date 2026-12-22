@@ -46,4 +46,9 @@ public class ProductRepositoryAdapter implements ProductRepository {
 	public Optional<Product> findNotDeletedProduct(Long productId) {
 		return jpaProductRepository.findNotDeletedProduct(productId);
 	}
+
+	@Override
+	public Optional<Product> findNotDeletedByIdForUpdate(Long productId) {
+		return jpaProductRepository.findNotDeletedByIdForUpdate(productId);
+	}
 }

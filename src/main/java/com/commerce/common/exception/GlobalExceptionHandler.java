@@ -64,6 +64,14 @@ public class GlobalExceptionHandler {
 			.body(ApiResponse.error(CommonErrorCode.INVALID_REQUEST, errors));
 	}
 
+	@ExceptionHandler(InvalidRequestException.class)
+	public ResponseEntity<ApiResponse<Map<String, String>>> handleInvalidRequestException(
+		InvalidRequestException ex
+	) {
+		return ResponseEntity.status(statusOf(ex.getErrorCode()))
+			.body(ApiResponse.error(ex.getErrorCode(), ex.getErrors()));
+	}
+
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ApiResponse<Void>> handleHttpMessageNotReadableException(
 		HttpMessageNotReadableException ex
