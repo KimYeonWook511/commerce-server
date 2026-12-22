@@ -59,12 +59,7 @@ public class ProductService {
 	public ProductDetailResult getProduct(Long productId) {
 		Product product = productRepository.findVisibleProduct(productId, ProductStatus.publicStatuses())
 			.orElseThrow(ProductService::notFound);
-
-		int stockQuantity = stockRepository.findByProductId(productId)
-			.map(stock -> stock.getQuantity())
-			.orElse(0);
-
-		return ProductDetailResult.from(product, stockQuantity);
+		return ProductDetailResult.from(product, stockQuantity(product));
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -145,9 +140,12 @@ public class ProductService {
 	}
 
 	private AdminProductResult adminResult(Product product) {
-		int stockQuantity = stockRepository.findQuantitiesByProductIds(List.of(product.getId()))
+		return AdminProductResult.from(product, stockQuantity(product));
+	}
+
+	private int stockQuantity(Product product) {
+		return stockRepository.findQuantitiesByProductIds(List.of(product.getId()))
 			.getOrDefault(product.getId(), 0);
-		return AdminProductResult.from(product, stockQuantity);
 	}
 
 	private static ProductException notFound() {

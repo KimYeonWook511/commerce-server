@@ -9,12 +9,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.common.ApiResponse;
-import com.commerce.common.exception.CommonErrorCode;
-import com.commerce.common.exception.CommonException;
 import com.commerce.product.application.service.ProductService;
 import com.commerce.product.application.dto.ProductDetailResult;
 import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductSummaryResult;
+import com.commerce.product.presentation.http.request.ProductIdPath;
 import com.commerce.product.presentation.http.request.ProductListRequest;
 
 import lombok.RequiredArgsConstructor;
@@ -40,12 +39,10 @@ public class ProductController {
 	}
 
 	@GetMapping("/{productId}")
-	public ResponseEntity<ApiResponse<ProductDetailResult>> getProduct(@PathVariable Long productId) {
-		if (productId == null || productId < 1) {
-			throw new CommonException(CommonErrorCode.INVALID_REQUEST);
-		}
+	public ResponseEntity<ApiResponse<ProductDetailResult>> getProduct(@PathVariable String productId) {
+		ProductDetailResult result = productService.getProduct(ProductIdPath.read(productId));
 
 		return ResponseEntity.status(HttpStatus.OK)
-			.body(ApiResponse.of(productService.getProduct(productId)));
+			.body(ApiResponse.of(result));
 	}
 }
