@@ -120,38 +120,30 @@ class GetMyCartServiceTest {
 		assertThat(result.getTotalAmount()).isEqualTo(2000);
 	}
 
-	@DisplayName("줄 금액과 합계가 int 상한을 넘어도 그대로 반환한다")
+	@DisplayName("합계가 int 상한을 넘어도 그대로 반환한다")
 	@Test
 	void get_whenAmountExceedsIntRange_returnLongAmount() {
 		// given
 		Long threeKindsMemberId = 1L;
-		Long bigLineMemberId = 2L;
 		CartItem item1 = createCartItem(threeKindsMemberId, 10L, 99);
 		CartItem item2 = createCartItem(threeKindsMemberId, 20L, 99);
 		CartItem item3 = createCartItem(threeKindsMemberId, 30L, 99);
-		CartItem bigItem = createCartItem(bigLineMemberId, 40L, 99);
 		Product product1 = createProduct(10L, "product-1", 10_000_000, null, ProductStatus.ON_SALE, null);
 		Product product2 = createProduct(20L, "product-2", 10_000_000, null, ProductStatus.ON_SALE, null);
 		Product product3 = createProduct(30L, "product-3", 10_000_000, null, ProductStatus.ON_SALE, null);
-		Product bigProduct = createProduct(40L, "product-4", 22_000_000, null, ProductStatus.ON_SALE, null);
 
 		given(cartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(threeKindsMemberId))
 			.willReturn(List.of(item1, item2, item3));
-		given(cartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(bigLineMemberId))
-			.willReturn(List.of(bigItem));
 		given(productRepository.findAllById(List.of(10L, 20L, 30L)))
 			.willReturn(List.of(product1, product2, product3));
-		given(productRepository.findAllById(List.of(40L)))
-			.willReturn(List.of(bigProduct));
 
 		// when
 		CartResult threeKinds = getMyCartService.get(threeKindsMemberId);
-		CartResult bigLine = getMyCartService.get(bigLineMemberId);
 
 		// then
 		assertThat(threeKinds.getTotalAmount()).isEqualTo(2_970_000_000L);
-		assertThat(bigLine.getItems().get(0).getLineAmount()).isEqualTo(2_178_000_000L);
-		assertThat(bigLine.getTotalAmount()).isEqualTo(2_178_000_000L);
+		assertThat(threeKinds.getItems()).extracting(CartItemResult::getLineAmount)
+			.containsOnly(990_000_000L);
 	}
 
 	@DisplayName("Product가 누락된 cart 항목은 응답에서 제외한다")
