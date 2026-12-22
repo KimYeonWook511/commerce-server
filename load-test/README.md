@@ -44,7 +44,7 @@ load-test/run.sh popular-product-order
 
 1. 시나리오 폴더에 `defaults.env`가 있으면 그 `KEY=VALUE`를 `-e` 기본값으로 쓴다. 같은 키를 `-e`로 주면 그 값을 쓴다
 2. Docker 왕복 시간을 재고, 허용 상한(`RTT_LIMIT_US`, 기본 220us)보다 느리면 멈춘다. Resource Saver 때문에 느려진 상태에서 측정하지 않기 위해서다
-3. 측정용 DB `commerce_loadtest`를 새로 만든다. `GET /products`가 상품을 전부 돌려주므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다
+3. 측정용 DB `commerce_loadtest`를 새로 만든다. `GET /products`는 조건에 맞는 상품을 모두 세고 정렬해 한 페이지를 고르므로, 데이터가 쌓이면 회차끼리 비교할 수 없기 때문이다
 4. 시나리오 폴더에 `before.sh`가 있으면 실행한다. 측정에 필요한 것(예: 가짜 결제사)을 띄우고, 출력한 `KEY=VALUE` 줄을 앱 환경 변수로 넘긴다
 5. jar를 측정용 DB로 띄우고 응답할 때까지 기다린다. Flyway가 스키마를 만든다
 6. 공통 시드 `seed/products.sql`을 넣고, 시나리오 폴더에 `seed.sql`이 있으면 이어서 넣는다

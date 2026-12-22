@@ -28,8 +28,19 @@ export function arrival(fn, rate, startTime, duration, maxVUs, preAllocatedVUs =
   };
 }
 
+// 목록은 한 페이지에 20개라 마지막 페이지까지 돌며 모은다.
 export function listProducts() {
-  return http.get(`${BASE_URL}/products`).json('data') || [];
+  const products = [];
+  for (let page = 1; ; page++) {
+    const data = http.get(`${BASE_URL}/products?page=${page}`).json('data');
+    if (!data || !data.products) {
+      return products;
+    }
+    products.push(...data.products);
+    if (page >= data.totalPages) {
+      return products;
+    }
+  }
 }
 
 export function getProducts() {
