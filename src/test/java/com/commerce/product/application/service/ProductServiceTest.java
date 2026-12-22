@@ -35,7 +35,6 @@ import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
-import com.commerce.stock.domain.Stock;
 import com.commerce.stock.domain.repository.StockRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -143,22 +142,16 @@ class ProductServiceTest {
 		assertThat(result.getProducts()).isEmpty();
 	}
 
-	@DisplayName("상품 상세 조회는 재고 수량을 함께 반환한다")
+	@DisplayName("구매자 상세는 일곱 값과 함께 재고 수량으로 품절로 보이는지를 싣는다")
 	@Test
-	void getProduct_whenStockExists_returnProductDetail() {
+	void getProduct_whenStockExists_returnsDetailWithSoldOut() {
 		// given
-		Product product = createProduct(
-			1L,
-			"product",
-			1000,
-			ProductStatus.ON_SALE,
-			LocalDateTime.of(2026, 4, 26, 12, 0)
-		);
-		Stock stock = createStock(product, 7);
-
+		Product product = Product.create("product", 1000, "line1\n<script>", "https://example.com/a.png",
+			ProductStatus.ON_SALE);
+		ReflectionTestUtils.setField(product, "id", 1L);
 		given(productRepository.findVisibleProduct(1L, ProductStatus.publicStatuses()))
 			.willReturn(Optional.of(product));
-		given(stockRepository.findByProductId(1L)).willReturn(Optional.of(stock));
+		given(stockRepository.findQuantitiesByProductIds(List.of(1L))).willReturn(Map.of(1L, 7));
 
 		// when
 		ProductDetailResult result = productService.getProduct(1L);
@@ -167,35 +160,32 @@ class ProductServiceTest {
 		assertThat(result.getProductId()).isEqualTo(1L);
 		assertThat(result.getName()).isEqualTo("product");
 		assertThat(result.getPrice()).isEqualTo(1000);
+		assertThat(result.getDescription()).isEqualTo("line1\n<script>");
+		assertThat(result.getImageUrl()).isEqualTo("https://example.com/a.png");
+		assertThat(result.isSoldOut()).isFalse();
 		assertThat(result.getStockQuantity()).isEqualTo(7);
 	}
 
-	@DisplayName("재고 레코드가 없으면 재고 수량은 0으로 반환한다")
+	@DisplayName("구매자 상세는 재고 행이 없으면 재고 수량 0과 품절로 보인다는 값을 싣는다")
 	@Test
-	void getProduct_whenStockMissing_returnZeroStockQuantity() {
+	void getProduct_whenStockMissing_returnsZeroQuantityAndSoldOut() {
 		// given
-		Product product = createProduct(
-			1L,
-			"product",
-			1000,
-			ProductStatus.SOLD_OUT,
-			LocalDateTime.of(2026, 4, 26, 12, 0)
-		);
-
+		Product product = createProduct(1L, "product", 1000, ProductStatus.ON_SALE, LocalDateTime.of(2026, 4, 26, 12, 0));
 		given(productRepository.findVisibleProduct(1L, ProductStatus.publicStatuses()))
 			.willReturn(Optional.of(product));
-		given(stockRepository.findByProductId(1L)).willReturn(Optional.empty());
+		given(stockRepository.findQuantitiesByProductIds(List.of(1L))).willReturn(Map.of());
 
 		// when
 		ProductDetailResult result = productService.getProduct(1L);
 
 		// then
-		assertThat(result.getStockQuantity()).isEqualTo(0);
+		assertThat(result.getStockQuantity()).isZero();
+		assertThat(result.isSoldOut()).isTrue();
 	}
 
-	@DisplayName("없는 상품 상세 조회는 상품 없음 예외를 던진다")
+	@DisplayName("구매자 상세는 구매자에게 보이는 상품을 찾지 못하면 PRODUCT_NOT_FOUND를 던지고 재고를 읽지 않는다")
 	@Test
-	void getProduct_whenProductMissing_throwProductNotFound() {
+	void getProduct_whenNotVisible_throwsProductNotFound() {
 		// given
 		given(productRepository.findVisibleProduct(1L, ProductStatus.publicStatuses()))
 			.willReturn(Optional.empty());
@@ -203,26 +193,9 @@ class ProductServiceTest {
 		// when & then
 		assertThatThrownBy(() -> productService.getProduct(1L))
 			.isInstanceOf(ProductException.class)
-			.satisfies(exception -> {
-				ProductException productException = (ProductException)exception;
-				assertThat(productException.getErrorCode()).isEqualTo(ProductErrorCode.PRODUCT_NOT_FOUND);
-			});
-	}
-
-	@DisplayName("판매중지 상품 상세 조회는 상품 없음 예외를 던진다")
-	@Test
-	void getProduct_whenProductStopped_throwProductNotFound() {
-		// given
-		given(productRepository.findVisibleProduct(1L, ProductStatus.publicStatuses()))
-			.willReturn(Optional.empty());
-
-		// when & then
-		assertThatThrownBy(() -> productService.getProduct(1L))
-			.isInstanceOf(ProductException.class)
-			.satisfies(exception -> {
-				ProductException productException = (ProductException)exception;
-				assertThat(productException.getErrorCode()).isEqualTo(ProductErrorCode.PRODUCT_NOT_FOUND);
-			});
+			.satisfies(exception -> assertThat(((ProductException)exception).getErrorCode())
+				.isEqualTo(ProductErrorCode.PRODUCT_NOT_FOUND));
+		then(stockRepository).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("관리자 상세는 판매 중지 상품도 돌려주고 재고 수량으로 품절로 보이는지를 싣는다")
@@ -356,9 +329,5 @@ class ProductServiceTest {
 		ReflectionTestUtils.setField(product, "id", id);
 		ReflectionTestUtils.setField(product, "createdAt", createdAt);
 		return product;
-	}
-
-	private Stock createStock(Product product, int quantity) {
-		return Stock.create(product.getId(), quantity);
 	}
 }

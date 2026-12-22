@@ -3,7 +3,6 @@ package com.commerce.product.presentation.http;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -186,14 +186,17 @@ class ProductControllerTest {
 			.andExpect(jsonPath("$.data.page").isString());
 	}
 
-	@DisplayName("상품 상세 조회는 재고 수량을 포함해 반환한다")
+	@DisplayName("상품 상세는 로그인 없이 200이고 일곱 값을 준다")
 	@Test
-	void getProduct_whenAnonymousRequest_returnOk() throws Exception {
+	void getProduct_whenAnonymousRequest_returnsSevenValues() throws Exception {
 		// given
 		given(productService.getProduct(2L)).willReturn(ProductDetailResult.builder()
 			.productId(2L)
 			.name("latest-product")
 			.price(3000)
+			.description(null)
+			.imageUrl("https://example.com/a.png")
+			.soldOut(false)
 			.stockQuantity(7)
 			.build());
 
@@ -202,15 +205,19 @@ class ProductControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value("SUCCESS"))
 			.andExpect(jsonPath("$.message").value("OK"))
+			.andExpect(jsonPath("$.data", Matchers.aMapWithSize(7)))
 			.andExpect(jsonPath("$.data.productId").value(2L))
 			.andExpect(jsonPath("$.data.name").value("latest-product"))
 			.andExpect(jsonPath("$.data.price").value(3000))
+			.andExpect(jsonPath("$.data.description").value(Matchers.nullValue()))
+			.andExpect(jsonPath("$.data.imageUrl").value("https://example.com/a.png"))
+			.andExpect(jsonPath("$.data.soldOut").value(false))
 			.andExpect(jsonPath("$.data.stockQuantity").value(7));
 	}
 
-	@DisplayName("없는 상품 상세 조회는 404를 반환한다")
+	@DisplayName("구매자에게 보이지 않거나 없는 상품의 상세는 PRODUCT_NOT_FOUND다")
 	@Test
-	void getProduct_whenProductMissing_returnNotFound() throws Exception {
+	void getProduct_whenProductMissing_returnsProductNotFound() throws Exception {
 		// given
 		given(productService.getProduct(999L))
 			.willThrow(new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND));
@@ -221,21 +228,20 @@ class ProductControllerTest {
 			.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"))
 			.andExpect(jsonPath("$.message").value("상품을 찾을 수 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
-
-		then(productService).should(never()).getProducts(any());
 	}
 
-	@DisplayName("상품 ID가 양수가 아니면 잘못된 요청을 반환한다")
-	@Test
-	void getProduct_whenProductIdIsNotPositive_returnBadRequest() throws Exception {
+	@DisplayName("경로의 상품 번호가 양의 정수가 아니거나 64비트를 넘으면 서비스를 부르지 않고 없는 상품과 같은 PRODUCT_NOT_FOUND로 답한다")
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"0", "-1", "abc", "1.5", "+1", "9223372036854775808", "99999999999999999999999999"})
+	void getProduct_whenProductIdNotPositiveInteger_returnsProductNotFound(String productId) throws Exception {
 		// when & then
-		mockMvc.perform(get("/products/0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-			.andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다"))
+		mockMvc.perform(get("/products/" + productId))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"))
+			.andExpect(jsonPath("$.message").value("상품을 찾을 수 없습니다"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
-		then(productService).should(never()).getProduct(0L);
+		then(productService).shouldHaveNoInteractions();
 	}
 
 	private static ProductListQuery query(String keyword, ProductSort sort, long page) {
