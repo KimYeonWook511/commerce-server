@@ -5,13 +5,13 @@
 SET @initial_stock = COALESCE(@initial_stock, IF(@SOLD_OUT = '1', 9000, 100000));
 
 -- 워밍업 구간에서 주문 경로를 미리 데우는 상품. 인기 상품과 다른 재고 행을 잠근다.
-INSERT INTO tbl_product (name, price, status, created_at, updated_at)
-VALUES ('워밍업 상품', 10000, 'ON_SALE', NOW(6), NOW(6));
+INSERT INTO tbl_product (name, search_name, price, status, created_at, updated_at)
+VALUES ('워밍업 상품', '워밍업 상품', 10000, 'ON_SALE', NOW(6), NOW(6));
 INSERT INTO tbl_stock (product_id, quantity, version, created_at, updated_at)
 VALUES (LAST_INSERT_ID(), 1000000, 0, NOW(6), NOW(6));
 
-INSERT INTO tbl_product (name, price, status, created_at, updated_at)
-VALUES ('인기 상품', 10000, 'ON_SALE', NOW(6), NOW(6));
+INSERT INTO tbl_product (name, search_name, price, status, created_at, updated_at)
+VALUES ('인기 상품', '인기 상품', 10000, 'ON_SALE', NOW(6), NOW(6));
 SET @popular_product_id = LAST_INSERT_ID();
 INSERT INTO tbl_stock (product_id, quantity, version, created_at, updated_at)
 VALUES (@popular_product_id, @initial_stock, 0, NOW(6), NOW(6));
