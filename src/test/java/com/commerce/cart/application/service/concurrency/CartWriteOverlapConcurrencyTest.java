@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -197,6 +198,65 @@ class CartWriteOverlapConcurrencyTest {
 		assertAnswered(overlap.earlier(), 50);
 		assertRejected(overlap.later(), CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
 		assertThat(cart()).hasSize(20).contains(entry(shirt, 50));
+	}
+
+	// ── 읽은 뒤 빠진 상품 ──
+
+	@DisplayName("담으려는 상품이 읽은 뒤 삭제로 장바구니에서 빠지면, 삭제는 성공하고 담기는 새 상품으로 다시 처리되어 넣은 수량만큼 담긴다")
+	@Test
+	void add_whenItemRemovedAfterRead_retriesAsNewItem() throws Exception {
+		Long shirt = product("shirt");
+		put(shirt, 2);
+		CountDownLatch read = new CountDownLatch(1);
+		CountDownLatch resume = new CountDownLatch(1);
+		AtomicBoolean resumedBySignal = new AtomicBoolean(false);
+		willAnswer(invocation -> {
+			Object result = invocation.callRealMethod();
+			if (Thread.currentThread().getName().equals(EARLIER) && read.getCount() > 0) {
+				read.countDown();
+				resumedBySignal.set(resume.await(WAIT_SECONDS, TimeUnit.SECONDS));
+			}
+			return result;
+		}).given(cartItemRepository).findByMemberIdAndProductId(any(), any());
+
+		RequestThread request = RequestThread.start(EARLIER, () -> add(shirt, 3));
+		assertThat(read.await(WAIT_SECONDS, TimeUnit.SECONDS)).as("담기가 상품을 읽지 못했다").isTrue();
+		int countAfterRemove = removeCartItemsUseCase.remove(MEMBER_ID, List.of(shirt)).getItemCount();
+		resume.countDown();
+		request.join();
+
+		assertThat(resumedBySignal).as("담기가 신호를 받기 전에 대기 시간이 지났다").isTrue();
+		assertThat(countAfterRemove).isZero();
+		assertAnswered(request, 3);
+		assertThat(cart()).containsOnly(entry(shirt, 3));
+	}
+
+	// ── 잠그는 순서 ──
+
+	/** 다른 행이 더 있으면 힌트가 없어도 인덱스를 써서 순서가 맞으므로, 테이블에 이 20개만 둔다 */
+	@DisplayName("상품 번호가 큰 것부터 담긴 20개를 모두 지우는 요청은 번호가 가장 작은 상품을 기다리는 동안 나머지 19개를 잠그지 않는다")
+	@Test
+	void remove_whenSmallestProductLocked_waitsWithoutLockingOthers() throws Exception {
+		List<Long> productIds = new ArrayList<>();
+		for (int i = 0; i < 20; i++) {
+			productIds.add(product("item-" + i));
+		}
+		productIds.reversed().forEach(productId -> put(productId, 1));
+		Long smallest = productIds.getFirst();
+		AtomicReference<RequestThread> request = new AtomicReference<>();
+
+		List<Long> lockedWhileWaiting = transactionTemplate.execute(status -> {
+			lockByProduct(smallest).run();
+			request.set(RequestThread.start(LATER,
+				() -> removeCartItemsUseCase.remove(MEMBER_ID, productIds).getItemCount()));
+			awaitLockWaiter();
+			return cartPersistence.findLockedProductIds(MEMBER_ID, productIds);
+		});
+		request.get().join();
+
+		assertThat(lockedWhileWaiting).containsExactly(smallest);
+		assertAnswered(request.get(), 0);
+		assertThat(cart()).isEmpty();
 	}
 
 	// ── 데드락 ──
