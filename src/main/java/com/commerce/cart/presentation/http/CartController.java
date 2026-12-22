@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
-import com.commerce.cart.application.service.GetMyCartService;
+import com.commerce.cart.application.service.CartService;
 import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.application.dto.CartItemSummaryResult;
@@ -31,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 public class CartController {
 
 	private final AddCartItemUseCase addCartItemUseCase;
-	private final GetMyCartService getMyCartService;
+	private final CartService cartService;
 	private final UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 	private final RemoveCartItemUseCase removeCartItemUseCase;
 
@@ -48,7 +48,7 @@ public class CartController {
 	public ResponseEntity<ApiResponse<CartResult>> getMyCart(
 		@AuthenticatedMemberId Long memberId
 	) {
-		CartResult result = getMyCartService.get(memberId);
+		CartResult result = cartService.getMyCart(memberId);
 		return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.of(result));
 	}
 

@@ -28,8 +28,8 @@ public class CartItemRepositoryAdapter implements CartItemRepository {
 	}
 
 	@Override
-	public List<CartItem> findAllByMemberIdOrderByCreatedAtDesc(Long memberId) {
-		return jpaCartItemRepository.findAllByMemberIdOrderByCreatedAtDesc(memberId);
+	public List<CartItem> findAllByMemberIdOrderByCreatedAtDescIdDesc(Long memberId) {
+		return jpaCartItemRepository.findAllByMemberIdOrderByCreatedAtDescIdDesc(memberId);
 	}
 
 	@Override

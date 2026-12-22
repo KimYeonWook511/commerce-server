@@ -17,7 +17,7 @@ public interface JpaCartItemRepository extends JpaRepository<CartItem, Long> {
 
 	Optional<CartItem> findByMemberIdAndProductId(Long memberId, Long productId);
 
-	List<CartItem> findAllByMemberIdOrderByCreatedAtDesc(Long memberId);
+	List<CartItem> findAllByMemberIdOrderByCreatedAtDescIdDesc(Long memberId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""

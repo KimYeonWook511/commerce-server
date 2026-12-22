@@ -12,7 +12,8 @@ public interface CartItemRepository {
 
 	Optional<CartItem> findByMemberIdAndProductId(Long memberId, Long productId);
 
-	List<CartItem> findAllByMemberIdOrderByCreatedAtDesc(Long memberId);
+	/** 늦게 담은 것부터. 담은 때가 같으면 늦게 저장된 것부터라 조회마다 순서가 같다 */
+	List<CartItem> findAllByMemberIdOrderByCreatedAtDescIdDesc(Long memberId);
 
 	/** 그 회원의 그 상품 항목만 상품 번호 순으로 잠가 읽는다 */
 	List<CartItem> findAllByMemberIdAndProductIdInForUpdate(Long memberId, Collection<Long> productIds);
