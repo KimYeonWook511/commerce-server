@@ -2,89 +2,94 @@ package com.commerce.cart.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.mockito.InOrder;
+import org.springframework.dao.CannotAcquireLockException;
 
+import com.commerce.cart.application.dto.CartItemAddCommand;
 import com.commerce.cart.application.dto.CartItemSummaryResult;
-import com.commerce.cart.application.service.AddCartItemService;
-import com.commerce.cart.presentation.http.request.CartItemAddRequest;
+import com.commerce.cart.application.service.CartService;
+import com.commerce.cart.domain.exception.CartChangedConcurrentlyException;
+import com.commerce.cart.domain.exception.CartErrorCode;
+import com.commerce.cart.domain.exception.CartException;
+import com.commerce.common.retry.ContentionRetry;
 
-/**
- * cart phase ADR 결정 8의 retry 정책에 대한 단위 테스트.
- *
- * <p>AddCartItemUseCase는 outer UseCase로 retry loop만 담당한다.
- * 실제 비즈니스 로직 검증은 {@link AddCartItemServiceTest}에서 수행한다.
- */
-@ExtendWith(MockitoExtension.class)
 class AddCartItemUseCaseTest {
 
-	@Mock
-	private AddCartItemService processor;
+	private static final CartItemAddCommand COMMAND =
+		CartItemAddCommand.builder().memberId(1L).productId(100L).quantity(3).build();
 
-	@InjectMocks
+	private CartService cartService;
 	private AddCartItemUseCase addCartItemUseCase;
 
-	@DisplayName("정상 호출은 Processor 1회 호출로 결과를 반환한다")
-	@Test
-	void add_normal_callsProcessorOnce() {
-		Long memberId = 1L;
-		CartItemAddRequest request = createRequest(100L, 3);
-		CartItemSummaryResult expected = CartItemSummaryResult.builder()
-			.productId(100L).quantity(3).build();
-		given(processor.execute(memberId, request)).willReturn(expected);
-
-		CartItemSummaryResult result = addCartItemUseCase.add(memberId, request);
-
-		assertThat(result).isSameAs(expected);
-		then(processor).should(times(1)).execute(memberId, request);
+	@BeforeEach
+	void setUp() {
+		cartService = mock(CartService.class);
+		addCartItemUseCase = new AddCartItemUseCase(cartService, new ContentionRetry());
 	}
 
-	@DisplayName("ObjectOptimisticLockingFailureException은 retry로 흡수된다")
+	@DisplayName("담기가 끝난 뒤 상품 수를 세어 담은 뒤의 수량과 함께 답한다")
 	@Test
-	void add_optimisticLockingFailure_retriesAndSucceeds() {
-		Long memberId = 1L;
-		CartItemAddRequest request = createRequest(100L, 3);
-		CartItemSummaryResult expected = CartItemSummaryResult.builder()
-			.productId(100L).quantity(3).build();
+	void add_countsItemsAfterAdding() {
+		given(cartService.add(COMMAND)).willReturn(5);
+		given(cartService.countItems(1L)).willReturn(2);
 
-		given(processor.execute(memberId, request))
-			.willThrow(new ObjectOptimisticLockingFailureException("cart", null))
-			.willReturn(expected);
+		CartItemSummaryResult result = addCartItemUseCase.add(COMMAND);
 
-		CartItemSummaryResult result = addCartItemUseCase.add(memberId, request);
-
-		assertThat(result).isSameAs(expected);
-		then(processor).should(times(2)).execute(memberId, request);
+		assertThat(result.getProductId()).isEqualTo(100L);
+		assertThat(result.getQuantity()).isEqualTo(5);
+		assertThat(result.getItemCount()).isEqualTo(2);
+		InOrder order = inOrder(cartService);
+		order.verify(cartService).add(COMMAND);
+		order.verify(cartService).countItems(1L);
 	}
 
-	@DisplayName("MAX_RETRY를 초과해도 충돌하면 예외를 그대로 던진다")
+	@DisplayName("두 번 지고 세 번째에 담기면 그 결과로 답한다")
 	@Test
-	void add_optimisticLockingFailure_exceedsMaxRetry_throws() {
-		Long memberId = 1L;
-		CartItemAddRequest request = createRequest(100L, 3);
+	void add_whenLostTwice_retriesAndSucceeds() {
+		given(cartService.add(COMMAND))
+			.willThrow(new CartChangedConcurrentlyException())
+			.willThrow(new CartChangedConcurrentlyException())
+			.willReturn(5);
 
-		given(processor.execute(memberId, request))
-			.willThrow(new ObjectOptimisticLockingFailureException("cart", null));
-
-		assertThatThrownBy(() -> addCartItemUseCase.add(memberId, request))
-			.isInstanceOf(ObjectOptimisticLockingFailureException.class);
-		then(processor).should(times(3)).execute(memberId, request);
+		assertThat(addCartItemUseCase.add(COMMAND).getQuantity()).isEqualTo(5);
+		then(cartService).should(times(3)).add(COMMAND);
 	}
 
-	private CartItemAddRequest createRequest(Long productId, int quantity) {
-		CartItemAddRequest request = new CartItemAddRequest();
-		ReflectionTestUtils.setField(request, "productId", productId);
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
+	@DisplayName("세 번 다 지면 CART_CONTENTION_EXHAUSTED를 던지고 상품 수를 세지 않는다")
+	@Test
+	void add_whenLostEveryRound_throwsExhausted() {
+		CartChangedConcurrentlyException lastLoss = new CartChangedConcurrentlyException();
+		given(cartService.add(COMMAND))
+			.willThrow(new CartChangedConcurrentlyException(), new CartChangedConcurrentlyException(), lastLoss);
+
+		assertThatThrownBy(() -> addCartItemUseCase.add(COMMAND))
+			.isInstanceOfSatisfying(CartException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CartErrorCode.CART_CONTENTION_EXHAUSTED))
+			.hasCause(lastLoss);
+		then(cartService).should(times(3)).add(COMMAND);
+		then(cartService).should(never()).countItems(any());
+	}
+
+	@DisplayName("업무 거부와 락 대기 시간 초과는 다시 하지 않고 그대로 던진다")
+	@Test
+	void add_whenNotLost_propagatesWithoutRetry() {
+		CartException full = new CartException(CartErrorCode.CART_FULL);
+		CannotAcquireLockException lockWaitTimeout = new CannotAcquireLockException("Lock wait timeout exceeded");
+		given(cartService.add(COMMAND)).willThrow(full, lockWaitTimeout);
+
+		assertThatThrownBy(() -> addCartItemUseCase.add(COMMAND)).isSameAs(full);
+		assertThatThrownBy(() -> addCartItemUseCase.add(COMMAND)).isSameAs(lockWaitTimeout);
+		then(cartService).should(times(2)).add(COMMAND);
 	}
 }

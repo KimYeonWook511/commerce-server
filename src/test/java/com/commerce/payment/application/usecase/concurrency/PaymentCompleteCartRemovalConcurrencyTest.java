@@ -5,10 +5,14 @@ import static com.commerce.order.domain.OrderFixture.line;
 import static com.commerce.payment.application.port.FakePaymentGateway.lookupApproved;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.willAnswer;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -33,19 +37,17 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.commerce.cart.application.dto.CartItemAddCommand;
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
-import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
+import com.commerce.cart.application.usecase.RemoveCartItemsUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.domain.CartItem;
 import com.commerce.cart.domain.exception.CartErrorCode;
 import com.commerce.cart.domain.exception.CartException;
 import com.commerce.cart.domain.repository.CartItemRepository;
 import com.commerce.cart.infrastructure.persistence.support.CartPersistenceTestSupport;
-import com.commerce.cart.presentation.http.request.CartItemAddRequest;
-import com.commerce.cart.presentation.http.request.CartItemUpdateRequest;
 import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
@@ -80,6 +82,8 @@ import com.commerce.payment.infrastructure.persistence.support.RefundPersistence
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.stock.domain.Stock;
+import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
@@ -87,9 +91,9 @@ import com.commerce.support.TestcontainersSupport;
  * 결제 완료의 장바구니 빼기가 회원의 장바구니 변경이나 같은 시도의 다른 확정, 다른 빼기와 겹쳐도 하나씩 차례로
  * 처리한 것과 같은지 실제 DB에서 본다.
  *
- * <p>빼기는 장바구니 항목을 비관적 락으로 잠가 버전을 올리고, 회원의 변경은 낙관 락에 져 처음부터 다시 한다. 진 쪽이
- * 이긴 쪽 커밋 전에 읽었는지에 따라 길이 갈리는 곳은 그 순서를 latch로 만들고, 나머지는 함께 시작해 차례로 처리한
- * 결과 가운데 하나인지만 본다.
+ * <p>먼저 장바구니 상품을 잠근 쪽이 커밋할 때까지 다른 쪽이 기다린다. 어느 쪽이 먼저인지에 따라 결과가 갈리는 곳은
+ * 한쪽을 잠근 채 세워 두고 다른 쪽이 기다리기 시작한 것을 확인해 두 순서를 모두 만들고, 나머지는 함께 시작해 차례로
+ * 처리한 결과 가운데 하나인지만 본다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -99,6 +103,7 @@ import com.commerce.support.TestcontainersSupport;
 	PersistenceCleanupTestSupport.class,
 	MemberPersistenceTestSupport.class,
 	ProductPersistenceTestSupport.class,
+	StockPersistenceTestSupport.class,
 	OrderPersistenceTestSupport.class,
 	PaymentPersistenceTestSupport.class,
 	RefundPersistenceTestSupport.class,
@@ -108,6 +113,7 @@ import com.commerce.support.TestcontainersSupport;
 class PaymentCompleteCartRemovalConcurrencyTest {
 
 	private static final int UNIT_PRICE = 1_000;
+	private static final int STOCK = 50;
 	private static final long WAIT_SECONDS = 10;
 
 	@Autowired
@@ -129,7 +135,7 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 
 	@Autowired
-	private RemoveCartItemUseCase removeCartItemUseCase;
+	private RemoveCartItemsUseCase removeCartItemsUseCase;
 
 	@Autowired
 	private CartItemSubtractor cartItemSubtractor;
@@ -163,6 +169,9 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 
 	@Autowired
 	private ProductPersistenceTestSupport productPersistence;
+
+	@Autowired
+	private StockPersistenceTestSupport stockPersistence;
 
 	@Autowired
 	private OrderPersistenceTestSupport orderPersistence;
@@ -199,26 +208,36 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	void tearDown() {
 		persistenceCleanup.deleteAllInBatch(
 			pgCallLogPersistence, refundPersistence, paymentPersistence, cartPersistence,
-			memberPersistence, productPersistence, orderPersistence
+			memberPersistence, productPersistence, stockPersistence, orderPersistence
 		);
 	}
 
 	// ── 회원의 장바구니 변경과 빼기 ───────────────────────────────
 
-	@DisplayName("장바구니 변경이 빼기 커밋 전에 항목을 읽었으면 낙관 락에 져 다시 해, 더 담기는 뺀 수량에 더하고 수량 바꾸기는 그 값이 되며 삭제는 지운다")
+	@DisplayName("결제 완료가 먼저 잠갔으면 장바구니 변경은 그 커밋을 기다린 뒤 뺀 수량에서 처리된다. 더 담기는 뺀 수량에 더하고 수량 바꾸기는 그 값이 되며 삭제는 지운다")
 	@Test
-	void cartChange_whenReadBeforeSubtractionCommits_retriesOnSubtractedQuantity() throws InterruptedException {
-		assertChangeAfterSubtraction(5, CartChange.ADD_THREE, 6, null);
-		assertChangeAfterSubtraction(5, CartChange.SET_FOUR, 4, null);
-		assertChangeAfterSubtraction(5, CartChange.REMOVE, null, null);
+	void cartChange_whenCompletionLocksFirst_waitsAndAppliesToSubtractedQuantity() throws InterruptedException {
+		assertCompletionThenChange(5, CartChange.ADD_THREE, 6, null);
+		assertCompletionThenChange(5, CartChange.SET_FOUR, 4, null);
+		assertCompletionThenChange(5, CartChange.REMOVE, null, null);
 	}
 
-	@DisplayName("빼기가 항목을 지운 뒤 다시 한 장바구니 변경은 더 담기면 새로 담고, 수량 바꾸기와 삭제는 없는 항목의 거부를 받는다")
+	@DisplayName("결제 완료가 상품을 장바구니에서 없앴으면 기다리던 더 담기는 새로 담고, 수량 바꾸기는 없는 상품의 거부를 받으며, 삭제는 성공한다")
 	@Test
-	void cartChange_whenSubtractionRemovedItem_retriesAsIfItemAbsent() throws InterruptedException {
-		assertChangeAfterSubtraction(2, CartChange.ADD_THREE, 3, null);
-		assertChangeAfterSubtraction(2, CartChange.SET_FOUR, null, CartErrorCode.CART_ITEM_NOT_FOUND);
-		assertChangeAfterSubtraction(2, CartChange.REMOVE, null, CartErrorCode.CART_ITEM_NOT_FOUND);
+	void cartChange_whenCompletionRemovedItemFirst_appliesAsIfItemAbsent() throws InterruptedException {
+		assertCompletionThenChange(2, CartChange.ADD_THREE, 3, null);
+		assertCompletionThenChange(2, CartChange.SET_FOUR, null, CartErrorCode.CART_ITEM_NOT_FOUND);
+		assertCompletionThenChange(2, CartChange.REMOVE, null, null);
+	}
+
+	@DisplayName("장바구니 변경이 먼저 잠갔으면 결제 완료는 그 커밋을 기다린 뒤 바뀐 수량에서 주문 수량을 뺀다")
+	@Test
+	void completion_whenCartChangeLocksFirst_waitsAndSubtractsFromChangedQuantity() throws InterruptedException {
+		assertChangeThenCompletion(5, CartChange.ADD_THREE, 6);
+		assertChangeThenCompletion(5, CartChange.SET_FOUR, 2);
+		assertChangeThenCompletion(5, CartChange.REMOVE, null);
+		assertChangeThenCompletion(2, CartChange.ADD_THREE, 3);
+		assertChangeThenCompletion(2, CartChange.SET_FOUR, 2);
 	}
 
 	@DisplayName("결제 완료와 장바구니 변경을 함께 시작해도 결과는 둘을 차례로 처리한 것 가운데 하나이고 서버 오류가 없다")
@@ -290,47 +309,86 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	}
 
 	/**
-	 * 장바구니 변경이 항목을 읽은 뒤 멈춘 사이 그 상품 2개를 장바구니 주문한 결제를 완료하고, 변경을 풀어 끝낸다.
-	 * 변경은 읽어 둔 버전으로 쓰다 져 다시 한다.
+	 * 그 상품 2개를 장바구니 주문한 결제의 완료를 장바구니 상품을 잠근 채 세워 두고 장바구니 변경을 보낸다.
 	 *
 	 * @param expectedQuantity 끝난 뒤 그 상품의 장바구니 수량. 없어야 하면 null
 	 */
-	private void assertChangeAfterSubtraction(int inCart, CartChange change, Integer expectedQuantity,
+	private void assertCompletionThenChange(int inCart, CartChange change, Integer expectedQuantity,
 		CartErrorCode expectedRejection) throws InterruptedException {
 		Fixture fixture = readyCartAttempt(inCart, 2);
 		Gate gate = new Gate();
-		AtomicInteger changerReads = new AtomicInteger();
-		willAnswer(invocation -> {
-			if (Thread.currentThread() == gate.paused) {
-				changerReads.incrementAndGet();
-			}
-			return gate.pauseAfter(invocation);
-		}).given(cartItemRepository).findByMemberIdAndProductId(any(), any());
+		willAnswer(gate::pauseAfter).given(cartItemRepository).findAllByMemberIdAndProductIdInForUpdate(any(), any());
+		AtomicReference<PaymentView> completed = new AtomicReference<>();
+		AtomicReference<Throwable> completionError = new AtomicReference<>();
+		AtomicReference<Throwable> changeError = new AtomicReference<>();
+		Thread completion = thread(() -> completed.set(approve(fixture)), completionError);
+		Thread changer = thread(() -> apply(fixture, change), changeError);
 
-		AtomicReference<Throwable> thrown = new AtomicReference<>();
-		Thread changer = new Thread(() -> {
-			try {
-				apply(fixture, change);
-			} catch (Throwable ex) {
-				thrown.set(ex);
-			}
-		});
-		gate.paused = changer;
-		changer.start();
+		overlap(gate, completion, changer);
 
-		assertThat(gate.reached.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
-		PaymentView completed = approve(fixture);
-		gate.release.countDown();
-		changer.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
-
-		assertThat(completed.status()).isEqualTo(VisibleState.Status.SUCCEEDED);
-		assertThat(changerReads.get()).isEqualTo(2);
+		assertThat(completionError.get()).isNull();
+		assertThat(completed.get().status()).isEqualTo(VisibleState.Status.SUCCEEDED);
 		if (expectedRejection == null) {
-			assertThat(thrown.get()).isNull();
+			assertThat(changeError.get()).isNull();
 		} else {
-			assertThat(thrown.get()).isInstanceOfSatisfying(CartException.class,
+			assertThat(changeError.get()).isInstanceOfSatisfying(CartException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(expectedRejection));
 		}
+		assertCartQuantity(fixture, expectedQuantity);
+	}
+
+	/** 장바구니 변경을 그 상품을 바꾼 채 커밋하지 않고 세워 두고, 그 상품 2개를 장바구니 주문한 결제를 완료한다 */
+	private void assertChangeThenCompletion(int inCart, CartChange change, Integer expectedQuantity)
+		throws InterruptedException {
+		Fixture fixture = readyCartAttempt(inCart, 2);
+		Gate gate = new Gate();
+		willAnswer(gate::pauseAfter).given(cartItemRepository).addQuantity(any(), any(), anyInt());
+		willAnswer(gate::pauseAfter).given(cartItemRepository).changeQuantity(any(), any(), anyInt());
+		willAnswer(gate::pauseAfter).given(cartItemRepository).deleteAll(any(), any());
+		AtomicReference<PaymentView> completed = new AtomicReference<>();
+		AtomicReference<Throwable> completionError = new AtomicReference<>();
+		AtomicReference<Throwable> changeError = new AtomicReference<>();
+		Thread changer = thread(() -> apply(fixture, change), changeError);
+		Thread completion = thread(() -> completed.set(approve(fixture)), completionError);
+
+		overlap(gate, changer, completion);
+
+		assertThat(changeError.get()).isNull();
+		assertThat(completionError.get()).isNull();
+		assertThat(completed.get().status()).isEqualTo(VisibleState.Status.SUCCEEDED);
+		assertCartQuantity(fixture, expectedQuantity);
+	}
+
+	/** 앞선 쪽이 장바구니 상품을 잠근 채 서면 뒤쪽을 보내고, 뒤쪽이 그 잠금을 기다리기 시작한 뒤 앞선 쪽을 잇는다 */
+	private void overlap(Gate gate, Thread earlier, Thread later) throws InterruptedException {
+		gate.paused = earlier;
+		earlier.start();
+		assertThat(gate.reached.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+		later.start();
+		await("뒤쪽이 장바구니 상품의 잠금을 기다리기 시작한다")
+			.atMost(Duration.ofSeconds(WAIT_SECONDS))
+			.pollInterval(Duration.ofMillis(50))
+			.until(cartPersistence::hasLockWaiter);
+		gate.release.countDown();
+
+		for (Thread thread : List.of(earlier, later)) {
+			thread.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+			assertThat(thread.isAlive()).isFalse();
+		}
+	}
+
+	private static Thread thread(Runnable task, AtomicReference<Throwable> error) {
+		return new Thread(() -> {
+			try {
+				task.run();
+			} catch (Throwable ex) {
+				error.set(ex);
+			}
+		});
+	}
+
+	private void assertCartQuantity(Fixture fixture, Integer expectedQuantity) {
 		assertThat(cartOf(fixture)).isEqualTo(
 			expectedQuantity == null ? Map.of() : Map.of(fixture.productId(), expectedQuantity));
 	}
@@ -406,9 +464,10 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 
 	private void apply(Fixture fixture, CartChange change) {
 		switch (change) {
-			case ADD_THREE -> addCartItemUseCase.add(fixture.memberId(), addRequest(fixture.productId(), 3));
-			case SET_FOUR -> updateCartItemQuantityUseCase.update(fixture.memberId(), fixture.productId(), updateRequest(4));
-			case REMOVE -> removeCartItemUseCase.remove(fixture.memberId(), fixture.productId());
+			case ADD_THREE -> addCartItemUseCase.add(CartItemAddCommand.builder()
+				.memberId(fixture.memberId()).productId(fixture.productId()).quantity(3).build());
+			case SET_FOUR -> updateCartItemQuantityUseCase.update(fixture.memberId(), fixture.productId(), 4);
+			case REMOVE -> removeCartItemsUseCase.remove(fixture.memberId(), List.of(fixture.productId()));
 		}
 	}
 
@@ -447,8 +506,10 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	}
 
 	private Long saveProduct() {
-		return productPersistence.save(Product.create(
+		Long productId = productPersistence.save(Product.create(
 			"상품-" + uniqueSuffix.incrementAndGet(), UNIT_PRICE, null, null, ProductStatus.ON_SALE)).getId();
+		stockPersistence.save(Stock.create(productId, STOCK));
+		return productId;
 	}
 
 	private Map<Long, Integer> cartOf(Fixture fixture) {
@@ -458,19 +519,6 @@ class PaymentCompleteCartRemovalConcurrencyTest {
 	private Map<Long, Integer> cartOf(Long memberId) {
 		return cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).stream()
 			.collect(Collectors.toMap(CartItem::getProductId, CartItem::getQuantity));
-	}
-
-	private static CartItemAddRequest addRequest(Long productId, int quantity) {
-		CartItemAddRequest request = new CartItemAddRequest();
-		ReflectionTestUtils.setField(request, "productId", productId);
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
-	}
-
-	private static CartItemUpdateRequest updateRequest(int quantity) {
-		CartItemUpdateRequest request = new CartItemUpdateRequest();
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
 	}
 
 	private record Fixture(

@@ -1,49 +1,62 @@
 package com.commerce.cart.application.service.concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
+import com.commerce.cart.application.dto.CartItemAddCommand;
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.domain.CartItem;
 import com.commerce.cart.domain.exception.CartErrorCode;
 import com.commerce.cart.domain.exception.CartException;
 import com.commerce.cart.infrastructure.persistence.support.CartPersistenceTestSupport;
-import com.commerce.cart.presentation.http.request.CartItemAddRequest;
-import com.commerce.cart.presentation.http.request.CartItemUpdateRequest;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.stock.domain.Stock;
+import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
+import com.commerce.support.TestcontainersSupport;
 
-/**
- * cart phase ADR 결정 8(낙관적 락 + retry + Processor 분리) 정책의 race 시나리오 통합 검증.
- *
- * <p>cart의 contention은 동일 사용자가 같은 productId에 짧은 간격으로 다중 요청을 보내는 극히 드문 시나리오에 한정되므로,
- * 본 테스트는 3 thread 수준의 가벼운 패턴으로 race window를 재현한다.
- */
+/** 장바구니 요청을 함께 시작해, 누가 먼저 처리되든 하나씩 차례로 처리한 결과 가운데 하나인지 실제 MySQL에서 본다 */
 @Tag("concurrency")
+@Tag("docker")
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({PersistenceCleanupTestSupport.class, ProductPersistenceTestSupport.class, CartPersistenceTestSupport.class})
+@Import({
+	PersistenceCleanupTestSupport.class,
+	ProductPersistenceTestSupport.class,
+	StockPersistenceTestSupport.class,
+	CartPersistenceTestSupport.class
+})
 class CartConcurrencyTest {
+
+	private static final Long MEMBER_ID = 1L;
+	private static final long WAIT_SECONDS = 20;
 
 	@Autowired
 	private AddCartItemUseCase addCartItemUseCase;
@@ -52,152 +65,201 @@ class CartConcurrencyTest {
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 
 	@Autowired
-	private CartPersistenceTestSupport cartPersistence;
+	private PersistenceCleanupTestSupport persistenceCleanup;
 
 	@Autowired
 	private ProductPersistenceTestSupport productPersistence;
 
 	@Autowired
-	private PersistenceCleanupTestSupport persistenceCleanup;
+	private StockPersistenceTestSupport stockPersistence;
+
+	@Autowired
+	private CartPersistenceTestSupport cartPersistence;
+
+	@DynamicPropertySource
+	static void registerProperties(DynamicPropertyRegistry registry) {
+		TestcontainersSupport.registerMySql(registry);
+	}
 
 	@AfterEach
 	void tearDown() {
-		persistenceCleanup.deleteAllInBatch(cartPersistence, productPersistence);
+		persistenceCleanup.deleteAllInBatch(cartPersistence, stockPersistence, productPersistence);
 	}
 
-	@DisplayName("동시 add는 retry로 흡수되어 수량 손실 없이 합산된다 (결정 8)")
+	// ── 이미 있는 상품 ──
+
+	@DisplayName("이미 있는 상품을 동시에 담으면 한도 안에서는 모두 성공하고 수량이 모두 더해진다")
 	@Test
-	void add_whenConcurrent_aggregatesQuantityWithoutLoss() throws Exception {
-		// given
-		Long memberId = 1L;
-		Product product = productPersistence.save(createProduct("p-add-concurrent", ProductStatus.ON_SALE));
-		cartPersistence.save(CartItem.create(memberId, product.getId(), 10));
-		int threadCount = 3;
+	void add_whenExistingItemWithinLimit_allSucceedAndSum() throws Exception {
+		Long shirt = product("shirt");
+		put(shirt, 10);
 
-		// when
-		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount,
-			index -> addCartItemUseCase.add(memberId, createAddRequest(product.getId(), 1)),
-			errors);
+		List<Throwable> errors = runTogether(
+			() -> add(MEMBER_ID, shirt, 1), () -> add(MEMBER_ID, shirt, 2), () -> add(MEMBER_ID, shirt, 3));
 
-		// then
-		CartItem updated = cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).get(0);
-		int successCount = threadCount - errors.size();
-		// 성공한 thread의 increment만 합산된다 (silent 손실 부재)
-		assertThat(updated.getQuantity()).isEqualTo(10 + successCount);
-		// 실패가 발생했다면 retry MAX(3) 초과한 ObjectOptimisticLockingFailureException으로 노출되어야 한다
-		for (Throwable error : errors) {
-			assertThat(error).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		assertThat(errors).isEmpty();
+		assertThat(cart(MEMBER_ID)).containsOnly(entry(shirt, 16));
+	}
+
+	@DisplayName("97개에 1개씩 세 번 동시에 담으면 둘만 담기고 하나는 CART_QUANTITY_OUT_OF_RANGE를 받아 99개가 된다")
+	@Test
+	void add_whenExistingItemCrossesLimit_onlyFittingOnesSucceed() throws Exception {
+		Long shirt = product("shirt");
+		put(shirt, 97);
+
+		List<Throwable> errors = runTogether(
+			() -> add(MEMBER_ID, shirt, 1), () -> add(MEMBER_ID, shirt, 1), () -> add(MEMBER_ID, shirt, 1));
+
+		assertSingleRejection(errors, CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
+		assertThat(cart(MEMBER_ID)).containsOnly(entry(shirt, 99));
+	}
+
+	@DisplayName("같은 상품의 수량을 동시에 바꾸면 모두 성공하고 그 가운데 하나의 수량이 남는다")
+	@Test
+	void update_whenConcurrent_allSucceedAndOneRemains() throws Exception {
+		Long shirt = product("shirt");
+		put(shirt, 5);
+
+		List<Throwable> errors = runTogether(
+			() -> updateCartItemQuantityUseCase.update(MEMBER_ID, shirt, 7),
+			() -> updateCartItemQuantityUseCase.update(MEMBER_ID, shirt, 8),
+			() -> updateCartItemQuantityUseCase.update(MEMBER_ID, shirt, 9));
+
+		assertThat(errors).isEmpty();
+		assertThat(cart(MEMBER_ID)).containsOnlyKeys(shirt);
+		assertThat(cart(MEMBER_ID).get(shirt)).isIn(7, 8, 9);
+	}
+
+	// ── 장바구니에 없던 상품 ──
+
+	@DisplayName("장바구니에 없는 같은 상품 2개와 3개를 동시에 담으면 둘 다 성공하고 5개 한 줄이 된다")
+	@RepeatedTest(5)
+	void add_whenSameNewItem_bothSucceedOnOneRow() throws Exception {
+		Long shirt = product("shirt");
+
+		List<Throwable> errors = runTogether(() -> add(MEMBER_ID, shirt, 2), () -> add(MEMBER_ID, shirt, 3));
+
+		assertThat(errors).isEmpty();
+		assertThat(cart(MEMBER_ID)).containsOnly(entry(shirt, 5));
+	}
+
+	@DisplayName("장바구니에 없는 같은 상품 50개와 60개를 동시에 담으면 하나만 담기고 다른 하나는 CART_QUANTITY_OUT_OF_RANGE다")
+	@RepeatedTest(5)
+	void add_whenSameNewItemExceedsLimitTogether_onlyOneSucceeds() throws Exception {
+		Long shirt = product("shirt");
+
+		List<Throwable> errors = runTogether(() -> add(MEMBER_ID, shirt, 50), () -> add(MEMBER_ID, shirt, 60));
+
+		assertSingleRejection(errors, CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
+		assertThat(cart(MEMBER_ID)).containsOnlyKeys(shirt);
+		assertThat(cart(MEMBER_ID).get(shirt)).isIn(50, 60);
+	}
+
+	@DisplayName("상품이 19개일 때 새 상품 둘을 동시에 담으면 하나만 담기고 다른 하나는 CART_FULL이며 상품 수는 20이다")
+	@RepeatedTest(5)
+	void add_whenTwoNewItemsForLastSlot_onlyOneSucceeds() throws Exception {
+		for (int i = 0; i < 19; i++) {
+			put(product("filler-" + i), 1);
+		}
+		Long shirt = product("shirt");
+		Long pants = product("pants");
+
+		List<Throwable> errors = runTogether(() -> add(MEMBER_ID, shirt, 1), () -> add(MEMBER_ID, pants, 1));
+
+		assertSingleRejection(errors, CartErrorCode.CART_FULL);
+		assertThat(cart(MEMBER_ID)).hasSize(20);
+	}
+
+	@DisplayName("담은 적 없는 회원이 서로 다른 상품 둘을 동시에 처음 담아도 둘 다 담긴다")
+	@RepeatedTest(5)
+	void add_whenNewMemberAddsTwoItems_bothSucceed() throws Exception {
+		Long shirt = product("shirt");
+		Long pants = product("pants");
+
+		List<Throwable> errors = runTogether(() -> add(MEMBER_ID, shirt, 1), () -> add(MEMBER_ID, pants, 2));
+
+		assertThat(errors).isEmpty();
+		assertThat(cart(MEMBER_ID)).containsOnly(entry(shirt, 1), entry(pants, 2));
+	}
+
+	/** 빈 장바구니의 첫 담기는 같은 빈 구간을 잠가 데드락이 잦고, 드물게 다시 해도 끝까지 진다. 진 담기는 아무것도 남기지 않는다 */
+	@DisplayName("담은 적 없는 회원 10명이 동시에 처음 담으면 적어도 5명은 담기고, 나머지는 경합에 모두 져 장바구니가 비어 있다")
+	@RepeatedTest(20)
+	void add_whenTenNewMembersAddFirstItem_succeedsOrLeavesCartEmpty() throws Exception {
+		Long shirt = product("shirt");
+
+		List<Optional<Throwable>> outcomes = runEachTogether(IntStream.rangeClosed(1, 10)
+			.mapToObj(member -> (Runnable)() -> add((long)member, shirt, member))
+			.toArray(Runnable[]::new));
+
+		assertThat(outcomes).filteredOn(Optional::isEmpty).hasSizeGreaterThanOrEqualTo(5);
+		for (int member = 1; member <= 10; member++) {
+			Optional<Throwable> error = outcomes.get(member - 1);
+			if (error.isEmpty()) {
+				assertThat(cart((long)member)).containsOnly(entry(shirt, member));
+			} else {
+				assertSingleRejection(List.of(error.get()), CartErrorCode.CART_CONTENTION_EXHAUSTED);
+				assertThat(cart((long)member)).isEmpty();
+			}
 		}
 	}
 
-	@DisplayName("동시 add에서 한도(99)를 초과해도 silent하게 우회되지 않는다 (결정 8)")
-	@Test
-	void add_whenConcurrentExceedsLimit_throwsQuantityExceededWithoutSilentBypass() throws Exception {
-		// given
-		Long memberId = 1L;
-		Product product = productPersistence.save(createProduct("p-add-limit", ProductStatus.ON_SALE));
-		cartPersistence.save(CartItem.create(memberId, product.getId(), 97));
-		int threadCount = 3;
+	// ── 헬퍼 ──
 
-		// when
-		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(threadCount,
-			index -> addCartItemUseCase.add(memberId, createAddRequest(product.getId(), 1)),
-			errors);
-
-		// then
-		CartItem updated = cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).get(0);
-		// quantity invariant 가 silent하게 우회되지 않는다
-		assertThat(updated.getQuantity()).isLessThanOrEqualTo(99);
-		// 적어도 한 thread는 명시 throw로 거부되었어야 한다 (silent log miss 회귀 방어)
-		assertThat(errors).isNotEmpty();
-		// 한도 초과 thread는 CART_ITEM_QUANTITY_EXCEEDED로 노출되어야 한다 (그 외는 retry 초과 OptimisticLockingFailureException 허용)
-		boolean hasQuantityExceeded = errors.stream()
-			.anyMatch(error -> error instanceof CartException cartException
-				&& cartException.getErrorCode() == CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
-		assertThat(hasQuantityExceeded).isTrue();
-		for (Throwable error : errors) {
-			assertThat(error)
-				.isInstanceOfAny(CartException.class, ObjectOptimisticLockingFailureException.class);
-		}
+	/** 모두 한꺼번에 시작해 끝날 때까지 기다리고, 실패한 것의 예외만 돌려준다 */
+	private static List<Throwable> runTogether(Runnable... requests) throws Exception {
+		return runEachTogether(requests).stream().flatMap(Optional::stream).toList();
 	}
 
-	@DisplayName("동시 PATCH는 retry로 흡수되어 last-write-wins로 안전하게 마무리된다 (결정 8)")
-	@Test
-	void update_whenConcurrent_lastWriteWinsWithoutSilentLoss() throws Exception {
-		// given
-		Long memberId = 1L;
-		Product product = productPersistence.save(createProduct("p-update-concurrent", ProductStatus.ON_SALE));
-		cartPersistence.save(CartItem.create(memberId, product.getId(), 5));
-		int[] targetQuantities = {7, 8, 9};
-
-		// when
-		ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
-		runConcurrent(targetQuantities.length,
-			index -> updateCartItemQuantityUseCase.update(memberId, product.getId(), createUpdateRequest(targetQuantities[index])),
-			errors);
-
-		// then
-		CartItem updated = cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).get(0);
-		// retry 흡수에 실패한 thread는 OptimisticLockingFailureException으로 명시 노출되어야 한다 (silent loss 부재)
-		for (Throwable error : errors) {
-			assertThat(error).isInstanceOf(ObjectOptimisticLockingFailureException.class);
-		}
-		// 적어도 한 thread는 성공해 last-write 값으로 변경되어야 한다
-		assertThat(errors).hasSizeLessThan(targetQuantities.length);
-		assertThat(updated.getQuantity()).isIn(7, 8, 9);
-	}
-
-	private void runConcurrent(int threadCount, IntConsumer task, ConcurrentLinkedQueue<Throwable> errors)
-		throws InterruptedException {
-		ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-		CountDownLatch startLatch = new CountDownLatch(1);
-		CountDownLatch doneLatch = new CountDownLatch(threadCount);
-
-		try {
-			for (int i = 0; i < threadCount; i++) {
-				int index = i;
-				executor.submit(() -> {
+	/** 모두 한꺼번에 시작해 끝날 때까지 기다리고, 넘긴 순서대로 예외를 돌려준다. 성공한 것은 비어 있다 */
+	private static List<Optional<Throwable>> runEachTogether(Runnable... requests) throws Exception {
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newFixedThreadPool(requests.length)) {
+			List<Future<Throwable>> futures = new ArrayList<>();
+			for (Runnable request : requests) {
+				futures.add(executor.submit(() -> {
+					start.await();
 					try {
-						startLatch.await();
-						task.accept(index);
-					} catch (InterruptedException e) {
-						Thread.currentThread().interrupt();
-					} catch (Throwable t) {
-						errors.add(t);
-					} finally {
-						doneLatch.countDown();
+						request.run();
+						return null;
+					} catch (Throwable ex) {
+						return ex;
 					}
-				});
+				}));
 			}
+			start.countDown();
 
-			startLatch.countDown();
-			boolean completed = doneLatch.await(10, TimeUnit.SECONDS);
-			assertThat(completed).isTrue();
-		} finally {
-			executor.shutdown();
-			boolean terminated = executor.awaitTermination(5, TimeUnit.SECONDS);
-			if (!terminated) {
-				executor.shutdownNow();
+			List<Optional<Throwable>> outcomes = new ArrayList<>();
+			for (Future<Throwable> future : futures) {
+				outcomes.add(Optional.ofNullable(future.get(WAIT_SECONDS, TimeUnit.SECONDS)));
 			}
+			return outcomes;
 		}
 	}
 
-	private Product createProduct(String name, ProductStatus status) {
-		return Product.create(name, 1000, null, null, status);
+	private static void assertSingleRejection(List<Throwable> errors, CartErrorCode expected) {
+		assertThat(errors).singleElement().isInstanceOfSatisfying(CartException.class,
+			ex -> assertThat(ex.getErrorCode()).isEqualTo(expected));
 	}
 
-	private CartItemAddRequest createAddRequest(Long productId, int quantity) {
-		CartItemAddRequest request = new CartItemAddRequest();
-		ReflectionTestUtils.setField(request, "productId", productId);
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
+	private void add(Long memberId, Long productId, int quantity) {
+		addCartItemUseCase.add(
+			CartItemAddCommand.builder().memberId(memberId).productId(productId).quantity(quantity).build());
 	}
 
-	private CartItemUpdateRequest createUpdateRequest(int quantity) {
-		CartItemUpdateRequest request = new CartItemUpdateRequest();
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
+	private void put(Long productId, int quantity) {
+		cartPersistence.save(CartItem.create(MEMBER_ID, productId, quantity));
+	}
+
+	private Long product(String name) {
+		Long productId = productPersistence.save(
+			Product.create(name, 1000, null, null, ProductStatus.ON_SALE)).getId();
+		stockPersistence.save(Stock.create(productId, 1000));
+		return productId;
+	}
+
+	private Map<Long, Integer> cart(Long memberId) {
+		return cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).stream()
+			.collect(Collectors.toMap(CartItem::getProductId, CartItem::getQuantity));
 	}
 }
