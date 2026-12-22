@@ -1,33 +1,37 @@
 package com.commerce.cart.application.usecase;
 
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 import com.commerce.cart.application.dto.CartItemSummaryResult;
-import com.commerce.cart.application.service.UpdateCartItemQuantityService;
-import com.commerce.cart.presentation.http.request.CartItemUpdateRequest;
+import com.commerce.cart.application.service.CartService;
+import com.commerce.cart.domain.exception.CartChangedConcurrentlyException;
+import com.commerce.cart.domain.exception.CartErrorCode;
+import com.commerce.cart.domain.exception.CartException;
+import com.commerce.common.retry.ContentionRetry;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * cart 항목 수량 절대값 변경 outer UseCase. retry loop 전담. 정책: cart adr 결정 8.
- */
+/** 수량 변경이 데드락으로 지면 다시 한다 */
 @Component
 @RequiredArgsConstructor
 public class UpdateCartItemQuantityUseCase {
 
-	private static final int MAX_RETRY = 3;
+	private final CartService cartService;
+	private final ContentionRetry contentionRetry;
 
-	private final UpdateCartItemQuantityService processor;
+	public CartItemSummaryResult update(Long memberId, Long productId, int quantity) {
+		contentionRetry.run("장바구니 수량 변경",
+			() -> {
+				cartService.changeQuantity(memberId, productId, quantity);
+				return null;
+			},
+			CartChangedConcurrentlyException.class::isInstance,
+			lastLoss -> new CartException(CartErrorCode.CART_CONTENTION_EXHAUSTED, lastLoss));
 
-	public CartItemSummaryResult update(Long memberId, Long productId, CartItemUpdateRequest request) {
-		for (int attempt = 1; attempt < MAX_RETRY; attempt++) {
-			try {
-				return processor.execute(memberId, productId, request);
-			} catch (OptimisticLockingFailureException ignored) {
-				// retry
-			}
-		}
-		return processor.execute(memberId, productId, request);
+		return CartItemSummaryResult.builder()
+			.productId(productId)
+			.quantity(quantity)
+			.itemCount(cartService.countItems(memberId))
+			.build();
 	}
 }

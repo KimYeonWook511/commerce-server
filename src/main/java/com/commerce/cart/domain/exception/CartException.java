@@ -8,4 +8,8 @@ public class CartException extends CustomException {
 	public CartException(ErrorCode errorCode) {
 		super(errorCode);
 	}
+
+	public CartException(ErrorCode errorCode, Throwable cause) {
+		super(errorCode, cause);
+	}
 }
