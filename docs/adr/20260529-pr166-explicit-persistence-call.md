@@ -1,6 +1,6 @@
 # 응용 계층은 영속화 호출을 명시적으로 표현한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr486-explicit-persistence-call-except-cart-sql](20261223-pr486-explicit-persistence-call-except-cart-sql.md)
 - Date: 2026-05-29
 
 ## Context

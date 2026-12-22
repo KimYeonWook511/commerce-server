@@ -39,15 +39,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.ReflectionTestUtils;
 
+import com.commerce.cart.application.dto.CartItemAddCommand;
 import com.commerce.cart.application.usecase.AddCartItemUseCase;
-import com.commerce.cart.application.usecase.RemoveCartItemUseCase;
+import com.commerce.cart.application.usecase.RemoveCartItemsUseCase;
 import com.commerce.cart.application.usecase.UpdateCartItemQuantityUseCase;
 import com.commerce.cart.domain.CartItem;
 import com.commerce.cart.infrastructure.persistence.support.CartPersistenceTestSupport;
-import com.commerce.cart.presentation.http.request.CartItemAddRequest;
-import com.commerce.cart.presentation.http.request.CartItemUpdateRequest;
 import com.commerce.member.domain.Member;
 import com.commerce.member.domain.MemberEmail;
 import com.commerce.member.domain.MemberUsername;
@@ -148,7 +146,7 @@ class PaymentCompleteCartRemovalIntegrationTest {
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 
 	@Autowired
-	private RemoveCartItemUseCase removeCartItemUseCase;
+	private RemoveCartItemsUseCase removeCartItemsUseCase;
 
 	@MockitoSpyBean
 	private CartItemSubtractor cartItemSubtractor;
@@ -296,7 +294,7 @@ class PaymentCompleteCartRemovalIntegrationTest {
 		putInCart(buyer, apple, 1);
 		putInCart(buyer, grape, 2);
 		Attempt attempt = startCart(buyer, line(apple, 1, APPLE_PRICE), line(pear, 1, PEAR_PRICE));
-		removeCartItemUseCase.remove(buyer, apple);
+		removeCartItemsUseCase.remove(buyer, List.of(apple));
 
 		PaymentView result = approve(attempt);
 
@@ -314,8 +312,9 @@ class PaymentCompleteCartRemovalIntegrationTest {
 		putInCart(buyer, apple, 2);
 		putInCart(buyer, pear, 2);
 		Attempt attempt = startCart(buyer, line(apple, 2, APPLE_PRICE), line(pear, 1, PEAR_PRICE));
-		addCartItemUseCase.add(buyer, addRequest(apple, 3));
-		updateCartItemQuantityUseCase.update(buyer, pear, updateRequest(4));
+		addCartItemUseCase.add(
+			CartItemAddCommand.builder().memberId(buyer).productId(apple).quantity(3).build());
+		updateCartItemQuantityUseCase.update(buyer, pear, 4);
 
 		approve(attempt);
 
@@ -602,19 +601,6 @@ class PaymentCompleteCartRemovalIntegrationTest {
 	private Map<Long, Integer> cartOf(Long memberId) {
 		return cartPersistence.findAllByMemberIdOrderByCreatedAtDesc(memberId).stream()
 			.collect(Collectors.toMap(CartItem::getProductId, CartItem::getQuantity));
-	}
-
-	private static CartItemAddRequest addRequest(Long productId, int quantity) {
-		CartItemAddRequest request = new CartItemAddRequest();
-		ReflectionTestUtils.setField(request, "productId", productId);
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
-	}
-
-	private static CartItemUpdateRequest updateRequest(int quantity) {
-		CartItemUpdateRequest request = new CartItemUpdateRequest();
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
 	}
 
 	private record Attempt(Long memberId, Long orderId, String paymentNumber, long amount) {

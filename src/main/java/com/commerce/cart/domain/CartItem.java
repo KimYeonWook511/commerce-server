@@ -13,7 +13,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,16 +25,9 @@ import lombok.NoArgsConstructor;
 @Getter
 public class CartItem extends BaseTimeEntity {
 
-	public static final int MIN_QUANTITY = 1;
-	public static final int MAX_QUANTITY = 99;
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
-
-	@Version
-	@Column(nullable = false)
-	private Long version;
 
 	@Column(name = "member_id", nullable = false)
 	private Long memberId;
@@ -59,25 +51,21 @@ public class CartItem extends BaseTimeEntity {
 		return new CartItem(memberId, productId, quantity);
 	}
 
-	public void changeQuantity(int quantity) {
-		validateQuantity(quantity);
-		this.quantity = quantity;
-	}
-
-	public void increaseQuantity(int delta) {
-		int next = this.quantity + delta;
+	/** 이만큼 더 담았을 때의 수량. 범위를 넘으면 거부하고 이 객체는 바꾸지 않는다 */
+	public int quantityAfterAdding(int delta) {
+		long next = (long)this.quantity + delta;
 		validateQuantity(next);
-		this.quantity = next;
+		return (int)next;
 	}
 
 	/**
 	 * 결제가 완료된 장바구니 주문의 수량만큼 뺀다. 지금 수량이 주문 수량 이하면 바꾸지 않고 비워진다고 답하고 부르는
-	 * 쪽이 이 항목을 지운다. 그래서 수량이 1보다 작아지는 순간이 없다.
+	 * 쪽이 이 상품을 지운다. 그래서 수량이 1보다 작아지는 순간이 없다.
 	 *
 	 * @return 비워져 지워야 하면 true
 	 */
 	public boolean subtractOrdered(int orderedQuantity) {
-		if (orderedQuantity < MIN_QUANTITY) {
+		if (orderedQuantity < CartRules.MIN_QUANTITY) {
 			throw new IllegalArgumentException("Ordered quantity must be at least 1.");
 		}
 		if (this.quantity <= orderedQuantity) {
@@ -87,12 +75,9 @@ public class CartItem extends BaseTimeEntity {
 		return false;
 	}
 
-	private static void validateQuantity(int quantity) {
-		if (quantity < MIN_QUANTITY) {
-			throw new CartException(CartErrorCode.INVALID_CART_ITEM_QUANTITY);
-		}
-		if (quantity > MAX_QUANTITY) {
-			throw new CartException(CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
+	private static void validateQuantity(long quantity) {
+		if (!CartRules.isValidQuantity(quantity)) {
+			throw new CartException(CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
 		}
 	}
 }

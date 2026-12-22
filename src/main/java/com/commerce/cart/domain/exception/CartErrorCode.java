@@ -4,11 +4,13 @@ import com.commerce.common.exception.ErrorCategory;
 import com.commerce.common.exception.ErrorCode;
 
 public enum CartErrorCode implements ErrorCode {
-	INVALID_CART_ITEM_QUANTITY(ErrorCategory.INVALID, "CART-400-1", "장바구니 수량이 올바르지 않습니다"),
-	CART_ITEM_QUANTITY_EXCEEDED(ErrorCategory.INVALID, "CART-400-2", "장바구니 수량 한도를 초과했습니다"),
-	CART_ITEM_NOT_FOUND(ErrorCategory.NOT_FOUND, "CART-404-1", "장바구니 항목을 찾을 수 없습니다"),
-	CART_ITEM_PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND, "CART-404-2", "장바구니에 담을 상품을 찾을 수 없습니다"),
-	CART_ITEM_PRODUCT_UNAVAILABLE(ErrorCategory.CONFLICT, "CART-409", "장바구니에 담을 수 없는 상품입니다");
+	CART_QUANTITY_OUT_OF_RANGE(ErrorCategory.INVALID, "CART_QUANTITY_OUT_OF_RANGE", "장바구니 수량은 1개부터 99개까지입니다"),
+	CART_PRODUCT_NOT_FOR_SALE(ErrorCategory.CONFLICT, "CART_PRODUCT_NOT_FOR_SALE", "판매하지 않는 상품입니다"),
+	CART_PRODUCT_SOLD_OUT(ErrorCategory.CONFLICT, "CART_PRODUCT_SOLD_OUT", "품절된 상품입니다"),
+	CART_FULL(ErrorCategory.CONFLICT, "CART_FULL", "장바구니에는 상품을 20개까지 담을 수 있습니다"),
+	CART_ITEM_NOT_FOUND(ErrorCategory.NOT_FOUND, "CART_ITEM_NOT_FOUND", "장바구니에 없는 상품입니다"),
+	// 담기·수량 변경·삭제를 다시 처리할 때마다 겹친 요청에 졌다.
+	CART_CONTENTION_EXHAUSTED(ErrorCategory.INTERNAL, "INTERNAL_ERROR", "장바구니 변경 경합에 모두 졌습니다");
 
 	private final ErrorCategory category;
 	private final String code;

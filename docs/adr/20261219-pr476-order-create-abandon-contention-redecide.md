@@ -1,6 +1,6 @@
 # 주문 생성과 기존 주문 포기도 경합에 지면 처음부터 다시 판정하고, 주문 테이블의 유일 제약 위반은 persistence adapter가 도메인 예외로 바꾼다
 
-- Status: accepted
+- Status: superseded by [20261223-pr486-cart-write-contention-redecide](20261223-pr486-cart-write-contention-redecide.md)
 - Date: 2026-12-19
 
 ## Context

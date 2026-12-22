@@ -2,91 +2,91 @@ package com.commerce.cart.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.mockito.InOrder;
+import org.springframework.dao.CannotAcquireLockException;
 
 import com.commerce.cart.application.dto.CartItemSummaryResult;
-import com.commerce.cart.application.service.UpdateCartItemQuantityService;
-import com.commerce.cart.presentation.http.request.CartItemUpdateRequest;
+import com.commerce.cart.application.service.CartService;
+import com.commerce.cart.domain.exception.CartChangedConcurrentlyException;
+import com.commerce.cart.domain.exception.CartErrorCode;
+import com.commerce.cart.domain.exception.CartException;
+import com.commerce.common.retry.ContentionRetry;
 
-/**
- * cart phase ADR 결정 8의 retry 정책에 대한 단위 테스트.
- *
- * <p>UpdateCartItemQuantityUseCase는 outer UseCase로 retry loop만 담당한다.
- * 실제 비즈니스 로직 검증은 {@link UpdateCartItemQuantityServiceTest}에서 수행한다.
- */
-@ExtendWith(MockitoExtension.class)
 class UpdateCartItemQuantityUseCaseTest {
 
-	@Mock
-	private UpdateCartItemQuantityService processor;
+	private static final Long MEMBER_ID = 1L;
+	private static final Long PRODUCT_ID = 100L;
 
-	@InjectMocks
+	private CartService cartService;
 	private UpdateCartItemQuantityUseCase updateCartItemQuantityUseCase;
 
-	@DisplayName("정상 호출은 Processor 1회 호출로 결과를 반환한다")
-	@Test
-	void update_normal_callsProcessorOnce() {
-		Long memberId = 1L;
-		Long productId = 100L;
-		CartItemUpdateRequest request = createRequest(7);
-		CartItemSummaryResult expected = CartItemSummaryResult.builder()
-			.productId(productId).quantity(7).build();
-		given(processor.execute(memberId, productId, request)).willReturn(expected);
-
-		CartItemSummaryResult result = updateCartItemQuantityUseCase.update(memberId, productId, request);
-
-		assertThat(result).isSameAs(expected);
-		then(processor).should(times(1)).execute(memberId, productId, request);
+	@BeforeEach
+	void setUp() {
+		cartService = mock(CartService.class);
+		updateCartItemQuantityUseCase = new UpdateCartItemQuantityUseCase(cartService, new ContentionRetry());
 	}
 
-	@DisplayName("ObjectOptimisticLockingFailureException은 retry로 흡수된다")
+	@DisplayName("수량 변경이 끝난 뒤 상품 수를 세어 답한다")
 	@Test
-	void update_optimisticLockingFailure_retriesAndSucceeds() {
-		Long memberId = 1L;
-		Long productId = 100L;
-		CartItemUpdateRequest request = createRequest(7);
-		CartItemSummaryResult expected = CartItemSummaryResult.builder()
-			.productId(productId).quantity(7).build();
+	void update_countsItemsAfterWriting() {
+		given(cartService.countItems(MEMBER_ID)).willReturn(2);
 
-		given(processor.execute(memberId, productId, request))
-			.willThrow(new ObjectOptimisticLockingFailureException("cart", null))
-			.willReturn(expected);
+		CartItemSummaryResult result = updateCartItemQuantityUseCase.update(MEMBER_ID, PRODUCT_ID, 7);
 
-		CartItemSummaryResult result = updateCartItemQuantityUseCase.update(memberId, productId, request);
-
-		assertThat(result).isSameAs(expected);
-		then(processor).should(times(2)).execute(memberId, productId, request);
+		assertThat(result.getProductId()).isEqualTo(PRODUCT_ID);
+		assertThat(result.getQuantity()).isEqualTo(7);
+		assertThat(result.getItemCount()).isEqualTo(2);
+		InOrder order = inOrder(cartService);
+		order.verify(cartService).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
+		order.verify(cartService).countItems(MEMBER_ID);
 	}
 
-	@DisplayName("MAX_RETRY를 초과해도 충돌하면 예외를 그대로 던진다")
+	@DisplayName("데드락으로 두 번 져도 세 번째에 되면 성공으로 답한다")
 	@Test
-	void update_optimisticLockingFailure_exceedsMaxRetry_throws() {
-		Long memberId = 1L;
-		Long productId = 100L;
-		CartItemUpdateRequest request = createRequest(7);
+	void update_whenLostTwice_retriesAndSucceeds() {
+		willThrow(new CartChangedConcurrentlyException())
+			.willThrow(new CartChangedConcurrentlyException())
+			.willDoNothing()
+			.given(cartService).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
+		given(cartService.countItems(MEMBER_ID)).willReturn(2);
 
-		given(processor.execute(memberId, productId, request))
-			.willThrow(new ObjectOptimisticLockingFailureException("cart", null));
-
-		assertThatThrownBy(() -> updateCartItemQuantityUseCase.update(memberId, productId, request))
-			.isInstanceOf(ObjectOptimisticLockingFailureException.class);
-		then(processor).should(times(3)).execute(memberId, productId, request);
+		assertThat(updateCartItemQuantityUseCase.update(MEMBER_ID, PRODUCT_ID, 7).getItemCount()).isEqualTo(2);
+		then(cartService).should(times(3)).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
 	}
 
-	private CartItemUpdateRequest createRequest(int quantity) {
-		CartItemUpdateRequest request = new CartItemUpdateRequest();
-		ReflectionTestUtils.setField(request, "quantity", quantity);
-		return request;
+	@DisplayName("세 번 다 지면 CART_CONTENTION_EXHAUSTED를 던지고 상품 수를 세지 않는다")
+	@Test
+	void update_whenLostEveryRound_throwsExhausted() {
+		CartChangedConcurrentlyException loss = new CartChangedConcurrentlyException();
+		willThrow(loss).given(cartService).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
+
+		assertThatThrownBy(() -> updateCartItemQuantityUseCase.update(MEMBER_ID, PRODUCT_ID, 7))
+			.isInstanceOfSatisfying(CartException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CartErrorCode.CART_CONTENTION_EXHAUSTED))
+			.hasCause(loss);
+		then(cartService).should(times(3)).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
+		then(cartService).should(never()).countItems(any());
+	}
+
+	@DisplayName("락 대기 시간 초과는 다시 하지 않고 그대로 던진다")
+	@Test
+	void update_whenLockWaitTimedOut_propagatesWithoutRetry() {
+		CannotAcquireLockException lockWaitTimeout = new CannotAcquireLockException("Lock wait timeout exceeded");
+		willThrow(lockWaitTimeout).given(cartService).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
+
+		assertThatThrownBy(() -> updateCartItemQuantityUseCase.update(MEMBER_ID, PRODUCT_ID, 7)).isSameAs(lockWaitTimeout);
+		then(cartService).should(times(1)).changeQuantity(MEMBER_ID, PRODUCT_ID, 7);
 	}
 }

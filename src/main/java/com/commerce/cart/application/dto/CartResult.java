@@ -2,18 +2,16 @@ package com.commerce.cart.application.dto;
 
 import java.util.List;
 
-import lombok.Builder;
 import lombok.Getter;
 
 @Getter
 public class CartResult {
 
 	private final List<CartItemResult> items;
-	private final long totalAmount;
+	private final int itemCount;
 
-	@Builder
-	private CartResult(List<CartItemResult> items, long totalAmount) {
+	public CartResult(List<CartItemResult> items) {
 		this.items = items;
-		this.totalAmount = totalAmount;
+		this.itemCount = items.size();
 	}
 }

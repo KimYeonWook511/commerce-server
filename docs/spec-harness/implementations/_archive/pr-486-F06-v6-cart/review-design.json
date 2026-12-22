@@ -1,0 +1,1113 @@
+{
+  "generated_at": "2026-12-22T18:57:13+09:00",
+  "closed_at": "2026-12-23T00:15:09.742103+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "findings": [],
+  "clarify_decisions": [
+    {
+      "id": "CL5",
+      "summary": "이미 있는 장바구니 상품의 수량과 담은 때를 그대로 둔다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "이미 있는 장바구니 상품은 수량과 담은 때를 그대로 두고 20개를 넘는 장바구니도 지우지 않는다",
+        "reason": "계약이 정했다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F06-v6-cart/upstream/contract.md",
+            "quote": "이미 20을 넘은 장바구니도 그대로 둔다."
+          }
+        ],
+        "relies_on": [
+          "지금도 수량 1~99와 한 장바구니에 같은 상품 한 줄을 지켜 규칙에 어긋난 기존 행이 없다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-22T18:57:13+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-22T19:19:33+09:00"
+        },
+        "rechecked_at": "2026-12-22T23:25:23+09:00",
+        "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 커밋 실패, 트랜잭션 안의 외부 호출, 외부 호출의 재시도·타임아웃: 장바구니 흐름은 외부 시스템을 부르지 않는다. 결제 완료의 빼기는 결제사 호출 뒤의 DB 트랜잭션 안에 있고, 실패하면 시도가 확인 중으로 남아 대사가 확정한다(ADR-L2)",
+      "멱등성: 계약이 멱등 키를 싣지 않고 다시 온 요청을 새 요청으로 처리한다고 정했고, verification.md가 해당 없음과 이유를 적었다",
+      "중간에 끊김: 쓰기는 한 트랜잭션이라 전부 남거나 하나도 남지 않는다. 커밋 뒤 상품 수를 세다 실패한 500은 계약이 '처리됐는지 알 수 없다'고 정했다",
+      "반영 지연: 커밋 뒤에 응답하고 조회마다 새 스냅숏으로 읽는다. src/main/java에 캐시나 데이터소스 라우팅이 없다",
+      "결제 완료와의 경합: 장바구니를 처음 읽는 것이 FOR UPDATE라 최신 수량이고 행을 쥔 채 커밋하므로 @Version을 빼도 갱신을 잃지 않는다. 상품이 이미 빠진 담기는 0행 뒤 다시 처리되고 시나리오가 있다(P-SCN-008·009·014)",
+      "step·AC에 관한 행과 bdd의 step 검사: step이 아직 없다",
+      "ddd 검사: 네 관점에 해당하는 규칙이 없다"
+    ],
+    "rules": [
+      "step과 AC에 관한 행: 아직 step 문서가 없고 검사 범위에서 빠졌다",
+      "구조·레이어·의존 방향 위반: architecture.md의 배치를 package-structure.md와 ArchitectureRulesTest에 맞춰 봤고 위반이 없다",
+      "핵심 산출물 없음: spec.md, plan.md, 시나리오(upstream/scenarios.md, verification.md)가 모두 있다",
+      "plan.md '복잡도·예외 기록'의 두 예외: 근거가 규칙의 이유와 맞아 발견으로 올리지 않았다",
+      "계약 밖의 상대 동작에 기대는 설계: 서버가 앱의 순서나 횟수를 전제하는 곳이 없다",
+      "환경 전제 밖: 1 (장바구니에 담긴 상품의 행이 DB에서 사라진 경우. spec.md Edge Cases가 운영 정책에 맡겼다)",
+      "spec.md Clarifications의 '경로:줄' 근거 표기: CLAUDE.md '문서 작성'은 줄 번호를 쓰지 말라고 하지만 spec-harness의 evidence 서식이 '경로:줄'이고 구현에 영향이 없어 발견으로 올리지 않았다",
+      "ddd 규칙 가운데 이 관점에 해당하는 aggregate-refs-by-id, invariants-at-factory, layer-dependency-inward: 설계가 지킨다"
+    ],
+    "access": [
+      "호출 주체 미정: 계약 '엔드포인트'가 네 요청 모두 '회원'으로 정했고 설계가 그대로 따른다. 용어집에서 회원은 일반 회원과 운영자를 모두 가리키므로 역할 검사가 없는 것이 맞다",
+      "신원 확인 수단 미정: openapi의 bearerAuth와 architecture.md '요청 읽기'의 '로그인은 인증 필터와 @AuthenticatedMemberId가 이보다 먼저 본다'로 정해져 있고 지금 코드가 그렇게 동작한다",
+      "식별자만으로 남의 데이터가 보이는 경로: 없음. 요청에 회원 번호나 장바구니 상품 id를 받는 자리가 없고 모든 SQL에 member_id 조건이 있다",
+      "목록이 소유자로 걸러지지 않음: 없음. 조회와 상품 수 세기 모두 그 회원의 장바구니 상품만 다룬다(architecture.md '조회 흐름', data-model.md '용어')",
+      "상태를 바꾸는 요청의 권한 검사 누락: 없음. 새 삭제 API도 인증 필터의 공개 목록 밖이고 회원 조건으로 지운다",
+      "응답의 불필요한 필드: 없음. 필드가 openapi의 CartItem·CartItemChange·CartItemCount와 같고 회원 번호와 내부 id가 없다",
+      "존재 여부 노출: 없음. 남의 장바구니에만 있는 상품과 없는 상품이 같은 CART_ITEM_NOT_FOUND이고, 없음·판매 중지·삭제가 같은 CART_PRODUCT_NOT_FOR_SALE이다. 판매 종료 상품의 지금 이름이 장바구니에 보이는 것은 가져온 interview.md에서 사용자가 받아들였다",
+      "비회원·게스트 흐름: 가져온 spec.md '범위'가 비회원 장바구니를 제외했다",
+      "관리자 기능: 이번 범위에 없다",
+      "공개 엔드포인트: 없다. 네 요청 모두 로그인이 필요하다",
+      "결제 완료의 장바구니 빼기: HTTP 경로가 아니고 회원 번호를 주문에서 꺼내므로 호출자 권한 검사 대상이 아니다",
+      "step·AC: 이번 검사 범위 밖이고 아직 없다",
+      "활성 방법론(ddd, bdd)의 추가 검사 가운데 접근 제어에 해당하는 위반은 없다. F06-SCN-017은 접근 권한에 닿는 시나리오이고 불변으로 표시돼 있다(bdd/stability-marked)"
+    ],
+    "clarity": [
+      "step·AC에 관한 행: 아직 없어 이번 범위 밖",
+      "계약의 오류·상태값 누락: UNAUTHORIZED, INVALID_REQUEST, CART_* 다섯 코드, INTERNAL_ERROR, 살 수 있는지 네 값 모두 architecture.md에 낼 길이 있다(틀리게 내는 경우는 C1)",
+      "시나리오가 정하지 않은 오류: 상품 수 세기 실패, 락 대기 시간 초과, 수량 변경·삭제의 데드락은 architecture.md와 exception.md 공통 처리로 답이 정해진다(데드락과 시나리오의 관계는 C2)",
+      "미해소 표시: 읽은 spec.md·verification.md·plan.md·설계 문서에서 TODO·???·NEEDS CLARIFICATION 잔존 없음",
+      "측정 기준 없는 형용사·대상 없는 요구: P-FR-001·002에 판정 기준이 있다",
+      "plan.md와 spec.md의 엔티티 불일치: 새 타입(CartRules, CartItemAvailability)은 설계 계층의 것이고 요구 수준의 엔티티는 일치",
+      "거의 같은 요구 중복, 용어 혼용으로 두 해석이 생기는 곳: 발견 없음('항목'과 '장바구니 상품'은 가리키는 대상이 같다)",
+      "환경 전제 밖: 1 (상품 행이 DB에서 사라지면 조회의 상품 수와 담기 응답·상한의 상품 수가 다를 수 있다)"
+    ],
+    "traceability": [
+      "step의 검증 대상·Acceptance Criteria 관련 검사(bdd step-declares-scenarios, test-uses-scenario-values, test-asserts-outcome 포함): step이 아직 없음",
+      "F06-FR-008·009·012와 화면 시나리오: spec.md '다른 구현 spec이 맡는 것'에 따라 웹 담당",
+      "F06-SC-003·004: 웹에서 확인하는 기준",
+      "멱등성 시나리오: verification.md에 해당 없음과 이유가 적혀 있음",
+      "가져온 요구 자체의 타당성: 검사 범위 밖"
+    ],
+    "domain-expert": [
+      "step·AC에 대한 검사: 아직 없어 검사 범위 밖이다",
+      "ddd/aggregate-refs-by-id: 위반 없음. CartItem은 회원과 상품을 번호로만 가리키고 결제는 port로 번호와 수량만 넘긴다",
+      "ddd/layer-dependency-inward: 위반 없음. 서비스가 command를 받고 DB 예외는 persistence adapter에서 도메인 예외로 바꾼다",
+      "requires_in_spec(용어집, aggregate 경계): data-model.md '용어'와 'aggregate 경계'에 있다",
+      "장바구니 루트를 두지 않고 조건부 SQL로 상한을 지키는 선택 자체: 사용자가 정해 다시 열지 않는다",
+      "환경 전제 밖: 1. 상품 행이 DB에서 사라지거나 DB를 직접 고쳐 수량이 범위를 벗어나는 경우"
+    ],
+    "domain": [
+      "미확정 값: 돈·데이터에 닿는 값이 미확정이거나 임의 가정으로 메워진 곳이 없다. spec.md Clarifications의 정한 것마다 가져온 계약의 근거가 있다",
+      "유동 표시: 위험영역에 닿는데 유동인 서버 시나리오가 없다. F06-SCN-025~029는 화면 문구이고 서버 응답은 불변 시나리오가 확인한다",
+      "도달할 수 없거나 빠져나올 수 없는 상태: 없다. 판매 종료 상품도 수량 변경과 삭제가 되고, 20개를 넘은 장바구니도 지워서 19개가 되면 다시 담을 수 있다",
+      "전이 규칙이 빈 엔티티: 없다. data-model.md 상태 전이 표가 없음·있음 사이의 모든 길을 적었다. 겹칠 때 전이를 잘못 고르는 것은 D1에 적었다",
+      "식별·유일성: 유일 제약 uk_cart_item_member_product가 있고 장바구니는 회원 번호로 식별한다",
+      "spec.md와 data-model.md의 엔티티·속성 불일치: 없다",
+      "환경 전제 밖: 1 — 상품 행이 DB에서 사라져 조회의 상품 수와 쓰기 응답의 상품 수가 달라지는 경우",
+      "환경 전제 밖: 9 — 이미 운영 중인 옛 서버가 V26 뒤에 version 컬럼을 읽는 경우",
+      "step·AC 관련 방법론 검사: Design Review라 아직 step이 없다",
+      "접근 권한과 데드락·락 대기: 다른 검사관 관점이라 판정하지 않았다. P-SCN-007의 '서버 오류를 받지 않는다'와 architecture.md의 '수량 변경·삭제의 데드락은 500'이 맞는지는 경합 검사관이 봐야 한다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F06-FR-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-003",
+        "F06-SCN-020",
+        "F06-SCN-021",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "F06-SCN-030"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-002",
+      "scenarios": [
+        "F06-SCN-004",
+        "F06-SCN-005",
+        "F06-SCN-010",
+        "F06-SCN-022",
+        "F06-SCN-027"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-003",
+      "scenarios": [
+        "F06-SCN-006",
+        "F06-SCN-020",
+        "F06-SCN-022",
+        "F06-SCN-028"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-004",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-023"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-005",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-010",
+        "F06-SCN-014"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-006",
+      "scenarios": [
+        "F06-SCN-011",
+        "F06-SCN-012",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "F06-SCN-029"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-007",
+      "scenarios": [
+        "F06-SCN-013",
+        "F06-SCN-025",
+        "F06-SCN-030"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-008",
+      "scenarios": [
+        "F06-SCN-014",
+        "F06-SCN-015"
+      ],
+      "steps": [],
+      "note": "웹 담당"
+    },
+    {
+      "key": "F06-FR-009",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [],
+      "note": "웹 담당"
+    },
+    {
+      "key": "F06-FR-010",
+      "scenarios": [
+        "F06-SCN-017",
+        "F06-SCN-018"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-011",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-024"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-012",
+      "scenarios": [
+        "F06-SCN-019"
+      ],
+      "steps": [],
+      "note": "웹 담당"
+    },
+    {
+      "key": "F06-FR-013",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-030"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-011",
+        "F06-SCN-013"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-002",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-014"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-003",
+      "scenarios": [
+        "F06-SCN-015"
+      ],
+      "steps": [],
+      "note": "웹 담당"
+    },
+    {
+      "key": "F06-SC-004",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [],
+      "note": "웹 담당"
+    },
+    {
+      "key": "F06-SC-005",
+      "scenarios": [
+        "F06-SCN-003",
+        "F06-SCN-004",
+        "F06-SCN-006",
+        "F06-SCN-019",
+        "F06-SCN-026",
+        "F06-SCN-027",
+        "F06-SCN-028"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "44353e107341",
+    "verification.md": "8bdaba33df9f",
+    "plan.md": "9f2eea5659b7",
+    "architecture.md": "a9989f6fb54e",
+    "data-model.md": "438c20198b05",
+    "db-schema.md": "8143651f8d09",
+    "adr.md": "36f3293a009d",
+    "upstream/contract.md": "42599f1fa5f9",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "65df5f6117ee",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "f30c3bd665c7",
+    "upstream/spec.md": "d364e53ce340"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "C1",
+          "category": "동시 생성의 잘못된 판정",
+          "severity": "CRITICAL",
+          "location": "architecture.md#담기 흐름",
+          "summary": "19개인 장바구니에 같은 새 상품을 겹쳐 담으면 늦은 쪽이 수량을 더하지 못하고 CART_FULL을 받는다",
+          "scenario": "19개이고 셔츠가 없는 장바구니에 셔츠 2개와 3개를 동시에 담는다 → 앞 담기가 커밋해 20개가 된다 → 뒤 담기의 조건부 INSERT가 20을 세어 0행이 된다 → CART_FULL",
+          "recommendation": "INSERT 조건에 그 상품이 이미 있을 때를 더하고 시나리오로 확인한다",
+          "same_kind": [
+            "adr.md ADR-L1 결정 내용",
+            "verification.md P-SCN-006·012"
+          ],
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "조건부 INSERT의 조건을 '20개보다 적거나 그 상품이 이미 있을 때'로 바꾼다. 상품 수는 서브쿼리가 아니라 FROM에서 읽어 HAVING으로 본다. 이미 있으면 유일 제약에 걸려 다시 처리되고 수량이 더해진다",
+            "reason": "계약이 그 차례의 장바구니로 판정하라고 정했고, MySQL 8.0에서 세 번 모두 늦은 쪽이 유일 제약에 걸리는 것을 확인했다. 새 장치 없이 이미 있는 다시 시도로 들어간다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/upstream/contract.md",
+                "quote": "'판정 순서'의 조건은 그 차례의 장바구니를 기준으로 판정한다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "세 번 모두 늦은 쪽이 유일 제약에 걸려 다시 처리된다"
+              },
+              {
+                "source": "https://dev.mysql.com/doc/refman/8.0/en/insert-select.html",
+                "quote": "The target table of the INSERT statement may appear in the FROM clause of the SELECT part of the query"
+              },
+              {
+                "source": "https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html",
+                "quote": "Otherwise, InnoDB sets shared next-key locks on rows from S."
+              }
+            ],
+            "relies_on": [
+              "담기는 유일 제약 위반을 처음부터 다시 처리한다",
+              "담기 트랜잭션은 REPEATABLE READ다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T19:17:20+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T19:19:33+09:00"
+            },
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "ADR 대체 규칙",
+          "severity": "CRITICAL",
+          "location": "adr.md#ADR-L1",
+          "summary": "담기의 충돌을 500으로 둔 루트 ADR을 뒤집으면서 대체한다고 적지 않았다",
+          "scenario": "두 ADR이 모두 accepted로 남아 담기의 충돌을 다르게 말한다 → 옛 ADR만 본 사람이 재시도를 걷어낸다 → 두 번 누른 구매자가 500을 받는다",
+          "recommendation": "대체 ADR을 staging에 더한다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "ADR-L3을 더해 20261219-pr476-order-create-abandon-contention-redecide를 대체하고, 그대로 남는 결정은 Root Sync에서 전문을 옮긴다",
+            "reason": "ADR 규칙이 답을 정해 두었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "대체하는 루트 ADR: `20261219-pr476-order-create-abandon-contention-redecide.md`"
+              }
+            ],
+            "relies_on": [
+              "옛 ADR의 주문·결제·환불 결정은 이번 작업이 바꾸지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "데드락 처리 불일치",
+          "severity": "MEDIUM",
+          "location": "architecture.md#예외 및 실패 처리",
+          "summary": "수량 변경·삭제의 데드락은 500이라는 설계와 서버 오류를 받지 않는다는 P-SCN-007이 어긋난다",
+          "scenario": "장바구니에 없는 번호가 섞인 삭제와 새 담기가 서로의 구간에 막혀 삭제가 롤백되면 회원이 500을 받는다",
+          "recommendation": "셋을 같은 방식으로 다시 시도하거나 시나리오를 좁힌다",
+          "same_kind": [
+            "architecture.md 바뀌는 것",
+            "plan.md 복잡도·예외 기록"
+          ],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "수량 변경·삭제도 데드락으로 지면 담기와 같은 횟수로 다시 처리한다",
+            "reason": "계약이 겹친 요청을 차례로 처리한 것과 같다고 정했다. 실험에서는 삭제와 수량 변경의 데드락이 0건이었지만 막는 비용이 기존 헬퍼를 부르는 것뿐이다. 한 문장이라 다시 보내도 결과가 같다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/upstream/spec.md",
+                "quote": "같은 장바구니에 담기·수량 변경·삭제가 겹치면 하나씩 차례로 처리한 것과 같다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "삭제 2,793번·수량 변경 978번·결제 완료의 빼기 450번의 데드락 0건"
+              }
+            ],
+            "relies_on": [
+              "수량 변경과 삭제는 한 문장이라 롤백되면 아무것도 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          },
+          "external": "확인됨(실험에서 재현되지 않음)"
+        },
+        {
+          "id": "I1",
+          "category": "응답 값의 시점",
+          "severity": "MEDIUM",
+          "location": "architecture.md#응답의 장바구니 상품 수",
+          "summary": "커밋 뒤에 세는 itemCount는 차례로 처리해서는 나올 수 없는 응답을 만들 수 있다",
+          "scenario": "빈 장바구니에 셔츠 2개를 담아 커밋한다 → 세기 전에 다른 탭이 셔츠를 지운다 → 담기 응답이 수량 2, 상품 수 0",
+          "recommendation": "세는 때를 기능 spec에 적거나 쓰기 트랜잭션에서 잠그고 센다",
+          "same_kind": [
+            "수량 변경 응답",
+            "삭제 응답"
+          ],
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 저장 뒤에 세는 방식을 골랐다. 숫자 하나 때문에 잠금을 늘리지 않고, 기능 spec에 상품 수에는 겹친 다른 요청의 결과가 들어갈 수 있다고 적는 변경을 요청했다. F06-v6에 반영됐고, 먼저 처리된 것의 결과는 빠지지 않는다는 약속도 들어왔다"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "갭 잠금 데드락",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L1",
+          "summary": "장바구니가 빈 서로 다른 회원의 첫 담기가 데드락이 되는데 적지도 재지도 않았다",
+          "scenario": "신규 회원 여럿이 같은 순간에 첫 담기를 한다 → 같은 빈 구간에서 데드락이 난다 → 세 번 다 지면 500",
+          "recommendation": "여럿이 동시에 첫 담기를 하는 부하를 재고 적는다",
+          "same_kind": [
+            "db-schema.md#인덱스"
+          ],
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 정했다. 재시도는 세 번을 유지하고, 드물게 세 번 다 져 INTERNAL_ERROR를 받는 것을 받아들인다. 처음 근거로 삼은 '0건'은 표본이 적어 틀렸고, 구현한 코드로 다시 잰 값을 ADR-L1에 적었다"
+          },
+          "external": "확인됨"
+        },
+        {
+          "id": "T2",
+          "category": "시나리오의 빠진 결과",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "결제 완료와 겹치는 시나리오 일부에 결제가 완료된다는 결과가 없다",
+          "scenario": "빼기가 겹쳐 결제 완료가 롤백돼도 상품 수만 보는 테스트는 통과한다",
+          "recommendation": "기대 결과에 더하고 일부만 남은 경우도 확인한다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "P-SCN-009·014에 결제 완료를 더하고, 주문 상품 일부가 빠진 경우를 P-SCN-020으로 둔다",
+            "reason": "P-FR-001이 정한 결과를 그대로 확인한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/spec.md",
+                "quote": "겹친 장바구니 요청 때문에 결제 완료가 실패하지 않는다"
+              }
+            ],
+            "relies_on": [
+              "빼기는 결제 완료와 같은 트랜잭션이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "불변식을 지키는 곳",
+          "severity": "MEDIUM",
+          "location": "data-model.md#불변식",
+          "summary": "수량 1~99를 요청을 읽는 곳만 지킨다",
+          "scenario": "다른 곳에서 CartService를 부르면 0이나 100이 저장된다",
+          "recommendation": "CartService가 CartRules로 확인한다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "CartService의 담기와 수량 변경이 DB를 보기 전에 CartRules로 수량을 확인하고 P-SCN-021로 본다. P-SCN-004는 HTTP 요청부터 부르는 통합으로 확인한다",
+            "reason": "규칙은 domain이 갖고 계약의 판정 순서도 수량이 먼저다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/data-model.md",
+                "quote": "장바구니 수량은 1~99다"
+              }
+            ],
+            "relies_on": [
+              "요청을 읽는 곳의 검사도 같은 CartRules를 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "규칙 문서 갱신 누락",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검",
+          "summary": "고칠 규칙 문서 목록에 사실과 달라지는 대목이 빠졌다",
+          "scenario": "정본 표에 제약 이름이 없어 나중에 이름을 바꾸는 사람이 adapter를 놓치고 담기의 겹침이 500이 된다",
+          "recommendation": "목록에 더한다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "optimistic-lock.md·exception.md의 빠진 대목과 ContentionRetry 주석을 plan.md 목록에 더한다",
+            "reason": "바뀐 코드에 맞춰 문서를 고치는 것이 저장소 규칙이다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "정해 둔 것은 아래 표가 정본이다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/plan.md",
+                "quote": "보는 제약 `uk_cart_item_member_product`"
+              }
+            ],
+            "relies_on": [
+              "Root Sync가 plan.md의 목록대로 규칙 문서를 고친다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "A1",
+          "category": "다른 회원의 장바구니",
+          "severity": "LOW",
+          "location": "verification.md#F06-SCN-017",
+          "summary": "담기가 다른 회원의 장바구니에 닿지 않는지 확인하지 않는다",
+          "scenario": "조건에서 회원 번호가 빠지면 B의 담기가 A의 수량을 늘린다",
+          "recommendation": "담기를 더한다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "같은 상품을 가진 두 회원과 A만 20개인 경우를 더한다",
+            "reason": "테스트만 늘고 동작은 바뀌지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/verification.md",
+                "quote": "A의 상품이 20개여도 B는 새 상품을 담는다"
+              }
+            ],
+            "relies_on": [
+              "모든 SQL의 조건에 회원 번호가 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "저장 메서드의 쓰임",
+          "severity": "LOW",
+          "location": "architecture.md#바뀌는 것",
+          "summary": "save로 새 상품을 넣으면 상한을 건너뛴다",
+          "scenario": "나중에 save로 새 장바구니 상품을 넣는 코드가 생기면 21개가 된다",
+          "recommendation": "쓰임을 주석에 적는다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "LOW"
+            }
+          ],
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "save의 주석에 쓰임을 적는다",
+            "reason": "주석 한 줄로 충분하다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/architecture.md",
+                "quote": "새 상품은 `insertIfNotFull`로 넣는다고 적는다"
+              }
+            ],
+            "relies_on": [
+              "결제 완료의 빼기는 이미 있는 행만 저장한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:57:13+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "inspectors": [
+        "traceability",
+        "domain",
+        "concurrency",
+        "access",
+        "rules",
+        "clarity",
+        "domain-expert"
+      ],
+      "findings": [
+        {
+          "id": "N1",
+          "category": "ADR 사이의 모순",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L3",
+          "summary": "데드락 재시도는 장바구니 쓰기뿐이라고 넓게 적어 재고 복구 ADR과 부딪힌다",
+          "scenario": "나중에 재고 복구 소비를 고치는 사람이 이 문장을 보고 데드락을 재시도에서 뺀다 → 데드락 한 번에 DLT로 가 재고가 돌아오지 않는다",
+          "recommendation": "ContentionRetry를 쓰는 회원 요청으로 범위를 좁힌다",
+          "same_kind": [
+            "plan.md 복잡도·예외 기록"
+          ],
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "두 문서의 문장을 ContentionRetry를 쓰는 회원 요청으로 좁히고 재고 복구는 그 ADR을 따른다고 적는다",
+            "reason": "설계는 그대로고 문장이 넓었을 뿐이다",
+            "evidence": [
+              {
+                "source": "docs/adr/20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md",
+                "quote": "그 밖의 예외는 모두 다시 시도한다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "재고 복구 메시지 소비의 재시도는 ADR `20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md`를 따른다"
+              }
+            ],
+            "relies_on": [
+              "재고 복구 소비는 ContentionRetry를 쓰지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T19:19:33+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ],
+      "resolved": {
+        "access": [
+          "A1"
+        ],
+        "clarity": [
+          "C1",
+          "C3",
+          "I1"
+        ],
+        "traceability": [
+          "C1",
+          "T2"
+        ],
+        "domain": [
+          "C1",
+          "D2",
+          "I1",
+          "C3"
+        ],
+        "domain-expert": [
+          "C1",
+          "D2",
+          "D3"
+        ],
+        "concurrency": [
+          "C1",
+          "C2",
+          "C3",
+          "I1"
+        ],
+        "rules": [
+          "R1",
+          "R2",
+          "C3",
+          "I1"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전 회차",
+      "inspectors": [
+        "traceability",
+        "domain",
+        "concurrency",
+        "access",
+        "rules",
+        "clarity",
+        "domain-expert"
+      ],
+      "findings": [
+        {
+          "id": "K1",
+          "category": "잠금 순서",
+          "severity": "MEDIUM",
+          "location": "architecture.md#쓰는 SQL",
+          "summary": "테이블이 작으면 여러 상품 삭제가 결제 완료와 다른 순서로 행을 잠가 결제 완료가 데드락으로 롤백될 수 있다",
+          "scenario": "테이블에 행이 수십 개뿐이다 → 한 탭에서 상품 20개를 모두 지우는 순간 다른 탭의 결제가 완료된다 → 삭제가 인덱스 대신 테이블 전체를 훑으며 다른 순서로 잠가 데드락이 난다 → 결제 완료가 롤백되어 대사가 돌 때까지 확인 중으로 남는다",
+          "conditions": 4,
+          "evidence": "concurrency 검사관이 추정으로 알렸고 메인이 mysql:8.0에서 재 1,571번 중 383번을 확인했다. spec.md P-FR-001 '겹친 장바구니 요청 때문에 결제 완료가 실패하지 않는다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "삭제가 유일 인덱스를 따라 상품 번호 순으로 잠그게 한다",
+          "external": "확인됨",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "여러 상품을 지우는 DELETE와 결제 완료의 잠금 조회에 모두 유일 인덱스 uk_cart_item_member_product를 쓰라는 optimizer hint를 붙인다. 둘 다 상품 번호 순으로 잠그는지 동시성 테스트로 확인한다(P-SCN-023)",
+            "reason": "삭제에만 붙였더니 결제의 조회가 테이블 전체를 훑어 더 자주 졌다(결정 검사와 이어 보기가 찾음). 둘 다 붙이면 순서가 같아진다. 결제 완료의 흐름은 그대로다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/spec.md",
+                "quote": "겹친 장바구니 요청 때문에 결제 완료가 실패하지 않는다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "결제 완료의 빼기 6,885번의 데드락 0건"
+              }
+            ],
+            "relies_on": [
+              "MySQL 8.0.20부터 SELECT와 DELETE에 INDEX 힌트를 쓸 수 있다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T21:25:19+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T21:27:03+09:00"
+            },
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ],
+      "resolved": {}
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "inspectors": [
+        "concurrency"
+      ],
+      "findings": [
+        {
+          "id": "K2",
+          "category": "잠금 순서",
+          "severity": "MEDIUM",
+          "location": "architecture.md#결제 완료와 겹칠 때",
+          "summary": "결제 완료의 FOR UPDATE도 테이블이 작고 주문 상품이 많으면 테이블 전체를 훑어, 힌트를 붙인 삭제와 순서가 어긋난다",
+          "scenario": "테이블에 한 회원의 상품 20개뿐이고 번호가 큰 것부터 담겼다 → 여러 상품을 주문한 결제가 담긴 순서로 잠근다 → 같은 순간 전체 비우기는 번호가 작은 것부터 지운다 → 데드락에서 결제 완료가 롤백되어 확인 중으로 남는다",
+          "conditions": 4,
+          "evidence": "메인이 실제 조회와 같은 컬럼으로 재 삭제에만 힌트를 붙였을 때 2,929번 중 1,507번을 확인했다",
+          "same_kind": [
+            "adr.md ADR-L1·L2",
+            "verification.md P-SCN-023"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제 완료까지 모두 유일 인덱스를 따라 상품 번호 순으로 잠그고 P-SCN-023에서 함께 확인한다",
+          "external": "확인됨",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "여러 상품을 지우는 DELETE와 결제 완료의 잠금 조회에 모두 유일 인덱스 uk_cart_item_member_product를 쓰라는 optimizer hint를 붙인다. 둘 다 상품 번호 순으로 잠그는지 동시성 테스트로 확인한다(P-SCN-023)",
+            "reason": "삭제에만 붙였더니 결제의 조회가 테이블 전체를 훑어 더 자주 졌다(결정 검사와 이어 보기가 찾음). 둘 다 붙이면 순서가 같아진다. 결제 완료의 흐름은 그대로다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/spec.md",
+                "quote": "겹친 장바구니 요청 때문에 결제 완료가 실패하지 않는다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "결제 완료의 빼기 6,885번의 데드락 0건"
+              }
+            ],
+            "relies_on": [
+              "MySQL 8.0.20부터 SELECT와 DELETE에 INDEX 힌트를 쓸 수 있다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T21:25:19+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T21:27:03+09:00"
+            },
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ],
+      "resolved": {}
+    },
+    {
+      "round": 5,
+      "kind": "이어 보기",
+      "inspectors": [
+        "concurrency"
+      ],
+      "findings": [],
+      "resolved": {
+        "concurrency": [
+          "K1",
+          "K2"
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "C2-N1",
+          "category": "낡은 결정 기록",
+          "severity": "MEDIUM",
+          "location": "review-design.json#C2",
+          "summary": "첫 담기 데드락의 처리 기록이 '세 번 다 진 담기는 0건'을 근거로 들고 있다",
+          "scenario": "닫기 명령이 인용문을 찾지 못해 거절한다",
+          "conditions": 1,
+          "recommendation": "이번에 정한 내용으로 다시 적는다",
+          "same_kind": [],
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "C2의 처리를 사용자가 이번에 정한 내용으로 바꿨다"
+          }
+        },
+        {
+          "id": "T2-N1",
+          "category": "결과를 확인하지 못하는 시나리오",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-006",
+          "summary": "신규 회원 10명이 모두 INTERNAL_ERROR를 받아도 통과한다",
+          "scenario": "재시도 사이의 무작위 대기가 빠져 대부분 세 번 다 진다 → 실패가 허용된 오류뿐이라 통과한다",
+          "conditions": 2,
+          "recommendation": "성공 수에 느슨한 하한을 둔다",
+          "same_kind": [
+            "phases/1-main/step2.md"
+          ],
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "되풀이마다 10명 가운데 적어도 5명은 성공해야 한다",
+            "reason": "드문 실패만 받아들이기로 했으므로 절반이 넘게 지면 결함이다. 커밋을 15ms 늦춰도 진 담기가 2,000건 중 49건이라 정상 동작에서는 걸리지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "15ms 늦추면 2,000건 중 49건"
+              }
+            ],
+            "relies_on": [
+              "한 번에 겹치는 담기는 10건이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T23:23:26+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        },
+        {
+          "id": "Z1",
+          "category": "동시성 시나리오의 허용 범위",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-007",
+          "summary": "세 번 다 진 INTERNAL_ERROR를 수량 변경과 삭제에도 허용한다",
+          "scenario": "삭제의 잠금 방식이 바뀌어 삭제가 매번 진다 → 허용된 오류로 보아 통과한다",
+          "conditions": 2,
+          "recommendation": "허용을 담기로 좁히고 step 3에 가려내는 방법을 적는다",
+          "same_kind": [
+            "phases/1-main/step3.md"
+          ],
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "서버 오류는 담기가 세 번 다 진 것만 허용하고, 수량 변경과 삭제에는 허용하지 않는다",
+            "reason": "세 번 다 진 것이 측정된 것은 담기뿐이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F06-v6-cart/adr.md",
+                "quote": "삭제 2,793번·수량 변경 978번·결제 완료의 빼기 450번의 데드락 0건"
+              }
+            ],
+            "relies_on": [
+              "수량 변경과 삭제는 빈 구간에 새 행을 넣지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T23:23:26+09:00",
+            "rechecked_at": "2026-12-22T23:25:23+09:00",
+            "confirmed_at": "2026-12-23T00:15:09.590231+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "kind": "이어 보기",
+      "findings": []
+    }
+  ],
+  "resolved": {
+    "concurrency": [
+      "K1",
+      "K2",
+      "Z1"
+    ],
+    "traceability": [
+      "T2-N1"
+    ]
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기, ADR-L1 측정 숫자의 단위를 담기 건수로 표시",
+    "at": "2026-12-23T00:15:09.708069+09:00"
+  }
+}

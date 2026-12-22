@@ -1,6 +1,6 @@
 # 장바구니 주문의 결제 완료는 같은 트랜잭션에서 구매자의 장바구니 항목을 잠가 뺀다
 
-- Status: accepted
+- Status: superseded by [20261223-pr486-cart-subtract-overlap-waits-lock](20261223-pr486-cart-subtract-overlap-waits-lock.md)
 - Date: 2026-12-19
 
 ## Context

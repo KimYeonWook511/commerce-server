@@ -2,7 +2,7 @@
 
 ## 공통 처리를 먼저 고른다
 
-이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API·주문 생성·주문 취소·기존 주문 포기는 다시 판정), Redis 캐시 장애의 다른 경로와 503(계약이 다른 응답을 정한 경로는 그 응답), 보상 catch 안의 2차 작업, 결제사 호출 결과의 갈래, 결제 결과 UNKNOWN이다.
+이 문서의 공통 처리는 `GlobalExceptionHandler` 안전망, 낙관 락 충돌의 409(결제 API·주문 생성·주문 취소·기존 주문 포기는 다시 판정하고, 장바구니 쓰기는 낙관 락을 쓰지 않는다), Redis 캐시 장애의 다른 경로와 503(계약이 다른 응답을 정한 경로는 그 응답), 보상 catch 안의 2차 작업, 결제사 호출 결과의 갈래, 결제 결과 UNKNOWN이다.
 
 예외 상황을 사용자에게 물을 때(spec-harness 플러그인의 `implement`·`run` skill에서 묻거나 설계·문서 검사 결과를 처리할 때 포함) 공통 처리로 둘 수 있으면 선택지에 넣는다. 서버나 호출한 쪽이 다르게 움직여야 하거나 돈·데이터·권한에 피해가 남을 때만 예외를 따로 나눈다.
 
@@ -40,7 +40,7 @@ DB find → 없으면 insert → 부딪히면 안전망 500
 1. **트랜잭션이 짧다.** 틈이 좁아 안전망 500이 나는 일이 드물다.
 2. **정상 흐름에서 동시 충돌이 드물다.** 사용자가 입력한 식별자(email 등)나 우리가 발급한 키·멱등키를 유일 제약으로 쓰는 경우가 그 예다.
 
-장바구니 담기·재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 500 대신 예외를 그대로 전파한다. 회원 가입·주문 생성·결제 시작·환불 생성도 먼저 찾지만, 남은 충돌 중 정해 둔 유일 제약 위반은 아래 표대로 도메인 예외로 바꾼다. 정확한 적용처는 코드가 기준이다.
+재고 복구 메시지 소비처럼 위 두 조건을 만족하는 경로가 해당한다. 재고 복구 메시지 소비는 HTTP 요청이 아니라 500 대신 예외를 그대로 전파한다. 회원 가입·주문 생성·결제 시작·환불 생성·장바구니 담기도 먼저 찾지만, 남은 충돌 중 정해 둔 유일 제약 위반은 아래 표대로 도메인 예외로 바꾼다. 정확한 적용처는 코드가 기준이다.
 
 캐시 미스 뒤 동시에 몰리는 삽입이나 대규모 일괄 처리처럼 충돌이 잦은 경우에는 저장한 뒤 예외를 잡는 방식(try-save-catch)이 낫다. 이때도 persistence adapter에서 `DataIntegrityViolationException`을 잡고 구현에 묶인 타입(`org.hibernate.*`·`org.springframework.orm.*`)은 잡지 않는다. 잡은 뒤의 처리는 아래 "유일 제약 위반을 도메인 예외로 바꾸는 경우"를 따른다.
 
@@ -50,7 +50,7 @@ application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회�
 
 제약 이름으로 가르는 이유는 무결성 위반이 하나의 기술 예외로 뭉쳐 오기 때문이다. 유일 제약 위반만 다시 판정하거나 회원에게 사실로 답할 수 있고 필수값 누락·외래 키 위반은 회원이 할 수 있는 일이 없는 결함이라 안전망으로 보내야 한다. 그 둘을 가를 수 있는 자리는 제약 이름을 볼 수 있는 adapter뿐이다.
 
-지금 바꾸는 곳은 네 곳이다.
+지금 바꾸는 곳은 다섯 곳이다.
 
 | adapter | 보는 제약 | 바꾸는 예외 | 그다음 |
 | --- | --- | --- | --- |
@@ -58,6 +58,7 @@ application이 그 예외에 따라 처리를 달리해야 할 때, 또는 회�
 | 환불 저장 | 같은 요청 키의 환불(`uk_refund_payment_idempotency`·`uk_refund_member_idempotency`) | `DuplicateRefundRequestException` | 주문 취소 usecase가 잡아 처음부터 다시 판정한다. 세 번 다 지면 `INTERNAL_ERROR`로 답한다 |
 | 결제 저장 | 결제 테이블의 유일 제약 전부(활성 자리·회원 멱등키·결제 번호) | `DuplicatePaymentAttemptException` | 결제 시작 usecase가 잡아 처음부터 다시 판정하고, 이긴 쪽이 커밋한 상태로 계약의 답을 낸다 |
 | 주문 저장 | 회원의 진행 중 자리(`uk_order_in_progress_member`)와 같은 주문 멱등 키(`uk_order_member_idempotency`) | `DuplicateOrderAttemptException` | 주문 생성 usecase가 잡아 처음부터 다시 판정하고, 이긴 쪽이 커밋한 상태로 계약의 답을 낸다. 세 번 다 지면 `INTERNAL_ERROR`로 답한다 |
+| 장바구니 저장 | 같은 회원의 같은 상품(`uk_cart_item_member_product`) | `CartChangedConcurrentlyException` | 담기 usecase가 잡아 처음부터 다시 처리해, 먼저 담긴 상품에 수량을 더한다. 세 번 다 지면 `INTERNAL_ERROR`로 답한다 |
 
 환불의 이 위반을 잡는 곳은 주문 취소뿐이다. 시스템 환불은 결제 행의 낙관 락에 이긴 트랜잭션만 저장하고, 이미 받아들이지 않은 결제에는 다시 만들지 않는다. 그래서 이 위반이 나지 않는다. 나면 결함이라 잡지 않는다.
 
@@ -80,13 +81,13 @@ DataAccessException (부모 핸들러, DATA_ACCESS_ERROR)
 - Spring `@ExceptionHandler`는 가장 구체적인 타입부터 맞춘다. 세 구체 핸들러가 먼저 걸리고 부모 `DataAccessException` 핸들러는 그 밖의 DAO 예외(`BadSqlGrammarException`, `DataAccessResourceFailureException` 등)만 받는다. 부모 핸들러가 따로 있어 운영 모니터링에서 일반 `Exception` fallback과 구분된다.
 - 500으로 응답하는 핸들러는 stack trace를 남긴다. `PessimisticLockingFailureException` 핸들러에는 하위의 `CannotAcquireLockException`(락 대기 타임아웃)과 `DeadlockLoserDataAccessException`(데드락)도 걸린다. 예외를 삼키지 않으므로 롤백과 회원 응답 코드는 그대로다.
 
-**도메인 예외로 바꾸지 않은 유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 바꾸지 않은 유일 제약의 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다. 결제 API·주문 생성·주문 취소·기존 주문 포기는 이 409에 닿지 않는다. 경합에 지면 처음부터 다시 판정하고, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200으로 답한다([optimistic-lock.md](optimistic-lock.md)의 "retry — skip과 같은 기준").
+**도메인 예외로 바꾸지 않은 유일 제약 위반은 500인데 낙관 락 충돌은 409인 이유**: 둘 다 동시성 충돌이지만 뜻이 반대다. 바꾸지 않은 유일 제약의 경합은 find-first를 제대로 썼다면 정상 흐름에서 거의 나지 않아야 하므로, 나면 코드 결함처럼 500으로 드러낸다. 낙관 락 충돌은 같은 행을 동시에 전이할 때 정상적으로 날 수 있으므로, 다시 시도하거나 기다리게 하는 409로 둔다. 결제 API·주문 생성·주문 취소·기존 주문 포기·장바구니 쓰기는 이 409에 닿지 않는다. 경합에 지면 처음부터 다시 판정하고, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200으로 답한다([optimistic-lock.md](optimistic-lock.md)의 "retry — skip과 같은 기준").
 
 ---
 
 ## 낙관 락(@Version) 충돌
 
-충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 시도하는 동안에는 원래 예외를 쓰고, 예외를 바꾸지 않는 단순 재시도가 요청 흐름에서 끝내 실패하면 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하며 주문 만료 배치는 건너뛴다. 결제 API·주문 생성·주문 취소·기존 주문 포기는 409로 끝내지 않는다. 결제사를 부르기 전의 판정이 횟수를 넘기면 `INTERNAL_ERROR`, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200이다. 다시 하는 실패(낙관 락 충돌, 결제 시작·주문 생성·주문 취소의 유일 제약 위반, 새로 읽은 행에서 할 수 없는 전이)와 다시 하지 않는 실패(데드락, 락 대기 시간 초과, 그 밖의 커밋 실패)의 구분은 [optimistic-lock.md](optimistic-lock.md)가 정본이다.
+충돌을 어디서 잡고 건너뛸지·다시 시도할지·그대로 올릴지, 그리고 충돌을 어떤 도메인 예외 코드로 바꾸는지는 [optimistic-lock.md](optimistic-lock.md)가 정본이다. 예외 처리 쪽에서 더할 것은 하나다. 다시 하지 않는 요청 흐름의 충돌은 원래 예외를 그대로 올려 `GlobalExceptionHandler`가 409로 답하고, 주문 만료 배치는 다시 해도 지면 건너뛴다. 결제 API·주문 생성·주문 취소·기존 주문 포기·장바구니 쓰기는 409로 끝내지 않는다. 결제사를 부르기 전의 판정이 횟수를 넘기면 `INTERNAL_ERROR`, 결제 API에서 결제사를 부른 뒤의 반영을 끝내지 못하면 시도를 확인 중으로 두고 200이다. 다시 하는 실패(낙관 락 충돌, 결제 시작·주문 생성·주문 취소·장바구니 담기의 유일 제약 위반, 장바구니 쓰기의 데드락, 새로 읽은 행에서 할 수 없는 전이)와 다시 하지 않는 실패(그 밖의 데드락, 락 대기 시간 초과, 그 밖의 커밋 실패)의 구분은 [optimistic-lock.md](optimistic-lock.md)가 정본이다.
 
 이 가운데 기계로 검사할 수 있는 것은 `ArchitectureRulesTest`가 강제한다. 어떤 규칙을 어느 테스트가 막는지는 [package-structure.md](package-structure.md)의 "규칙을 강제하는 곳"에 있다.
 
@@ -105,7 +106,7 @@ DataAccessException (부모 핸들러, DATA_ACCESS_ERROR)
 | 새어 나갔을 때 | 상속 | 예 |
 | --- | --- | --- |
 | 분류에 따른 자동 응답이 맞는 답이다 | `CustomException` 계열(도메인 공통 예외) | 낙관 락 충돌(409), 인프라 일시 장애(503) |
-| 반드시 잡아서 처리해야 하고 새어 나가 자동 응답이 되면 안 된다 | `RuntimeException` 직접 | `DuplicatePaymentAttemptException`·`DuplicateOrderAttemptException`·`DuplicateRefundRequestException`은 결제 시작·주문 생성·주문 취소 usecase가 잡아 다시 판정한다. 새어 나가면 409가 아니라 안전망 500이 되고, 같은 요청을 다시 보내면 다시 판정해 계약의 답을 받는다 |
+| 반드시 잡아서 처리해야 하고 새어 나가 자동 응답이 되면 안 된다 | `RuntimeException` 직접 | `DuplicatePaymentAttemptException`·`DuplicateOrderAttemptException`·`DuplicateRefundRequestException`·`CartChangedConcurrentlyException`은 결제 시작·주문 생성·주문 취소·장바구니 쓰기 usecase가 잡아 다시 판정한다. 새어 나가면 409가 아니라 안전망 500이 되고, 같은 요청을 다시 보내면 다시 판정해 계약의 답을 받는다 |
 
 전용 타입이 필요하다고 해서 `RuntimeException`을 직접 상속하는 것은 아니다. 새어 나가도 그 분류가 맞는 답이면 `CustomException` 계열로 둔다.
 

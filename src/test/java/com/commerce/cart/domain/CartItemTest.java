@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.commerce.cart.domain.exception.CartErrorCode;
 import com.commerce.cart.domain.exception.CartException;
@@ -32,20 +33,20 @@ class CartItemTest {
 	@Test
 	void create_whenQuantityIsMinBoundary_returnsCartItem() {
 		// when
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, CartItem.MIN_QUANTITY);
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, CartRules.MIN_QUANTITY);
 
 		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MIN_QUANTITY);
+		assertThat(cartItem.getQuantity()).isEqualTo(CartRules.MIN_QUANTITY);
 	}
 
 	@DisplayName("MAX 경계 수량(99)으로 생성하면 성공한다")
 	@Test
 	void create_whenQuantityIsMaxBoundary_returnsCartItem() {
 		// when
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, CartItem.MAX_QUANTITY);
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, CartRules.MAX_QUANTITY);
 
 		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MAX_QUANTITY);
+		assertThat(cartItem.getQuantity()).isEqualTo(CartRules.MAX_QUANTITY);
 	}
 
 	@DisplayName("memberId가 null이면 NullPointerException을 던진다")
@@ -66,117 +67,42 @@ class CartItemTest {
 			.hasMessageContaining("productId");
 	}
 
-	@DisplayName("수량이 1 미만이면 INVALID_CART_ITEM_QUANTITY 예외를 던진다")
-	@Test
-	void create_whenQuantityBelowMin_throwsInvalidQuantity() {
+	@DisplayName("수량이 1~99를 벗어나면 CART_QUANTITY_OUT_OF_RANGE로 거부한다")
+	@ParameterizedTest
+	@ValueSource(ints = {-1, 0, 100})
+	void create_whenQuantityOutOfRange_throwsQuantityOutOfRange(int quantity) {
 		// when & then
-		assertThatThrownBy(() -> CartItem.create(MEMBER_ID, PRODUCT_ID, 0))
+		assertThatThrownBy(() -> CartItem.create(MEMBER_ID, PRODUCT_ID, quantity))
 			.isInstanceOf(CartException.class)
-			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.INVALID_CART_ITEM_QUANTITY);
+			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
 	}
 
-	@DisplayName("수량이 99 초과면 CART_ITEM_QUANTITY_EXCEEDED 예외를 던진다")
-	@Test
-	void create_whenQuantityExceedsMax_throwsQuantityExceeded() {
-		// when & then
-		assertThatThrownBy(() -> CartItem.create(MEMBER_ID, PRODUCT_ID, 100))
-			.isInstanceOf(CartException.class)
-			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
-	}
-
-	@DisplayName("changeQuantity는 절대값으로 수량을 변경한다")
-	@Test
-	void changeQuantity_whenValid_replacesQuantity() {
+	@DisplayName("quantityAfterAdding은 더한 수량을 답하고 상한까지 허용하며, 담긴 수량은 바꾸지 않는다")
+	@ParameterizedTest(name = "{0} + {1} = {2}")
+	@CsvSource({"3, 2, 5", "98, 1, 99"})
+	void quantityAfterAdding_whenSumInRange_returnsSumWithoutChange(int quantity, int delta, int expected) {
 		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, quantity);
 
 		// when
-		cartItem.changeQuantity(10);
+		int added = cartItem.quantityAfterAdding(delta);
 
 		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(10);
+		assertThat(added).isEqualTo(expected);
+		assertThat(cartItem.getQuantity()).isEqualTo(quantity);
 	}
 
-	@DisplayName("changeQuantity는 MIN/MAX 경계값을 허용한다")
-	@Test
-	void changeQuantity_whenBoundary_replacesQuantity() {
+	@DisplayName("quantityAfterAdding은 더한 수량이 99를 넘으면 CART_QUANTITY_OUT_OF_RANGE로 거부한다")
+	@ParameterizedTest(name = "{0} + {1}")
+	@CsvSource({"98, 2", "99, 2147483647"})
+	void quantityAfterAdding_whenSumExceedsMax_throwsQuantityOutOfRange(int quantity, int delta) {
 		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 5);
-
-		// when
-		cartItem.changeQuantity(CartItem.MIN_QUANTITY);
-
-		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MIN_QUANTITY);
-
-		// when
-		cartItem.changeQuantity(CartItem.MAX_QUANTITY);
-
-		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MAX_QUANTITY);
-	}
-
-	@DisplayName("changeQuantity로 1 미만 변경 시 예외를 던진다")
-	@Test
-	void changeQuantity_whenBelowMin_throwsInvalidQuantity() {
-		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
+		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, quantity);
 
 		// when & then
-		assertThatThrownBy(() -> cartItem.changeQuantity(0))
+		assertThatThrownBy(() -> cartItem.quantityAfterAdding(delta))
 			.isInstanceOf(CartException.class)
-			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.INVALID_CART_ITEM_QUANTITY);
-	}
-
-	@DisplayName("changeQuantity로 99 초과 변경 시 예외를 던진다")
-	@Test
-	void changeQuantity_whenExceedsMax_throwsQuantityExceeded() {
-		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
-
-		// when & then
-		assertThatThrownBy(() -> cartItem.changeQuantity(100))
-			.isInstanceOf(CartException.class)
-			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
-	}
-
-	@DisplayName("increaseQuantity는 현재 수량과 delta를 더한 값을 적용한다")
-	@Test
-	void increaseQuantity_whenSumValid_addsDelta() {
-		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 3);
-
-		// when
-		cartItem.increaseQuantity(2);
-
-		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(5);
-	}
-
-	@DisplayName("increaseQuantity는 합산이 MAX 경계값이면 허용한다")
-	@Test
-	void increaseQuantity_whenSumEqualsMax_addsDelta() {
-		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 90);
-
-		// when
-		cartItem.increaseQuantity(9);
-
-		// then
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MAX_QUANTITY);
-	}
-
-	@DisplayName("increaseQuantity로 합산이 99 초과면 CART_ITEM_QUANTITY_EXCEEDED 예외를 던진다")
-	@Test
-	void increaseQuantity_whenSumExceedsMax_throwsQuantityExceeded() {
-		// given
-		CartItem cartItem = CartItem.create(MEMBER_ID, PRODUCT_ID, 90);
-
-		// when & then
-		assertThatThrownBy(() -> cartItem.increaseQuantity(10))
-			.isInstanceOf(CartException.class)
-			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_ITEM_QUANTITY_EXCEEDED);
-		assertThat(cartItem.getQuantity()).isEqualTo(90);
+			.hasFieldOrPropertyWithValue("errorCode", CartErrorCode.CART_QUANTITY_OUT_OF_RANGE);
 	}
 
 	@DisplayName("subtractOrdered는 수량이 주문 수량보다 크면 그만큼 줄이고 남는다고 답한다")
@@ -204,7 +130,7 @@ class CartItemTest {
 
 		// then
 		assertThat(emptied).isFalse();
-		assertThat(cartItem.getQuantity()).isEqualTo(CartItem.MIN_QUANTITY);
+		assertThat(cartItem.getQuantity()).isEqualTo(CartRules.MIN_QUANTITY);
 	}
 
 	@DisplayName("subtractOrdered는 수량이 주문 수량과 같거나 적으면 수량을 바꾸지 않고 비워진다고 답한다")
