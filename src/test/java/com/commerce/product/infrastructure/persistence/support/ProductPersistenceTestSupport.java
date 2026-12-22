@@ -34,4 +34,8 @@ public class ProductPersistenceTestSupport implements PersistenceTestSupport {
 	public Optional<Product> findById(Long productId) {
 		return productRepository.findById(productId);
 	}
+
+	public long count() {
+		return productRepository.count();
+	}
 }

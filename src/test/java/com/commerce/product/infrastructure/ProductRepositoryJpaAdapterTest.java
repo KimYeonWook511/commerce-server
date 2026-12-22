@@ -73,6 +73,21 @@ class ProductRepositoryJpaAdapterTest {
 		)).isEmpty();
 	}
 
+	@DisplayName("잠가 읽기는 판매 중지 상품도 읽고 삭제한 상품은 읽지 않는다")
+	@Test
+	void findNotDeletedByIdForUpdate_whenStoppedOrDeleted_returnOnlyNotDeleted() {
+		// given
+		Product stoppedProduct = productRepository.save(createProduct("stopped-product", ProductStatus.STOPPED));
+		Product deletedProduct = createProduct("deleted-product", ProductStatus.ON_SALE);
+		deletedProduct.softDelete();
+		Product savedDeletedProduct = productRepository.saveAndFlush(deletedProduct);
+		entityManager.clear();
+
+		// when & then
+		assertThat(productRepository.findNotDeletedByIdForUpdate(stoppedProduct.getId())).isPresent();
+		assertThat(productRepository.findNotDeletedByIdForUpdate(savedDeletedProduct.getId())).isEmpty();
+	}
+
 	private Product createProduct(String name, ProductStatus status) {
 		return Product.create(name, 1000, null, null, status);
 	}

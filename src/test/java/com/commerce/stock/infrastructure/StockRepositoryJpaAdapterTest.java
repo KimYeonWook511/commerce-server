@@ -3,6 +3,7 @@ package com.commerce.stock.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,24 @@ class StockRepositoryJpaAdapterTest {
 		// then
 		assertThat(result.getId()).isEqualTo(saved.getId());
 		assertThat(result.getQuantity()).isEqualTo(10);
+	}
+
+	@DisplayName("여러 상품의 재고 수량을 한 번에 읽고 재고 행이 없는 상품은 0이다")
+	@Test
+	void findQuantitiesByProductIds_whenSomeStocksMissing_returnZeroForMissing() {
+		// given
+		Product withStock = productRepository.save(createProduct("quantities-with-stock"));
+		Product withoutStock = productRepository.save(createProduct("quantities-without-stock"));
+		stockRepository.save(createStock(withStock, 4));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		Map<Long, Integer> quantities = stockRepository.findQuantitiesByProductIds(
+			List.of(withStock.getId(), withoutStock.getId()));
+
+		// then
+		assertThat(quantities).containsExactlyInAnyOrderEntriesOf(Map.of(withStock.getId(), 4, withoutStock.getId(), 0));
 	}
 
 	@DisplayName("상품 ID로 재고 수량만 조회한다")

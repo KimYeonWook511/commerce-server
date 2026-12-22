@@ -33,6 +33,8 @@ import com.commerce.common.security.Role;
 import com.commerce.common.security.context.AuthenticationContext;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
 import com.commerce.common.security.config.SecurityWebMvcConfig;
+import com.commerce.product.domain.exception.ProductErrorCode;
+import com.commerce.product.domain.exception.ProductException;
 import com.commerce.stock.domain.StockAdjustmentReason;
 import com.commerce.stock.application.service.AdminDecreaseStockService;
 import com.commerce.stock.application.service.AdminGetStockHistoryService;
@@ -112,6 +114,29 @@ class AdminStockControllerTest {
 		assertThat(command.getQuantity()).isEqualTo(10);
 		assertThat(command.getReason()).isEqualTo(StockAdjustmentReason.INBOUND);
 		assertThat(command.getAdminMemberId()).isEqualTo(1L);
+	}
+
+	@DisplayName("없는 상품의 초기 재고를 만들면 상품 API와 같은 PRODUCT_NOT_FOUND를 받는다")
+	@Test
+	void createInitialStock_whenProductMissing_returnsProductNotFound() throws Exception {
+		// given
+		stubForToken("ROLE_ADMIN");
+		given(adminInitializeStockService.createInitialStock(any(AdminStockCreateCommand.class)))
+			.willThrow(new ProductException(ProductErrorCode.PRODUCT_NOT_FOUND));
+
+		// when & then
+		mockMvc.perform(post("/admin/products/999/stock")
+				.header("Authorization", "Bearer access-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "quantity": 10,
+					  "reason": "INBOUND"
+					}
+					"""))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"))
+			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 	}
 
 	@DisplayName("관리자 권한이 없으면 초기 재고 생성이 실패한다")
