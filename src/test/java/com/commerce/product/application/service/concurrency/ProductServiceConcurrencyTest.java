@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.BDDMockito.willAnswer;
 
+import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -28,10 +29,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import com.commerce.product.application.dto.ProductListQuery;
 import com.commerce.product.application.dto.ProductSummaryResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.application.service.ProductService;
 import com.commerce.product.domain.Product;
+import com.commerce.product.domain.ProductSort;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
@@ -157,7 +160,8 @@ class ProductServiceConcurrencyTest {
 		assertThat(overlap.earlierError()).isNull();
 		assertThat(overlap.laterError()).isNull();
 		assertThat(productPersistence.findById(productId).map(Product::getDeletedAt)).isPresent();
-		assertThat(productService.getProducts()).extracting(ProductSummaryResult::getProductId)
+		ProductListQuery firstPage = ProductListQuery.builder().sort(ProductSort.LATEST).page(BigInteger.ONE).build();
+		assertThat(productService.getProducts(firstPage).getProducts()).extracting(ProductSummaryResult::getProductId)
 			.doesNotContain(productId);
 		assertThatThrownBy(() -> productService.getProduct(productId))
 			.satisfies(ProductServiceConcurrencyTest::assertProductNotFound);

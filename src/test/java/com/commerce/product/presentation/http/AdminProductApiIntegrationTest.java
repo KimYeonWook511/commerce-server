@@ -395,7 +395,7 @@ class AdminProductApiIntegrationTest {
 	}
 
 	private List<Long> buyerProductIds() throws Exception {
-		JsonNode products = perform(get("/products"), 200).get("data");
+		JsonNode products = perform(get("/products"), 200).get("data").get("products");
 		return StreamSupport.stream(products.spliterator(), false)
 			.map(product -> product.get("productId").asLong())
 			.toList();

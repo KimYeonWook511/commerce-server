@@ -13,7 +13,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,8 +46,11 @@ import com.commerce.common.security.interceptor.AuthorizationInterceptor;
 import com.commerce.common.security.port.TokenValidator;
 import com.commerce.common.security.resolver.AuthenticatedMemberIdArgumentResolver;
 import com.commerce.product.application.dto.AdminProductResult;
+import com.commerce.product.application.dto.ProductListQuery;
+import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.application.service.ProductService;
+import com.commerce.product.domain.ProductSort;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
@@ -75,6 +80,59 @@ class AdminProductControllerTest {
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
+
+	// ── 관리자 목록 ─────────────────────────────────────────────
+
+	@DisplayName("관리자 목록은 상품마다 일곱 값과 전체 상품 수·페이지 수를 주고, 매개변수를 구매자 목록과 같이 읽는다")
+	@Test
+	void getProducts_whenAdminRequest_returnsPageWithSevenValues() throws Exception {
+		// given
+		stubForToken(Role.ROLE_ADMIN);
+		ProductListQuery expected = ProductListQuery.builder()
+			.keyword("tee")
+			.sort(ProductSort.PRICE_DESC)
+			.page(BigInteger.TWO)
+			.build();
+		given(productService.getAdminProducts(expected)).willReturn(new ProductPageResult<>(
+			21L, 2L, List.of(result(ProductStatus.STOPPED))
+		));
+
+		// when & then
+		mockMvc.perform(get("/admin/products").header(AUTHORIZATION, BEARER)
+				.param("keyword", " tee ")
+				.param("sort", "PRICE_DESC")
+				.param("page", "2")
+				.param("size", "5"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("SUCCESS"))
+			.andExpect(jsonPath("$.data.totalCount").value(21))
+			.andExpect(jsonPath("$.data.totalPages").value(2))
+			.andExpect(jsonPath("$.data.products", Matchers.hasSize(1)))
+			.andExpect(jsonPath("$.data.products[0]", Matchers.aMapWithSize(7)))
+			.andExpect(jsonPath("$.data.products[0].status").value("STOPPED"))
+			.andExpect(jsonPath("$.data.products[0].soldOut").value(true));
+	}
+
+	@DisplayName("관리자 목록은 틀린 검색어·정렬·페이지 번호를 그 매개변수 이름의 data와 함께 INVALID_REQUEST로 거부한다")
+	@Test
+	void getProducts_whenParametersInvalid_returnsInvalidRequestWithFields() throws Exception {
+		// given
+		stubForToken(Role.ROLE_ADMIN);
+
+		// when & then
+		mockMvc.perform(get("/admin/products").header(AUTHORIZATION, BEARER)
+				.param("keyword", "a".repeat(51))
+				.param("sort", "price_desc")
+				.param("page", "1.5"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.data", Matchers.aMapWithSize(3)))
+			.andExpect(jsonPath("$.data.keyword").isString())
+			.andExpect(jsonPath("$.data.sort").isString())
+			.andExpect(jsonPath("$.data.page").isString());
+
+		then(productService).shouldHaveNoInteractions();
+	}
 
 	// ── 관리자 상세 ─────────────────────────────────────────────
 
@@ -505,7 +563,7 @@ class AdminProductControllerTest {
 
 	// ── 로그인과 권한 ─────────────────────────────────────────────
 
-	@DisplayName("로그인하지 않은 관리자 상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 UNAUTHORIZED를 받는다")
+	@DisplayName("로그인하지 않은 관리자 목록·상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 UNAUTHORIZED를 받는다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("adminRequests")
 	void adminRequest_whenNotLoggedIn_returnsUnauthorized(String description, MockHttpServletRequestBuilder request)
@@ -517,7 +575,7 @@ class AdminProductControllerTest {
 		then(productService).shouldHaveNoInteractions();
 	}
 
-	@DisplayName("운영자가 아닌 회원의 관리자 상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 FORBIDDEN을 받는다")
+	@DisplayName("운영자가 아닌 회원의 관리자 목록·상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 FORBIDDEN을 받는다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("adminRequests")
 	void adminRequest_whenNotAdmin_returnsForbidden(String description, MockHttpServletRequestBuilder request)
@@ -536,6 +594,9 @@ class AdminProductControllerTest {
 			{"name": "", "price": 4294967297, "status": "on_sale"}
 			""";
 		return Stream.of(
+			Arguments.of("목록", get("/admin/products")),
+			Arguments.of("틀린 매개변수의 목록",
+				get("/admin/products").param("keyword", "a".repeat(51)).param("sort", "x").param("page", "0")),
 			Arguments.of("상세", get("/admin/products/1")),
 			Arguments.of("없는 번호의 상세", get("/admin/products/999")),
 			Arguments.of("양의 정수가 아닌 번호의 상세", get("/admin/products/abc")),

@@ -3,10 +3,13 @@ package com.commerce.product.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
+import java.math.BigInteger;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +25,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductDetailResult;
+import com.commerce.product.application.dto.ProductListQuery;
+import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductSummaryResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.domain.Product;
+import com.commerce.product.domain.ProductSort;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.product.domain.exception.ProductErrorCode;
@@ -44,39 +50,97 @@ class ProductServiceTest {
 	@InjectMocks
 	private ProductService productService;
 
-	@DisplayName("상품 목록은 최신 등록순으로 반환한다")
+	@DisplayName("구매자 목록은 판매 중·품절 상품의 한 페이지를 읽고 재고 수량으로 품절로 보이는지를 싣는다")
 	@Test
-	void getProducts_whenProductsExist_returnProductsOrderedByCreatedAtDesc() {
+	void getProducts_whenProductsExist_returnsPageWithSoldOut() {
 		// given
-		Product latestProduct = createProduct(
-			2L,
-			"latest-product",
-			3000,
-			ProductStatus.ON_SALE,
-			LocalDateTime.of(2026, 4, 26, 12, 0)
-		);
-		Product oldProduct = createProduct(
-			1L,
-			"old-product",
-			1000,
-			ProductStatus.SOLD_OUT,
-			LocalDateTime.of(2026, 4, 25, 12, 0)
-		);
-
-		given(productRepository.findVisibleProducts(ProductStatus.publicStatuses()))
-			.willReturn(List.of(latestProduct, oldProduct));
+		Product withStock = createProduct(2L, "with stock", 3000, ProductStatus.ON_SALE, LocalDateTime.of(2026, 4, 26, 12, 0));
+		Product withoutStock = createProduct(1L, "without stock", 1000, ProductStatus.ON_SALE,
+			LocalDateTime.of(2026, 4, 25, 12, 0));
+		given(productRepository.count(ProductStatus.publicStatuses(), null)).willReturn(41L);
+		given(productRepository.findPage(ProductStatus.publicStatuses(), null, ProductSort.PRICE_ASC, 20L, 20))
+			.willReturn(List.of(withStock, withoutStock));
+		given(stockRepository.findQuantitiesByProductIds(List.of(2L, 1L))).willReturn(Map.of(2L, 3, 1L, 0));
 
 		// when
-		List<ProductSummaryResult> results = productService.getProducts();
+		ProductPageResult<ProductSummaryResult> result = productService.getProducts(query(null, ProductSort.PRICE_ASC, "2"));
 
 		// then
-		assertThat(results).hasSize(2);
-		assertThat(results.get(0).getProductId()).isEqualTo(2L);
-		assertThat(results.get(0).getName()).isEqualTo("latest-product");
-		assertThat(results.get(0).getPrice()).isEqualTo(3000);
-		assertThat(results.get(1).getProductId()).isEqualTo(1L);
-		assertThat(results.get(1).getName()).isEqualTo("old-product");
-		assertThat(results.get(1).getPrice()).isEqualTo(1000);
+		assertThat(result.getTotalCount()).isEqualTo(41);
+		assertThat(result.getTotalPages()).isEqualTo(3);
+		assertThat(result.getProducts()).extracting(ProductSummaryResult::getProductId).containsExactly(2L, 1L);
+		assertThat(result.getProducts()).extracting(ProductSummaryResult::isSoldOut).containsExactly(false, true);
+	}
+
+	@DisplayName("관리자 목록은 세 판매 상태 모두를 조건으로 읽는다")
+	@Test
+	void getAdminProducts_whenCalled_readsAllStatuses() {
+		// given
+		List<ProductStatus> allStatuses = List.of(ProductStatus.values());
+		Product stopped = createProduct(1L, "stopped", 1000, ProductStatus.STOPPED, LocalDateTime.of(2026, 4, 26, 12, 0));
+		given(productRepository.count(allStatuses, null)).willReturn(1L);
+		given(productRepository.findPage(allStatuses, null, ProductSort.LATEST, 0L, 20)).willReturn(List.of(stopped));
+		given(stockRepository.findQuantitiesByProductIds(List.of(1L))).willReturn(Map.of(1L, 5));
+
+		// when
+		ProductPageResult<AdminProductResult> result = productService.getAdminProducts(query(null, ProductSort.LATEST, "1"));
+
+		// then
+		assertThat(result.getTotalCount()).isEqualTo(1);
+		assertThat(result.getTotalPages()).isEqualTo(1);
+		assertThat(result.getProducts()).singleElement().satisfies(product -> {
+			assertThat(product.getStatus()).isEqualTo(ProductStatus.STOPPED);
+			assertThat(product.isSoldOut()).isFalse();
+		});
+	}
+
+	@DisplayName("검색어는 영문 대문자만 소문자로 바꿔 저장소에 넘긴다")
+	@Test
+	void getProducts_whenKeywordGiven_passesSearchForm() {
+		// given
+		given(productRepository.count(ProductStatus.publicStatuses(), "basic shirt Ω")).willReturn(0L);
+
+		// when
+		ProductPageResult<ProductSummaryResult> result =
+			productService.getProducts(query("Basic SHIRT Ω", ProductSort.LATEST, "1"));
+
+		// then
+		assertThat(result.getTotalCount()).isZero();
+		assertThat(result.getTotalPages()).isZero();
+		assertThat(result.getProducts()).isEmpty();
+		then(productRepository).should(never()).findPage(any(), any(), any(), anyLong(), anyInt());
+	}
+
+	@DisplayName("건너뛸 수가 상품 수 이상이면 64비트를 넘는 페이지 번호여도 상품을 읽지 않고 빈 목록과 전체 수를 준다")
+	@Test
+	void getProducts_whenPageBeyondTotal_returnsEmptyWithoutReading() {
+		// given
+		given(productRepository.count(ProductStatus.publicStatuses(), null)).willReturn(45L);
+
+		// when
+		ProductPageResult<ProductSummaryResult> result =
+			productService.getProducts(query(null, ProductSort.LATEST, "99999999999999999999999999"));
+
+		// then
+		assertThat(result.getTotalCount()).isEqualTo(45);
+		assertThat(result.getTotalPages()).isEqualTo(3);
+		assertThat(result.getProducts()).isEmpty();
+		then(productRepository).should(never()).findPage(any(), any(), any(), anyLong(), anyInt());
+		then(stockRepository).shouldHaveNoInteractions();
+	}
+
+	@DisplayName("상품 수가 20의 배수면 페이지 수가 나머지 없이 나뉘고, 마지막 다음 페이지는 빈 목록이다")
+	@Test
+	void getProducts_whenTotalIsMultipleOfPageSize_returnsExactPages() {
+		// given
+		given(productRepository.count(ProductStatus.publicStatuses(), null)).willReturn(40L);
+
+		// when
+		ProductPageResult<ProductSummaryResult> result = productService.getProducts(query(null, ProductSort.LATEST, "3"));
+
+		// then
+		assertThat(result.getTotalPages()).isEqualTo(2);
+		assertThat(result.getProducts()).isEmpty();
 	}
 
 	@DisplayName("상품 상세 조회는 재고 수량을 함께 반환한다")
@@ -281,6 +345,10 @@ class ProductServiceTest {
 			.price(price)
 			.status(status)
 			.build();
+	}
+
+	private static ProductListQuery query(String keyword, ProductSort sort, String page) {
+		return ProductListQuery.builder().keyword(keyword).sort(sort).page(new BigInteger(page)).build();
 	}
 
 	private Product createProduct(Long id, String name, int price, ProductStatus status, LocalDateTime createdAt) {
