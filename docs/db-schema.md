@@ -25,6 +25,7 @@
 - **주문 내역의 결제 시도 인덱스**: `V23__add_payment_member_order_index.sql` 으로 `tbl_payment` 에 `idx_payment_member_order` 를 더했다 (2026-12-19). 컬럼과 행은 바뀌지 않는다.
 - **금액 컬럼 64비트**: `V24__widen_order_payment_refund_amounts.sql` 으로 `tbl_order.total_price`, `tbl_payment` 의 `amount`·`approved_amount`·`refund_opened_amount`·`refund_succeeded_amount`, `tbl_refund.amount` 를 `BIGINT` 로 넓혔다 (2026-12-20). 주문 금액은 단가에 수량을 곱해 더한 값이라 int 상한을 넘을 수 있고 결제·환불 금액은 그 금액에서 이어진다. NULL 허용·기본값과 기존 값은 그대로다. 곱하거나 더하지 않는 상품 가격과 주문 품목 단가는 `INT` 로 둔다.
 - **상품 입력 제약과 검색용 이름**: `V25__align_product_with_input_rules.sql` 으로 `tbl_product` 의 `name`·`description`·`image_url` 길이를 입력 제약의 글자 수 상한에 맞추고 `search_name` 을 더했다 (2026-12-22). 그 전에 등록한 행은 삭제한 상품까지 제약에 맞춘다 — 이름과 대표 사진 주소의 앞뒤 공백(U+0020)을 떼고, 상한을 넘는 이름·설명을 자르고, 빈 값이나 공백뿐인 설명·대표 사진 주소와 소문자 `https://`로 시작하지 않거나 500자를 넘는 대표 사진 주소를 `NULL` 로 비운다. 그래도 가격이 1~10,000,000 밖이거나 이름이 비었거나 글자 수 상한을 넘는 삭제하지 않은 상품은 가격과 이름을 그대로 두고 `deleted_at` 을 채워 삭제한 상품으로 만든다. 운영자가 정하지 않은 가격으로 팔리지 않게 하려는 것이다. 글자 수는 서버와 같게 UTF-16 코드 단위로 세려고 `LENGTH(CONVERT(… USING utf16le)) / 2` 를 쓴다. 운영 DB에는 고칠 행이 없다.
+- **장바구니 버전 컬럼 삭제**: `V26__drop_cart_item_version.sql` 으로 `tbl_cart_item.version` 을 지웠다 (2026-12-23). 겹친 장바구니 변경은 조건을 담은 SQL과 행 잠금으로 막아 버전을 비교하는 곳이 없다. 다른 컬럼과 행은 그대로다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -199,7 +200,6 @@ COLUMNS:
 - `member_id`
 - `product_id`
 - `quantity`
-- `version` (BIGINT NOT NULL DEFAULT 0, `@Version` 낙관적 락)
 - `created_at`
 - `updated_at`
 
@@ -208,10 +208,9 @@ INDEX:
 
 비고:
 - `member_id`, `product_id`는 FK 제약을 두지 않는다. cart 도메인은 다른 aggregate를 `Long` ID로만 참조한다.
-- `(member_id, product_id)` UNIQUE 복합 인덱스가 같은 회원의 같은 상품 중복 row를 차단하고, `findAllByMemberIdOrderByCreatedAtDesc`·`findByMemberIdAndProductId`·`findAllByMemberIdAndProductIdInForUpdate`(결제 완료의 장바구니 빼기) 조회 인덱스도 함께 제공한다. 별도의 단독 `member_id` 인덱스는 두지 않는다(복합 인덱스 prefix가 동일 커버).
-- `version` 컬럼은 cart phase ADR 결정 8(낙관적 락 + retry + Processor 분리)을 따른다. JPA `@Version`이 UPDATE 시점에 version 비교로 update race를 감지하고, 응용 Service의 retry loop가 `ObjectOptimisticLockingFailureException`을 흡수한다.
-- 신규 항목 동시 insert race window의 UNIQUE 충돌은 find-first 패턴(→ PR#109) + 안전망 500으로 위임한다. retry catch에는 포함하지 않는다.
-- `quantity`는 도메인 invariant(`MIN=1, MAX=99`)와 DTO Bean Validation(`@Min(1) @Max(99)`)이 이중 가드한다.
+- `(member_id, product_id)` UNIQUE 복합 인덱스가 같은 회원의 같은 상품 중복 row를 차단하고, 회원의 장바구니 조회·상품 수 세기·수량 변경에도 쓰인다. 여러 상품 삭제와 결제 완료의 빼기는 힌트로 이 인덱스를 써서 상품 번호 순으로 잠근다. 별도의 단독 `member_id` 인덱스는 두지 않는다(복합 인덱스 prefix가 동일 커버).
+- `created_at`은 그 상품을 처음 담은 때다. 다시 담아도 바뀌지 않고, 조회 순서가 이 값을 따른다.
+- 상품마다 수량 1~99, 회원마다 상품 20개까지는 DB 제약이 아니라 `CartRules`의 검사와 담기 SQL의 조건으로 지킨다. 상품 수 상한은 담기 트랜잭션이 `REPEATABLE READ`여야 지켜진다.
 
 ### `tbl_payment` (V12 재구성)
 

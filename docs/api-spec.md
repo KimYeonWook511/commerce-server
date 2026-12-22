@@ -610,13 +610,14 @@
 
 ## 장바구니
 
+네 API 모두 로그인이 필요하고, 요청한 회원의 장바구니만 다룹니다. 한 장바구니에 같은 상품은 한 줄이고, 상품마다 수량은 1~99, 상품은 20개까지입니다.
+
 ### `POST /cart/items`
 
 설명:
-- 회원의 장바구니에 상품을 담는 API입니다. 로그인 인증이 필요합니다.
-- 같은 회원이 이미 같은 상품을 담아둔 경우 수량이 합산됩니다(UPSERT).
-- 합산 결과가 99를 초과하면 4xx로 거부됩니다.
-- cart row를 생성·합산하기 전에 Product 존재와 구매 가능 상태를 검증합니다. 미존재 또는 soft-deleted는 `CART-404-2`로, 판매 중지(`STOPPED`)는 `CART-409`로 거부됩니다(결정 6-5).
+- 장바구니에 상품을 담습니다. 이미 있는 상품이면 수량을 더하고, 담은 때와 순서는 바뀌지 않습니다.
+- 재고보다 많이 담아도 받아들입니다. 재고가 모자란 것은 조회의 `availability`로 알립니다.
+- 상품이 20개 이상인 장바구니에는 새 상품을 담을 수 없습니다. 이미 있는 상품의 수량은 더할 수 있습니다.
 
 요청:
 - Body
@@ -628,8 +629,8 @@
 }
 ```
 
-- `productId`: 양수, 필수
-- `quantity`: 1 이상 99 이하, 필수
+- `productId`: 양의 정수, 필수
+- `quantity`: 정수, 필수. 1 이상 99 이하
 
 응답:
 - HTTP Status: `201 Created`
@@ -640,19 +641,29 @@
   "message": "OK",
   "data": {
     "productId": 123,
-    "quantity": 5
+    "quantity": 5,
+    "itemCount": 3
   }
 }
 ```
 
+- `quantity`: 담은 뒤 그 상품의 장바구니 수량
+- `itemCount`: 장바구니에 담긴 상품의 개수. 수량의 합이 아닙니다.
+
+아래 순서로 따져 먼저 걸린 오류 하나로 답합니다.
+1. 필드가 없거나 정수가 아님, `productId`가 양수가 아님: `INVALID_REQUEST`
+2. `quantity`가 1~99 밖: `CART_QUANTITY_OUT_OF_RANGE`
+3. 상품이 없거나 삭제됐거나 판매 중지: `CART_PRODUCT_NOT_FOR_SALE`
+4. 품절로 보이는 상품: `CART_PRODUCT_SOLD_OUT`
+5. 장바구니에 없는 상품이고 상품이 20개 이상: `CART_FULL`
+6. 더한 수량이 99 초과: `CART_QUANTITY_OUT_OF_RANGE`
+
 ### `GET /cart`
 
 설명:
-- 로그인한 회원의 장바구니를 조회합니다.
-- 응답 `items`는 `createdAt DESC` 순서(최근 담은 항목이 위)로 정렬됩니다.
-- 각 항목의 가격은 저장된 값이 아니라 최신 `Product` 가격으로 재조회되어 응답됩니다.
-- 판매 중지(`STOPPED`)되거나 soft delete된 상품은 `unavailable=true`로 표시되며 `totalAmount` 합산에서 제외됩니다(cart row는 보존, 사용자가 직접 삭제할 수 있도록 유지).
-- Product 자체가 누락된 항목(데이터 정합성이 깨진 결함 상황)은 응답에서 제외하고 WARN 로그를 남깁니다. `unavailable` 마킹과는 다른 처리이며 사용자에게 노출되지 않습니다.
+- 장바구니를 조회합니다. `items`는 담은 때의 내림차순(최근에 담은 상품이 위)이고, 담은 때가 같으면 나중에 만든 줄이 위입니다.
+- 이름·가격·대표 사진은 저장해 둔 값이 아니라 지금 상품의 값입니다.
+- 상품 행 자체가 없는 장바구니 상품은 응답에서 빼고 WARN 로그를 남깁니다.
 
 요청:
 - 요청 바디 없음
@@ -671,34 +682,47 @@
         "name": "상품명",
         "price": 10000,
         "imageUrl": "https://...",
-        "quantity": 2,
-        "lineAmount": 20000,
-        "unavailable": false
+        "quantity": 5,
+        "lineAmount": 50000,
+        "availability": "INSUFFICIENT_STOCK",
+        "stockQuantity": 3
       },
       {
         "productId": 456,
-        "name": "단종된 상품",
-        "price": 5000,
+        "name": "판매를 멈춘 상품",
+        "price": null,
         "imageUrl": null,
         "quantity": 1,
-        "lineAmount": 5000,
-        "unavailable": true
+        "lineAmount": null,
+        "availability": "DISCONTINUED",
+        "stockQuantity": null
       }
     ],
-    "totalAmount": 20000
+    "itemCount": 2
   }
 }
 ```
 
+`availability`는 조회할 때의 상품과 재고로 정하며, 위에서부터 처음 맞는 값입니다.
+
+| 값 | 뜻 | 함께 바뀌는 필드 |
+| --- | --- | --- |
+| `DISCONTINUED` | 삭제됐거나 판매 중지인 상품 | `price`·`imageUrl`·`lineAmount`가 `null` |
+| `SOLD_OUT` | 품절로 보이는 상품 | 없음 |
+| `INSUFFICIENT_STOCK` | 재고가 장바구니 수량보다 적음 | `stockQuantity`에 지금 재고. 나머지 값에서는 `null` |
+| `AVAILABLE` | 살 수 있음 | 없음 |
+
+- `imageUrl`은 대표 사진이 없는 상품이면 언제나 `null`입니다.
+- 합계 금액은 주지 않습니다.
+
 ### `PATCH /cart/items/{productId}`
 
 설명:
-- 회원 장바구니 항목의 수량을 절대값으로 변경합니다. 로그인 인증이 필요합니다.
-- 존재하지 않는 항목에 대한 요청은 `CART-404-1`로 거부됩니다. 잘못된 path 입력(0, 음수 등)도 별도 검증 없이 같은 미존재 정책으로 흡수되어 `CART-404-1`로 응답합니다.
+- 장바구니 상품의 수량을 보낸 값으로 바꿉니다. 판매 종료이거나 품절인 상품도, 재고보다 큰 수량으로도 바꿀 수 있습니다.
 
 요청:
 - Path
-  - `productId`: `Long`, 필수 (별도 양수 검증 없음. 코드베이스의 path id는 미존재 항목으로 4xx 응답되는 일관 정책을 따릅니다.)
+  - `productId`: 상품 번호. 양의 정수가 아니면 장바구니에 없는 상품으로 답합니다.
 - Body
 
 ```json
@@ -707,7 +731,7 @@
 }
 ```
 
-- `quantity`: 1 이상 99 이하, 필수
+- `quantity`: 정수, 필수. 1 이상 99 이하
 
 응답:
 
@@ -717,21 +741,26 @@
   "message": "OK",
   "data": {
     "productId": 123,
-    "quantity": 5
+    "quantity": 5,
+    "itemCount": 3
   }
 }
 ```
 
-### `DELETE /cart/items/{productId}`
+아래 순서로 따져 먼저 걸린 오류 하나로 답합니다.
+1. `quantity`가 없거나 정수가 아님: `INVALID_REQUEST`
+2. `quantity`가 1~99 밖: `CART_QUANTITY_OUT_OF_RANGE`
+3. 장바구니에 없는 상품: `CART_ITEM_NOT_FOUND`
+
+### `DELETE /cart/items?productIds=`
 
 설명:
-- 회원 장바구니에서 단일 항목을 삭제합니다. 로그인 인증이 필요합니다.
-- 존재하지 않는 항목에 대한 요청은 `CART-404-1`로 거부됩니다. PATCH와 동일 정책이며, REST DELETE의 멱등 성질을 약하게 깨지만 운영 가시성(silent log miss 방지)과 정책 일관성을 우선합니다.
-- 잘못된 path 입력(0, 음수 등)도 별도 검증 없이 같은 미존재 정책으로 흡수되어 `CART-404-1`로 응답합니다.
+- 장바구니에서 상품을 하나 이상 한 번에 지웁니다. 모두 지워지거나 하나도 지워지지 않습니다.
+- 장바구니에 없는 상품 번호는 이미 지운 것으로 보고 성공으로 답합니다.
 
 요청:
-- Path
-  - `productId`: `Long`, 필수 (별도 양수 검증 없음. 코드베이스의 path id는 미존재 항목으로 4xx 응답되는 일관 정책을 따릅니다.)
+- Query
+  - `productIds`: 쉼표로 이은 상품 번호, 필수(예: `1,2,3`). 하나라도 양의 정수가 아니거나 빈 값이 있으면 `INVALID_REQUEST`이고 아무것도 지우지 않습니다.
 - 요청 바디 없음
 
 응답:
@@ -740,23 +769,28 @@
 {
   "code": "SUCCESS",
   "message": "OK",
-  "data": null
+  "data": {
+    "itemCount": 1
+  }
 }
 ```
 
 장바구니 API 실패 응답:
-- 존재하지 않는 항목 수량 변경/삭제 (잘못된 path 입력 포함): `CART-404-1`
-- 추가 시 상품 미존재(또는 soft-deleted): `CART-404-2`
-- 추가 시 상품 판매 중지(STOPPED): `CART-409`
-- 수량 invariant 위반(합산 > 99 등): `CART-400-2`
-- 잘못된 수량 입력: `CART-400-1`
-- 비인증/잘못된 토큰: `UNAUTHORIZED`
-- 검증 실패: `INVALID_REQUEST`
-- 동시 추가/수정 race window UNIQUE 충돌: `INTERNAL_ERROR` 안전망
 
-동시성 처리는 method-level `@Transactional`(→ PR#166) + 본 cart phase ADR 결정 8(낙관적 락 `@Version` + retry + Processor 분리)을 따릅니다. update race는 retry로 흡수되어 정상 응답을 받지만, 새 항목 동시 insert race(같은 사용자가 같은 productId를 cart에 없는 상태에서 ms 단위로 두 번 요청)는 `COMMON-500` 안전망으로 위임됩니다.
+| 코드 | HTTP Status | 언제 |
+| --- | --- | --- |
+| `INVALID_REQUEST` | 400 | 형식이 틀림. 필드를 가릴 수 있으면 `data`에 필드별 사유를 싣습니다 |
+| `CART_QUANTITY_OUT_OF_RANGE` | 400 | 넣는 수량, 바꿀 수량, 더한 수량이 1~99 밖 |
+| `UNAUTHORIZED` | 401 | 로그인하지 않음 |
+| `CART_ITEM_NOT_FOUND` | 404 | 수량을 바꾸려는 상품이 장바구니에 없음 |
+| `CART_PRODUCT_NOT_FOR_SALE` | 409 | 담으려는 상품이 없거나 삭제됐거나 판매 중지 |
+| `CART_PRODUCT_SOLD_OUT` | 409 | 담으려는 상품이 품절로 보임 |
+| `CART_FULL` | 409 | 상품이 20개 이상인 장바구니에 새 상품을 담음 |
+| `INTERNAL_ERROR` | 500 | 서버가 처리하지 못함. 겹친 요청에 세 번 다 진 경우도 해당합니다 |
 
-주문 생성은 장바구니를 바꾸지 않습니다. 장바구니 주문(`orderSource`가 `CART`)의 결제가 완료되면, 서버가 결제 완료와 같은 트랜잭션에서 그 회원의 장바구니에서 주문한 상품을 주문 수량만큼 뺍니다. 별도 API는 없습니다. 남는 수량이 0 이하가 되면 항목을 지우고, 장바구니에 없는 상품은 건너뜁니다. 이 빼기와 겹친 회원의 담기·수량 변경·삭제는 다시 시도해 뺀 뒤의 수량에 반영됩니다. 삭제가 다시 시도했을 때 항목이 이미 빠져 없으면 `CART-404-1`을 받습니다.
+같은 장바구니에 요청이 겹치면 하나씩 차례로 처리한 것과 같은 결과가 됩니다. 겹쳐서 진 요청은 서버가 처음을 포함해 세 번까지 다시 처리합니다. 다만 응답의 `itemCount`에는 겹친 다른 요청의 결과가 반영될 수 있습니다.
+
+주문 생성은 장바구니를 바꾸지 않습니다. 장바구니 주문(`orderSource`가 `CART`)의 결제가 완료되면, 서버가 결제 완료와 같은 트랜잭션에서 그 회원의 장바구니에서 주문한 상품을 주문 수량만큼 뺍니다. 별도 API는 없습니다. 남는 수량이 0 이하가 되면 장바구니 상품을 지우고, 장바구니에 없는 상품은 건너뜁니다. 이 빼기와 겹친 같은 상품의 담기·수량 변경·삭제는 빼기가 끝나기를 기다린 뒤 처리됩니다.
 
 ## 주문
 
