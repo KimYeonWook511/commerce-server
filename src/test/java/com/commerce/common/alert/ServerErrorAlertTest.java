@@ -37,10 +37,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.commerce.common.alert.slack.FakeSlackChannels;
 import com.commerce.common.alert.slack.FakeSlackWebhook;
-import com.commerce.common.alert.slack.SlackAlertConfig;
-import com.commerce.common.alert.slack.SlackAlertProperties;
-import com.commerce.common.alert.slack.SlackAlertSender;
-import com.commerce.common.alert.slack.SlackWebhookClient;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -287,7 +283,8 @@ class ServerErrorAlertTest {
 		webhook.neverRespond();
 		OpsAlertExecutor realExecutor = new OpsAlertExecutor();
 		try {
-			alert = new ServerErrorAlert(Clock.systemDefaultZone(), realExecutor, senderWaitingLongerThanTest(webhook));
+			alert = new ServerErrorAlert(Clock.systemDefaultZone(), realExecutor,
+				channels.senderWithReadTimeout(Duration.ofMinutes(5)));
 
 			// 첫 건을 보내는 스레드가 Slack을 기다리는 중에 난 오류도 기다리지 않는다
 			alert.record(new IllegalStateException(), ORDER, "trace-1");
@@ -310,15 +307,6 @@ class ServerErrorAlertTest {
 
 		assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN).singleElement()
 			.satisfies(event -> assertThat(event.getThrowableProxy().getMessage()).isEqualTo("시계 고장"));
-	}
-
-	/** 읽기 제한 시간을 테스트 제한 시간보다 길게 두어, 기록하는 스레드가 기다리면 테스트가 실패하게 한다 */
-	private static SlackAlertSender senderWaitingLongerThanTest(FakeSlackWebhook webhook) {
-		SlackAlertProperties properties = new SlackAlertProperties(
-			new SlackAlertProperties.Webhooks(null, null, null, null, null, null, webhook.url(), null, null),
-			new SlackAlertProperties.Timeout(Duration.ofSeconds(2), Duration.ofMinutes(5)), false);
-		return new SlackAlertSender(properties,
-			new SlackWebhookClient(new SlackAlertConfig().slackWebhookRestClient(properties)));
 	}
 
 	private void record(Exception ex, String address, int times) {

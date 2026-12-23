@@ -1,10 +1,15 @@
 package com.commerce.architecture;
 
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -201,6 +206,23 @@ class ArchitectureRulesTest {
         ArchRule rule = methods()
                 .that().areAnnotatedWith("org.springframework.scheduling.annotation.Scheduled")
                 .should().beDeclaredInClassesThat().resideInAPackage("..presentation..");
+        check(rule);
+    }
+
+    @Test
+    @DisplayName("@Scheduled 메서드는 ScheduledJobRunner 를 거친다 (거치지 않으면 이어지는 실패가 알려지지 않는다)")
+    void scheduledMethodsGoThroughScheduledJobRunner() {
+        ArchRule rule = methods()
+                .that().areAnnotatedWith("org.springframework.scheduling.annotation.Scheduled")
+                .should(new ArchCondition<JavaMethod>("ScheduledJobRunner 를 부른다") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        boolean satisfied = method.getMethodCallsFromSelf().stream()
+                                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ScheduledJobRunner.class));
+                        events.add(new SimpleConditionEvent(method, satisfied,
+                                method.getFullName() + " 가 ScheduledJobRunner 를 부르지 않는다"));
+                    }
+                });
         check(rule);
     }
 

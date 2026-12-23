@@ -3,6 +3,7 @@ package com.commerce.common.alert.slack;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
@@ -47,6 +48,13 @@ public final class FakeSlackChannels implements AutoCloseable {
 		return senderWith(changed);
 	}
 
+	/** Slack의 답을 {@code read}만큼 기다리는 보내기. 테스트 제한 시간보다 길게 두면 답을 기다린 스레드가 테스트를 실패하게 한다 */
+	public SlackAlertSender senderWithReadTimeout(Duration read) {
+		SlackAlertProperties defaults = propertiesWith(urls);
+		return senderWith(new SlackAlertProperties(defaults.webhooks(),
+			new SlackAlertProperties.Timeout(defaults.timeout().connect(), read), false));
+	}
+
 	/** 그 종류의 주소만 요청을 정확히 하나 받았는지 보고 그 문구를 돌려준다 */
 	public String onlyTextSentTo(OpsAlertKind expected) {
 		webhooks.forEach((kind, webhook) ->
@@ -75,7 +83,10 @@ public final class FakeSlackChannels implements AutoCloseable {
 	}
 
 	private static SlackAlertSender senderWith(Map<OpsAlertKind, String> urls) {
-		SlackAlertProperties properties = propertiesWith(urls);
+		return senderWith(propertiesWith(urls));
+	}
+
+	private static SlackAlertSender senderWith(SlackAlertProperties properties) {
 		return new SlackAlertSender(properties,
 			new SlackWebhookClient(new SlackAlertConfig().slackWebhookRestClient(properties)));
 	}
