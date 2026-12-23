@@ -17,6 +17,8 @@
 | `OpsAlertExecutor` | 새 알림을 보내는 스레드 하나(데몬). 바로 실행과 나중에 실행을 받는다. 서버가 내려갈 때 기다리지 않는다 |
 | `ServerErrorAlert` | 서버 오류를 세고 묶어 보낸다 |
 | `ServerErrorAlertFilter` | 요청이 끝난 뒤 표시된 예외를 `ServerErrorAlert`에 넘긴다. 전파된 예외는 잡아 넘기고 다시 던진다 |
+| `ServerErrorAlertFilterConfig` | 위 필터를 `TraceIdFilter`와 `AccessLogFilter` 사이에 등록한다 |
+| `ExceptionKind` | 예외에서 알림에 실을 예외 종류를 읽는다 |
 | `SustainedFailureAlert` | 이어지는 실패를 세고 알린다 |
 
 `OpsAlertExecutor`는 스프링 빈 `TaskScheduler`나 `ScheduledExecutorService`로 등록하지 않는다. 등록하면 풀을 지정하지 않은 정기 작업이 어느 풀에서 돌지에 영향을 준다.
