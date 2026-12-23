@@ -899,7 +899,7 @@ class OrderCreateApiIntegrationTest {
 		Long memberId = member();
 		Long apple = product(APPLE_PRICE, STOCK);
 		RuntimeException failure = description.equals("재고 부족")
-			? new StockException(StockErrorCode.OUT_OF_STOCK)
+			? new StockException(StockErrorCode.STOCK_NOT_ENOUGH)
 			: new IllegalStateException("재고 차감 중 오류");
 		willThrow(failure).given(decreaseStockService).decrease(eq(apple), anyInt());
 

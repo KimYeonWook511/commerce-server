@@ -45,7 +45,7 @@ class CheckStockServiceTest {
 		assertThatThrownBy(() -> checkStockService.ensureAvailable(1L, 4))
 			.isInstanceOf(StockException.class)
 			.extracting(ex -> ((StockException)ex).getErrorCode())
-			.isEqualTo(StockErrorCode.OUT_OF_STOCK);
+			.isEqualTo(StockErrorCode.STOCK_NOT_ENOUGH);
 	}
 
 	@DisplayName("재고 행이 없으면 재고 없음 예외를 던진다")

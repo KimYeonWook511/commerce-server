@@ -67,7 +67,7 @@ class StockDecreaseConcurrencyServiceTest {
 			.isInstanceOf(StockException.class)
 			.satisfies(exception -> {
 				StockException stockException = (StockException) exception;
-				assertThat(stockException.getErrorCode()).isEqualTo(StockErrorCode.OUT_OF_STOCK);
+				assertThat(stockException.getErrorCode()).isEqualTo(StockErrorCode.STOCK_NOT_ENOUGH);
 			});
 	}
 

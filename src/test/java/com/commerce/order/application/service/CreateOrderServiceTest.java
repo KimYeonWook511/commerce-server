@@ -224,7 +224,7 @@ class CreateOrderServiceTest {
 
 	@DisplayName("잠금 없이 읽은 재고가 모자라거나 재고 행이 없으면, 본 금액이 달라도 재고 부족으로 먼저 거부한다")
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = StockErrorCode.class, names = {"OUT_OF_STOCK", "STOCK_NOT_FOUND"})
+	@EnumSource(value = StockErrorCode.class, names = {"STOCK_NOT_ENOUGH", "STOCK_NOT_FOUND"})
 	void execute_whenPreCheckFails_throwsOutOfStockBeforeAmount(StockErrorCode stockError) {
 		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
 		willThrow(new StockException(stockError)).given(checkStockService).ensureAvailable(10L, 2);
@@ -244,7 +244,7 @@ class CreateOrderServiceTest {
 	@Test
 	void execute_whenDecreaseFindsShortage_throwsOutOfStock() {
 		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
-		willThrow(new StockException(StockErrorCode.OUT_OF_STOCK)).given(decreaseStockService).decrease(10L, 2);
+		willThrow(new StockException(StockErrorCode.STOCK_NOT_ENOUGH)).given(decreaseStockService).decrease(10L, 2);
 
 		assertThatThrownBy(() -> createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)), NOW))
 			.isInstanceOf(OrderException.class)

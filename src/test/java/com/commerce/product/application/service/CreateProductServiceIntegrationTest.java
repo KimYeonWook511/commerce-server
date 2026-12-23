@@ -22,7 +22,6 @@ import com.commerce.product.application.dto.ProductWriteCommand;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
 import com.commerce.stock.domain.Stock;
-import com.commerce.stock.domain.repository.StockHistoryRepository;
 import com.commerce.stock.domain.repository.StockRepository;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -44,9 +43,6 @@ class CreateProductServiceIntegrationTest {
 
 	@MockitoSpyBean
 	private StockRepository stockRepository;
-
-	@Autowired
-	private StockHistoryRepository stockHistoryRepository;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -78,7 +74,7 @@ class CreateProductServiceIntegrationTest {
 		assertThat(stockPersistence.count()).isEqualTo(1);
 		Stock stock = stockPersistence.findByProductId(productId).orElseThrow();
 		assertThat(stock.getQuantity()).isZero();
-		assertThat(stockHistoryRepository.findAllByStockIdOrderByCreatedAtDesc(stock.getId())).isEmpty();
+		assertThat(stockPersistence.findHistories(productId)).isEmpty();
 	}
 
 	@DisplayName("재고 행 저장이 실패하면 상품도 남지 않는다")
