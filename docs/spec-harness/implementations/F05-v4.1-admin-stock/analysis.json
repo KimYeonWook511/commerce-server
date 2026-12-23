@@ -1,0 +1,792 @@
+{
+  "generated_at": "2026-12-23T13:27:17+09:00",
+  "closed_at": "2026-12-23T13:32:23.788823+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity",
+    "domain-expert"
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "RU1",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "docs/spec-harness/implementations/F05-v4.1-admin-stock/phases/1-main/step4.md#구현 지시",
+          "summary": "step4.md에만 공통 처리로 둔 예외를 common-handling-checks.md에 적으라는 지시가 없다",
+          "scenario": "step 4의 developer(이 작업의 구현자)가 부하 측정 스크립트를 고치다 문서에 없는 예외 상황을 만난다 → step 문서에 지시가 없어 스스로 처리하고 기록하지 않는다 → common-handling-checks.md가 빈 목록이라 PR과 머지 전에 사용자가 확인할 항목에서 빠진다. step 4는 load-test/만 고치므로 피해 범위는 작다",
+          "conditions": 1,
+          "evidence": "docs/conventions/exception.md '공통 처리를 먼저 고른다': 'spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다'. step1.md 구현 지시 6번, step2.md 10번, step3.md 8번에는 있고 step4.md의 '구현 지시'(1~3번)와 '관련 문서'에는 없다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step1~3과 같은 문장(공통 처리를 먼저 고르고 common-handling-checks.md에 `- [ ]` 항목으로 적는다)을 step4.md 구현 지시에 더하고, '관련 문서'에 docs/conventions/exception.md와 common-handling-checks.md를 넣는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "네 번째 작업 문서에도 공통 처리로 둔 예외를 common-handling-checks.md에 적으라고 쓴다",
+            "reason": "규칙이 답을 정해 두었다",
+            "evidence": [
+              {
+                "source": "docs/conventions/exception.md",
+                "quote": "spec-harness의 모든 step 문서(`phases/<phase>/step<N>.md`)에 여기에 적으라고 쓴다"
+              }
+            ],
+            "relies_on": [
+              "앞의 세 step 문서에는 같은 지시가 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "K1",
+          "category": "경합 재현 보장",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F05-v4.1-admin-stock/phases/1-main/step2.md#구현 지시",
+          "summary": "겹침이 실제로 생겨야만 의미가 있는 시나리오에 겹친 것을 확인하라는 지시가 없어, 요청이 우연히 차례로 처리되면 틀린 구현도 동시성 테스트를 통과한다",
+          "scenario": "구현하는 쪽이 같은 재고 멱등 키의 셔츠 입고와 바지 입고(P-SCN-007)를 latch로 함께 시작하기만 하는 테스트로 옮긴다 → 셔츠 입고가 먼저 커밋되어 바지 입고가 키 조회에서 바로 STOCK_IDEMPOTENCY_KEY_CONFLICT를 받고, 유일 제약 위반을 바꾸고 다시 판정하는 경로는 실행되지 않은 채 AC가 통과한다 → 그 경로가 잘못 구현됐으면 운영에서 두 요청이 실제로 겹칠 때 진 요청이 계약의 409 대신 서버 오류를 받는다. 상황을 만드는 쪽: 동시 요청",
+          "conditions": 2,
+          "evidence": "step3.md 구현 지시 6 '두 순서를 모두 만들라고 적힌 동시성 시나리오는 … 뒤쪽이 그 잠금을 기다리는 것을 확인한 뒤 먼저 쪽을 커밋한다'는 F05-SCN-012·019에만 걸리고, step2.md 구현 지시에는 같은 문장이 없다. step2.md 주의사항은 Thread.sleep만 금지한다. verification.md 머리의 동시성 줄 '순서에 따라 결과가 갈리는 것은 … 결정론적 제어 패턴으로 순서를 만들고, 나머지는 함께 시작해'에서 이 시나리오들은 결과가 하나라 '나머지'로 읽힌다",
+          "same_kind": [
+            "step2.md P-SCN-019와 F05-SCN-006의 동시성 부분: 겹치지 않으면 재고 행을 잠그기 전에 DB를 읽는 구현도 통과한다",
+            "step2.md P-SCN-015의 동시성 부분: 전체 이력 수와 줄을 읽는 사이에 커밋이 끼지 않으면 두 조회가 한 트랜잭션이 아니어도 통과한다",
+            "step3.md P-SCN-022: 첫 재고 행을 잠근 채 겹치지 않으면 상품 번호 순으로 잠그지 않아도 데드락 없이 통과한다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 2와 step 3의 구현 지시에, P-SCN-007·015·019·022(F05-SCN-006의 동시 요청은 P-SCN-019와 함께)는 겹침을 만든 뒤 단언한다고 적는다. 잠금을 다투는 셋은 먼저 쪽을 재고 행 잠금이나 이력 저장 직후 세우고 뒤쪽이 MySQL에서 그 잠금을 기다리는 것을 확인한 뒤 먼저 쪽을 잇고, P-SCN-015는 전체 이력 수를 센 직후 세워 다른 변경을 커밋한 뒤 줄을 읽게 한다. 지키는 쪽은 테스트이고 concurrencyTest로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "겹쳐야만 의미가 있는 시나리오는 겹친 것을 확인한 뒤 단언하라고 step2·step3에 적는다",
+            "reason": "우연히 차례로 처리되면 틀린 구현도 통과한다",
+            "evidence": [
+              {
+                "source": "docs/conventions/testing.md",
+                "quote": "인터리빙을 결정론적으로 확정한다"
+              }
+            ],
+            "relies_on": [
+              "재고를 바꾸는 흐름이 모두 재고 행의 잠금 조회를 지난다",
+              "이력의 id가 IDENTITY라 저장할 때 INSERT가 나간다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md (F05-SCN-007), phases/1-main/step2.md",
+          "summary": "같은 상품에서 늘리기/줄이기나 사유만 다른 내용을 같은 재고 멱등 키로 보내면 거부하는지 확인하는 검증이 없다.",
+          "scenario": "조정으로 5 늘린 키가 조정으로 5 줄이기에 다시 실린다(웹의 키 재사용) → 구현이 부호를 버리고 비교하면 처음 응답 200을 준다 → 운영자는 줄었다고 알지만 재고는 그대로이고 검증은 모두 통과한다.",
+          "conditions": 2,
+          "evidence": "upstream/contract.md '식별': '같은 내용은 상품, 늘리기인지 줄이기인지, 사유, 변경 수량, 다듬은 메모가 모두 같은 것이다'. verification.md F05-SCN-007은 '바지 폐기 5, 변경 수량 50, 다른 메모'만 본다. data-model.md는 '부호를 붙인 바뀐 수량'으로 정했으나 이를 확인하는 곳이 없다",
+          "same_kind": [
+            "같은 상품·수량·메모에서 사유만 INBOUND와 ADJUSTMENT로 다른 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "F05-SCN-007의 확인 방법에 같은 상품에서 늘리기/줄이기만 다른 것(조정)과 사유만 다른 것도 STOCK_IDEMPOTENCY_KEY_CONFLICT라는 확인을 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "같은 내용인지의 다섯 항목이 하나씩 다른 경우를 단위로 확인하라고 step2에 적는다",
+            "reason": "계약이 정한 기준을 확인하는 곳이 일부만 있었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.1-admin-stock/upstream/contract.md",
+                "quote": "같은 내용은 상품, 늘리기인지 줄이기인지, 사유, 변경 수량, 다듬은 메모가 모두 같은 것이다."
+              }
+            ],
+            "relies_on": [
+              "같은 내용인지는 StockHistory가 답한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "DE4",
+          "category": "ddd/invariants-at-factory",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F05-v4.1-admin-stock/phases/1-main/step2.md#구현 지시",
+          "summary": "step 2가 팩토리 검사와 단위 테스트를 불변식 5·8과 재고 상한으로만 적어, byOperator가 StockRules로 변경 수량과 메모를 검사한다는 모델의 규칙이 빠질 수 있다",
+          "scenario": "운영자가 끝에 줄바꿈이 붙은 메모를 붙여넣어 입고를 보낸다(사용자 입력) → 구현이 strip()으로 다듬었으면 줄바꿈까지 떨어져 data-model.md와 다른 메모가 저장된다 → 적힌 테스트는 앞뒤 공백만 보므로 모두 통과한다. StockRules를 요청 읽기에서만 부른 구현도 byOperator에 검사가 없다는 것이 드러나지 않는다",
+          "conditions": 2,
+          "evidence": "step2.md 구현 지시 3 '두 팩토리의 검사(불변식 5·8)와 재고 상한의 경계는 단위 테스트로 확인한다'. data-model.md '불변식' 표 아래의 번호 없는 문장 '변경 수량(1~10,000)과 메모(다듬은 뒤 100자 이하)의 규칙은 StockRules가 갖는다. 요청을 읽는 쪽과 byOperator가 함께 쓴다. 메모의 공백은 U+0020 하나뿐'. verification.md F05-SCN-005는 '앞뒤 공백을 떼면 100자인 메모, 공백뿐인 메모'만 확인한다",
+          "same_kind": [
+            "StockHistory의 같은 내용인지 답하는 메서드: 단위 테스트 지시가 없고, verification.md F05-SCN-007에 사유만 다른 경우와 같은 조정·같은 수량에서 늘리기와 줄이기만 다른 경우가 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 2 구현 지시 3에 byOperator도 StockRules의 변경 수량·메모 규칙을 검사한다고 적고, StockRules의 다듬기·길이 경계와 StockHistory의 같은 내용인지(상품, 방향, 사유, 수량, 메모가 하나씩 다른 경우)를 도메인 단위 테스트로 확인하게 한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain-expert",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "byOperator도 변경 수량과 메모 규칙을 검사하고, 메모 다듬기와 길이 경계를 단위로 확인하라고 step2에 적는다",
+            "reason": "data-model.md가 이미 정한 규칙이 step 지시에서 빠졌다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.1-admin-stock/data-model.md",
+                "quote": "요청을 읽는 쪽과 `byOperator`가 함께 쓴다."
+              }
+            ],
+            "relies_on": [
+              "메모의 공백은 U+0020 하나뿐이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "검증 누락",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md",
+          "summary": "주문 번호 없는 재고 복구 메시지를 재시도 없는 오류로 다루는 지시에 대응하는 검증 대상이 없다.",
+          "scenario": "구현이 이 검사를 빠뜨리거나 다른 예외를 던져도 모든 검증이 통과한다. 지금 메시지를 만드는 쪽이 주문 번호를 싣고 있어 정상 흐름의 결과는 달라지지 않는다.",
+          "conditions": 2,
+          "evidence": "step3.md 구현 지시 4 '주문 번호가 없는 메시지는 ... KafkaConsumeNonRetryableException'. step3.md '## 검증 대상'과 verification.md에 해당 항목이 없고 P-SCN-017은 옛 형식 메시지의 정상 처리만 본다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step3 검증 대상에 주문 번호 없는 메시지가 재고를 바꾸지 않고 재시도 없는 오류가 되는 것을 한 줄 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문 번호가 없는 재고 복구 메시지의 처리를 step3 검증 대상에 더한다",
+            "reason": "지시는 있는데 확인하는 곳이 없었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.1-admin-stock/architecture.md",
+                "quote": "주문 번호가 없는 메시지는 형식이 깨진 메시지로 다룬다"
+              }
+            ],
+            "relies_on": [
+              "지금 만드는 메시지에는 주문 번호가 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "쓰지 않는 도메인 오류",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F05-v4.1-admin-stock/phases/1-main/step1.md#구현 지시",
+          "summary": "초기 재고 만들기를 지우면 쓰는 곳이 없어지는 StockErrorCode.INVALID_STOCK_QUANTITY가 지우는 목록에 없다",
+          "scenario": "step 1을 구현하는 쪽이 지시 4번대로 AdminInitializeStockService와 STOCK_ALREADY_EXISTS만 지운다 → INVALID_STOCK_QUANTITY(STOCK-400-3)가 쓰는 곳 없이 남는다 → 다음 작업자가 Stock.create의 음수 거부가 이 코드로 나가는 것으로 읽을 수 있다. 실제로는 IllegalArgumentException이다. 응답과 재고 값은 바뀌지 않는다",
+          "conditions": 1,
+          "evidence": "step1.md 구현 지시 4 '그것만 쓰던 요청·command·result, StockErrorCode.STOCK_ALREADY_EXISTS를 지운다'. architecture.md '오류 코드' 'STOCK_ALREADY_EXISTS와 INVALID_HISTORY_QUANTITY_CHANGE는 쓰는 곳이 없어져 지운다'. src 전체에서 INVALID_STOCK_QUANTITY를 쓰는 곳은 AdminInitializeStockService.java 하나뿐이다",
+          "same_kind": [
+            "architecture.md '오류 코드'의 지우는 상수 목록"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step1.md 지시 4번과 architecture.md '오류 코드'의 지우는 상수에 INVALID_STOCK_QUANTITY를 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "INVALID_STOCK_QUANTITY를 지울 상수에 더한다",
+            "reason": "초기 재고 만들기를 지우면 쓰는 곳이 없다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md",
+                "quote": "쓰이지 않는 코드를 미리 만들지 않는다."
+              }
+            ],
+            "relies_on": [
+              "이 상수를 쓰는 곳은 초기 재고 만들기뿐이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "AC가 틀린 구현을 통과",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F05-v4.1-admin-stock/phases/1-main/step4.md#Acceptance Criteria",
+          "summary": "step4의 AC가 주문 요청의 필수 값인 본 금액(expectedAmount)을 확인하지 않는다.",
+          "scenario": "구현자(이 작업)가 popular-order.js에 DIRECT만 싣고 expectedAmount를 빠뜨린다 → k6 inspect와 grep이 모두 통과한다 → 메인 세션이 측정할 때 주문이 모두 거부돼 그때 고친다.",
+          "conditions": 1,
+          "evidence": "step4.md 구현 지시 1 '본 금액과 주문 경로 DIRECT를 싣는다'. AC에는 ORDER_OUT_OF_STOCK, DIRECT, CREATE TRIGGER, STOCK-409 확인만 있다. architecture.md '부하 측정 스크립트': '본 금액과 주문 경로를 보내지 않아 지금은 주문이 모두 거부된다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step4 AC에 load-test/lib/popular-order.js에서 expectedAmount를 찾는 grep을 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step4의 AC에 expectedAmount를 보내는지 보는 확인을 더한다",
+            "reason": "본 금액이 빠지면 주문이 모두 거부된다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.1-admin-stock/architecture.md",
+                "quote": "본 금액(시드의 인기 상품 가격)과 주문 경로 `DIRECT`를 보내고"
+              }
+            ],
+            "relies_on": [
+              "주문 생성 요청의 본 금액 필드 이름이 expectedAmount다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:21:21+09:00",
+            "rechecked_at": "2026-12-23T13:27:17+09:00",
+            "confirmed_at": "2026-12-23T13:32:23.706712+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": []
+    }
+  ],
+  "findings": [],
+  "clarify_decisions": [],
+  "not_applicable": {
+    "traceability": [
+      "대응 시나리오 0개인 요구, 확인 방법 없는 완료 기준: F05-FR-001~012, P-FR-001~004, F05-SC-001~005를 대조해 없음. 출시 후 지표라 제외한 완료 기준은 없음",
+      "불변 시나리오의 AC: 서버가 확인하는 것은 모두 step1~3 검증 대상에 있고 AC의 네 gradle 태스크가 돌린다",
+      "검증 대상 절 없는 step, 요구·시나리오에 걸리지 않는 step: 없음",
+      "시나리오에 대응하지 않는 AC: 파일 삭제·상수 제거·실험용 코드의 호출 확인 grep은 구현 지시를 확인하는 구조 점검이라 실패 시나리오가 없음",
+      "step 사이 의존: 각 step의 시나리오는 그 step까지의 코드로 확인 가능",
+      "F05-SCN-014·020~022·024와 015·023의 화면 부분: spec.md가 웹 저장소 확인으로 정함",
+      "P-SCN-018: plan.md대로 phase 뒤 메인 세션이 측정. load-test/results/ 기록은 step AC 범위 밖",
+      "bdd: 실패·멱등성·경합 시나리오가 step 검증 대상에 배정됨. AC가 테스트 이름을 지목하지 않는 것은 방법론대로임",
+      "ddd: 추적성 관점에 해당하는 추가 검사 없음",
+      "계약 밖의 상대 동작에 기대는 사슬: 없음"
+    ],
+    "domain": [
+      "재고를 바꾸는 경로 누락: src/main에서 Stock.create·increase·decrease를 부르는 곳을 모두 대조했다. 초기 재고 만들기와 상품 등록은 step 1, 늘리기·줄이기는 step 2, 주문 생성·만료·포기·취소는 step 3이 맡고 재고를 직접 고치는 쿼리는 없다",
+      "불변식 1~8: 음수 거부는 step 1, 재고 상한·이력 팩토리의 검사·유일 제약은 step 2, 주문 변경마다 이력 하나는 step 3이 맡아 빠진 것이 없다",
+      "바뀐 뒤 재고 수량이 옛 값일 가능성: 주문 생성의 사전 확인(CheckStockService)은 수량만 읽어 Stock 엔티티를 영속성 컨텍스트에 올리지 않는다. 바꾸는 쪽은 모두 재고 행의 잠금 조회로 읽는다",
+      "step 1 뒤 중간 상태: 기존 상품에 재고 행이 없을 수 있으나 배포는 네 step 뒤 한 번이고, 상품 등록 API 뒤에 재고 행을 또 넣는 테스트는 step 1 지시 5번이 다룬다",
+      "step 2 뒤 중간 상태: 주문의 재고 변경에 이력이 없지만 step 2의 검증 대상은 운영자의 변경으로 좁혀져 있고, 주문이 섞이는 F05-SCN-008·012, F05-SCN-019의 주문 취소 부분, P-SCN-010은 step 3에 있다",
+      "V27과 db-schema.md의 어긋남: 없다. 지금 마지막 스크립트는 V26이고, 이력 테이블의 FK는 V4가 이미 없앴다",
+      "상태 전이: 재고와 이력에 상태 값이 없어 도달하거나 빠져나올 수 없는 상태가 없다. 주문의 포기·만료·취소가 재고를 한 번만 돌려놓는 조건은 기존 주문 상태 판정, 취소 멱등 키, 처리 기록의 유일 제약을 그대로 쓴다",
+      "식별·유일성: 재고는 uk_stock_product_id, 이력은 id, 재고 멱등 키는 (운영자, 키) 유일 제약이 있고 대소문자를 구분한다",
+      "미확정 값: 재고 상한, 변경 수량 범위, 메모 규칙, 재고 멱등 키의 범위와 만료, 같은 내용의 기준이 계약과 설계에 정해져 있고 step이 그대로 가리킨다",
+      "유동 표시: step이 맡는 유동 시나리오는 처리 속도를 재는 P-SCN-018뿐이다. 재고와 이력의 정확성은 불변 시나리오가 따로 확인한다",
+      "spec.md와 data-model.md의 엔티티 어긋남: 없다",
+      "재고 복구 메시지의 주문 번호: StockRestoreRequestedPayload가 이미 주문 번호를 실어 배포 전에 만든 메시지도 처리된다. 주문 번호가 없는 메시지는 step 3이 형식이 깨진 메시지로 다룬다",
+      "실험용 재고 코드가 이력 없이 재고를 바꾸는 것: 사용자가 두기로 정했고 src/main의 API·메시지가 부르지 않는다. 새 근거가 없다",
+      "ddd(aggregate-refs-by-id, invariants-at-factory, state-transition-encapsulated, state-or-time-rule-in-domain): 어기게 하는 step 지시가 없다",
+      "bdd: 시나리오의 모양과 요구·시나리오·AC 사슬은 다른 검사관의 관점이다",
+      "계약 밖의 상대 동작에 기댄 설계: 재고와 이력의 정확성을 웹의 동작에 기대는 step이 없다",
+      "step 4: 부하 측정 스크립트만 고치고 운영 데이터 모델을 바꾸지 않는다. 트리거는 측정용 DB에만 둔다",
+      "환경 전제 밖: 1 - 재고 행이 DB에서 사라져 돌아올 재고를 더할 곳이 없는 경우",
+      "환경 전제 밖: 9 - 마이그레이션 뒤 옛 서버가 재고 행 없는 상품을 등록하는 경우",
+      "실행 확인: 문서와 코드를 읽어 대조했고 테스트와 마이그레이션은 실행하지 않았다"
+    ],
+    "concurrency": [
+      "AC가 단위·부분 테스트뿐인 동시 실행 step: 없다. step 1~3의 AC에 integrationTest와 concurrencyTest가 있고 verification.md가 경합 시나리오를 MySQL 동시성 테스트로 정했다. step 4는 부하 측정 스크립트만 고친다",
+      "같은 자원의 동시 갱신에서 결과를 정하는 규칙이 없는 곳: 없다. 재고는 재고 행 FOR UPDATE, 재고 멱등 키는 유일 제약과 처음부터 다시 판정, 복구 메시지는 tbl_processed_event의 유일 제약으로 정해진다",
+      "판정 순서·다시 판정과 어긋나는 step 지시: 없다. step2.md 구현 지시 6·7이 architecture.md '늘리기·줄이기 흐름'과 같고, 잠금 전 조회와 같은 트랜잭션의 다시 판정은 step 2가, 커밋 뒤 이력 저장은 step 3이 금지한다. open-in-view가 false라 다시 판정할 때 행을 새로 읽는다",
+      "겹침을 만들라는 지시(step2.md 구현 지시 10, step3.md 구현 지시 6)의 실행 가능성: 만들 수 있다. 재고와 이력 저장소를 spy로 세우고 performance_schema.data_lock_waits로 대기를 확인하는 기존 방식이 있다. 코드로 짚은 판단이고 실행하지 않았다",
+      "주문 생성의 잠금 없는 사전 확인이 잠금 뒤 판정을 낡게 하는 경우: 없다. CheckStockService는 수량만 읽어 Stock 엔티티를 영속성 컨텍스트에 남기지 않고, 차감은 잠금 조회로 읽은 값으로 판정한다",
+      "재고 행과 이력 유일 인덱스가 엮인 데드락: 정상 흐름에서 찾지 못했다. 주문 쪽과 재고 복구 메시지는 상품 번호 순으로 잠그고, 운영자의 변경은 재고 행 하나만 잠그며, 유일 제약에서 이긴 쪽은 더 기다릴 잠금이 없다. 실행하지 않은 판단이다",
+      "이력 저장 실패와 재고 복구 메시지의 중간 실패(P-SCN-008): testing.md가 허용하는 spy로 만들 수 있고, 처리 기록·재고·이력이 한 트랜잭션이라 함께 롤백된다",
+      "상품 등록의 중간 실패: 상품과 재고 행이 한 트랜잭션이고 step 1의 P-SCN-020이 재고 행 저장 실패를 확인한다",
+      "외부 호출 성공 뒤 로컬 커밋 실패, 트랜잭션 안의 외부 호출, 재시도·타임아웃 없는 외부 호출: 새 흐름은 외부 시스템을 부르지 않는다. 주문 취소의 결제사 호출은 CancelPaidOrderService의 커밋 뒤에 있고 이 작업이 바꾸지 않는다",
+      "멱등성 미정: 늘리기·줄이기는 F05-SCN-006·007과 P-SCN-007·019, 복구 메시지는 P-SCN-009, 주문 생성·취소의 다시 온 요청은 P-SCN-011·012, 겹친 포기는 P-SCN-010이 확인하고 모두 step 2·3의 검증 대상에 있다",
+      "계약 밖의 상대 동작에 기대는 경합 처리: 없다. 같은 키, 새 키, 늦게 온 키를 모두 서버가 판정하고 웹의 키 관리에 기대지 않는다",
+      "step 사이의 중간 상태(step 1 뒤 기존 상품에 재고 행이 없고 step 2 뒤 주문 이력이 없는 것): 모든 step이 한 PR로 나가 운영에 드러나지 않는다",
+      "step 4: 측정용 DB의 시드와 k6 스크립트만 고쳐 운영의 상태 변경이 없다",
+      "bdd의 경합·멱등·실패 시나리오: verification.md 끝에 묶여 적혀 있고 step 2·3의 검증 대상에 배정돼 있다",
+      "ddd: 동시성·실패 관점에 해당하는 추가 검사가 없다",
+      "환경 전제 밖: 1 (재고 행이 DB에서 사라져 복구할 곳이 없는 경우)",
+      "환경 전제 밖: 9 (마이그레이션 뒤 옛 서버가 함께 도는 경우)",
+      "읽지 않은 것: upstream/openapi.yaml과 upstream/glossary.md는 열지 않았다. 요청·응답의 필드 모양과 용어라 이 관점의 판단은 contract.md와 scenarios.md로 했다"
+    ],
+    "access": [
+      "호출 주체 미정: 네 엔드포인트 모두 contract.md '엔드포인트'가 운영자로 정했고, step2 지시 8이 따르는 architecture.md '요청 읽기'가 인증 필터와 @RequireRole을 맨 앞에 둔다. 공개 엔드포인트와 비회원 흐름은 없다",
+      "로그인·권한 확인의 순서와 검증: TokenAuthenticationFilter와 AuthorizationInterceptor.preHandle이 컨트롤러 인자를 읽기 전에 돈다. step2 '검증 대상'의 F05-SCN-016과 P-SCN-005가 401·403과 틀린 값이 겹친 경우를 확인한다",
+      "신원 확인 미정: 계약의 요청에 회원 번호를 싣는 칸이 없고 지금 컨트롤러는 검증된 토큰에서 얻는 @AuthenticatedMemberId를 쓴다. 토큰에서만 받는다는 문장이 step2에 없는 것은 지난 회차와 같은 이유로 올리지 않는다. F05-SCN-018이 운영자마다 자기 회원 번호가 남는지 확인해 실패 시나리오를 만들 수 없다",
+      "식별자만 알면 남의 데이터가 보이는 경로: 재고와 이력은 운영자 모두가 보는 관리자 자원이다. 소유가 갈리는 재고 멱등 키는 조회와 유일 제약이 모두 운영자별이다(step2 지시 5, db-schema.md '인덱스', F05-SCN-018)",
+      "이력 목록이 바꾼 운영자로 걸러지지 않는 것: 계약이 상품의 모든 재고 변경을 바꾼 쪽과 함께 준다고 정했다(F05-FR-006, F05-FR-007). 운영자 권한으로만 거르는 것이 맞다",
+      "상태를 바꾸는 요청의 권한 검사: 늘리기·줄이기는 운영자만 받고 초기 재고 API는 없앤다(P-SCN-016)",
+      "상품 등록을 옮기며 권한 확인이 빠지는 것: step1은 서비스만 옮기고 @RequireRole은 AdminProductController.createProduct에 남는다. AdminProductControllerTest가 등록과 틀린 값의 등록에서 401·403을 확인하고 step1 AC의 ./gradlew test가 이를 돌린다",
+      "필요 없는 응답 필드: openapi의 StockOperator는 memberId와 username뿐이고 step2 지시 8이 응답을 openapi와 같게 하며 슬라이스로 필드 이름을 확인하게 한다. 회원 목록 조회는 이름을 읽는 데만 쓴다",
+      "권한 실패와 없는 자원의 응답 차이: 운영자가 아니면 상품을 찾기 전에 FORBIDDEN이라 상품이 있는지 드러나지 않는다(F05-SCN-016, P-SCN-005)",
+      "저장소 설정의 역할 변경 전제와 change에서 권한을 다시 조회하지 않는 것: 앞 회차에서 F03-FR-012가 이미 받은 access token의 유효 시간 동안 앞의 역할로 처리되는 것을 허용한다고 확인했고 새 근거가 없다. 이번에 F03 원문을 다시 대조하지는 않았다",
+      "step3의 주문 흐름: 주문 쪽 엔드포인트, 소유 확인, 응답을 바꾸는 지시가 없다",
+      "step4의 부하 측정 스크립트: 운영 API나 접근 경로를 더하지 않는다. 트리거는 측정용 DB에만 둔다",
+      "계약 밖의 상대 동작에 기댄 접근 경계: 없다. 운영자 확인과 재고 멱등 키의 범위를 모두 서버가 정하고 웹의 화면 제한에 기대지 않는다",
+      "관리자 상세 재고 화면의 접근 제한: 웹 저장소가 맡는다(spec.md '다른 구현 spec이 맡는 것')",
+      "방법론(ddd·bdd): 접근 제어 관점에 해당하는 추가 검사가 없다",
+      "docs 저장소에 낼 기능 변경 요청: 이 관점에서 없다"
+    ],
+    "rules": [
+      "핵심 산출물 누락: spec.md, plan.md, verification.md, upstream/scenarios.md, common-handling-checks.md가 모두 있다",
+      "구조·의존 방향·트랜잭션 위치: CreateProductService와 AdminStockService의 가름이 package-structure.md '서비스를 무엇으로 가르나'와 맞고, 다시 판정은 트랜잭션 없는 ChangeStockUseCase가 다른 빈을 불러서 한다. ArchitectureRulesTest의 규칙을 어기게 하는 지시가 없다. 재고 서비스 셋을 합치지 않는 예외는 plan.md '복잡도·예외 기록'에 있다",
+      "예외 처리 규약: uk_stock_history_operator_idempotency 위반만 persistence adapter가 DuplicateStockIdempotencyKeyException으로 바꾸고 usecase가 잡아 다시 판정한다. 세 번 다 지면 INTERNAL_ERROR인 것이 exception.md, optimistic-lock.md, 기존 주문·장바구니 상수와 맞다",
+      "규칙 문서에 재고 흐름이 아직 없는 것과 optimistic-lock.md의 잠금 뒤 읽기 문장의 조건: plan.md '고칠 규칙 문서'가 Root Sync에서 고치기로 정했고 step2가 구현 전에 알린다. 새 근거가 없다",
+      "잠금 순서: 재고 행을 잠그기 전에 DB를 읽지 말라는 지시가 architecture.md, adr.md ADR-L2, step2.md에서 같다. 주문 생성의 사전 재고 확인은 수량만 읽어 재고 엔티티를 캐시에 남기지 않는다",
+      "영속성 규칙: V27을 엔티티 변경과 같은 step에서 만들고 V1~V26 수정을 금지한다. enum 길이, 유일 제약에 드는 문자열 길이, CHECK 없음이 persistence.md와 맞다",
+      "테스트 규칙: 지난 회차 뒤 더해진 step2 구현 지시 10번과 step3 구현 지시 6번의 겹침 만들기는 순서만 정하고 결과를 강제하지 않아 testing.md의 결정론적 제어 패턴에 든다. Thread.sleep은 두 step이 금지한다",
+      "로깅 규칙: INFO는 application 서비스, 경합에 진 기록은 기존 ContentionRetry가 남긴다. controller와 domain에 로그를 두게 하는 지시가 없다",
+      "step이 가리키는 파일·클래스: 기존 파일은 src/main, src/test, load-test에 있고 새 클래스와 V27은 architecture.md, data-model.md, db-schema.md에 있다",
+      "AC의 grep: step3의 DecreaseStockService 검사는 남겨 둘 DecreaseStockBatchService와 StockDecreaseConcurrencyService에 걸리지 않는다. AC 명령은 실행하지 않고 읽어서 확인했다",
+      "step과 architecture.md·plan.md의 어긋남: 읽는 순서, 판정 흐름, 오류 코드, 주문 쪽 순서 유지, 실험용 코드, 부하 측정 범위를 대조했고 결과가 갈리는 곳이 없다",
+      "bdd requires_in_steps: step1~3은 구현 지시 1번이 시나리오를 테스트로 옮기는 것이고 네 step 모두 '검증 대상' 절이 있으며 AC가 테스트 이름이나 위치를 지목하지 않는다. step4는 부하 측정 시나리오만 맡고 testing.md가 부하 테스트를 테스트 코드로 하지 않는다고 정해 첫째 요구가 해당하지 않는다",
+      "ddd: manifest에 requires_in_steps가 없다. adds_checks 다섯을 어기게 하는 step 지시가 없다",
+      "CLAUDE.md: spec ID를 코드와 테스트 이름에 남기지 말라는 주의가 네 step에 모두 있고, 루트 문서 갱신은 Root Sync에서 한다",
+      "계약 밖의 상대 동작에 기댄 경계: step 지시에서 웹의 동작에 기대는 곳을 찾지 못했다",
+      "환경 전제 밖: 이 관점에서 새로 나온 것이 없다"
+    ],
+    "clarity": [
+      "닫기 전 회차라 실패 시나리오가 있는 CRITICAL·HIGH만 대상이며 해당 발견이 없다",
+      "거의 같은 요구의 중복, 충돌하는 요구: 구현 spec의 요구와 step·설계 문서 사이에서 결과가 갈리는 충돌을 찾지 못했다",
+      "측정 기준 없는 보안·성능 형용사, 미해소 표시: 구현 spec과 step 문서에서 찾지 못했다",
+      "step 문서만 받은 구현자가 다르게 만들 문장: step이 가리키는 설계 문서까지 함께 읽으면 결과가 갈리는 곳을 찾지 못했다",
+      "이름·값·순서의 어긋남, step 순서 모순: 없음",
+      "AC 명령: expect 주석의 적용 대상과 grep 문자열을 지금 소스에 대조했고, 옳은 구현이 실패하거나 step의 목적을 어긴 구현이 통과해 HIGH 기준에 이르는 경우를 찾지 못했다(명령은 실행하지 않았다)",
+      "계약 밖의 상대 동작에 기댄 경계: 없다",
+      "bdd·ddd 추가 검사: 명료성 관점에서 올릴 것이 없다",
+      "가져온 요구 자체의 옳고 그름: docs 저장소의 몫이라 보지 않았다"
+    ],
+    "domain-expert": [
+      "ddd/aggregate-refs-by-id: StockHistory는 상품·회원·주문을 번호로만 가리키고 db-schema.md도 FK를 두지 않는다. step에 객체 참조를 만들게 하는 지시가 없다",
+      "ddd/invariants-at-factory: Stock.create의 음수 거부는 step 1 지시 3, 이력의 칸 유무·부호·0 아닌 수량·0 이상인 바뀐 뒤 재고 수량과 StockRules 검사는 step 2 지시 3의 두 팩토리에 있고 단위 테스트로 확인한다",
+      "ddd/state-transition-encapsulated: 재고 수량은 Stock의 메서드로만 바뀌고 이력에는 바꾸는 메서드가 없다. src/main/java에서 재고를 바꾸는 호출을 검색해 data-model.md '상태 전이' 표와 대조했고 운영 경로에 빠진 것이 없다",
+      "ddd/state-or-time-rule-in-domain: 재고 부족과 상한은 Stock, 사유의 방향은 StockChangeReason, 같은 내용인지는 StockHistory, 품절로 보이는지는 Product.isShownSoldOut이 답한다. application이나 presentation으로 옮기게 하는 지시가 없다",
+      "ddd/layer-dependency-inward: 유일 제약 변환은 persistence adapter, 다시 판정은 usecase에 있고, 요청 읽기가 StockRules를 쓰는 것은 안쪽 방향이다",
+      "용어: step 문서의 말을 data-model.md·glossary.md와 대조했고 두 해석이 생기는 곳을 찾지 못했다",
+      "실험용 재고 코드가 이력 없이 재고를 바꾸는 것: 사용자가 두기로 정했고 data-model.md가 불변식에서 뺐다. step 3 지시 5가 이와 맞고 새 근거가 없다",
+      "환경 전제 밖: 1 (재고 행이 DB에서 사라진 경우)",
+      "step 4: 부하 측정 스크립트만 고쳐 도메인 모델에 해당하는 것이 없다",
+      "bdd의 시나리오 모양과 사슬: 이 관점이 아니다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F05-FR-001",
+      "scenarios": [
+        "F05-SCN-001",
+        "P-SCN-020",
+        "P-SCN-021"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-002",
+      "scenarios": [
+        "F05-SCN-002",
+        "F05-SCN-004",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "P-SCN-006",
+        "P-SCN-020",
+        "P-SCN-021"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": "SCN-022는 웹"
+    },
+    {
+      "key": "F05-FR-003",
+      "scenarios": [
+        "F05-SCN-003",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "SCN-022는 웹"
+    },
+    {
+      "key": "F05-FR-004",
+      "scenarios": [
+        "F05-SCN-005",
+        "F05-SCN-020",
+        "P-SCN-001",
+        "P-SCN-002",
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "SCN-020은 웹"
+    },
+    {
+      "key": "F05-FR-005",
+      "scenarios": [
+        "F05-SCN-006",
+        "F05-SCN-007",
+        "F05-SCN-015",
+        "F05-SCN-018",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "F05-SCN-024",
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-005",
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": "SCN-022·024는 웹"
+    },
+    {
+      "key": "F05-FR-006",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-017",
+        "P-SCN-009",
+        "P-SCN-010",
+        "P-SCN-011",
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-016"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-007",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-009",
+        "F05-SCN-010",
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-008",
+      "scenarios": [
+        "F05-SCN-001",
+        "F05-SCN-011",
+        "F05-SCN-021",
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-013",
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": "SCN-021은 웹"
+    },
+    {
+      "key": "F05-FR-009",
+      "scenarios": [
+        "F05-SCN-012",
+        "F05-SCN-019",
+        "P-SCN-006",
+        "P-SCN-010",
+        "P-SCN-014",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-010",
+      "scenarios": [
+        "F05-SCN-002",
+        "F05-SCN-013"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-011",
+      "scenarios": [
+        "F05-SCN-014",
+        "F05-SCN-015",
+        "F05-SCN-020",
+        "F05-SCN-021",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "F05-SCN-024"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "서버 부분만. 화면은 웹"
+    },
+    {
+      "key": "F05-FR-012",
+      "scenarios": [
+        "F05-SCN-016",
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-008",
+        "P-SCN-009",
+        "P-SCN-017"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": "주문 번호 없는 메시지 단위 확인 포함"
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-006",
+        "P-SCN-007",
+        "P-SCN-019"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-011",
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-017",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "기존 주문 테스트 포함"
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-018"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": "측정은 phase 뒤 메인 세션"
+    },
+    {
+      "key": "F05-SC-001",
+      "scenarios": [
+        "F05-SCN-001",
+        "F05-SCN-002",
+        "F05-SCN-003",
+        "F05-SCN-013",
+        "F05-SCN-014"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "화면은 웹"
+    },
+    {
+      "key": "F05-SC-002",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-009"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-003",
+      "scenarios": [
+        "F05-SCN-006",
+        "F05-SCN-015",
+        "F05-SCN-024"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "화면은 웹"
+    },
+    {
+      "key": "F05-SC-004",
+      "scenarios": [
+        "F05-SCN-003",
+        "F05-SCN-004",
+        "F05-SCN-012",
+        "F05-SCN-019",
+        "F05-SCN-022",
+        "F05-SCN-023"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-005",
+      "scenarios": [
+        "F05-SCN-016"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    }
+  ],
+  "resolved": {
+    "traceability": [
+      "T1",
+      "T2"
+    ],
+    "domain": [
+      "D1"
+    ],
+    "concurrency": [
+      "K1"
+    ],
+    "rules": [
+      "RU1",
+      "RU2"
+    ],
+    "clarity": [
+      "C4"
+    ],
+    "domain-expert": [
+      "DE4"
+    ]
+  },
+  "fingerprint": {
+    "spec.md": "838dba3040af",
+    "verification.md": "2f11e889f72f",
+    "plan.md": "57be8bb28c1f",
+    "architecture.md": "fa7f43e1a5c0",
+    "data-model.md": "952ad2923aaf",
+    "db-schema.md": "097541ea89a7",
+    "adr.md": "acc0051e33cd",
+    "phases/1-main/step1.md": "79c8d5683cef",
+    "phases/1-main/step2.md": "2d96f2f312e1",
+    "phases/1-main/step3.md": "1258a2f8d91d",
+    "phases/1-main/step4.md": "4a913bb8c5fc",
+    "upstream/contract.md": "dd91a051f66b",
+    "upstream/glossary.md": "51596a90495a",
+    "upstream/interview.md": "34d5c7fb7dbf",
+    "upstream/openapi.yaml": "f813ce3aceb6",
+    "upstream/scenarios.md": "97d69ece5767",
+    "upstream/spec.md": "1fbfa220cc30"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "architecture.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "plan.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-23T13:32:23.773410+09:00"
+  }
+}
