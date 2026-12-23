@@ -36,8 +36,6 @@ import com.commerce.product.application.service.ProductService;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
-import com.commerce.stock.application.service.DecreaseStockService;
-import com.commerce.stock.application.service.IncreaseStockService;
 import com.commerce.stock.domain.Stock;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -68,12 +66,6 @@ class CartServiceIntegrationTest {
 
 	@Autowired
 	private ProductService productService;
-
-	@Autowired
-	private IncreaseStockService increaseStockService;
-
-	@Autowired
-	private DecreaseStockService decreaseStockService;
 
 	@Autowired
 	private CreateOrderUseCase createOrderUseCase;
@@ -237,7 +229,7 @@ class CartServiceIntegrationTest {
 
 		// when
 		updateProduct(soldOutStatus, "sold out status", PRICE, ProductStatus.SOLD_OUT);
-		decreaseStockService.decrease(zeroStock, 2);
+		stockPersistence.changeQuantity(zeroStock, -2);
 
 		// then
 		List<CartItemResult> items = cartService.getMyCart(MEMBER_ID).getItems();
@@ -259,9 +251,9 @@ class CartServiceIntegrationTest {
 
 		// when & then
 		assertAvailability(CartItemAvailability.AVAILABLE, null);
-		decreaseStockService.decrease(shirt, 1);
+		stockPersistence.changeQuantity(shirt, -1);
 		assertAvailability(CartItemAvailability.AVAILABLE, null);
-		decreaseStockService.decrease(shirt, 1);
+		stockPersistence.changeQuantity(shirt, -1);
 		assertAvailability(CartItemAvailability.INSUFFICIENT_STOCK, 4);
 	}
 
@@ -329,8 +321,8 @@ class CartServiceIntegrationTest {
 			.build());
 		updateProduct(updated, "updated again", 20_000, ProductStatus.STOPPED);
 		productService.deleteProduct(deleted);
-		decreaseStockService.decrease(restocked, 10);
-		increaseStockService.increase(restocked, 1);
+		stockPersistence.changeQuantity(restocked, -10);
+		stockPersistence.changeQuantity(restocked, 1);
 
 		// then
 		assertThat(cartService.getMyCart(memberId).getItems())

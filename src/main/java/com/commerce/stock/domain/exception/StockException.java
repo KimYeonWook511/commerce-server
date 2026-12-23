@@ -8,4 +8,8 @@ public class StockException extends CustomException {
 	public StockException(ErrorCode errorCode) {
 		super(errorCode);
 	}
+
+	public StockException(ErrorCode errorCode, Throwable cause) {
+		super(errorCode, cause);
+	}
 }

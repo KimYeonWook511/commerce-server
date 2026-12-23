@@ -3,7 +3,7 @@ package com.commerce.stock.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,102 +13,55 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.commerce.common.jpa.JpaConfig;
-import com.commerce.product.domain.Product;
-import com.commerce.product.domain.ProductStatus;
-import com.commerce.product.infrastructure.persistence.JpaProductRepository;
-import com.commerce.stock.domain.Stock;
-import com.commerce.stock.domain.StockAdjustmentReason;
+import com.commerce.stock.domain.StockChangeReason;
 import com.commerce.stock.domain.StockHistory;
 import com.commerce.stock.domain.repository.StockHistoryRepository;
-import com.commerce.stock.domain.repository.StockRepository;
-
 import com.commerce.stock.infrastructure.persistence.StockHistoryRepositoryAdapter;
-import com.commerce.stock.infrastructure.persistence.StockRepositoryAdapter;
-import jakarta.persistence.EntityManager;
 
 @DataJpaTest
-@Import({JpaConfig.class, StockRepositoryAdapter.class, StockHistoryRepositoryAdapter.class})
+@Import({JpaConfig.class, StockHistoryRepositoryAdapter.class})
 @ActiveProfiles("test")
 class StockHistoryRepositoryJpaAdapterTest {
+
+	private static final Long PRODUCT_ID = 1L;
+	private static final Long OTHER_PRODUCT_ID = 2L;
+	private static final Long OPERATOR_ID = 10L;
 
 	@Autowired
 	private StockHistoryRepository stockHistoryRepository;
 
-	@Autowired
-	private StockRepository stockRepository;
-
-	@Autowired
-	private JpaProductRepository productRepository;
-
-	@Autowired
-	private EntityManager entityManager;
-
-	@DisplayName("재고 ID별 이력 조회는 다른 재고의 이력을 제외한다")
+	@DisplayName("상품의 이력 개수와 한 페이지는 다른 상품의 이력을 빼고 나중에 저장한 것부터 준다")
 	@Test
-	void findAllByStockIdOrderByCreatedAtDesc_whenDifferentStockHistories_excludeOtherStockHistories() {
+	void findPageByProductId_whenOtherProductHasHistories_returnsOwnLatestFirst() {
 		// given
-		Product firstProduct = productRepository.save(createProduct("first-product"));
-		Product secondProduct = productRepository.save(createProduct("second-product"));
-		Stock firstStock = stockRepository.save(createStock(firstProduct, 10));
-		Stock secondStock = stockRepository.save(createStock(secondProduct, 20));
-		StockHistory firstHistory = stockHistoryRepository.save(createHistory(firstStock, 10));
-		stockHistoryRepository.save(createHistory(secondStock, 20));
-		entityManager.flush();
-		entityManager.clear();
+		List<Long> ids = IntStream.rangeClosed(1, 5)
+			.mapToObj(i -> stockHistoryRepository.save(inbound(PRODUCT_ID, OPERATOR_ID, "key-" + i)).getId())
+			.toList();
+		stockHistoryRepository.save(inbound(OTHER_PRODUCT_ID, OPERATOR_ID, "other"));
 
-		// when
-		List<StockHistory> results = stockHistoryRepository.findAllByStockIdOrderByCreatedAtDesc(
-			firstStock.getId()
-		);
-
-		// then
-		assertThat(results)
-			.extracting(StockHistory::getId)
-			.containsExactly(firstHistory.getId());
+		// when & then
+		assertThat(stockHistoryRepository.countByProductId(PRODUCT_ID)).isEqualTo(5);
+		assertThat(stockHistoryRepository.findPageByProductId(PRODUCT_ID, 0, 2)).extracting(StockHistory::getId)
+			.containsExactly(ids.get(4), ids.get(3));
+		assertThat(stockHistoryRepository.findPageByProductId(PRODUCT_ID, 4, 2)).extracting(StockHistory::getId)
+			.containsExactly(ids.get(0));
 	}
 
-	@DisplayName("재고 ID별 이력 조회는 최신순으로 정렬한다")
+	@DisplayName("재고 멱등 키로는 그 운영자의 이력만 찾는다")
 	@Test
-	void findAllByStockIdOrderByCreatedAtDesc_whenMultipleHistories_returnLatestFirst() throws Exception {
+	void findByOperatorMemberIdAndIdempotencyKey_whenOtherOperatorHasSameKey_returnsOwnHistory() {
 		// given
-		Product product = productRepository.save(createProduct("product"));
-		Stock stock = stockRepository.save(createStock(product, 10));
-		StockHistory firstHistory = stockHistoryRepository.save(
-			createHistory(stock, 10, StockAdjustmentReason.INBOUND)
-		);
-		entityManager.flush();
-		TimeUnit.MILLISECONDS.sleep(10);
-		StockHistory latestHistory = stockHistoryRepository.save(
-			createHistory(stock, -3, StockAdjustmentReason.DISPOSAL)
-		);
-		entityManager.flush();
-		entityManager.clear();
+		StockHistory own = stockHistoryRepository.save(inbound(PRODUCT_ID, OPERATOR_ID, "key"));
+		stockHistoryRepository.save(inbound(PRODUCT_ID, 11L, "key"));
 
-		// when
-		List<StockHistory> results = stockHistoryRepository.findAllByStockIdOrderByCreatedAtDesc(
-			stock.getId()
-		);
-
-		// then
-		assertThat(results)
-			.extracting(StockHistory::getId)
-			.containsExactly(latestHistory.getId(), firstHistory.getId());
-		assertThat(results.get(0).getCreatedAt()).isAfter(results.get(1).getCreatedAt());
+		// when & then
+		assertThat(stockHistoryRepository.findByOperatorMemberIdAndIdempotencyKey(OPERATOR_ID, "key"))
+			.map(StockHistory::getId).contains(own.getId());
+		assertThat(stockHistoryRepository.findByOperatorMemberIdAndIdempotencyKey(OPERATOR_ID, "another")).isEmpty();
 	}
 
-	private Product createProduct(String name) {
-		return Product.create(name, 1000, null, null, ProductStatus.ON_SALE);
-	}
-
-	private Stock createStock(Product product, int quantity) {
-		return Stock.create(product.getId(), quantity);
-	}
-
-	private StockHistory createHistory(Stock stock, int quantityChange) {
-		return createHistory(stock, quantityChange, StockAdjustmentReason.INBOUND);
-	}
-
-	private StockHistory createHistory(Stock stock, int quantityChange, StockAdjustmentReason reason) {
-		return StockHistory.create(stock.getId(), quantityChange, reason, 10L);
+	private static StockHistory inbound(Long productId, Long operatorMemberId, String idempotencyKey) {
+		return StockHistory.byOperator(
+			productId, 1, 1, StockChangeReason.INBOUND, null, operatorMemberId, idempotencyKey);
 	}
 }

@@ -2,6 +2,7 @@ package com.commerce.order.presentation.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,7 +80,6 @@ import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
 import com.commerce.stock.application.service.DecreaseStockService;
-import com.commerce.stock.application.service.IncreaseStockService;
 import com.commerce.stock.domain.exception.StockErrorCode;
 import com.commerce.stock.domain.exception.StockException;
 import com.commerce.stock.domain.Stock;
@@ -145,9 +145,6 @@ class OrderCreateApiIntegrationTest {
 
 	@Autowired
 	private PgAuthFailureAlert pgAuthFailureAlert;
-
-	@Autowired
-	private IncreaseStockService increaseStockService;
 
 	/** 재고 차감이 잠금을 쥔 뒤 모자람이나 오류로 끝나는 것을 만들려고 감싼다 */
 	@MockitoSpyBean
@@ -431,7 +428,7 @@ class OrderCreateApiIntegrationTest {
 		String body = body(APPLE_PRICE, "DIRECT", item(apple, 1));
 		rejected(memberId, "after-restock", body, 409, "ORDER_OUT_OF_STOCK");
 
-		increaseStockService.increase(apple, 1);
+		stockPersistence.changeQuantity(apple, 1);
 		JsonNode data = created(memberId, "after-restock", body);
 
 		assertThat(data.get("status").asText()).isEqualTo("INIT");
@@ -899,9 +896,9 @@ class OrderCreateApiIntegrationTest {
 		Long memberId = member();
 		Long apple = product(APPLE_PRICE, STOCK);
 		RuntimeException failure = description.equals("재고 부족")
-			? new StockException(StockErrorCode.OUT_OF_STOCK)
+			? new StockException(StockErrorCode.STOCK_NOT_ENOUGH)
 			: new IllegalStateException("재고 차감 중 오류");
-		willThrow(failure).given(decreaseStockService).decrease(eq(apple), anyInt());
+		willThrow(failure).given(decreaseStockService).decrease(eq(apple), anyInt(), any());
 
 		if (description.equals("재고 부족")) {
 			rejected(memberId, "failed", body(APPLE_PRICE, "DIRECT", item(apple, 1)), 409, "ORDER_OUT_OF_STOCK");
@@ -999,7 +996,11 @@ class OrderCreateApiIntegrationTest {
 					.build());
 			}
 			stockRestoreOutboxConsumeService.consume(
-				StockRestoreConsumeCommand.builder().eventId(event.getEventId()).items(items).build());
+				StockRestoreConsumeCommand.builder()
+					.eventId(event.getEventId())
+					.orderId(payload.get("orderId").asLong())
+					.items(items)
+					.build());
 		}
 	}
 

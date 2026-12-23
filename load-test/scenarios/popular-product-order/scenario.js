@@ -29,13 +29,13 @@ export function setup() {
 }
 
 export function orderWarmup(data) {
-  postOrder(memberOf(data), data.warmupProductId, null);
+  postOrder(memberOf(data), data.warmupProductId, null, data.warmupPrice);
 }
 
 export function orderBase(data) {
-  postOrder(memberOf(data), data.popularProductId, 'base');
+  postOrder(memberOf(data), data.popularProductId, 'base', data.popularPrice);
 }
 
 export function orderDouble(data) {
-  postOrder(memberOf(data), data.popularProductId, 'double');
+  postOrder(memberOf(data), data.popularProductId, 'double', data.popularPrice);
 }

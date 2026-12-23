@@ -182,7 +182,7 @@ class StockConcurrencyTest {
 		measureConcurrent(
 			"pessimistic-lock",
 			threadCount,
-			() -> decreaseStockService.decrease(product.getId(), 1),
+			() -> decreaseStockService.decrease(product.getId(), 1, 1L),
 			errors
 		);
 

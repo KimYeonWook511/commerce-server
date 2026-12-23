@@ -1,0 +1,126 @@
+{
+  "spec": "F05-v4.1-admin-stock",
+  "exported_at": "2026-12-23T15:34:17.253534+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T14:34:36.432979+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "stock-row-on-product-create",
+          "status": "completed",
+          "summary": "상품 등록을 CreateProductService로 옮겨 수량 0인 재고 행을 같은 트랜잭션에서 만들고, 초기 재고 만들기 API와 그것만 쓰던 서비스·요청·command·오류 상수를 없애며, Stock.create가 음수를 IllegalArgumentException으로 거부한다. 테스트에서 이미 생긴 재고 행의 수량은 StockPersistenceTestSupport.changeQuantity(productId, 증감량)로 바꾸고, 재고 API 통합 테스트는 AdminStockApiIntegrationTest에 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T13:54:29.442976+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점이나 ADR 충돌은 없다. 검토할 때 볼 것: (1) 없앤 POST /admin/products/{productId}/stock은 매핑이 없는 경로가 되어 GlobalExceptionHandler의 Exception 안전망을 타므로, 코드상 404가 아니라 500 INTERNAL_ERROR와 ERROR 로그가 될 것으로 본다. 실제 상태 코드는 따로 확인하지 않았다. 검증 기준이 ’성공 응답을 받지 않는다’이므로 테스트는 4xx·5xx 여부와 재고·이력이 그대로인지만 단언하고, 없는 경로의 공통 응답은 이 step 범위 밖…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "operator-stock-api",
+          "status": "completed",
+          "summary": "운영자의 재고 조회·늘리기·줄이기·이력 조회를 AdminStockService·ChangeStockUseCase로 계약에 맞추고, V27로 tbl_stock_history를 다시 만들어 재고 멱등 키를 이력에 묶는다. 다음 step의 주문 이력은 StockHistory.byOrder(productId, 부호 있는 바뀐 수량, 바뀐 뒤 재고 수량, StockChangeReason, orderId)와 StockHistoryRepository.save로 남기고, 테스트에서 이력은 StockPersistenceTestSupport.findHistories(productId)로 읽으며 겹침 제어는 ChangeStockUseCaseConcurrencyTest를 참고한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T14:15:06.945200+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR과 충돌한 것은 없고 common-handling-checks.md에 적을 예외도 없었다. 문서가 정하지 않아 판단한 것: (1) 상품은 있는데 재고 행이 없으면 재고 조회도 0이 아니라 STOCK_NOT_FOUND(500 INTERNAL_ERROR)로 답한다. 재고 행이 없는 상품은 정상 흐름에 없다는 architecture.md ’오류 코드’를 따랐다. 상품 상세(ProductService)는 지금처럼 0으로 보인다. (2) 재고 멱등 키는 계약의 1~64자만 보고 공백뿐인지는 따로 거부하지 않는다. 길이 규칙은 Stock…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "order-stock-history",
+          "status": "completed",
+          "summary": "주문 생성·만료·기존 주문 포기·주문 취소가 바꾼 재고를 DecreaseStockService.decrease(productId, quantity, orderId)와 IncreaseStockService.increase(productId, quantity, reason, orderId)가 같은 트랜잭션에서 StockHistory.byOrder 이력으로 남긴다. 재고 복구 메시지는 주문 번호를 넘겨 ORDER_EXPIRED 이력을 남기고 주문 번호가 없으면 재시도하지 않는 오류가 되며, 잠금 비교 실험용 코드는 StockDecreaseConcurrencyService.decreaseWithPessimisticLock을 불러 이력을 남기지 않는다. 검증은 OrderStockHistoryApiIntegrationTest(통합)와 OrderStockChangeConcurrencyTest(동시성)에 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T14:32:44.356792+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없고, 공통 처리로 둔 예외도 없어 common-handling-checks.md는 그대로다. 리뷰어가 알아둘 판단: (1) StockHistoryRepositoryAdapter.save가 saveAndFlush라, 주문 취소에서는 취소 수량 같은 주문 변경이 첫 상품의 이력을 저장할 때 함께 DB로 나간다. 전에는 재고를 돌려놓은 뒤 orderRepository.save에서 나갔다. CancelPaidOrderService의 코드 순서는 바꾸지 않았고, 재고 행을 잠근 동안 더해지는 쓰기는 이력 INSE…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "load-test-script",
+          "status": "completed",
+          "summary": "인기 상품 주문 부하 스크립트가 상품 목록의 가격을 expectedAmount로, 주문 경로를 DIRECT로 보내고 품절을 ORDER_OUT_OF_STOCK으로 판정하며, seed.sql이 측정용 DB에만 주문의 진행 중 자리를 비우는 트리거를 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T14:34:29.767698+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) popular-product-payment/scenario.js도 postOrder(member, productId, stage)를 부르지만 고치지 말라는 범위라, 기존 인자 순서를 두고 price를 마지막 인자로 더했다. 그 시나리오는 price를 넘기지 않아 expectedAmount가 빠지므로 주문이 계속 거부된다(따로 고쳐야 한다는 step 문서의 전제와 같다). k6 inspect는 통과한다. 2) 가격을 넘기려고 step 문서의 구현 지시에 없는 popular-product-order/scenario.js의 호출 세…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

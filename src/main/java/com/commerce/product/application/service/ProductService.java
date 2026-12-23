@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 상품 도메인 안에서 끝나는 조회와 등록·수정·삭제. 수정과 삭제는 상품 행을 잠가 읽어, 먼저 커밋된 삭제를 보고
+ * 상품 도메인 안에서 끝나는 조회와 수정·삭제. 수정과 삭제는 상품 행을 잠가 읽어, 먼저 커밋된 삭제를 보고
  * 없는 상품으로 답하고 겹친 수정끼리 값이 섞이지 않게 한다.
  */
 @Slf4j
@@ -66,20 +66,6 @@ public class ProductService {
 	public AdminProductResult getAdminProduct(Long productId) {
 		Product product = productRepository.findNotDeletedProduct(productId)
 			.orElseThrow(ProductService::notFound);
-		return adminResult(product);
-	}
-
-	@Transactional
-	public AdminProductResult createProduct(ProductWriteCommand command) {
-		Product product = productRepository.save(Product.create(
-			command.getName(),
-			command.getPrice(),
-			command.getDescription(),
-			command.getImageUrl(),
-			command.getStatus()
-		));
-
-		log.info("상품 생성 productId={} name={}", product.getId(), product.getName());
 		return adminResult(product);
 	}
 

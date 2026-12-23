@@ -27,7 +27,6 @@ import com.commerce.product.domain.exception.ProductErrorCode;
 import com.commerce.product.domain.exception.ProductException;
 import com.commerce.product.domain.repository.ProductRepository;
 import com.commerce.stock.application.service.StockDecreaseConcurrencyService;
-import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.application.service.DecreaseStockBatchService;
 import com.commerce.stock.application.dto.StockDecreaseBatchCommand;
 
@@ -42,7 +41,6 @@ public class OrderCreateConcurrencyService {
 	private final MemberRepository memberRepository;
 	private final ProductRepository productRepository;
 	private final OrderRepository orderRepository;
-	private final DecreaseStockService decreaseStockService;
 	private final DecreaseStockBatchService decreaseStockBatchService;
 	private final StockDecreaseConcurrencyService stockDecreaseConcurrencyService;
 
@@ -73,7 +71,7 @@ public class OrderCreateConcurrencyService {
 
 	@Transactional
 	public OrderCreateResult createOrderWithPessimisticLock(OrderCreateCommand command) {
-		return createOrderWithStockDecrease(command, decreaseStockService::decrease, "pessimistic");
+		return createOrderWithStockDecrease(command, stockDecreaseConcurrencyService::decreaseWithPessimisticLock, "pessimistic");
 	}
 
 	@Transactional
@@ -85,7 +83,7 @@ public class OrderCreateConcurrencyService {
 				.sorted((left, right) -> left.getProductId().compareTo(right.getProductId()))
 				.toList())
 			.build();
-		return createOrderWithStockDecrease(sortedCommand, decreaseStockService::decrease, "pessimistic-ordered");
+		return createOrderWithStockDecrease(sortedCommand, stockDecreaseConcurrencyService::decreaseWithPessimisticLock, "pessimistic-ordered");
 	}
 
 	@Transactional

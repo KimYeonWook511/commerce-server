@@ -28,7 +28,6 @@ import com.commerce.order.application.dto.OrderCreateCommand;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.domain.repository.ProductRepository;
-import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.application.service.DecreaseStockBatchService;
 import com.commerce.stock.application.service.StockDecreaseConcurrencyService;
 import com.commerce.stock.application.dto.StockDecreaseBatchCommand;
@@ -41,9 +40,6 @@ class OrderApplicationServiceTest {
 
 	@Mock
 	private ProductRepository productRepository;
-
-	@Mock
-	private DecreaseStockService decreaseStockService;
 
 	@Mock
 	private DecreaseStockBatchService decreaseStockBatchService;
@@ -163,8 +159,8 @@ class OrderApplicationServiceTest {
 		orderCreateConcurrencyService.createOrderWithPessimisticLock(command);
 
 		// then
-		then(decreaseStockService).should().decrease(10L, 2);
-		then(decreaseStockService).should().decrease(11L, 1);
+		then(stockDecreaseConcurrencyService).should().decreaseWithPessimisticLock(10L, 2);
+		then(stockDecreaseConcurrencyService).should().decreaseWithPessimisticLock(11L, 1);
 	}
 
 	@DisplayName("비관적 락 차감 방식(정렬)을 사용해서 주문을 생성한다")
@@ -181,8 +177,8 @@ class OrderApplicationServiceTest {
 		orderCreateConcurrencyService.createOrderWithPessimisticLockOrdered(command);
 
 		// then
-		then(decreaseStockService).should().decrease(10L, 2);
-		then(decreaseStockService).should().decrease(11L, 1);
+		then(stockDecreaseConcurrencyService).should().decreaseWithPessimisticLock(10L, 2);
+		then(stockDecreaseConcurrencyService).should().decreaseWithPessimisticLock(11L, 1);
 	}
 
 	@DisplayName("비관적 락 차감 방식(배치)을 사용해서 주문을 생성한다")

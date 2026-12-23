@@ -228,28 +228,6 @@ class ProductServiceTest {
 				.isEqualTo(ProductErrorCode.PRODUCT_NOT_FOUND));
 	}
 
-	@DisplayName("등록은 상품을 저장하고 재고가 없으면 품절로 보인다고 답한다")
-	@Test
-	void createProduct_whenNoStock_savesAndReturnsSoldOut() {
-		// given
-		given(productRepository.save(any(Product.class))).willAnswer(invocation -> {
-			Product saved = invocation.getArgument(0);
-			ReflectionTestUtils.setField(saved, "id", 1L);
-			return saved;
-		});
-		given(stockRepository.findQuantitiesByProductIds(List.of(1L))).willReturn(Map.of(1L, 0));
-
-		// when
-		AdminProductResult result = productService.createProduct(writeCommand("product", 10000, ProductStatus.ON_SALE));
-
-		// then
-		assertThat(result.getProductId()).isEqualTo(1L);
-		assertThat(result.getName()).isEqualTo("product");
-		assertThat(result.getPrice()).isEqualTo(10000);
-		assertThat(result.getStatus()).isEqualTo(ProductStatus.ON_SALE);
-		assertThat(result.isSoldOut()).isTrue();
-	}
-
 	@DisplayName("수정은 상품을 잠가 읽고 보낸 값으로 모두 바꾼다")
 	@Test
 	void updateProduct_whenNotDeletedProductExists_readsWithLockAndUpdates() {

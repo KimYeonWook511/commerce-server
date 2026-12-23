@@ -9,11 +9,13 @@ import lombok.Getter;
 public class StockRestoreConsumeCommand {
 
 	private String eventId;
+	private Long orderId;
 	private List<Item> items;
 
 	@Builder
-	private StockRestoreConsumeCommand(String eventId, List<Item> items) {
+	private StockRestoreConsumeCommand(String eventId, Long orderId, List<Item> items) {
 		this.eventId = eventId;
+		this.orderId = orderId;
 		this.items = items;
 	}
 

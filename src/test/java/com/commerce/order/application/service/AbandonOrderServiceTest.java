@@ -36,6 +36,7 @@ import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.domain.PaymentStatus;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.StockChangeReason;
 
 @ExtendWith(MockitoExtension.class)
 class AbandonOrderServiceTest {
@@ -75,8 +76,8 @@ class AbandonOrderServiceTest {
 		flow.verify(paymentRepository).findActiveByOrderId(ORDER_ID);
 		flow.verify(paymentRepository).saveChecked(payment);
 		flow.verify(orderRepository).saveChecked(order);
-		flow.verify(increaseStockService).increase(3L, 1);
-		flow.verify(increaseStockService).increase(7L, 2);
+		flow.verify(increaseStockService).increase(3L, 1, StockChangeReason.ORDER_ABANDONED, ORDER_ID);
+		flow.verify(increaseStockService).increase(7L, 2, StockChangeReason.ORDER_ABANDONED, ORDER_ID);
 	}
 
 	@DisplayName("결제 시도가 없으면 주문만 취소하고 재고를 늘린다")
@@ -91,8 +92,8 @@ class AbandonOrderServiceTest {
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
 		then(paymentRepository).should(never()).saveChecked(any());
 		then(orderRepository).should().saveChecked(order);
-		then(increaseStockService).should().increase(7L, 2);
-		then(increaseStockService).should().increase(3L, 1);
+		then(increaseStockService).should().increase(7L, 2, StockChangeReason.ORDER_ABANDONED, ORDER_ID);
+		then(increaseStockService).should().increase(3L, 1, StockChangeReason.ORDER_ABANDONED, ORDER_ID);
 	}
 
 	@DisplayName("없거나 남의 주문이면 결제를 읽지 않고 주문 없음으로 거부한다")
@@ -120,7 +121,7 @@ class AbandonOrderServiceTest {
 		assertThat(result).isEqualTo(new OrderAbandonResult(ORDER_ID, OrderStatus.CANCELED));
 		then(orderRepository).should(never()).saveChecked(any());
 		then(paymentRepository).should(never()).saveChecked(any());
-		then(increaseStockService).should(never()).increase(anyLong(), anyInt());
+		then(increaseStockService).should(never()).increase(anyLong(), anyInt(), any(), any());
 	}
 
 	@DisplayName("확인 중인 결제 시도가 있으면 결제 결과 확인 중으로 거부하고 주문·결제·재고를 바꾸지 않는다")

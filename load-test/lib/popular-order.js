@@ -10,7 +10,7 @@ import { BASE_URL, listProducts, logUnexpected, responseCode, unexpectedResponse
 const MEMBER_COUNT = 1000;
 // SOLD_OUT=1이면 시드가 재고를 적게 넣어 측정 중에 품절이 난다. 이때는 재고 부족 409가 정상 응답이다.
 export const SOLD_OUT = __ENV.SOLD_OUT === '1';
-const OUT_OF_STOCK_CODE = 'STOCK-409';
+const OUT_OF_STOCK_CODE = 'ORDER_OUT_OF_STOCK';
 
 const orderDurations = {
   base: new Trend('order_base_duration', true),
@@ -55,7 +55,13 @@ export function setupPopular() {
     }
   }
 
-  return { popularProductId: popular.productId, warmupProductId: warmup.productId, members };
+  return {
+    popularProductId: popular.productId,
+    popularPrice: popular.price,
+    warmupProductId: warmup.productId,
+    warmupPrice: warmup.price,
+    members,
+  };
 }
 
 export function memberOf(data) {
@@ -70,12 +76,13 @@ function isSoldOut(res) {
   return SOLD_OUT && res.status === 409 && responseCode(res) === OUT_OF_STOCK_CODE;
 }
 
-// 주문 하나를 보낸다. stage가 있으면 응답 시간을 그 구간 metric에 기록한다.
-export function postOrder(member, productId, stage) {
+// 상품 하나를 한 개 바로 주문한다. stage가 있으면 응답 시간을 그 구간 metric에 기록한다.
+// price: 상품 목록에서 읽은 가격. 서버가 계산한 합계와 다르면 주문이 거부된다.
+export function postOrder(member, productId, stage, price) {
   const iteration = exec.scenario.iterationInTest;
   const res = http.post(
     `${BASE_URL}/orders`,
-    JSON.stringify({ items: [{ productId, quantity: 1 }] }),
+    JSON.stringify({ items: [{ productId, quantity: 1 }], expectedAmount: price, orderSource: 'DIRECT' }),
     {
       headers: {
         'Content-Type': 'application/json',

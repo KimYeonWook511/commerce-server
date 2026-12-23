@@ -22,6 +22,7 @@ import com.commerce.payment.domain.RefundReason;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.StockChangeReason;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -138,7 +139,8 @@ public class CancelPaidOrderService {
 			.filter(item -> quantityByOrderItemId.containsKey(item.getId()))
 			.sorted(Comparator.comparing(OrderItem::getProductId))
 			.forEach(item -> increaseStockService.increase(
-				item.getProductId(), quantityByOrderItemId.get(item.getId())));
+				item.getProductId(), quantityByOrderItemId.get(item.getId()),
+				StockChangeReason.ORDER_CANCELED, order.getId()));
 	}
 
 	/**

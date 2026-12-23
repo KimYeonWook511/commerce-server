@@ -24,5 +24,12 @@ CREATE TABLE loadtest_meta (
 INSERT INTO loadtest_meta (popular_product_id, initial_stock)
 VALUES (@popular_product_id, @initial_stock);
 
+-- 주문을 넣을 때 진행 중 자리를 비운다. 측정용 DB에만 만든다.
+-- 회원 1,000명이 돌아가며 주문하므로, 자리를 두면 결제 안 한 주문이 남은 회원의 두 번째 주문이 거부된다.
+CREATE TRIGGER loadtest_clear_in_progress_slot
+BEFORE INSERT ON tbl_order
+FOR EACH ROW
+SET NEW.in_progress_member_id = NULL;
+
 SELECT COUNT(*) AS product_count, @popular_product_id AS popular_product_id, @initial_stock AS initial_stock
 FROM tbl_product;

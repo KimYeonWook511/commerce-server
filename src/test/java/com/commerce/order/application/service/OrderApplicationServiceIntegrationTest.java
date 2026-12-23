@@ -31,7 +31,6 @@ import com.commerce.order.infrastructure.persistence.support.OrderPersistenceTes
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
-import com.commerce.stock.application.service.IncreaseStockService;
 import com.commerce.stock.domain.Stock;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -51,9 +50,6 @@ class OrderApplicationServiceIntegrationTest {
 
 	@Autowired
 	private CreateOrderUseCase createOrderUseCase;
-
-	@Autowired
-	private IncreaseStockService increaseStockService;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -117,7 +113,7 @@ class OrderApplicationServiceIntegrationTest {
 			.satisfies(exception -> assertThat(((OrderException)exception).getErrorCode())
 				.isEqualTo(OrderErrorCode.ORDER_OUT_OF_STOCK));
 
-		increaseStockService.increase(product.getId(), 1);
+		stockPersistence.changeQuantity(product.getId(), 1);
 
 		OrderCreateResult recreated = createOrderUseCase.createOrder(secondRequest);
 		assertThat(recreated.getOrderId()).isNotNull();

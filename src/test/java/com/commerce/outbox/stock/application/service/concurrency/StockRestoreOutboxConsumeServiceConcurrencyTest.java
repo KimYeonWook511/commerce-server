@@ -35,12 +35,14 @@ import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
 import com.commerce.stock.domain.Stock;
+import com.commerce.stock.domain.StockChangeReason;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 
 /**
- * 같은 재고 복구 메시지가 두 번 또는 동시에 소비돼도 재고가 품목마다 한 번만 느는지 실제 DB 위에서 확인한다.
+ * 같은 재고 복구 메시지가 두 번 또는 동시에 소비돼도 재고가 품목마다 한 번만 늘고 이력이 하나씩만 남는지 실제 DB
+ * 위에서 확인한다.
  * 중복은 처리 기록의 사전 확인과 유일 인덱스가 막으므로, 처리 기록 저장소나 소비 서비스를 대역으로 바꾸면 그 무대가
  * 사라진다. 저장소는 실제 메서드를 부르는 spy로 감싸 확인 시점에 소비를 세워 두는 데만 쓴다.
  */
@@ -57,6 +59,7 @@ import com.commerce.support.TestcontainersSupport;
 class StockRestoreOutboxConsumeServiceConcurrencyTest {
 
 	private static final String EVENT_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+	private static final Long ORDER_ID = 77L;
 	private static final int INITIAL_QUANTITY = 10;
 	private static final int FIRST_ITEM_QUANTITY = 2;
 	private static final int SECOND_ITEM_QUANTITY = 3;
@@ -221,6 +224,7 @@ class StockRestoreOutboxConsumeServiceConcurrencyTest {
 	private StockRestoreConsumeCommand command() {
 		return StockRestoreConsumeCommand.builder()
 			.eventId(EVENT_ID)
+			.orderId(ORDER_ID)
 			.items(List.of(
 				StockRestoreConsumeCommand.Item.builder().productId(firstProductId).quantity(FIRST_ITEM_QUANTITY).build(),
 				StockRestoreConsumeCommand.Item.builder().productId(secondProductId).quantity(SECOND_ITEM_QUANTITY).build()
@@ -231,7 +235,18 @@ class StockRestoreOutboxConsumeServiceConcurrencyTest {
 	private void assertRestoredOnce() {
 		assertThat(stockQuantity(firstProductId)).isEqualTo(INITIAL_QUANTITY + FIRST_ITEM_QUANTITY);
 		assertThat(stockQuantity(secondProductId)).isEqualTo(INITIAL_QUANTITY + SECOND_ITEM_QUANTITY);
+		assertSingleHistory(firstProductId, FIRST_ITEM_QUANTITY);
+		assertSingleHistory(secondProductId, SECOND_ITEM_QUANTITY);
 		assertThat(outboxPersistence.countProcessedEvents()).isEqualTo(1L);
+	}
+
+	private void assertSingleHistory(Long productId, int restoredQuantity) {
+		assertThat(stockPersistence.findHistories(productId)).singleElement().satisfies(history -> {
+			assertThat(history.getReason()).isEqualTo(StockChangeReason.ORDER_EXPIRED);
+			assertThat(history.getOrderId()).isEqualTo(ORDER_ID);
+			assertThat(history.getQuantityChange()).isEqualTo(restoredQuantity);
+			assertThat(history.getStockQuantity()).isEqualTo(INITIAL_QUANTITY + restoredQuantity);
+		});
 	}
 
 	private int stockQuantity(Long productId) {

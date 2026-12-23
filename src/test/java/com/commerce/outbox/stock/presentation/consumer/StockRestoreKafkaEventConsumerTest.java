@@ -72,6 +72,7 @@ class StockRestoreKafkaEventConsumerTest {
 		then(stockRestoreOutboxConsumeService).should().consume(captor.capture());
 		StockRestoreConsumeCommand command = captor.getValue();
 		assertThat(command.getEventId()).isEqualTo("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+		assertThat(command.getOrderId()).isEqualTo(1L);
 		assertThat(command.getItems()).hasSize(2);
 		assertThat(command.getItems().getFirst().getProductId()).isEqualTo(10L);
 		assertThat(command.getItems().getFirst().getQuantity()).isEqualTo(2);
@@ -136,6 +137,32 @@ class StockRestoreKafkaEventConsumerTest {
 		StockRestoreRequestedPayload payload = StockRestoreRequestedPayload.builder()
 			.orderId(1L)
 			.items(List.of())
+			.build();
+		given(objectMapper.readValue(relayJson, OutboxRelayMessage.class)).willReturn(relayMessage);
+		given(objectMapper.readValue(payloadJson, StockRestoreRequestedPayload.class)).willReturn(payload);
+
+		// when & then
+		assertThatThrownBy(() -> stockRestoreKafkaEventConsumer.consume(relayJson))
+			.isInstanceOf(KafkaConsumeNonRetryableException.class);
+		then(stockRestoreOutboxConsumeService).should(never()).consume(org.mockito.ArgumentMatchers.any());
+	}
+
+	@DisplayName("payload에 주문 번호가 없으면 비재시도 예외를 던지고 소비 서비스를 호출하지 않는다")
+	@Test
+	void consume_whenPayloadHasNoOrderId_throwNonRetryableException() throws Exception {
+		// given
+		String relayJson = "{\"relay\":true}";
+		String payloadJson = "{\"payload\":true}";
+		OutboxRelayMessage relayMessage = OutboxRelayMessage.builder()
+			.eventId("01ARZ3NDEKTSV4RRFFQ69G5FAV")
+			.eventType(OutboxEventType.STOCK_RESTORE_REQUESTED)
+			.aggregateType(OutboxAggregateType.ORDER)
+			.aggregateId(1L)
+			.payload(payloadJson)
+			.occurredAt(LocalDateTime.of(2000, 1, 1, 0, 0))
+			.build();
+		StockRestoreRequestedPayload payload = StockRestoreRequestedPayload.builder()
+			.items(List.of(StockRestoreRequestedPayload.Item.builder().productId(10L).quantity(2).build()))
 			.build();
 		given(objectMapper.readValue(relayJson, OutboxRelayMessage.class)).willReturn(relayMessage);
 		given(objectMapper.readValue(payloadJson, StockRestoreRequestedPayload.class)).willReturn(payload);

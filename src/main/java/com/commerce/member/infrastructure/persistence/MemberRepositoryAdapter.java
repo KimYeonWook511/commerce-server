@@ -1,5 +1,7 @@
 package com.commerce.member.infrastructure.persistence;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -47,6 +49,11 @@ public class MemberRepositoryAdapter implements MemberRepository {
 	@Override
 	public Optional<Member> findById(Long memberId) {
 		return jpaMemberRepository.findById(memberId);
+	}
+
+	@Override
+	public List<Member> findAllByIds(Collection<Long> memberIds) {
+		return jpaMemberRepository.findAllById(memberIds);
 	}
 
 	@Override

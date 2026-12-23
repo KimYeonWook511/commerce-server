@@ -2,6 +2,8 @@ package com.commerce.member.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,5 +52,25 @@ class MemberRepositoryJpaAdapterTest {
 
 		// then
 		assertThat(exists).isTrue();
+	}
+
+	@DisplayName("번호 목록으로 회원을 조회하면 목록에 있는 회원만 반환하고 없는 번호는 빠진다")
+	@Test
+	void findAllByIds_whenSomeMissing_returnsExistingListedMembers() {
+		// given
+		Member first = memberRepository.save(member("first@example.com", "first"));
+		Member second = memberRepository.save(member("second@example.com", "second"));
+		memberRepository.save(member("other@example.com", "other"));
+
+		// when
+		List<Member> results = memberRepository.findAllByIds(List.of(first.getId(), second.getId(), Long.MAX_VALUE));
+
+		// then
+		assertThat(results).extracting(Member::getUsername).containsExactlyInAnyOrder("first", "second");
+		assertThat(memberRepository.findAllByIds(List.of())).isEmpty();
+	}
+
+	private static Member member(String email, String username) {
+		return Member.createUser(MemberEmail.from(email), "hashed-pass", MemberUsername.from(username));
 	}
 }

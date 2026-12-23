@@ -49,7 +49,6 @@ import com.commerce.payment.domain.PaymentPg;
 import com.commerce.payment.infrastructure.persistence.support.PaymentPersistenceTestSupport;
 import com.commerce.product.domain.Product;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
-import com.commerce.stock.domain.Stock;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
@@ -319,7 +318,7 @@ class AdminProductApiIntegrationTest {
 	@Test
 	void getAdminProduct_whenStockExists_returnsNotSoldOut() throws Exception {
 		long productId = created(VALID_BODY).get("productId").asLong();
-		stockPersistence.save(Stock.create(productId, 1));
+		stockPersistence.changeQuantity(productId, 1);
 
 		assertThat(adminDetail(productId).get("soldOut").asBoolean()).isFalse();
 	}
@@ -330,7 +329,7 @@ class AdminProductApiIntegrationTest {
 	@Test
 	void deleteProduct_whenDeleted_hiddenEverywhereAndNotFoundAgain() throws Exception {
 		long productId = created(VALID_BODY).get("productId").asLong();
-		stockPersistence.save(Stock.create(productId, 10));
+		stockPersistence.changeQuantity(productId, 10);
 
 		JsonNode deleted = perform(delete("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN), 200);
 
@@ -371,7 +370,7 @@ class AdminProductApiIntegrationTest {
 
 	/** 가격 10,000원인 상품 두 개의 주문을 만든다. 주문 상세는 결제 시도가 있는 주문만 보여 주므로 확인 중인 결제를 둔다 */
 	private Long createOrderWithPayment(Long memberId, long productId) {
-		stockPersistence.save(Stock.create(productId, 10));
+		stockPersistence.changeQuantity(productId, 10);
 		Long orderId = createOrderUseCase.createOrder(OrderCreateCommand.builder()
 			.memberId(memberId)
 			.idempotencyKey("product-order")
