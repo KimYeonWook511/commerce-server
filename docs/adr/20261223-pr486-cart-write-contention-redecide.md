@@ -1,6 +1,6 @@
 # 장바구니 쓰기도 겹친 요청에 지면 데드락까지 포함해 처음부터 다시 처리한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr487-stock-change-contention-redecide](20261223-pr487-stock-change-contention-redecide.md)
 - Date: 2026-12-23
 
 ## Context

@@ -1,6 +1,6 @@
 # 관리자 재고 관리와 변경 이력을 분리한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr487-stock-row-and-history-on-every-change](20261223-pr487-stock-row-and-history-on-every-change.md)
 - Date: 2026-05-01
 
 ## Context

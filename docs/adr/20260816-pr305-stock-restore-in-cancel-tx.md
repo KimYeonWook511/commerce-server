@@ -1,6 +1,6 @@
 # 재고 복구를 주문 취소 트랜잭션의 맨 뒤에 두고 그 락 경합을 따로 센다
 
-- Status: accepted
+- Status: superseded by [20261223-pr487-cancel-stock-restore-with-history](20261223-pr487-cancel-stock-restore-with-history.md)
 - Date: 2026-08-16
 
 ## Context

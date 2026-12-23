@@ -1,6 +1,6 @@
 # 회원마다 진행 중인 주문 하나는 주문의 진행 중 자리와 유일 제약으로 지키고, 재고는 커밋 직전에 차감한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr487-order-stock-decrease-with-history](20261223-pr487-order-stock-decrease-with-history.md)
 - Date: 2026-12-19
 
 ## Context

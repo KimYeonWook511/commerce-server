@@ -1,0 +1,1026 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260501-pr68-stock-admin-history-separation.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260816-pr305-stock-restore-in-cancel-tx.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md",
+    "20261205-pr446-slack-webhook-required-in-prod.md",
+    "20261211-pr452-not-found-lookup-fails-after-10min.md",
+    "20261211-pr452-notify-never-notified-first.md",
+    "20261212-pr454-cancel-call-log.md",
+    "20261212-pr454-member-cancel-key-unique.md",
+    "20261214-pr457-attempt-request-reconcile-vocabulary.md",
+    "20261214-pr457-failure-reason-from-this-attempt-only.md",
+    "20261214-pr457-lookup-fail-only-when-unapprovable.md",
+    "20261214-pr457-reconcile-timestamps-notify-threshold.md",
+    "20261214-pr457-toss-approval-three-outcomes.md",
+    "20261214-pr457-toss-approve-read-timeout-by-caller.md",
+    "20261215-pr461-reconcile-every-10s-intervals-from-zero.md",
+    "20261215-pr461-refund-intervals-own-setting.md",
+    "20261215-pr461-resend-approval-while-awaiting.md",
+    "20261215-pr466-ci-before-prod-deploy.md",
+    "20261216-pr467-git-flow-semver-cd-tag.md",
+    "20261217-pr474-foreign-cancel-by-reason-prefix.md",
+    "20261217-pr474-operator-refund-claim.md",
+    "20261217-pr474-operator-refund-only-exit.md",
+    "20261217-pr474-operator-refund-refundable-amount.md",
+    "20261217-pr474-refund-batch-thread-pool.md",
+    "20261217-pr474-refund-hand-over-no-recheck.md",
+    "20261217-pr474-refund-key-from-last-answer.md",
+    "20261217-pr474-refund-policy-split.md",
+    "20261217-pr474-review-reason-from-code.md",
+    "20261218-pr475-idempotency-key-binary-collation.md",
+    "20261219-pr476-abandon-pre-payment-order.md",
+    "20261219-pr476-infra-unavailable-503.md",
+    "20261219-pr476-order-in-progress-slot-unique.md",
+    "20261219-pr476-payment-answers-closeability.md",
+    "20261219-pr479-order-deadline-decides-payability.md",
+    "20261219-pr479-order-expiry-closes-payment.md",
+    "20261219-pr479-order-history-single-snapshot.md",
+    "20261219-pr479-order-history-status-at-query.md",
+    "20261219-pr479-refund-confirm-raises-payment-amount.md",
+    "20261219-pr479-refund-reason-enumerated.md",
+    "20261220-pr481-refund-batch-read-timeout.md",
+    "20261220-pr481-unknown-result-lookup-first.md",
+    "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+    "20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md",
+    "20261221-pr483-no-slack-rate-limit-handling.md",
+    "20261221-pr483-slack-webhook-check-in-properties-constructor.md",
+    "20261221-pr483-slack-webhook-url-format-in-prod.md",
+    "20261221-pr484-trace-id-server-generated.md",
+    "20261222-pr485-legacy-product-cleanup-migration.md",
+    "20261222-pr485-product-request-field-reasons.md",
+    "20261222-pr485-product-search-name-binary.md",
+    "20261222-pr485-product-write-row-lock.md",
+    "20261223-pr486-amount-64bit-without-cart-total.md",
+    "20261223-pr486-cart-conditional-sql-repeatable-read.md",
+    "20261223-pr486-cart-subtract-overlap-waits-lock.md",
+    "20261223-pr486-cart-write-contention-redecide.md",
+    "20261223-pr486-explicit-persistence-call-except-cart-sql.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261223-pr486-cart-write-contention-redecide.md",
+      "quote": "`ContentionRetry`는 결제·주문·장바구니가 함께 쓰므로",
+      "code": "src/main/java/com/commerce/stock/application/usecase/ChangeStockUseCase.java change, src/main/java/com/commerce/stock/infrastructure/persistence/StockHistoryRepositoryAdapter.java save",
+      "by": "20261223-pr487-stock-change-contention-redecide.md"
+    },
+    {
+      "adr": "20261223-pr486-cart-write-contention-redecide.md",
+      "quote": "루프·횟수·대기는 결제 usecase 넷(`StartPaymentUseCase`·`ApprovePaymentUseCase`·`SendApprovalUseCase`·`ResolveLookupUseCase`), 주문 생성(`CreateOrderUseCase`), 기존 주문 포기(`AbandonOrderUseCase`), 주문 취소(`CancelOrderUseCase`), 환불의 결제사 답·조회 결과 반영, 운영자 환불(`RetryRefundUseCase`), 장바구니 쓰기 셋(`AddCartItemUseCase`·`UpdateCartItemQuantityUseCase`·`RemoveCartItemsUseCase`)이 함께 쓰는 헬퍼 한 벌 `common/retry/ContentionRetry`에 둔다.",
+      "code": "src/main/java/com/commerce/stock/application/usecase/ChangeStockUseCase.java change, src/main/java/com/commerce/stock/infrastructure/persistence/StockHistoryRepositoryAdapter.java save",
+      "by": "20261223-pr487-stock-change-contention-redecide.md"
+    },
+    {
+      "adr": "20261223-pr486-cart-write-contention-redecide.md",
+      "quote": "회원 가입, 주문 생성, 결제 시작, 환불 생성, 장바구니 담기도 먼저 찾지만, 남은 충돌 중 정해진 유일 제약 위반만 persistence adapter가 도메인 예외로 바꾼다.",
+      "code": "src/main/java/com/commerce/stock/application/usecase/ChangeStockUseCase.java change, src/main/java/com/commerce/stock/infrastructure/persistence/StockHistoryRepositoryAdapter.java save",
+      "by": "20261223-pr487-stock-change-contention-redecide.md"
+    },
+    {
+      "adr": "20261223-pr486-cart-write-contention-redecide.md",
+      "quote": "정해진 것은 회원 이메일(`uk_member_email`), 주문 테이블의 진행 중 자리(`uk_order_in_progress_member`)와 주문 멱등 키(`uk_order_member_idempotency`), 환불 요청 멱등키, 결제 테이블의 유일 제약, 장바구니의 같은 상품(`uk_cart_item_member_product`)이다.",
+      "code": "src/main/java/com/commerce/stock/application/usecase/ChangeStockUseCase.java change, src/main/java/com/commerce/stock/infrastructure/persistence/StockHistoryRepositoryAdapter.java save",
+      "by": "20261223-pr487-stock-change-contention-redecide.md"
+    },
+    {
+      "adr": "20261219-pr476-order-in-progress-slot-unique.md",
+      "quote": "바로 커밋한다.",
+      "code": "src/main/java/com/commerce/stock/application/service/DecreaseStockService.java decrease",
+      "by": "20261223-pr487-order-stock-decrease-with-history.md"
+    },
+    {
+      "adr": "20261219-pr476-order-in-progress-slot-unique.md",
+      "quote": "재고 차감 뒤에 다른 일을 더하거나",
+      "code": "src/main/java/com/commerce/stock/application/service/DecreaseStockService.java decrease",
+      "by": "20261223-pr487-order-stock-decrease-with-history.md"
+    },
+    {
+      "adr": "20260501-pr68-stock-admin-history-separation.md",
+      "quote": "관리자 초기 재고 생성",
+      "code": "src/main/java/com/commerce/product/application/service/CreateProductService.java createProduct, src/main/java/com/commerce/stock/application/service/AdminStockService.java getHistories",
+      "by": "20261223-pr487-stock-row-and-history-on-every-change.md"
+    },
+    {
+      "adr": "20260501-pr68-stock-admin-history-separation.md",
+      "quote": "상품 생성 후 초기 재고 생성을 별도 호출해야 하며",
+      "code": "src/main/java/com/commerce/product/application/service/CreateProductService.java createProduct, src/main/java/com/commerce/stock/application/service/AdminStockService.java getHistories",
+      "by": "20261223-pr487-stock-row-and-history-on-every-change.md"
+    },
+    {
+      "adr": "20260501-pr68-stock-admin-history-separation.md",
+      "quote": "첫 버전의 이력 조회는 pagination 없이 상품별 전체 목록을 반환한다.",
+      "code": "src/main/java/com/commerce/product/application/service/CreateProductService.java createProduct, src/main/java/com/commerce/stock/application/service/AdminStockService.java getHistories",
+      "by": "20261223-pr487-stock-row-and-history-on-every-change.md"
+    },
+    {
+      "adr": "20260816-pr305-stock-restore-in-cancel-tx.md",
+      "quote": "잠근 직후 커밋한다.",
+      "code": "src/main/java/com/commerce/stock/application/service/IncreaseStockService.java increase",
+      "by": "20261223-pr487-cancel-stock-restore-with-history.md"
+    }
+  ],
+  "decisions": {
+    "20261223-pr486-cart-write-contention-redecide.md": [
+      {
+        "quote": "장바구니 쓰기도 겹친 요청에 지면 데드락까지 포함해 처음부터 다시 처리한다",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소에서 Redis 선점을 없애고",
+        "state": "note"
+      },
+      {
+        "quote": "취소 멱등 키의 유일 제약으로 중복을 막는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유일 제약 위반이나 결제 행 낙관 락 충돌에 지면 처음부터 다시 판정해 계약의 코드로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "세 번 다 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "persistence 어댑터는 두 환불 유일 제약(`uk_refund_payment_idempotency`·`uk_refund_member_idempotency`) 위반을 `DuplicateRefundRequestException`으로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이 예외는 언제나 잡혀 다시 판정되므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`ContentionRetry`는 결제·주문·장바구니가 함께 쓰므로",
+        "state": "gone"
+      },
+      {
+        "quote": "`common/retry/`에 두고, \"경합에 졌다\"의 판정은 부르는 흐름이 넘긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작이 같은 문제를 같은 방법으로 풀었다.",
+        "state": "note"
+      },
+      {
+        "quote": "다시 판정하면 같은 키는 이긴 요청의 환불을, 남은 수량이 모자라면 계약의 거부를 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성(`CreateOrderUseCase`)과 기존 주문 포기(`AbandonOrderUseCase`)도 경합에 지면 트랜잭션 밖에서 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "처음 것을 포함해 최대 세 번이고 시도 사이에 10~50ms를 기다리며, 세 번 다 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성에서 \"경합에 졌다\"는 주문 테이블의 정해진 유일 제약 위반과, 옛 주문 만료 처리의 결제·주문 낙관 락 충돌이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "포기에서는 결제·주문 낙관 락 충돌이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "데드락·잠금 대기 시간 초과는 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문을 저장하는 persistence adapter가 `uk_order_in_progress_member`·`uk_order_member_idempotency` 위반을 `DuplicateOrderAttemptException`으로 옮기고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 행의 버전 충돌은 주문 저장 port의 `saveChecked`가 `ORDER_CONCURRENTLY_MODIFIED`로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성은 이것과 `DuplicateOrderAttemptException`, 그리고 만료 반영이 결제를 저장할 때 예외를 바꾸지 않아 그대로 올라오는 `OptimisticLockingFailureException`을 다시 판정할 충돌로 알아본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "포기는 결제 시도 `saveChecked`의 `PAYMENT_CONCURRENTLY_MODIFIED`와 `ORDER_CONCURRENTLY_MODIFIED`를 알아본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 판정하면 같은 키는 이긴 요청의 주문을, 다른 키는 `ORDER_IN_PROGRESS`를 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "장바구니를 저장하는 persistence adapter가 `uk_cart_item_member_product` 위반과 장바구니 쓰기의 데드락을 `CartChangedConcurrentlyException`으로 바꾸고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "담기는 읽은 뒤 그 상품의 수량이 바뀌었거나 지워져 수량을 더하는 `UPDATE`가 0행이어도 이 예외를 던진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "담기·수량 변경·삭제 usecase가 이 예외를 잡아 새 트랜잭션에서 처음부터 다시 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "처음 것을 포함해 최대 세 번이고, 다 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`ContentionRetry`를 쓰는 회원 요청 가운데 데드락을 다시 하는 것은 장바구니 쓰기뿐이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "락 대기 시간 초과는 장바구니도 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소 요청은 멱등키를 헤더로 받고, 동시 도착은 위처럼 유일 제약으로 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**주문 취소 요청이 멱등키를 헤더로 받는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성이 이미 같은 헤더를 요구하므로 형식을 맞추고, 값이 없으면 요청을 거절한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**값으로 기존 사건을 찾을 때 요청자의 소유를 함께 확인한다** — 값만으로 찾아 돌려주면 남의 환불이 이번 요청 결과로 나갈 수 있다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 요청 멱등키 제약 위반은 adapter가 도메인 예외로 옮기고, 주문 취소는 그것을 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "순차 재요청은 취소 트랜잭션 안에서 주문 행을 잠근 뒤 `(회원 번호, 취소 멱등 키)`의 환불이 이미 있는지 보고, 이 주문의 같은 요청이면 그 환불의 결과로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소가 환불을 접수하며 결제 행을 바꿀 때 다른 부분취소 같은 처리와 겹쳐 나는 낙관 락 충돌에 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "세 번 다 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "언제 겹치는지는 우리가 통제할 수 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "그래서 \"둘 다 성공한다\"를 보장하지 않고, **거절된 요청이 취소수량·재고·환불 어느 것도 남기지 않는 것**을 보장한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 행은 낙관 락으로 지키고, 자동 재시도는 주문 만료 배치, 결제 API·주문 생성·기존 주문 포기·주문 취소의 다시 판정, 환불의 결제사 답·조회 결과 반영, 운영자 환불의 집기·보내기 직전 확인·놓기에 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`Payment`에 `@Version Long version`을 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "같은 행 동시 전이(succeed vs fail 등)의 lost update를 `@Version` 불일치(`OptimisticLockException`)로 감지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작·승인 요청과 결제사 답 반영(회원 요청과 대사 모두)은 경합에 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소도 경합에 지면 처음부터 다시 판정하고, 환불의 결제사 답·조회 결과 반영은 경합에 지면 세 번까지 다시 반영한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 환불의 집기·보내기 직전 확인·놓기는 경합에 지면 새로 읽은 행으로 그 전이만 세 번까지 다시 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 행을 바꾸는 그 밖의 요청 흐름과 대사가 건을 집는 자리에는 자동 재시도 루프를 두지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 만료 배치도 재시도한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "만료 반영(`ExpireOrderService`)은 결제의 충돌을 도메인 예외로 바꾸지 않고 저장하고, 배치(`OrderExpirationBatchConfig`)가 그 예외를 재시도하고 건너뛴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인을 반영할 때 주문 행을 잠그는 것(`findByIdForUpdate`)은 결제와 주문을 함께 바꾸고 승인 반영을 차례로 처리하려는 것이라 유지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "만료 반영이 충돌을 도메인 예외로 바꾸면 배치의 재시도가 그 예외를 알아보지 못한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "만료는 같은 회차의 재시도에 기대지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재시도에서도 지면 다음 회차가 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "\"경합에 졌다\"는 낙관 락 충돌과, 새로 읽은 행에서 할 수 없는 전이라 거부된 것 둘 다다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유일 제약 위반도 결제 시작에서는 같다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 하는 실패는 이것뿐이고, 데드락·락 대기 시간 초과·그 밖의 커밋 실패는 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "전이는 도메인에서 검증한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "할 수 없는 전이의 거부는 `PaymentException(PAYMENT_STATUS_TRANSITION_NOT_ALLOWED)`로 알아본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 답을 반영하는 전이 넷(`decline`·`markUnknown`·`failByLookup`·`failByRevealedOther`)은 받을 수 있는 상태가 아니면 바꾸지 않고 거짓을 돌려주며, 그 값은 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 번호나 주문이 시도와 맞지 않아 던지는 `IllegalStateException`은 코드 결함이라 다시 하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청은 결제사 호출 전 전이에서 지면 결제사를 부르지 않고 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사를 부른 뒤의 반영은 `decline`·`markUnknown`·승인 확정·다시 확인의 전이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "같은 답으로 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "바꿀지는 도메인이 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 확정은 `ApprovalAcceptance`의 변경 없음, 다시 확인은 `PgLookupVerdict`의 '아무것도 하지 않음'을 따르고, 결제사 답을 반영하는 전이 넷은 다시 읽은 시도가 받을 수 있는 상태가 아니면 바꾸지 않았다는 값을 돌려준다.",
+        "state": "alive"
+      },
+      {
+        "quote": "usecase는 상태로 따로 거르지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작은 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청, 결제 시작, 결제사를 부른 뒤의 반영 모두 판정은 처음 것을 포함해 최대 세 번이고, 시도 사이에 10~50ms 무작위 대기를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 하는 실패는 위의 '경합에 졌다'뿐이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "세 번 모두 지거나 다시 하지 않는 실패를 만나면, 결제사를 부르기 전의 판정(승인 요청, 결제 시작)은 `INTERNAL_ERROR`다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사를 부른 뒤의 반영은 시도를 확인 중으로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`markUnknown`을 커밋하지 못하면 그 답의 이유 없는 거절 여부와 거절 사유는 버린다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 요청은 그래도 그 자리의 다시 확인을 해서 그 답만으로 시도를 끝내고, 대사는 그 자리에서 다시 확인하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인 요청은 시도와 주문을 다시 읽어 바깥에 보이는 상태를 200으로 답하고, 대사는 다음 대사에 맡긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사가 이미 답을 줬으므로 실패 응답을 내지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "그 다시 읽기마저 실패하면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이때 돈을 지키는 것은 이미 커밋된 시도다.",
+        "state": "alive"
+      },
+      {
+        "quote": "시도는 적어도 `IN_PROGRESS`로 남고 대사가 유예 뒤 결제 키로 조회해 끝내거나, 승인 전이면 승인을 다시 보내 끝낸다(\"확인 중인 시도는 조회 답이 승인 전이면 대사가 승인 요청부터 10분까지 같은 멱등키로 승인을 다시 보낸다\", PR#457).",
+        "state": "alive"
+      },
+      {
+        "quote": "검증을 통과한 승인을 기록하지 못해도 환불하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "시도를 확인 중으로 남겨 대사가 결제 키 조회로 완료한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "금액이 맞지 않는 승인은 받아들이지 않고 환불을 접수한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 판정 루프는 트랜잭션 밖의 usecase에서 부르고, 매번 트랜잭션 단위 작업을 새로 부른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "루프·횟수·대기는 결제 usecase 넷(`StartPaymentUseCase`·`ApprovePaymentUseCase`·`SendApprovalUseCase`·`ResolveLookupUseCase`), 주문 생성(`CreateOrderUseCase`), 기존 주문 포기(`AbandonOrderUseCase`), 주문 취소(`CancelOrderUseCase`), 환불의 결제사 답·조회 결과 반영, 운영자 환불(`RetryRefundUseCase`), 장바구니 쓰기 셋(`AddCartItemUseCase`·`UpdateCartItemQuantityUseCase`·`RemoveCartItemsUseCase`)이 함께 쓰는 헬퍼 한 벌 `common/retry/ContentionRetry`에 둔다.",
+        "state": "gone"
+      },
+      {
+        "quote": "무엇이 경합에 진 것인지와 다 졌을 때 던질 예외는 부르는 흐름이 넘기고, 결제 usecase 넷의 것은 `PaymentContention`에 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "진 요청은 이긴 쪽이 커밋한 상태로 다시 판정한 결과를 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이긴 쪽이 얼마나 진행했는지에 따라 답이 달라질 수 있고, 모두 계약의 답이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 API는 409 `COMMON-409-1`을 내보내지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 복구 메시지 소비는 `DB find → 없으면 insert → 충돌 시 500` 본질 흐름으로 통일한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 복구 메시지 소비는 HTTP 요청이 아니라서 500 대신 예외를 그대로 전파한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 가입, 주문 생성, 결제 시작, 환불 생성, 장바구니 담기도 먼저 찾지만, 남은 충돌 중 정해진 유일 제약 위반만 persistence adapter가 도메인 예외로 바꾼다.",
+        "state": "gone"
+      },
+      {
+        "quote": "회원 가입은 그 예외로 `EMAIL_ALREADY_REGISTERED`(409)를 답하고, 회원 취소의 환불 생성과 결제 시작은 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성도 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "장바구니 담기는 그 예외를 잡아 처음부터 다시 처리한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "그 밖의 위반은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "application은 무결성 위반(`DataIntegrityViolationException`과 그 하위 타입)을 잡지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`GlobalExceptionHandler` 에 `DataAccessException` 부모 핸들러(`DATA_ACCESS_ERROR`, 응답 코드는 `INTERNAL_ERROR`) 를 두어 DAO 카테고리 fallback 을 stack trace 와 함께 500 으로 처리한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성은 Redis 선점 없이 트랜잭션 안에서 그 회원·주문 멱등 키의 주문을 먼저 찾아 정당한 멱등 재요청을 흡수하고, 동시 도착은 유일 제약과 다시 판정으로 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 유일 제약 위반은 제약 이름을 볼 수 있는 persistence 어댑터에서 도메인 예외로 옮긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 것은 회원 이메일(`uk_member_email`), 주문 테이블의 진행 중 자리(`uk_order_in_progress_member`)와 주문 멱등 키(`uk_order_member_idempotency`), 환불 요청 멱등키, 결제 테이블의 유일 제약, 장바구니의 같은 상품(`uk_cart_item_member_product`)이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "환불 요청 멱등키 제약은 위의 두 환불 유일 제약이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "나머지 유일 제약 위반은 안전망으로 보낸다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "**제약 이름을 볼 수 있는 자리에서 가른다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 저장하는 persistence 어댑터가 무결성 위반을 받아 **환불 요청 멱등키 제약이면 도메인 예외로 옮기고, 그 밖은 그대로 올려 보낸다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 취소 유스케이스는 그 도메인 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원을 저장하는 persistence 어댑터가 무결성 위반을 받아 `uk_member_email`이면 `MemberException(DUPLICATE_EMAIL)`로 옮기고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "가입 유스케이스는 이 예외를 잡지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**결제 시작도 옮긴다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "결제를 저장하는 persistence 어댑터가 무결성 위반을 받아 결제 테이블의 유일 제약(활성 자리·회원 멱등키·결제 번호. 이름에 `uk_payment_`가 들었는지로 가린다) 위반이면 도메인 예외 하나로 옮기고, 그 밖은 그대로 올려 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "부딪힐 수 있는 유일 제약 셋이 모두 \"같은 자리를 다른 요청이 먼저 잡았다\"는 뜻이기 때문이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작 유스케이스는 그 예외를 잡아 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 테이블에 뜻이 다른 `uk_payment_` 제약을 더하면 같은 예외로 접힌다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유일 제약에 막힌 주문 취소는 다시 판정한 결과를 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작은 다시 판정한 결과를 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정해진 유일 제약 위반이 아니면 판단축은 **안쪽이 그 예외를 실제로 다루는가**다.",
+        "state": "alive"
+      },
+      {
+        "quote": "낙관 락 충돌은 번역하지 않고 원형을 그대로 쓴다.",
+        "state": "alive",
+        "rewritten": "낙관 락 충돌은 `saveChecked`로 저장하는 경로에서만 도메인 예외로 바꾸고, 그 밖에서는 번역하지 않고 원형을 그대로 쓴다."
+      },
+      {
+        "quote": "다시 하지 않는 요청 흐름의 충돌은 원래 예외를 그대로 올리고 공통 처리(`GlobalExceptionHandler`)가 409로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 API, 주문 생성, 기존 주문 포기, 주문 취소는 다시 판정하므로 다르다.",
+        "state": "alive"
+      },
+      {
+        "quote": "끝내 지면 `INTERNAL_ERROR`로 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 환불도 다르다.",
+        "state": "alive"
+      },
+      {
+        "quote": "끝내 지면 자기 집기를 놓고 지금 상태로 200을 답한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 만료 배치는 건너뛴다(→ PR#431).",
+        "state": "alive"
+      },
+      {
+        "quote": "상위 계층이 DAO 추상 예외를 다뤄도 된다고 정한 결정은 **재시도가 트랜잭션 경계 밖에 있다**는 배치를 전제한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "유스케이스에 트랜잭션을 붙이면 그 전제가 깨져 재시도가 도달하지 않는 코드가 된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "어느 곳에서 충돌이 잦아지면 저장한 뒤 예외를 잡는 방식으로 바꿀지 다시 본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 유일 제약도 트랜잭션이 짧고 충돌이 드물다는 두 조건으로 방식을 고른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "마이그레이션에서 이름을 바꾸면 adapter도 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "필수값 누락·외래 키 위반이 안전망에 닿는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "제약 이름을 바꿀 때 어댑터를 함께 고쳐야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "application이 무결성 위반을 잡지 않는 것은 ArchUnit(`integrityViolationIsTranslatedInAdapter`)이 막는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**전용 예외 타입은 오류 코드로 골라낼 수 없을 때만 만든다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "기술 예외가 하나로 뭉쳐 와서 타입 말고는 그 하나를 집을 방법이 없을 때다.",
+        "state": "alive"
+      },
+      {
+        "quote": "흐름이 삼키는 실패라도 오류 코드로 골라낼 수 있으면 전용 타입을 만들지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "위 기준을 따르지 않는 것은 Slack 전송 실패 하나다.",
+        "state": "alive"
+      },
+      {
+        "quote": "로그에서 타입 이름으로 가려내려고 전용 예외 `SlackWebhookException`으로 던진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다른 곳의 선례로 삼지 않고, `docs/conventions/exception.md`는 바꾸지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**상속은 잡히지 않고 새어 나갔을 때 자동 응답이 맞는 답인지로 정한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "맞는 답이면 `CustomException` 계열로, 반드시 잡혀서 삼켜져야 하고 자동 응답이 되면 안 되면 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 요청 멱등키의 유일 제약 예외 `DuplicateRefundRequestException`은 회원 취소가 언제나 잡아 다시 판정해야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 시작의 `DuplicatePaymentAttemptException`은 언제나 잡혀 다시 판정되어야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`SlackWebhookException`은 부르는 자리가 모두 잡아 로그로 남겨야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성의 `DuplicateOrderAttemptException`도 언제나 잡혀 다시 판정되어야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "장바구니의 `CartChangedConcurrentlyException`도 언제나 잡혀 다시 처리되어야 하므로 `RuntimeException`을 직접 상속한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "새 예외를 만들 때 전용 타입이 필요한가, 무엇을 상속하나 두 질문을 차례로 답해야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "전용 타입이 필요하다는 이유만으로 `RuntimeException`을 직접 상속하지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`RuntimeException`을 직접 상속한 예외는 잡는 자리가 반드시 있어야 하므로 리뷰에서 그 자리를 확인한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다른 채널을 붙일 때 이 결정을 따라 전용 타입을 만들지는 그때 `exception.md` 기준으로 다시 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소의 동시 도착은 유일 제약으로 받고 경합에 지면 처음부터 다시 판정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성과 기존 주문 포기도 경합에 지면 처음부터 다시 판정하고, 주문 테이블의 유일 제약 위반은 persistence adapter가 도메인 예외로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 환불이 끝내 경합에 지면 토스를 부르지 않고 지금 상태를 답해, 운영자가 다시 눌러야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`uk_cart_item_member_product`의 이름을 바꾸면 장바구니 adapter도 함께 고쳐야 한다.",
+        "state": "alive"
+      }
+    ],
+    "20261219-pr476-order-in-progress-slot-unique.md": [
+      {
+        "quote": "회원마다 진행 중인 주문 하나는 주문의 진행 중 자리와 유일 제약으로 지키고, 재고는 커밋 직전에 차감한다",
+        "state": "alive"
+      },
+      {
+        "quote": "`tbl_order`에 진행 중 자리 `in_progress_member_id`와 유일 제약 `uk_order_in_progress_member`를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문은 만들 때 자리에 회원 번호를 넣고, 결제 완료와 결제 전 취소 전이에서 비운다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 생성은 같은 회원의 자리를 쥔 옛 주문이 진행 중이면 `ORDER_IN_PROGRESS`로 거부하고,",
+        "state": "alive"
+      },
+      {
+        "quote": "진행 중이 아니면 만료 배치와 같은 만료 반영으로 그 주문을 취소해 자리를 비운 뒤 다음 판정으로 간다.",
+        "state": "alive"
+      },
+      {
+        "quote": "자리를 비우는 쓰기는 새 주문 INSERT보다 먼저 DB에 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "같은 회원의 동시 주문 생성은 진행 중 자리나 `uk_order_member_idempotency`의 유일 제약 위반으로 하나만 커밋되고, 진 쪽은 처음부터 다시 판정한다(\"주문 생성과 기존 주문 포기도 경합에 지면 처음부터 다시 판정하고, 주문 테이블의 유일 제약 위반은 persistence adapter가 도메인 예외로 바꾼다\", PR#476).",
+        "state": "alive",
+        "rewritten": "같은 회원의 동시 주문 생성은 진행 중 자리나 `uk_order_member_idempotency`의 유일 제약 위반으로 하나만 커밋되고, 진 쪽은 처음부터 다시 판정한다(\"재고 늘리기·줄이기도 겹친 요청에 지면 처음부터 다시 판정한다\", PR#487)."
+      },
+      {
+        "quote": "주문 생성 요청은 멱등 키를 `Idempotency-Key` 헤더로 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "값은 1~64자이고, 없거나 벗어나면 `INVALID_REQUEST`다.",
+        "state": "alive"
+      },
+      {
+        "quote": "멱등성은 DB 유일 제약 하나가 지킨다.",
+        "state": "alive"
+      },
+      {
+        "quote": "Redis 선점과 `ORDER_IDEMPOTENCY_IN_PROGRESS`를 없앤다.",
+        "state": "note"
+      },
+      {
+        "quote": "주문 멱등 키가 이 회원의 주문에 묶였으면 상품별 수량·본 금액·주문 경로를 그 주문과 비교해 같으면 그 주문을 지금 상태로, 다르면 `ORDER_IDEMPOTENCY_KEY_CONFLICT`를 돌려준다.",
+        "state": "alive"
+      },
+      {
+        "quote": "같은 키로 다시 온 요청은 그 주문을 지금 상태로 받으므로, 그 사이 주문이 바뀌었으면 앞 응답과 다른 상태를 받는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문은 재고를 커밋 직전에 차감하고, 품절은 잠금 없이 먼저 거른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 차감을 주문 생성 트랜잭션의 맨 뒤로 옮긴다.",
+        "state": "alive",
+        "rewritten": "재고 차감을 주문 생성 트랜잭션의 맨 뒤에 둔다."
+      },
+      {
+        "quote": "주문을 저장한 뒤 상품 번호 순으로 재고를 차감하고",
+        "state": "alive"
+      },
+      {
+        "quote": "바로 커밋한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "재고 부족이면 앞서 저장한 주문도 같은 트랜잭션에서 롤백된다.",
+        "state": "alive"
+      },
+      {
+        "quote": "차감은 바꾸기 전과 같이 `SELECT ... FOR UPDATE`로 잠근 재고를 `Stock.decrease()`로 줄인다.",
+        "state": "alive",
+        "rewritten": "차감은 `SELECT ... FOR UPDATE`로 잠근 재고를 `Stock.decrease()`로 줄인다."
+      },
+      {
+        "quote": "주문 저장 전에 잠금 없이 재고 수량을 읽어, 모자라면 바로 재고 부족으로 끝낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "이 확인은 거르기만 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "읽은 뒤 수량이 바뀔 수 있으므로 팔지 말지는 잠금을 쥔 재고 차감이 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**순서가 계약이 된다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 차감 뒤에 다른 일을 더하거나",
+        "state": "gone"
+      },
+      {
+        "quote": "차감을 앞으로 옮기면, 잠금을 쥐는 시간이 늘어 처리 속도가 떨어진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 행을 `FOR UPDATE`로 잠가 한 회원의 주문 생성을 한 줄로 세우기: 회원 행은 주문 말고도 여러 기능이 함께 쓰는 행이라, 잠금을 기다리는 시간이 다른 기능의 처리 시간에 따라 달라진다. 진행 중인 주문이 없는 회원의 판정에서 맞는 행이 없는 `FOR UPDATE`가 보조 인덱스의 틈을 잠가, 다른 회원의 주문 INSERT와 데드락이 난다.",
+        "state": "note"
+      },
+      {
+        "quote": "진행 중인 주문을 잠그지 않고 읽기만 하기: 두 요청이 모두 \"없음\"을 읽고 둘 다 만든다.",
+        "state": "note"
+      },
+      {
+        "quote": "Redis 선점을 남기고 진 요청을 기다리게 하기: 기다리는 동안 앞 요청이 커밋했는지를 다시 DB에서 봐야 하고, Redis가 끊긴 때의 대체 경로가 결국 DB라 두 길을 둘 까닭이 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "재고 차감을 조건부 UPDATE 한 번으로 하거나, Redis에서 먼저 차감하거나, 주문 트랜잭션 밖으로 빼는 안은 PR#394의 이유로 채택하지 않는다.",
+        "state": "note"
+      },
+      {
+        "quote": "그래서 자리를 비우는 쓰기를 재고 잠금보다 먼저 DB에 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "자리를 비운 주문은 주문 저장 port의 `saveChecked`(`saveAndFlush`)로 저장한다.",
+        "state": "alive"
+      }
+    ],
+    "20260501-pr68-stock-admin-history-separation.md": [
+      {
+        "quote": "관리자 초기 재고 생성",
+        "state": "gone"
+      },
+      {
+        "quote": "수동 증가/감소는 상품 API와 분리된 재고 API로 제공하고",
+        "state": "alive"
+      },
+      {
+        "quote": "관리자 변경 이력은 `tbl_stock_history`에 저장한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "변경 수량·사유·관리자 member id·시점을 감사 데이터로 보존할 수 있다.",
+        "state": "alive"
+      },
+      {
+        "quote": "상품 생성 후 초기 재고 생성을 별도 호출해야 하며",
+        "state": "gone"
+      },
+      {
+        "quote": "첫 버전의 이력 조회는 pagination 없이 상품별 전체 목록을 반환한다.",
+        "state": "gone"
+      }
+    ],
+    "20260816-pr305-stock-restore-in-cancel-tx.md": [
+      {
+        "quote": "재고 복구를 같은 트랜잭션 안에 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다만 그 묶음의 맨 뒤에 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "돈 정합성이 요구하는 최소 집합은 주문 취소와 환불 의도 둘이고 **재고는 거기 들지 않는다.** 재고가 늦게 돌아온다고 돈이 어긋나지는 않는다.",
+        "state": "note"
+      },
+      {
+        "quote": "그런데도 안에 두는 것은, 밖으로 빼면 **\"취소는 됐는데 재고가 안 돌아온\" 상태**가 생기고 그 사이에 프로세스가 죽으면 **팔 수 있는 물건을 영영 못 파는 채로 남기** 때문이다. 회수하려면 재고용 회수 장치를 하나 더 만들어야 하는데 이번 범위에 그만한 값어치가 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "**맨 뒤에 두는 것은 락 보유 시간을 줄이기 위해서다.**",
+        "state": "note"
+      },
+      {
+        "quote": "잠근 직후 커밋한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "**그 대가로 생기는 락 대기 실패를 안전망 계층에서 따로 받는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "락 대기가 타임아웃을 넘기면 취소 전체가 롤백되는데, 지금 구조로는 그것이 얼마나 일어나는지 셀 수 없다. 락 대기 실패는 `CannotAcquireLockException`으로 오고, 이것이 기존 두 구체 핸들러(무결성 위반·낙관 락 충돌)의 **형제**라 어느 쪽에도 안 걸리고 부모 핸들러로 떨어져 문법 오류·커넥션 실패와 같은 코드에 섞인다. **부모 핸들러는 원래 \"모르는 것\"을 받는 자리**이므로, 우리가 아는 실패를 거기 두면 셀 수 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "```\nDataAccessException (부모)                          ← 모르는 DAO 오류만\n├─ DataIntegrityViolationException\n├─ OptimisticLockingFailureException\n└─ PessimisticLockingFailureException (새 갈래)     ★ 락 경합\n```",
+        "state": "alive"
+      },
+      {
+        "quote": "**`CannotAcquireLockException`이 아니라 부모인 `PessimisticLockingFailureException`을 잡는다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "재려는 것이 \"재고 행 경합이 문제가 되는가\"인데 **데드락도 같은 원인의 증상**이고, 그것은 다른 타입으로 와서 좁은 쪽에는 안 걸린다.",
+        "state": "note"
+      },
+      {
+        "quote": "**회원 응답은 바꾸지 않는다.** 지금과 같은 500이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "\"안 나야 정상 → 500, 날 수 있는 정상 → 409\"라는 기준에서 **락 대기 타임아웃까지 가는 것은 정상 경합이 아니라 구조가 버거운 신호**다. 낙관 락 충돌이 409인 것과 갈린다.",
+        "state": "note"
+      },
+      {
+        "quote": "**삼키지도 않는다** — 구분해 남길 뿐이고 롤백은 그대로 일어난다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**유스케이스에서 잡지 않는다**",
+        "state": "alive"
+      },
+      {
+        "quote": "예외 로깅을 한 자리에 모으는 규칙이 이미 있고 낙관 락 충돌이 그 자리에서 갈리므로 같은 모양으로 둔다.",
+        "state": "note"
+      },
+      {
+        "quote": "**재고를 트랜잭션 밖으로 빼 별도 단위작업으로 둔다.** 취소가 재고 경합에 묶이지 않게 되지만, 재고가 영영 안 돌아오는 경우를 회수할 장치가 필요해진다. 결제·환불 회수만으로도 이번 범위가 충분히 크다.",
+        "state": "note"
+      },
+      {
+        "quote": "**재고 락 대기가 길어지거나 타임아웃이 나면 트랜잭션 전체가 롤백되어 주문 취소와 환불 의도까지 함께 사라진다.** 회원의 취소가 실패한다 — 돈을 돌려주는 일이 재고 행 하나의 가용성에 묶인다. **이것을 감수한다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "**순서가 계약이 된다.** 재고 복구를 앞으로 옮기면 보유 시간이 늘어 위 위험이 커진다.",
+        "state": "alive"
+      },
+      {
+        "quote": "**인기 상품에서 이 경합이 실제로 문제가 되면, 그때 재고를 밖으로 빼고 회수 장치를 함께 만든다.**",
+        "state": "alive"
+      }
+    ]
+  }
+}
