@@ -57,6 +57,7 @@ import com.commerce.member.domain.MemberRole;
 import com.commerce.member.infrastructure.persistence.JpaMemberRepository;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -76,7 +77,12 @@ import ch.qos.logback.core.read.ListAppender;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Tag("docker")
-@Import({PersistenceCleanupTestSupport.class, MemberPersistenceTestSupport.class, ProductPersistenceTestSupport.class})
+@Import({
+	PersistenceCleanupTestSupport.class,
+	MemberPersistenceTestSupport.class,
+	ProductPersistenceTestSupport.class,
+	StockPersistenceTestSupport.class
+})
 class AuthApiIntegrationTest {
 
 	private static final String LOGIN_KEY_PATTERN = "auth:login:*";
@@ -106,6 +112,9 @@ class AuthApiIntegrationTest {
 	@Autowired
 	private ProductPersistenceTestSupport productPersistence;
 
+	@Autowired
+	private StockPersistenceTestSupport stockPersistence;
+
 	private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 	private Logger appLogger;
 	private Level appLoggerLevel;
@@ -129,7 +138,7 @@ class AuthApiIntegrationTest {
 	void tearDown() {
 		appLogger.detachAppender(logs);
 		appLogger.setLevel(appLoggerLevel);
-		persistenceCleanup.deleteAllInBatch(memberPersistence, productPersistence);
+		persistenceCleanup.deleteAllInBatch(memberPersistence, stockPersistence, productPersistence);
 	}
 
 	@DisplayName("처음 쓰는 이메일로 가입하면 access token·유효 시간·일반 회원 정보를 받고 그 access token으로 로그인이 필요한 요청이 처리된다")

@@ -57,6 +57,7 @@ import com.commerce.member.domain.MemberRole;
 import com.commerce.member.infrastructure.persistence.JpaMemberRepository;
 import com.commerce.member.infrastructure.persistence.support.MemberPersistenceTestSupport;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
+import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
 import com.commerce.support.TestcontainersSupport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -80,7 +81,12 @@ import jakarta.servlet.http.Cookie;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Tag("docker")
-@Import({PersistenceCleanupTestSupport.class, MemberPersistenceTestSupport.class, ProductPersistenceTestSupport.class})
+@Import({
+	PersistenceCleanupTestSupport.class,
+	MemberPersistenceTestSupport.class,
+	ProductPersistenceTestSupport.class,
+	StockPersistenceTestSupport.class
+})
 class AuthReissueLogoutApiIntegrationTest {
 
 	private static final String PASSWORD = "password123";
@@ -108,6 +114,9 @@ class AuthReissueLogoutApiIntegrationTest {
 
 	@Autowired
 	private ProductPersistenceTestSupport productPersistence;
+
+	@Autowired
+	private StockPersistenceTestSupport stockPersistence;
 
 	@Value("${spring.data.redis.timeout}")
 	private Duration redisCommandTimeout;
@@ -141,7 +150,7 @@ class AuthReissueLogoutApiIntegrationTest {
 	void tearDown() {
 		appLogger.detachAppender(logs);
 		appLogger.setLevel(appLoggerLevel);
-		persistenceCleanup.deleteAllInBatch(memberPersistence, productPersistence);
+		persistenceCleanup.deleteAllInBatch(memberPersistence, stockPersistence, productPersistence);
 	}
 
 	@DisplayName("가입으로 받은 쿠키로 재발급하면 새 access token·7일 쿠키·지금의 회원 정보를 받고, 앞 쿠키는 거부되며 새 쿠키로는 이어 재발급된다")

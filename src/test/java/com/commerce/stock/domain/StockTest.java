@@ -10,6 +10,25 @@ import com.commerce.stock.domain.exception.StockException;
 
 class StockTest {
 
+	@DisplayName("재고는 수량 0으로 만들 수 있다")
+	@Test
+	void create_whenQuantityIsZero_createsStock() {
+		// when
+		Stock stock = Stock.create(1L, 0);
+
+		// then
+		assertThat(stock.getProductId()).isEqualTo(1L);
+		assertThat(stock.getQuantity()).isZero();
+	}
+
+	@DisplayName("재고를 음수 수량으로 만들면 거부한다")
+	@Test
+	void create_whenQuantityIsNegative_throwsException() {
+		// when & then
+		assertThatThrownBy(() -> Stock.create(1L, -1))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
 	@DisplayName("재고가 충분하면 차감된다")
 	@Test
 	void decrease_whenQuantityEnough_decreaseStock() {

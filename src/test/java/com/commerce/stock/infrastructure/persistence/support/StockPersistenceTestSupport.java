@@ -34,4 +34,19 @@ public class StockPersistenceTestSupport implements PersistenceTestSupport {
 	public Optional<Stock> findByProductId(Long productId) {
 		return stockRepository.findByProductId(productId);
 	}
+
+	public long count() {
+		return stockRepository.count();
+	}
+
+	/** 이미 있는 재고 행의 수량을 도메인 메서드로 늘리거나 줄인 뒤 저장한다 */
+	public void changeQuantity(Long productId, int delta) {
+		Stock stock = findByProductId(productId).orElseThrow();
+		if (delta < 0) {
+			stock.decrease(-delta);
+		} else {
+			stock.increase(delta);
+		}
+		stockRepository.save(stock);
+	}
 }

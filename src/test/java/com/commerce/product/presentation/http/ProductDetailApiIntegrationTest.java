@@ -165,7 +165,7 @@ class ProductDetailApiIntegrationTest {
 		assertSoldOut(onSaleWithStock, false, 1);
 	}
 
-	@DisplayName("등록만 하고 재고를 만들지 않은 상품은 상세에 품절로 보인다")
+	@DisplayName("등록만 하고 재고를 늘리지 않은 상품은 상세에 품절로 보인다")
 	@Test
 	void detail_whenProductOnlyRegistered_showsSoldOut() throws Exception {
 		long productId = createViaApi(Map.of("name", "new", "price", 10000, "status", "ON_SALE"));
@@ -177,10 +177,10 @@ class ProductDetailApiIntegrationTest {
 	@Test
 	void detail_whenStockDropsToZeroAndRecovers_togglesSoldOutKeepingOnSale() throws Exception {
 		long productId = createViaApi(Map.of("name", "product", "price", 10000, "status", "ON_SALE"));
-		stockPersistence.save(Stock.create(productId, 2));
+		stockPersistence.changeQuantity(productId, 2);
 		assertSoldOut(productId, false, 2);
 
-		changeStock(productId, -2);
+		stockPersistence.changeQuantity(productId, -2);
 
 		assertSoldOut(productId, true, 0);
 		assertThat(buyerListValue(productId, "soldOut")).isEqualTo("true");
@@ -189,7 +189,7 @@ class ProductDetailApiIntegrationTest {
 		assertThat(adminDetail.get("status").asText()).isEqualTo("ON_SALE");
 		assertThat(adminDetail.get("soldOut").asBoolean()).isTrue();
 
-		changeStock(productId, 3);
+		stockPersistence.changeQuantity(productId, 3);
 
 		assertSoldOut(productId, false, 3);
 		assertThat(buyerListValue(productId, "soldOut")).isEqualTo("false");
@@ -234,7 +234,7 @@ class ProductDetailApiIntegrationTest {
 	@Test
 	void detailAndLists_whenDeleted_doNotShowProduct() throws Exception {
 		long productId = createViaApi(Map.of("name", "product", "price", 10000, "status", "ON_SALE"));
-		stockPersistence.save(Stock.create(productId, 10));
+		stockPersistence.changeQuantity(productId, 10);
 
 		perform(delete("/admin/products/" + productId).header("Authorization", ADMIN_TOKEN), 200);
 
@@ -246,17 +246,6 @@ class ProductDetailApiIntegrationTest {
 
 	private Long save(String name, ProductStatus status) {
 		return productPersistence.save(Product.create(name, 1000, null, null, status)).getId();
-	}
-
-	/** 재고 행을 읽어 도메인 메서드로 늘리거나 줄인 뒤 커밋한다 */
-	private void changeStock(long productId, int delta) {
-		Stock stock = stockPersistence.findByProductId(productId).orElseThrow();
-		if (delta < 0) {
-			stock.decrease(-delta);
-		} else {
-			stock.increase(delta);
-		}
-		stockPersistence.save(stock);
 	}
 
 	private void assertSoldOut(long productId, boolean soldOut, int stockQuantity) throws Exception {

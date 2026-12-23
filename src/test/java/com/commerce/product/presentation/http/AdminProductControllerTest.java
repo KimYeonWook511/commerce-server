@@ -49,6 +49,7 @@ import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductListQuery;
 import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
+import com.commerce.product.application.service.CreateProductService;
 import com.commerce.product.application.service.ProductService;
 import com.commerce.product.domain.ProductSort;
 import com.commerce.product.domain.ProductStatus;
@@ -77,6 +78,9 @@ class AdminProductControllerTest {
 
 	@MockitoBean
 	private ProductService productService;
+
+	@MockitoBean
+	private CreateProductService createProductService;
 
 	@MockitoBean
 	private TokenValidator tokenValidator;
@@ -201,7 +205,7 @@ class AdminProductControllerTest {
 	void createProduct_whenRequiredValuesOnly_returnsCreatedWithTrimmedName() throws Exception {
 		// given
 		stubForToken(Role.ROLE_ADMIN);
-		given(productService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
+		given(createProductService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
 
 		// when & then
 		mockMvc.perform(post("/admin/products")
@@ -228,7 +232,7 @@ class AdminProductControllerTest {
 	void createProduct_whenAllValues_trimsNameAndImageUrlOnly() throws Exception {
 		// given
 		stubForToken(Role.ROLE_ADMIN);
-		given(productService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.STOPPED));
+		given(createProductService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.STOPPED));
 
 		// when & then
 		mockMvc.perform(post("/admin/products")
@@ -259,7 +263,7 @@ class AdminProductControllerTest {
 		throws Exception {
 		// given
 		stubForToken(Role.ROLE_ADMIN);
-		given(productService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
+		given(createProductService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
 
 		// when & then
 		mockMvc.perform(post("/admin/products")
@@ -286,7 +290,7 @@ class AdminProductControllerTest {
 		throws Exception {
 		// given
 		stubForToken(Role.ROLE_ADMIN);
-		given(productService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
+		given(createProductService.createProduct(any(ProductWriteCommand.class))).willReturn(result(ProductStatus.ON_SALE));
 
 		// when
 		mockMvc.perform(post("/admin/products")
@@ -330,7 +334,7 @@ class AdminProductControllerTest {
 			.andExpect(jsonPath("$.data", Matchers.aMapWithSize(1)))
 			.andExpect(jsonPath("$.data." + field).isString());
 
-		then(productService).shouldHaveNoInteractions();
+		then(createProductService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("입력 제약을 어긴 수정은 INVALID_REQUEST와 그 필드 키 하나로 거부되고 서비스를 부르지 않는다")
@@ -412,7 +416,7 @@ class AdminProductControllerTest {
 			.andExpect(jsonPath("$.data.description").isString())
 			.andExpect(jsonPath("$.data.imageUrl").isString());
 
-		then(productService).shouldHaveNoInteractions();
+		then(createProductService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("본문이 JSON 객체가 아니면 data 없이 INVALID_REQUEST를 받는다")
@@ -431,7 +435,7 @@ class AdminProductControllerTest {
 			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 			.andExpect(jsonPath("$.data").value(Matchers.nullValue()));
 
-		then(productService).shouldHaveNoInteractions();
+		then(createProductService).shouldHaveNoInteractions();
 	}
 
 	// ── 수정 ─────────────────────────────────────────────
@@ -573,6 +577,7 @@ class AdminProductControllerTest {
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
 		then(productService).shouldHaveNoInteractions();
+		then(createProductService).shouldHaveNoInteractions();
 	}
 
 	@DisplayName("운영자가 아닌 회원의 관리자 목록·상세·등록·수정·삭제는 값이 틀렸거나 없는 상품 번호여도 FORBIDDEN을 받는다")
@@ -587,6 +592,7 @@ class AdminProductControllerTest {
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
 		then(productService).shouldHaveNoInteractions();
+		then(createProductService).shouldHaveNoInteractions();
 	}
 
 	static Stream<Arguments> adminRequests() {
@@ -616,7 +622,7 @@ class AdminProductControllerTest {
 
 	private ProductWriteCommand capturedCreateCommand() {
 		ArgumentCaptor<ProductWriteCommand> captor = ArgumentCaptor.forClass(ProductWriteCommand.class);
-		then(productService).should().createProduct(captor.capture());
+		then(createProductService).should().createProduct(captor.capture());
 		return captor.getValue();
 	}
 
