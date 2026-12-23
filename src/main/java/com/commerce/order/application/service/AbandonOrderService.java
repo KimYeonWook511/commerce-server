@@ -16,6 +16,7 @@ import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.StockChangeReason;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,6 +80,7 @@ public class AbandonOrderService {
 	private void restoreStock(Order order) {
 		order.getOrderItems().stream()
 			.sorted(Comparator.comparing(OrderItem::getProductId))
-			.forEach(item -> increaseStockService.increase(item.getProductId(), item.getQuantity()));
+			.forEach(item -> increaseStockService.increase(
+				item.getProductId(), item.getQuantity(), StockChangeReason.ORDER_ABANDONED, order.getId()));
 	}
 }

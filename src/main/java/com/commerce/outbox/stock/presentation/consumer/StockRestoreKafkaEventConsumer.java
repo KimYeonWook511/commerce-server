@@ -69,6 +69,7 @@ public class StockRestoreKafkaEventConsumer {
 
 		return StockRestoreConsumeCommand.builder()
 			.eventId(relayMessage.getEventId())
+			.orderId(payload.getOrderId())
 			.items(items)
 			.build();
 	}
@@ -101,7 +102,7 @@ public class StockRestoreKafkaEventConsumer {
 	}
 
 	private void validatePayload(StockRestoreRequestedPayload payload) {
-		if (payload == null || !payload.hasValidItems()) {
+		if (payload == null || payload.getOrderId() == null || !payload.hasValidItems()) {
 			throw new KafkaConsumeNonRetryableException("Invalid stock restore payload");
 		}
 	}

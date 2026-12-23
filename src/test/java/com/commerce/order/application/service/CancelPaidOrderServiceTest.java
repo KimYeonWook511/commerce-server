@@ -40,6 +40,7 @@ import com.commerce.payment.domain.RefundStatus;
 import com.commerce.payment.domain.repository.PaymentRepository;
 import com.commerce.payment.domain.repository.RefundRepository;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.StockChangeReason;
 
 @ExtendWith(MockitoExtension.class)
 class CancelPaidOrderServiceTest {
@@ -167,8 +168,8 @@ class CancelPaidOrderServiceTest {
 		// 재고 행 락을 쥐는 시간을 줄이려고 이 묶음의 맨 뒤에 둔다.
 		InOrder inOrder = Mockito.inOrder(refundRepository, increaseStockService, orderRepository);
 		inOrder.verify(refundRepository).findMemberRefund(MEMBER_ID, IDEMPOTENCY_KEY);
-		inOrder.verify(increaseStockService).increase(2L, 3);
-		inOrder.verify(increaseStockService).increase(5L, 2);
+		inOrder.verify(increaseStockService).increase(2L, 3, StockChangeReason.ORDER_CANCELED, ORDER_ID);
+		inOrder.verify(increaseStockService).increase(5L, 2, StockChangeReason.ORDER_CANCELED, ORDER_ID);
 		inOrder.verify(orderRepository).save(order);
 	}
 
@@ -281,7 +282,7 @@ class CancelPaidOrderServiceTest {
 		cancelPaidOrderService.cancelPaidOrder(
 			MEMBER_ID, ORDER_ID, IDEMPOTENCY_KEY, List.of(new OrderCancelLine(ORDER_ITEM_ID, 1)));
 
-		then(increaseStockService).should().increase(PRODUCT_ID, 1);
+		then(increaseStockService).should().increase(PRODUCT_ID, 1, StockChangeReason.ORDER_CANCELED, ORDER_ID);
 		then(increaseStockService).shouldHaveNoMoreInteractions();
 	}
 

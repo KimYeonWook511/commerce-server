@@ -71,7 +71,7 @@ public class CreateOrderService {
 		orderRepository.save(order);
 
 		// 재고 행 잠금은 커밋까지 유지되므로, 인기 상품 주문이 한 줄로 서는 시간을 줄이려고 마지막에 잠근다.
-		decreaseStock(command);
+		decreaseStock(command, order.getId());
 
 		log.info("주문 생성 orderId={} memberId={} itemCount={} orderSource={}",
 			order.getId(), command.getMemberId(), command.getItems().size(), command.getOrderSource());
@@ -141,13 +141,13 @@ public class CreateOrderService {
 		}
 	}
 
-	private void decreaseStock(OrderCreateCommand command) {
+	private void decreaseStock(OrderCreateCommand command, Long orderId) {
 		List<OrderCreateItem> byProductId = command.getItems().stream()
 			.sorted(Comparator.comparing(OrderCreateItem::getProductId))
 			.toList();
 		for (OrderCreateItem item : byProductId) {
 			try {
-				decreaseStockService.decrease(item.getProductId(), item.getQuantity());
+				decreaseStockService.decrease(item.getProductId(), item.getQuantity(), orderId);
 			} catch (StockException ex) {
 				throw outOfStockOrRethrow(ex);
 			}

@@ -105,8 +105,8 @@ class CreateOrderServiceTest {
 		ArgumentCaptor<Order> saved = ArgumentCaptor.forClass(Order.class);
 		InOrder inOrder = inOrder(orderRepository, decreaseStockService);
 		inOrder.verify(orderRepository).save(saved.capture());
-		inOrder.verify(decreaseStockService).decrease(10L, 2);
-		inOrder.verify(decreaseStockService).decrease(11L, 1);
+		inOrder.verify(decreaseStockService).decrease(10L, 2, 100L);
+		inOrder.verify(decreaseStockService).decrease(11L, 1, 100L);
 		assertThat(saved.getValue().getOrderSource()).isEqualTo(OrderSource.CART);
 		assertThat(saved.getValue().getIdempotencyKey()).isEqualTo(KEY);
 		assertThat(saved.getValue().getOrderItems())
@@ -244,7 +244,8 @@ class CreateOrderServiceTest {
 	@Test
 	void execute_whenDecreaseFindsShortage_throwsOutOfStock() {
 		givenProducts(product(10L, 1000, ProductStatus.ON_SALE));
-		willThrow(new StockException(StockErrorCode.STOCK_NOT_ENOUGH)).given(decreaseStockService).decrease(10L, 2);
+		givenSaveAssignsId(100L);
+		willThrow(new StockException(StockErrorCode.STOCK_NOT_ENOUGH)).given(decreaseStockService).decrease(10L, 2, 100L);
 
 		assertThatThrownBy(() -> createOrderService.execute(command(2000, OrderSource.DIRECT, item(10L, 2)), NOW))
 			.isInstanceOf(OrderException.class)
@@ -292,7 +293,7 @@ class CreateOrderServiceTest {
 		inOrder.verify(expireOrderService).expireOrder(88L, NOW);
 		inOrder.verify(orderRepository).saveChecked(previous);
 		inOrder.verify(orderRepository).save(any(Order.class));
-		inOrder.verify(decreaseStockService).decrease(10L, 2);
+		inOrder.verify(decreaseStockService).decrease(10L, 2, 100L);
 	}
 
 	@DisplayName("만료 시점을 지난 옛 주문을 만료하지 못했으면 판정 뒤에 바뀐 것이라 경합에 진 것으로 끝낸다")
@@ -312,7 +313,7 @@ class CreateOrderServiceTest {
 			.isInstanceOf(OrderException.class)
 			.satisfies(ex -> assertThat(((OrderException)ex).getErrorCode()).isEqualTo(expected));
 		then(orderRepository).should(never()).save(any());
-		then(decreaseStockService).should(never()).decrease(anyLong(), anyInt());
+		then(decreaseStockService).should(never()).decrease(anyLong(), anyInt(), any());
 	}
 
 	/** 키 {@link #KEY}에 묶인 1천원 상품 10번 2개짜리 바로 주문 */

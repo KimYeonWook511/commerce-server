@@ -1,7 +1,5 @@
 package com.commerce.outbox.stock.application.service;
 
-import java.util.List;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +8,7 @@ import com.commerce.outbox.domain.ProcessedEventConsumerType;
 import com.commerce.outbox.domain.repository.ProcessedEventRepository;
 import com.commerce.outbox.stock.application.dto.StockRestoreConsumeCommand;
 import com.commerce.stock.application.service.IncreaseStockService;
+import com.commerce.stock.domain.StockChangeReason;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,9 +31,9 @@ public class StockRestoreOutboxConsumeService {
 			return;
 		}
 
-		restoreStock(command.getItems());
-		log.info("Consumed stock restore event. eventId={}, consumerType={}, itemCount={}",
-			command.getEventId(), CONSUMER_TYPE, command.getItems().size());
+		restoreStock(command);
+		log.info("Consumed stock restore event. eventId={}, consumerType={}, orderId={}, itemCount={}",
+			command.getEventId(), CONSUMER_TYPE, command.getOrderId(), command.getItems().size());
 	}
 
 	private boolean markProcessed(String eventId) {
@@ -46,9 +45,10 @@ public class StockRestoreOutboxConsumeService {
 		return true;
 	}
 
-	private void restoreStock(List<StockRestoreConsumeCommand.Item> items) {
-		for (StockRestoreConsumeCommand.Item item : items) {
-			increaseStockService.increase(item.getProductId(), item.getQuantity());
+	private void restoreStock(StockRestoreConsumeCommand command) {
+		for (StockRestoreConsumeCommand.Item item : command.getItems()) {
+			increaseStockService.increase(
+				item.getProductId(), item.getQuantity(), StockChangeReason.ORDER_EXPIRED, command.getOrderId());
 		}
 	}
 }

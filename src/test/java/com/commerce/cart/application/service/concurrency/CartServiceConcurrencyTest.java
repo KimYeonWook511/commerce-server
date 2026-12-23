@@ -32,7 +32,6 @@ import com.commerce.product.application.service.ProductService;
 import com.commerce.product.domain.Product;
 import com.commerce.product.domain.ProductStatus;
 import com.commerce.product.infrastructure.persistence.support.ProductPersistenceTestSupport;
-import com.commerce.stock.application.service.DecreaseStockService;
 import com.commerce.stock.domain.Stock;
 import com.commerce.stock.infrastructure.persistence.support.StockPersistenceTestSupport;
 import com.commerce.support.PersistenceCleanupTestSupport;
@@ -63,9 +62,6 @@ class CartServiceConcurrencyTest {
 
 	@Autowired
 	private ProductService productService;
-
-	@Autowired
-	private DecreaseStockService decreaseStockService;
 
 	/** 조회가 장바구니 상품을 읽은 시점을 잡으려고 감싼다 */
 	@MockitoSpyBean
@@ -110,7 +106,7 @@ class CartServiceConcurrencyTest {
 				.imageUrl("https://example.com/after.png")
 				.status(ProductStatus.ON_SALE)
 				.build());
-			decreaseStockService.decrease(productId, 2);
+			stockPersistence.changeQuantity(productId, -2);
 		});
 
 		// then
