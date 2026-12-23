@@ -46,7 +46,7 @@
 | `payment.infrastructure.notification.SlackNotificationAdapter` | `NotificationPort`만 구현하고 `SlackAlertSender`로 보낸다. 문구는 그대로, 종류만 나눈다 |
 | `outbox.stock.infrastructure.notification` (새로) | `StockRestoreAlertPort`를 구현하는 adapter. 문구는 그대로 |
 | `GlobalExceptionHandler` | ERROR로 남기는 자리에서 예외를 요청 속성에 표시한다. 응답과 로그는 그대로 |
-| `common.scheduling.ScheduledJobRunner` (새로) | 이름과 할 일을 받아 돌리고 성공·실패를 `SustainedFailureAlert`에 넘긴다. 예외는 다시 던진다. 예외 없이 실패로 끝나는 할 일은 실패를 결과로 돌려준다. 회차의 성공·실패는 이 클래스만 기록한다 |
+| `common.scheduling.ScheduledJobRunner` (새로) | 이름과 할 일을 받아 돌리고 성공·실패를 `SustainedFailureAlert`에 넘긴다. 예외는 다시 던진다. 예외 없이 실패로 끝나는 할 일은 실패를 결과(`ScheduledJobResult`)로 돌려준다. 회차의 성공·실패는 이 클래스만 기록한다 |
 | 스케줄러 네 개 | `@Scheduled` 메서드 열 개가 `ScheduledJobRunner`를 거친다 |
 | `OrderExpirationJobScheduler` | 배치가 실패 상태로 끝나거나 실행하지 못한 것을 `ScheduledJobRunner`에 결과로 돌려준다. 예외 종류는 Spring Batch step의 것까지 포함한 실패 예외에서 읽고, 없으면 종료 코드(예: `FAILED`)만 쓴다. 종료 설명에는 예외 메시지가 들어 있어 쓰지 않는다. 로그는 지금 자리에 그대로 두고 예외를 새로 던지지 않는다 |
 | `StockRestoreKafkaEventProducer` | Kafka로 보내는 호출의 성공과 실패를 `SustainedFailureAlert`에 넘긴다. 메시지를 만들다 난 실패는 세지 않는다. 던지는 예외는 그대로 |
@@ -71,7 +71,7 @@
 
 ### 이어지는 실패
 
-- `recordFailure(종류, 이름, 예외)`와 `recordSuccess(종류, 이름)`를 받는다. 이름마다 처음 실패한 시각, 마지막 예외 종류, 다음에 알릴 수 있는 시각을 메모리에 둔다. 정기 작업은 작업마다 이름이 있고, 재고 복구 메시지 보내기와 로그인 저장소는 종류마다 이름 하나로만 센다.
+- `recordFailure(종류, 이름, 예외)`와 `recordSuccess(종류, 이름)`를 받는다. 예외 없이 끝난 실패는 예외 자리에 예외 종류나 종료 코드 문자열을 받는다. 이름마다 처음 실패한 시각, 마지막 예외 종류, 다음에 알릴 수 있는 시각을 메모리에 둔다. 정기 작업은 작업마다 이름이 있고, 재고 복구 메시지 보내기와 로그인 저장소는 종류마다 이름 하나로만 센다.
 - 실패를 받으면: 처음이면 시각을 적는다. 처음 실패한 때부터 3분이 지났고 알릴 수 있는 시각이 됐으면, 같은 종류에서 실패가 이어지는 이름을 한 번만 실패한 것까지 모두 모아 보내기를 맡긴다. 맡기기 전에 모은 이름의 다음에 알릴 수 있는 시각을 1시간 뒤로 적어, 동시에 들어온 다른 실패가 또 맡기지 않게 한다. 알릴 때인지 보고 다음 시각을 적는 일은 한 락 안에서 한다.
 - 보내기가 실패하면 모은 이름의 다음 시각을 1분 뒤로 고치고 ERROR를 하나 남긴다. 그사이 성공해 지워진 이름은 되살리지 않는다.
 - 성공을 받으면 그 이름을 지운다.

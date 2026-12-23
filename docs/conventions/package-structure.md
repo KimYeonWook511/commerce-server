@@ -137,12 +137,14 @@ Controller는 HTTP가, Scheduler는 cron이, Batch는 배치 런타임이, Consu
 @Component
 class PaymentPostProcessScheduler {           // presentation/scheduler/
     private final ReconcilePaymentUseCase reconciliation;  // application/usecase/
+    private final ScheduledJobRunner scheduledJobRunner;   // common/scheduling/
 
     @Scheduled(cron = "...")
-    void reconcile() { reconciliation.reconcile(); }  // 위임만 한다
+    void reconcile() { scheduledJobRunner.run("결제 대사", reconciliation::reconcile); }  // 위임만 한다
 }
 ```
 
+- `@Scheduled` 메서드는 작업 이름과 함께 `ScheduledJobRunner`를 거친다. 회차의 성공·실패를 여기서만 기록해, 실패가 이어지면 운영자에게 알린다. 예외 없이 실패로 끝날 수 있는 작업은 `runWithResult`로 실패를 돌려준다.
 - 유스케이스가 조회 조건으로 갈려도 진입점 클래스를 같은 수로 나누지 않는다. 나누면 유스케이스 하나만 부르는 껍데기 클래스가 늘고 한 클래스에 모여 있어야 무엇이 언제 도는지 한눈에 보인다. 주기를 따로 정해야 하면 메서드마다 붙인다.
 - cron 없이 `reconcile()`을 직접 불러 테스트할 수 있고 진입점에 tx가 없어 "건별 독립 tx는 service, 루프 격리는 usecase" 구조가 유지된다.
 - batch도 같다. `presentation/batch/`에 Job·Step을 정의하고 실제 처리는 application에 위임한다.
@@ -222,6 +224,7 @@ class PaymentPostProcessScheduler {           // presentation/scheduler/
 | 무결성 위반은 persistence adapter에서 바꾼다 | ArchUnit `integrityViolationIsTranslatedInAdapter` |
 | `saveAndFlush`는 `persistence/`에서만 부른다 | ArchUnit `saveAndFlushOnlyInPersistence` |
 | `@Scheduled`는 presentation에, `@KafkaListener`는 `presentation/consumer/`에만 둔다 | ArchUnit `scheduledOnlyInPresentation`, `kafkaListenerOnlyInConsumer` |
+| `@Scheduled` 메서드는 `ScheduledJobRunner`를 거친다 | ArchUnit `scheduledMethodsGoThroughScheduledJobRunner` |
 | application은 기술 클라이언트와 PG 경계 타입을 직접 참조하지 않는다 | ArchUnit `applicationDoesNotDependOnTechClients`, `applicationAndPresentationDoNotDependOnPgBoundary` |
 | application·domain·presentation은 운영자 알림 부품(`common.alert`)에 의존하지 않는다 | ArchUnit `innerLayersAndPresentationDoNotDependOnOpsAlert` |
 | 환불은 결제 도메인 안에서만 만든다 | ArchUnit `refundIsOpenedOnlyInsidePaymentDomain` |
