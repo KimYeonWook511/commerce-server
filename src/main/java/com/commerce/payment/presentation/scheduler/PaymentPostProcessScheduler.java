@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.commerce.payment.application.usecase.NotifyPaymentUseCase;
 import com.commerce.payment.application.usecase.NotifyRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcilePaymentUseCase;
@@ -29,22 +30,23 @@ public class PaymentPostProcessScheduler {
 	private final ReconcilePaymentUseCase reconcilePaymentUseCase;
 	private final NotifyPaymentUseCase notifyPaymentUseCase;
 	private final NotifyRefundUseCase notifyRefundUseCase;
+	private final ScheduledJobRunner scheduledJobRunner;
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.RECONCILE_SCHEDULER_BEAN,
 		cron = "${payment.postprocess.reconcile.cron}")
 	public void reconcile() {
-		reconcilePaymentUseCase.reconcile();
+		scheduledJobRunner.run("결제 대사", reconcilePaymentUseCase::reconcile);
 	}
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.SCHEDULER_BEAN,
 		cron = "${payment.postprocess.notify.cron}")
 	public void notifyStalled() {
-		notifyPaymentUseCase.notifyStalled();
+		scheduledJobRunner.run("결제 통지", notifyPaymentUseCase::notifyStalled);
 	}
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.SCHEDULER_BEAN,
 		cron = "${payment.postprocess.refund.notify.cron}")
 	public void notifyStalledRefunds() {
-		notifyRefundUseCase.notifyStalled();
+		scheduledJobRunner.run("환불 통지", notifyRefundUseCase::notifyStalled);
 	}
 }
