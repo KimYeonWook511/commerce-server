@@ -26,6 +26,7 @@
 - **금액 컬럼 64비트**: `V24__widen_order_payment_refund_amounts.sql` 으로 `tbl_order.total_price`, `tbl_payment` 의 `amount`·`approved_amount`·`refund_opened_amount`·`refund_succeeded_amount`, `tbl_refund.amount` 를 `BIGINT` 로 넓혔다 (2026-12-20). 주문 금액은 단가에 수량을 곱해 더한 값이라 int 상한을 넘을 수 있고 결제·환불 금액은 그 금액에서 이어진다. NULL 허용·기본값과 기존 값은 그대로다. 곱하거나 더하지 않는 상품 가격과 주문 품목 단가는 `INT` 로 둔다.
 - **상품 입력 제약과 검색용 이름**: `V25__align_product_with_input_rules.sql` 으로 `tbl_product` 의 `name`·`description`·`image_url` 길이를 입력 제약의 글자 수 상한에 맞추고 `search_name` 을 더했다 (2026-12-22). 그 전에 등록한 행은 삭제한 상품까지 제약에 맞춘다 — 이름과 대표 사진 주소의 앞뒤 공백(U+0020)을 떼고, 상한을 넘는 이름·설명을 자르고, 빈 값이나 공백뿐인 설명·대표 사진 주소와 소문자 `https://`로 시작하지 않거나 500자를 넘는 대표 사진 주소를 `NULL` 로 비운다. 그래도 가격이 1~10,000,000 밖이거나 이름이 비었거나 글자 수 상한을 넘는 삭제하지 않은 상품은 가격과 이름을 그대로 두고 `deleted_at` 을 채워 삭제한 상품으로 만든다. 운영자가 정하지 않은 가격으로 팔리지 않게 하려는 것이다. 글자 수는 서버와 같게 UTF-16 코드 단위로 세려고 `LENGTH(CONVERT(… USING utf16le)) / 2` 를 쓴다. 운영 DB에는 고칠 행이 없다.
 - **장바구니 버전 컬럼 삭제**: `V26__drop_cart_item_version.sql` 으로 `tbl_cart_item.version` 을 지웠다 (2026-12-23). 겹친 장바구니 변경은 조건을 담은 SQL과 행 잠금으로 막아 버전을 비교하는 곳이 없다. 다른 컬럼과 행은 그대로다.
+- **재고 변경 이력 재구성**: `V27__record_every_stock_change.sql` 으로 `tbl_stock_history` 를 지우고 다시 만들었다 (2026-12-23). **파괴적 마이그레이션**이다. 옛 이력에는 바뀐 뒤 재고 수량이 없어 옮길 수 없다. 재고 행이 없는 상품에는 삭제한 상품까지 수량 0인 행을 채웠다. 삭제한 상품에도 주문으로 재고가 돌아올 수 있기 때문이다.
 - **환불 첫 상태 이름 교정**: `V14__rename_refund_requested_status.sql` 으로 `tbl_refund.status` 의 `REQUESTED` 를 `READY` 로 옮겼다 (2026-08-31). 옛 이름은 결제사에 이미 요청했다는 뜻으로 읽혀 아직 안 나간 환불을 나간 것으로 오해하게 했다.
 
 ## 네이밍 규칙
@@ -109,24 +110,33 @@ INDEX:
 
 비고:
 - `product_id` 는 FK 제약을 두지 않는다. `fk_stock_product_id` 가 V4 migration 으로 제거됐다 (→ PR#166 후속 트랙). `uk_stock_product_id` UNIQUE 제약은 Stock 1:1 Product 도메인 invariant 로 유지된다.
+- 상품을 등록할 때 수량 0으로 함께 만든다.
 
 ### `tbl_stock_history`
 
+재고 변경 하나가 한 행이다. 만든 뒤 바꾸지 않는다.
+
 COLUMNS:
 - `id (PK)`
-- `stock_id`
-- `quantity_change`
+- `product_id`
+- `quantity_change` — 늘면 양수, 줄면 음수
+- `stock_quantity` — 바뀐 뒤 재고 수량
 - `reason`
-- `admin_member_id`
+- `memo VARCHAR(100) NULL` — 운영자가 적은 메모
+- `operator_member_id NULL` — 바꾼 운영자. 주문으로 바뀌었으면 `NULL`
+- `idempotency_key VARCHAR(64) NULL` — 운영자의 재고 멱등 키. 비교 방식 `utf8mb4_0900_bin`
+- `order_id NULL` — 재고를 바꾼 주문. 운영자가 바꿨으면 `NULL`
 - `created_at`
 - `updated_at`
 
 INDEX:
-- 없음
+- `uk_stock_history_operator_idempotency (operator_member_id, idempotency_key) UNIQUE` — 운영자의 재고 멱등 키 하나를 재고 변경 하나에만 묶는다
+- `idx_stock_history_product_id_id (product_id, id)` — 상품별 이력을 나중 것부터 나눠 읽는다
 
 비고:
-- `stock_id` 는 FK 제약을 두지 않는다. `fk_stock_history_stock_id` 가 V4 migration 으로 제거됐다 (→ PR#166 후속 트랙). 동명 KEY index (`KEY fk_stock_history_stock_id (stock_id)`) 는 조회 보조용으로 유지된다.
-- 상품별 재고 이력 최신순 조회가 커지면 `idx_stock_history_stock_id_created_at (stock_id, created_at)` 추가를 검토한다.
+- 같은 상품의 이력은 재고 행을 잠근 채 저장되므로 `id` 순서가 처리된 차례다. `created_at` 은 같을 수 있어 순서로 쓰지 않는다.
+- 주문으로 바뀐 행은 `operator_member_id` 와 `idempotency_key` 가 `NULL` 이라 유일 제약에 걸리지 않는다.
+- `product_id`·`operator_member_id`·`order_id` 는 FK 제약을 두지 않는다.
 
 ### `tbl_order`
 
@@ -379,7 +389,8 @@ INDEX:
 - `tbl_order_item` 1:N `tbl_order_item_cancellation`
 - `tbl_refund` 1:N `tbl_order_item_cancellation` (refundId 값 참조, FK 제약 없음)
 - `tbl_product` 1:1 `tbl_stock`
-- `tbl_stock` 1:N `tbl_stock_history`
+- `tbl_product` 1:N `tbl_stock_history` (productId 값 참조, FK 제약 없음)
+- `tbl_order` 1:N `tbl_stock_history` (orderId 값 참조, FK 제약 없음)
 - `tbl_product` 1:N `tbl_order_item`
 - `tbl_order` 1:N `tbl_payment` (orderId 값 참조, FK 제약 없음). 살아 있는 결제는 활성 슬롯 UNIQUE 로 최대 하나
 - `tbl_payment` 1:N `tbl_refund` (paymentId 값 참조, FK 제약 없음)

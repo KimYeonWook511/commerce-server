@@ -75,7 +75,7 @@
 
 ## 멱등 키
 
-- `Idempotency-Key` 헤더를 받는 요청(주문 생성·주문 취소·결제 시작)은 키를 바이트 그대로 비교합니다. 대소문자나 악센트만 달라도(`abcDEF`와 `abcdef`) 서로 다른 요청으로 처리합니다.
+- `Idempotency-Key` 헤더를 받는 요청(주문 생성·주문 취소·결제 시작·재고 늘리기와 줄이기)은 키를 바이트 그대로 비교합니다. 대소문자나 악센트만 달라도(`abcDEF`와 `abcdef`) 서로 다른 요청으로 처리합니다.
 
 ## 인증
 
@@ -396,7 +396,7 @@
 ### `POST /admin/products`
 
 설명:
-- 상품을 등록합니다. 재고 레코드는 만들지 않으므로 등록한 상품은 재고를 만들기 전까지 `soldOut`이 `true`입니다.
+- 상품과 수량 0인 재고를 함께 만듭니다. 재고를 늘리기 전까지 `soldOut`은 `true`입니다.
 - 멱등 키가 없어 같은 본문을 두 번 보내면 상품이 둘 생깁니다.
 
 요청:
@@ -448,30 +448,30 @@
 
 ## 관리자 재고
 
-### `POST /admin/products/{productId}/stock`
+네 API 모두 `ROLE_ADMIN` 권한이 필요하고 성공은 모두 `200`입니다. 로그인과 권한을 다른 오류보다 먼저 따집니다. 경로의 `productId`, `soldOut`, 공백과 글자 수를 세는 법은 '상품' 절과 같습니다. 없거나 삭제한 상품은 `404 PRODUCT_NOT_FOUND`로 답합니다. 재고는 상품을 등록할 때 0으로 만들어지므로 따로 만드는 API가 없습니다.
+
+`reason`은 재고가 바뀐 사유입니다.
+
+| 값 | 뜻 | 누가 |
+| --- | --- | --- |
+| `INBOUND` | 입고 | 운영자, 늘리기만 |
+| `DISPOSAL` | 폐기 | 운영자, 줄이기만 |
+| `ADJUSTMENT` | 조정 | 운영자, 늘리기·줄이기 |
+| `ORDER_CREATED` | 주문 생성 | 서버 |
+| `ORDER_EXPIRED` | 주문 만료 | 서버 |
+| `ORDER_ABANDONED` | 기존 주문 포기 | 서버 |
+| `ORDER_CANCELED` | 주문 취소 | 서버 |
+
+### `GET /admin/products/{productId}/stock`
 
 설명:
-- 관리자 초기 재고 생성 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 초기 재고 생성은 삭제되지 않은 상품에 대해 상품별 한 번만 가능합니다.
+- 상품 하나의 지금 재고를 조회합니다.
 
 요청:
 - Path
-  - `productId`: 양수, 필수
-- Body
-
-```json
-{
-  "quantity": 10,
-  "reason": "INBOUND"
-}
-```
-
-- `quantity`: 0 이상, 필수
-- `reason`: `INBOUND`, `DISPOSAL`, `ADMIN_ADJUSTMENT`, `ORDER_CANCEL_RESTORE` 중 하나, 필수
+  - `productId`: 상품 번호
 
 응답:
-- HTTP Status: `201 Created`
 
 ```json
 {
@@ -479,33 +479,44 @@
   "message": "OK",
   "data": {
     "productId": 1,
-    "stockId": 1,
-    "quantity": 10
+    "stockQuantity": 12,
+    "soldOut": false
   }
 }
 ```
+
+실패 응답:
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 삭제한 상품
 
 ### `POST /admin/products/{productId}/stock/increase`
 
 설명:
-- 관리자 재고 증가 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 비관적 락으로 재고를 조회한 뒤 수량을 증가시키고 양수 변경 이력을 저장합니다.
+- 재고를 늘리고 이력을 남깁니다.
+- 늘린 뒤 재고 수량이 재고 상한 1,000,000을 넘으면 거부합니다. 주문으로 돌아오는 재고에는 상한이 없습니다.
 
 요청:
+- Header
+  - `Idempotency-Key`: 필수, 1~64자. 재고 멱등 키
 - Path
-  - `productId`: 양수, 필수
+  - `productId`: 상품 번호
 - Body
 
 ```json
 {
+  "reason": "INBOUND",
   "quantity": 5,
-  "reason": "INBOUND"
+  "memo": "12월 입고"
 }
 ```
 
-- `quantity`: 0보다 커야 함, 필수
-- `reason`: `INBOUND`, `DISPOSAL`, `ADMIN_ADJUSTMENT`, `ORDER_CANCEL_RESTORE` 중 하나, 필수
+- `reason`: `INBOUND`·`ADJUSTMENT` 중 하나, 필수
+- `quantity`: 변경 수량. 1 이상 10,000 이하의 정수, 필수. `1.5`나 `"5"`는 거부합니다.
+- `memo`: 선택. 앞뒤 공백을 떼고 100자 이하인 문자열. 없거나 `null`이거나 뗀 값이 비면 메모가 없는 것입니다.
+
+운영자는 재고를 바꾸려는 의도마다 새 재고 멱등 키를 만들고, 응답을 받지 못했거나 서버 오류를 받은 변경을 다시 보낼 때는 같은 키를 씁니다. 키는 운영자마다 따로이고 늘리기와 줄이기가 함께 씁니다. 받아들여진 변경의 키는 그 변경에 묶여 만료되지 않고, 거부된 요청의 키는 묶이지 않습니다.
+
+묶인 키로 같은 내용이 다시 오거나 동시에 오면 재고를 다시 바꾸지 않고 처음과 같은 응답을 줍니다. 그 사이 상품을 삭제했어도 같습니다. 상품, 늘리기인지 줄이기인지, `reason`, `quantity`, 다듬은 `memo` 중 하나라도 다르면 `STOCK_IDEMPOTENCY_KEY_CONFLICT`로 거부합니다.
 
 응답:
 
@@ -514,35 +525,48 @@
   "code": "SUCCESS",
   "message": "OK",
   "data": {
-    "productId": 1,
-    "stockId": 1,
-    "quantity": 15
+    "stockQuantity": 17
   }
 }
 ```
+
+- `stockQuantity`: 바뀐 뒤 재고 수량
+
+실패 응답:
+
+요청은 입력 제약 → 재고 멱등 키에 묶인 변경 → 상품 → 재고 상한 순으로 따져 처음 걸리는 것이 답합니다. 거부된 요청은 재고와 이력을 바꾸지 않습니다.
+
+- `400 INVALID_REQUEST`: 입력 제약을 어김. 틀린 값을 모두 모아 `data`에 필드 이름과 사유를 담고, 재고 멱등 키의 이름은 `Idempotency-Key`입니다. 본문이 JSON 객체가 아니거나 JSON으로 읽을 수 없으면 `data`는 `null`입니다.
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 삭제한 상품
+- `409 STOCK_IDEMPOTENCY_KEY_CONFLICT`: 재고 멱등 키가 다른 내용의 변경에 묶여 있음
+- `409 STOCK_LIMIT_EXCEEDED`: 재고 상한을 넘음
+- `500 INTERNAL_ERROR`: 처리됐는지 알 수 없으니 같은 키와 같은 본문으로 다시 보냅니다.
 
 ### `POST /admin/products/{productId}/stock/decrease`
 
 설명:
-- 관리자 재고 감소 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 비관적 락으로 재고를 조회한 뒤 수량을 감소시키고 음수 변경 이력을 저장합니다.
-- 현재 재고 수량보다 크게 감소할 수 없습니다.
+- 재고를 줄이고 이력을 남깁니다.
+- 요청·응답과 재고 멱등 키의 규칙은 늘리기와 같고 아래만 다릅니다.
+
+요청:
+- Body
+  - `reason`: `DISPOSAL`·`ADJUSTMENT` 중 하나, 필수
+
+실패 응답:
+- 재고 상한 대신 재고가 모자란지를 봅니다. `409 STOCK_NOT_ENOUGH`: 지금 재고보다 많이 줄이려 함
+
+### `GET /admin/products/{productId}/stock/histories`
+
+설명:
+- 상품의 재고 변경 이력을 나중에 처리된 것부터 20개씩 나눠 조회합니다. 운영자의 변경과 주문으로 바뀐 재고가 모두 나옵니다.
+- 응답 하나의 이력 수와 이력은 같은 때의 값입니다.
 
 요청:
 - Path
-  - `productId`: 양수, 필수
-- Body
-
-```json
-{
-  "quantity": 3,
-  "reason": "DISPOSAL"
-}
-```
-
-- `quantity`: 0보다 커야 함, 필수
-- `reason`: `INBOUND`, `DISPOSAL`, `ADMIN_ADJUSTMENT`, `ORDER_CANCEL_RESTORE` 중 하나, 필수
+  - `productId`: 상품 번호
+- Query Parameter
+  - `page`: 선택, 1 이상의 정수. 기본값 1. 마지막 페이지를 넘으면 `histories`가 빈 배열입니다.
 
 응답:
 
@@ -551,62 +575,44 @@
   "code": "SUCCESS",
   "message": "OK",
   "data": {
-    "productId": 1,
-    "stockId": 1,
-    "quantity": 12
+    "totalCount": 2,
+    "totalPages": 1,
+    "histories": [
+      {
+        "changedAt": "2026-12-23T12:30:00+09:00",
+        "changeQuantity": -3,
+        "stockQuantity": 7,
+        "reason": "ORDER_CREATED",
+        "memo": null,
+        "operator": null,
+        "orderId": 25
+      },
+      {
+        "changedAt": "2026-12-23T12:00:00+09:00",
+        "changeQuantity": 10,
+        "stockQuantity": 10,
+        "reason": "INBOUND",
+        "memo": "12월 입고",
+        "operator": {
+          "memberId": 10,
+          "username": "admin"
+        },
+        "orderId": null
+      }
+    ]
   }
 }
 ```
 
-### `GET /admin/products/{productId}/stock/histories`
+- `changeQuantity`: 늘면 양수, 줄면 음수
+- `stockQuantity`: 바뀐 뒤 재고 수량
+- `operator`: 바꾼 운영자. 주문으로 바뀌었으면 `null`
+- `orderId`: 재고를 바꾼 주문. 운영자가 바꿨으면 `null`
 
-설명:
-- 관리자 상품별 재고 변경 이력 조회 API입니다.
-- `ROLE_ADMIN` 권한이 필요합니다.
-- 상품별 전체 이력을 `createdAt DESC` 기준 최신순으로 반환합니다.
-
-요청:
-- Path
-  - `productId`: 양수, 필수
-- 요청 바디 없음
-- pagination 파라미터 없음
-
-응답:
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "OK",
-  "data": [
-    {
-      "historyId": 2,
-      "productId": 1,
-      "stockId": 1,
-      "quantityChange": -3,
-      "reason": "DISPOSAL",
-      "adminMemberId": 10,
-      "createdAt": "2026-04-30T12:30:00"
-    },
-    {
-      "historyId": 1,
-      "productId": 1,
-      "stockId": 1,
-      "quantityChange": 10,
-      "reason": "INBOUND",
-      "adminMemberId": 10,
-      "createdAt": "2026-04-30T12:00:00"
-    }
-  ]
-}
-```
-
-관리자 재고 API 실패 응답:
-- 존재하지 않거나 삭제된 상품의 초기 재고 생성: `PRODUCT_NOT_FOUND`
-- 존재하지 않는 재고의 증가/감소/이력 조회: `STOCK-404`
-- 재고 부족: `STOCK-409`
-- 이미 재고 존재: `STOCK-409-2`
-- 권한 없음: `FORBIDDEN`
-- 검증 실패: `INVALID_REQUEST`
+실패 응답:
+- `401 UNAUTHORIZED`, `403 FORBIDDEN`
+- `404 PRODUCT_NOT_FOUND`: 없거나 삭제한 상품. 틀린 `page`보다 먼저 따집니다.
+- `400 INVALID_REQUEST`: `page`가 1 이상의 정수가 아님
 
 ## 장바구니
 
