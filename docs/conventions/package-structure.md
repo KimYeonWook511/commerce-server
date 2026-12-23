@@ -125,7 +125,7 @@ payment/infrastructure/
 | 종류 | 위치 | 이유 |
 | --- | --- | --- |
 | 도메인 예외(`PAYMENT_CONCURRENTLY_MODIFIED`, `PAYMENT_STATUS_TRANSITION_NOT_ALLOWED` 등) | `domain/exception/` | 엔티티 가드, adapter 변환, application catch, `GlobalExceptionHandler`가 모두 의존하므로 가장 안쪽에 둔다 |
-| 인프라 기술 예외(`SlackWebhookException` 등) | `infrastructure/` | "Slack 알림을 보내지 못했다" 같은 기술 신호라 domain이 몰라야 한다 |
+| Slack 전송 예외(`SlackWebhookException`) | `common.alert.slack` | 여러 도메인의 알림 adapter가 함께 쓰는 Slack 보내기가 던지는 기술 신호라 그 옆에 두고, application·domain·presentation은 모른다 |
 
 adapter가 바꾼 결과물(도메인 예외)은 domain 소유이고 바꾸기 전의 기술 예외와 fallback 신호는 infrastructure 소유다. `exception/`을 레이어와 같은 높이에 두지 않고 `domain/exception/`에 둔다.
 
@@ -223,6 +223,7 @@ class PaymentPostProcessScheduler {           // presentation/scheduler/
 | `saveAndFlush`는 `persistence/`에서만 부른다 | ArchUnit `saveAndFlushOnlyInPersistence` |
 | `@Scheduled`는 presentation에, `@KafkaListener`는 `presentation/consumer/`에만 둔다 | ArchUnit `scheduledOnlyInPresentation`, `kafkaListenerOnlyInConsumer` |
 | application은 기술 클라이언트와 PG 경계 타입을 직접 참조하지 않는다 | ArchUnit `applicationDoesNotDependOnTechClients`, `applicationAndPresentationDoNotDependOnPgBoundary` |
+| application·domain·presentation은 운영자 알림 부품(`common.alert`)에 의존하지 않는다 | ArchUnit `innerLayersAndPresentationDoNotDependOnOpsAlert` |
 | 환불은 결제 도메인 안에서만 만든다 | ArchUnit `refundIsOpenedOnlyInsidePaymentDomain` |
 | 환불을 결제사 취소로 완료하는 전이(`Refund.confirmPgCancel`)는 결제 엔티티만 부른다 | ArchUnit `refundPgCancelIsConfirmedOnlyByPayment` |
 | `usecase/`의 클래스는 `…UseCase`, `service/`의 클래스는 `…Service`로 끝난다 | ArchUnit `usecaseClassesShouldEndWithUseCase`, `serviceClassesShouldEndWithService` |
