@@ -260,6 +260,15 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    @DisplayName("application·domain·presentation 은 운영자 알림 부품(common.alert)에 의존하지 않는다 (알림은 port 로만)")
+    void innerLayersAndPresentationDoNotDependOnOpsAlert() {
+        ArchRule rule = noClasses()
+                .that().resideInAnyPackage("..application..", "..domain..", "..presentation..")
+                .should().dependOnClassesThat().resideInAPackage("com.commerce.common.alert..");
+        check(rule);
+    }
+
+    @Test
     @DisplayName("application 은 KafkaTemplate·Redis 클라이언트를 직접 참조하지 않는다")
     void applicationDoesNotDependOnTechClients() {
         ArchRule rule = noClasses()

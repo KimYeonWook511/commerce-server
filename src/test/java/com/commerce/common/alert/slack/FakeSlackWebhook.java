@@ -1,4 +1,4 @@
-package com.commerce.payment.infrastructure.notification;
+package com.commerce.common.alert.slack;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -20,9 +20,9 @@ import com.sun.net.httpserver.HttpServer;
  * Slack Incoming Webhook을 흉내 내는 로컬 HTTP 서버. 받은 요청을 남기고 정해 둔 상태 코드로 답한다.
  * 주소 경로에 {@link #SECRET}을 넣어, 로그·예외 메시지에 주소가 새는지 그 문자열로 본다.
  */
-final class FakeSlackWebhook implements AutoCloseable {
+public final class FakeSlackWebhook implements AutoCloseable {
 
-	static final String SECRET = "secret-token";
+	public static final String SECRET = "secret-token";
 	private static final String PATH = "/services/T000/B000/" + SECRET;
 
 	private final HttpServer server;
@@ -34,28 +34,28 @@ final class FakeSlackWebhook implements AutoCloseable {
 	private volatile String body = "ok";
 	private volatile boolean silent;
 
-	FakeSlackWebhook() throws IOException {
+	public FakeSlackWebhook() throws IOException {
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.createContext("/", this::handle);
 		server.setExecutor(executor);
 		server.start();
 	}
 
-	String url() {
+	public String url() {
 		return "http://127.0.0.1:" + server.getAddress().getPort() + PATH;
 	}
 
-	void respond(int status, String body) {
+	public void respond(int status, String body) {
 		this.status = status;
 		this.body = body;
 	}
 
 	/** 요청을 받고 답하지 않는다 */
-	void neverRespond() {
+	public void neverRespond() {
 		this.silent = true;
 	}
 
-	List<ReceivedRequest> received() {
+	public List<ReceivedRequest> received() {
 		return List.copyOf(received);
 	}
 
@@ -89,6 +89,6 @@ final class FakeSlackWebhook implements AutoCloseable {
 				entry -> String.join(",", entry.getValue())));
 	}
 
-	record ReceivedRequest(String method, String path, Map<String, String> headers, String body) {
+	public record ReceivedRequest(String method, String path, Map<String, String> headers, String body) {
 	}
 }
