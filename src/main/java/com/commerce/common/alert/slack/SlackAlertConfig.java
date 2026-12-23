@@ -1,4 +1,4 @@
-package com.commerce.payment.infrastructure.notification;
+package com.commerce.common.alert.slack;
 
 import java.net.http.HttpClient;
 
@@ -9,11 +9,11 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 @Configuration
-@EnableConfigurationProperties(SlackNotificationProperties.class)
-public class SlackNotificationConfig {
+@EnableConfigurationProperties(SlackAlertProperties.class)
+public class SlackAlertConfig {
 
 	@Bean
-	public RestClient slackWebhookRestClient(SlackNotificationProperties properties) {
+	public RestClient slackWebhookRestClient(SlackAlertProperties properties) {
 		HttpClient httpClient = HttpClient.newBuilder()
 			.connectTimeout(properties.timeout().connect())
 			.version(HttpClient.Version.HTTP_1_1)
@@ -26,7 +26,7 @@ public class SlackNotificationConfig {
 	}
 
 	@Bean
-	public SlackWebhookClient slackWebhookClient(SlackNotificationProperties properties) {
+	public SlackWebhookClient slackWebhookClient(SlackAlertProperties properties) {
 		return new SlackWebhookClient(slackWebhookRestClient(properties));
 	}
 }

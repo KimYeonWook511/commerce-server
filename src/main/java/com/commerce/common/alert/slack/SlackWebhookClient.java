@@ -1,4 +1,4 @@
-package com.commerce.payment.infrastructure.notification;
+package com.commerce.common.alert.slack;
 
 import java.net.URI;
 
