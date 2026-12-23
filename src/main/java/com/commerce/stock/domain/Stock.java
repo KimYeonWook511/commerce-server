@@ -58,7 +58,7 @@ public class Stock extends BaseTimeEntity {
 
 		// 재고 수량 확인이 잦아지면 메소드로 분리하기
 		if (this.quantity < quantity) {
-			throw new StockException(StockErrorCode.OUT_OF_STOCK);
+			throw new StockException(StockErrorCode.STOCK_NOT_ENOUGH);
 		}
 
 		this.quantity -= quantity;
@@ -70,6 +70,15 @@ public class Stock extends BaseTimeEntity {
 		}
 
 		this.quantity += quantity;
+	}
+
+	/** 운영자의 늘리기만 재고 상한을 따진다. 주문으로 돌아오는 재고는 {@link #increase}로 상한을 넘을 수 있다 */
+	public void increaseByOperator(int quantity) {
+		if ((long)this.quantity + quantity > StockRules.OPERATOR_LIMIT) {
+			throw new StockException(StockErrorCode.STOCK_LIMIT_EXCEEDED);
+		}
+
+		increase(quantity);
 	}
 
 }

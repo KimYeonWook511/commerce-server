@@ -24,7 +24,7 @@ public class CheckStockService {
 		int available = stockRepository.findQuantityByProductId(productId)
 			.orElseThrow(() -> new StockException(StockErrorCode.STOCK_NOT_FOUND));
 		if (available < quantity) {
-			throw new StockException(StockErrorCode.OUT_OF_STOCK);
+			throw new StockException(StockErrorCode.STOCK_NOT_ENOUGH);
 		}
 	}
 }

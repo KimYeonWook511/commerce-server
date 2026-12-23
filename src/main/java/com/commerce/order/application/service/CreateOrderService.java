@@ -155,7 +155,7 @@ public class CreateOrderService {
 	}
 
 	private static RuntimeException outOfStockOrRethrow(StockException ex) {
-		if (ex.getErrorCode() == StockErrorCode.OUT_OF_STOCK || ex.getErrorCode() == StockErrorCode.STOCK_NOT_FOUND) {
+		if (ex.getErrorCode() == StockErrorCode.STOCK_NOT_ENOUGH || ex.getErrorCode() == StockErrorCode.STOCK_NOT_FOUND) {
 			return new OrderException(OrderErrorCode.ORDER_OUT_OF_STOCK, ex);
 		}
 		return ex;
