@@ -26,6 +26,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
+import com.commerce.common.alert.SustainedFailureAlert;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -42,6 +43,9 @@ class RedisLoginStoreTest {
 	@Mock
 	private StringRedisTemplate redisTemplate;
 
+	@Mock
+	private SustainedFailureAlert sustainedFailureAlert;
+
 	private RedisLoginStore store;
 	private ListAppender<ILoggingEvent> listAppender;
 	private Logger logger;
@@ -49,7 +53,7 @@ class RedisLoginStoreTest {
 	@BeforeEach
 	void setUp() {
 		Clock clock = Clock.fixed(ARRIVED_AT, ZoneOffset.UTC);
-		store = new RedisLoginStore(redisTemplate, clock, Duration.ofMillis(200));
+		store = new RedisLoginStore(redisTemplate, clock, sustainedFailureAlert, Duration.ofMillis(200));
 
 		logger = (Logger)LoggerFactory.getLogger(RedisLoginStore.class);
 		listAppender = new ListAppender<>();
