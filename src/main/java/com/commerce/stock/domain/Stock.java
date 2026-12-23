@@ -44,6 +44,10 @@ public class Stock extends BaseTimeEntity {
 	}
 
 	public static Stock create(Long productId, int quantity) {
+		if (quantity < 0) {
+			throw new IllegalArgumentException("재고 수량은 음수일 수 없습니다 quantity=" + quantity);
+		}
+
 		return new Stock(productId, quantity);
 	}
 

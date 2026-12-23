@@ -2,7 +2,6 @@ package com.commerce.stock.presentation.http;
 
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,11 +19,9 @@ import com.commerce.common.security.Role;
 import com.commerce.stock.application.service.AdminDecreaseStockService;
 import com.commerce.stock.application.service.AdminGetStockHistoryService;
 import com.commerce.stock.application.service.AdminIncreaseStockService;
-import com.commerce.stock.application.service.AdminInitializeStockService;
 import com.commerce.stock.application.dto.AdminStockResult;
 import com.commerce.stock.application.dto.StockHistoryResult;
 import com.commerce.stock.presentation.http.request.AdminStockAdjustRequest;
-import com.commerce.stock.presentation.http.request.AdminStockCreateRequest;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,25 +31,9 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/products/{productId}/stock")
 public class AdminStockController {
 
-	private final AdminInitializeStockService adminInitializeStockService;
 	private final AdminIncreaseStockService adminIncreaseStockService;
 	private final AdminDecreaseStockService adminDecreaseStockService;
 	private final AdminGetStockHistoryService adminGetStockHistoryService;
-
-	@PostMapping
-	@RequireRole(Role.ROLE_ADMIN)
-	public ResponseEntity<ApiResponse<AdminStockResult>> createInitialStock(
-		@PathVariable Long productId,
-		@AuthenticatedMemberId Long adminMemberId,
-		@Valid @RequestBody AdminStockCreateRequest request
-	) {
-		validateProductId(productId);
-
-		AdminStockResult result = adminInitializeStockService.createInitialStock(request.toCommand(productId, adminMemberId));
-
-		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(ApiResponse.of(result));
-	}
 
 	@PostMapping("/increase")
 	@RequireRole(Role.ROLE_ADMIN)

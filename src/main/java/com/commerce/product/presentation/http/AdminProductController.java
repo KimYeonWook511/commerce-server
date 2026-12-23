@@ -18,6 +18,7 @@ import com.commerce.common.security.annotation.RequireRole;
 import com.commerce.product.application.dto.AdminProductResult;
 import com.commerce.product.application.dto.ProductPageResult;
 import com.commerce.product.application.dto.ProductWriteCommand;
+import com.commerce.product.application.service.CreateProductService;
 import com.commerce.product.application.service.ProductService;
 import com.commerce.product.presentation.http.request.ProductIdPath;
 import com.commerce.product.presentation.http.request.ProductListRequest;
@@ -32,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminProductController {
 
 	private final ProductService productService;
+	private final CreateProductService createProductService;
 
 	@GetMapping
 	@RequireRole(Role.ROLE_ADMIN)
@@ -59,7 +61,7 @@ public class AdminProductController {
 	@PostMapping
 	@RequireRole(Role.ROLE_ADMIN)
 	public ResponseEntity<ApiResponse<AdminProductResult>> createProduct(@RequestBody JsonNode body) {
-		AdminProductResult result = productService.createProduct(ProductWriteRequest.read(body));
+		AdminProductResult result = createProductService.createProduct(ProductWriteRequest.read(body));
 
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(ApiResponse.of(result));
