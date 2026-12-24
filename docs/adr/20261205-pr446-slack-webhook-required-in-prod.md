@@ -1,6 +1,6 @@
 # 운영 프로필은 Slack webhook 주소 없이 기동하지 않고, 다른 프로필은 로그로 대신한다
 
-- Status: accepted
+- Status: superseded by [20261224-pr490-slack-webhook-all-kinds-required-in-prod](20261224-pr490-slack-webhook-all-kinds-required-in-prod.md)
 - Date: 2026-12-05
 
 ## Context

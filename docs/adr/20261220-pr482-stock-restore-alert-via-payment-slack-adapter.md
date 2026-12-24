@@ -1,6 +1,6 @@
 # 재고 복구 확인 안 됨 알림은 결제 모듈의 Slack 어댑터가 재고 복구 알림 port도 구현해 보낸다
 
-- Status: accepted
+- Status: superseded by [20261224-pr490-ops-alert-slack-address-per-kind](20261224-pr490-ops-alert-slack-address-per-kind.md)
 - Date: 2026-12-20
 
 ## Context
