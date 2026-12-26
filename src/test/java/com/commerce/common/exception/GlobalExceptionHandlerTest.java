@@ -23,6 +23,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
@@ -39,6 +40,7 @@ import org.slf4j.LoggerFactory;
 
 class GlobalExceptionHandlerTest {
 
+	private final MockHttpServletRequest request = new MockHttpServletRequest();
 	private GlobalExceptionHandler handler;
 	private ListAppender<ILoggingEvent> listAppender;
 	private Logger logger;
@@ -66,7 +68,7 @@ class GlobalExceptionHandlerTest {
 		CustomException ex = new CustomException(MemberErrorCode.MEMBER_NOT_FOUND);
 
 		// When
-		ResponseEntity<?> response = handler.handleCustomException(ex);
+		ResponseEntity<?> response = handler.handleCustomException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).isEmpty();
@@ -81,7 +83,7 @@ class GlobalExceptionHandlerTest {
 		CustomException ex = new CustomException(errorCode);
 
 		// When
-		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex);
+		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).noneMatch(event -> event.getLevel() == Level.ERROR);
@@ -101,7 +103,7 @@ class GlobalExceptionHandlerTest {
 		CustomException ex = new CustomException(CommonErrorCode.INTERNAL_ERROR);
 
 		// When
-		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex);
+		ResponseEntity<ApiResponse<Void>> response = handler.handleCustomException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).hasSize(1);
@@ -119,7 +121,7 @@ class GlobalExceptionHandlerTest {
 		RuntimeException ex = new RuntimeException("테스트 예외");
 
 		// When
-		ResponseEntity<?> response = handler.handleException(ex);
+		ResponseEntity<?> response = handler.handleException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).hasSize(1);
@@ -184,7 +186,7 @@ class GlobalExceptionHandlerTest {
 		DataIntegrityViolationException ex = new DataIntegrityViolationException("무결성 위반");
 
 		// When
-		ResponseEntity<?> response = handler.handleDataIntegrityViolationException(ex);
+		ResponseEntity<?> response = handler.handleDataIntegrityViolationException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).hasSize(1);
@@ -201,7 +203,7 @@ class GlobalExceptionHandlerTest {
 		DataAccessException ex = new DataAccessException("DAO 오류") {};
 
 		// When
-		ResponseEntity<?> response = handler.handleDataAccessException(ex);
+		ResponseEntity<?> response = handler.handleDataAccessException(ex, request);
 
 		// Then
 		assertThat(listAppender.list).hasSize(1);
@@ -221,11 +223,11 @@ class GlobalExceptionHandlerTest {
 
 		// When
 		ResponseEntity<ApiResponse<Void>> timeoutResponse =
-			handler.handlePessimisticLockingFailureException(waitTimeout);
+			handler.handlePessimisticLockingFailureException(waitTimeout, request);
 		ResponseEntity<ApiResponse<Void>> deadlockResponse =
-			handler.handlePessimisticLockingFailureException(deadlock);
+			handler.handlePessimisticLockingFailureException(deadlock, request);
 		ResponseEntity<ApiResponse<Void>> daoResponse =
-			handler.handleDataAccessException(new DataAccessException("DAO 오류") {});
+			handler.handleDataAccessException(new DataAccessException("DAO 오류") {}, request);
 
 		// Then: 회원에게는 같은 서버 오류로 보이고, 로그에서만 원인이 갈린다
 		assertThat(timeoutResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -268,19 +270,21 @@ class GlobalExceptionHandlerTest {
 		return Stream.of(
 			Arguments.of(
 				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
-					h -> h.handleException(new RuntimeException("예상 못한 예외")),
+					h -> h.handleException(new RuntimeException("예상 못한 예외"), new MockHttpServletRequest()),
 				"INTERNAL_ERROR"),
 			Arguments.of(
 				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
-					h -> h.handleDataIntegrityViolationException(new DataIntegrityViolationException("유일 제약 위반")),
+					h -> h.handleDataIntegrityViolationException(
+						new DataIntegrityViolationException("유일 제약 위반"), new MockHttpServletRequest()),
 				"DATA_INTEGRITY_VIOLATION"),
 			Arguments.of(
 				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
-					h -> h.handleDataAccessException(new DataAccessException("DAO 오류") {}),
+					h -> h.handleDataAccessException(new DataAccessException("DAO 오류") {}, new MockHttpServletRequest()),
 				"DATA_ACCESS_ERROR"),
 			Arguments.of(
 				(Function<GlobalExceptionHandler, ResponseEntity<ApiResponse<Void>>>)
-					h -> h.handlePessimisticLockingFailureException(new CannotAcquireLockException("락 대기 시간 초과")),
+					h -> h.handlePessimisticLockingFailureException(
+						new CannotAcquireLockException("락 대기 시간 초과"), new MockHttpServletRequest()),
 				"LOCK_ACQUISITION_FAILED")
 		);
 	}
@@ -295,11 +299,11 @@ class GlobalExceptionHandlerTest {
 		when(bindingResult.getFieldErrors()).thenReturn(Collections.emptyList());
 
 		// When & Then
-		assertThat(handler.handleCustomException(new CustomException(MemberErrorCode.MEMBER_NOT_FOUND))
+		assertThat(handler.handleCustomException(new CustomException(MemberErrorCode.MEMBER_NOT_FOUND), request)
 			.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-		assertThat(handler.handleCustomException(new CustomException(CommonErrorCode.INTERNAL_ERROR))
+		assertThat(handler.handleCustomException(new CustomException(CommonErrorCode.INTERNAL_ERROR), request)
 			.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-		assertThat(handler.handleException(new RuntimeException("런타임 예외"))
+		assertThat(handler.handleException(new RuntimeException("런타임 예외"), request)
 			.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 		assertThat(handler.handleMethodArgumentNotValidException(methodArgEx)
 			.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -307,11 +311,12 @@ class GlobalExceptionHandlerTest {
 			.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(handler.handleOptimisticLockingFailureException(new OptimisticLockingFailureException("낙관적 락"))
 			.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(handler.handleDataIntegrityViolationException(new DataIntegrityViolationException("무결성 위반"))
+		assertThat(handler
+			.handleDataIntegrityViolationException(new DataIntegrityViolationException("무결성 위반"), request)
 			.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-		assertThat(handler.handleDataAccessException(new DataAccessException("DAO 오류") {})
+		assertThat(handler.handleDataAccessException(new DataAccessException("DAO 오류") {}, request)
 			.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-		assertThat(handler.handlePessimisticLockingFailureException(new CannotAcquireLockException("락 대기"))
+		assertThat(handler.handlePessimisticLockingFailureException(new CannotAcquireLockException("락 대기"), request)
 			.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 	}
 }

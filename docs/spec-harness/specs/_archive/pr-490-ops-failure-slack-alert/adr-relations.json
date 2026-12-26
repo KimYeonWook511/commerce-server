@@ -1,0 +1,528 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260422-pr59-jwt-redis-auth.md",
+    "20260422-pr59-stock-pessimistic-lock.md",
+    "20260514-pr91-cache-after-commit.md",
+    "20260519-pr113-compensation-second-exception-logging.md",
+    "20260523-pr141-k6-load-testing.md",
+    "20260525-pr149-kafka-traceid-interceptors.md",
+    "20260527-pr157-async-traceid-explicit.md",
+    "20260529-pr166-cross-aggregate-id-reference.md",
+    "20260602-pr184-flyway-migration.md",
+    "20260602-pr184-no-enum-check-constraint.md",
+    "20260605-pr205-payment-order-boundary-redesign.md",
+    "20260607-pr218-pg-exception-unknown-preserve.md",
+    "20260608-pr224-postprocess-status-based.md",
+    "20260608-pr226-duplicate-payment-adapter-mapping.md",
+    "20260609-pr228-constraint-name-identification.md",
+    "20260610-pr237-no-distributed-lock-reconcile.md",
+    "20260610-pr237-no-manual-review-status.md",
+    "20260610-pr237-order-expiry-exclude-pending-payment.md",
+    "20260610-pr237-postprocess-policy-promotion.md",
+    "20260610-pr237-reconcile-refund-canceled-order.md",
+    "20260610-pr237-reconcile-scheduled-loop.md",
+    "20260611-pr242-escalation-orthogonal-field.md",
+    "20260614-pr248-application-role-suffix.md",
+    "20260614-pr248-no-class-level-transactional.md",
+    "20260618-pr258-paid-cancel-row-lock-split.md",
+    "20260618-pr258-user-refund-cancel-record.md",
+    "20260618-pr262-no-gateway-resolver.md",
+    "20260618-pr262-paid-non-dup-notify-fail.md",
+    "20260710-pr275-mdc-cleanup-scope-ownership.md",
+    "20260816-pr305-domain-policy-bean-registration.md",
+    "20260816-pr305-no-legacy-payment-data-migration.md",
+    "20260816-pr305-payment-row-absorbs-reservation.md",
+    "20260816-pr305-refund-optimistic-lock-scope.md",
+    "20260818-pr313-payment-batch-thread-isolation.md",
+    "20260901-pr326-no-derived-refund-amount-fields.md",
+    "20260904-pr333-reconcile-claim-two-guards.md",
+    "20260904-pr333-reconcile-round-no-target-cap.md",
+    "20260906-pr340-cancellation-record-in-order.md",
+    "20260906-pr340-disable-open-in-view.md",
+    "20260906-pr340-separate-gate-for-paid-cancel.md",
+    "20260906-pr340-two-axes-kept-apart.md",
+    "20261022-pr344-order-expiry-handles-payment-directly.md",
+    "20261118-pr348-replace-policy-hook-with-deny.md",
+    "20261123-pr389-order-product-name-read-at-query.md",
+    "20261124-pr391-redis-command-timeout.md",
+    "20261127-pr410-approval-circuit-breaker-only.md",
+    "20261127-pr410-unavailable-not-error-logged.md",
+    "20261201-pr431-enum-varchar-mapping.md",
+    "20261201-pr431-error-category-eight.md",
+    "20261201-pr431-signup-token-after-member-commit.md",
+    "20261201-pr431-transactional-on-service-methods.md",
+    "20261201-pr431-unique-key-column-length.md",
+    "20261201-pr433-persistence-exception-exposure-boundary.md",
+    "20261203-pr437-approval-payment-key-mismatch-defense.md",
+    "20261203-pr437-approval-rejection-single-tx-rejected-status.md",
+    "20261203-pr437-complete-payment-error-codes.md",
+    "20261203-pr437-external-cancel-does-not-close-payment.md",
+    "20261203-pr437-gateway-fault-decided-by-adapter.md",
+    "20261203-pr437-optimistic-conflict-outside-tx.md",
+    "20261203-pr437-payment-active-slot-acquire-at-start.md",
+    "20261203-pr437-payment-approval-facade.md",
+    "20261203-pr437-payment-start-unique-constraint-without-claim.md",
+    "20261203-pr437-revealed-approval-single-acceptance.md",
+    "20261203-pr437-toss-only-remove-naverpay.md",
+    "20261205-pr439-access-token-failure-security-exception.md",
+    "20261205-pr439-error-code-contract-name.md",
+    "20261205-pr439-login-per-redis-key-rotate-lua.md",
+    "20261205-pr439-refresh-cookie-samesite-cors.md",
+    "20261205-pr439-signup-member-created-without-login.md",
+    "20261205-pr444-approval-write-rechecks-order-expiry.md",
+    "20261205-pr446-slack-webhook-required-in-prod.md",
+    "20261211-pr452-not-found-lookup-fails-after-10min.md",
+    "20261211-pr452-notify-never-notified-first.md",
+    "20261212-pr454-cancel-call-log.md",
+    "20261212-pr454-member-cancel-key-unique.md",
+    "20261214-pr457-attempt-request-reconcile-vocabulary.md",
+    "20261214-pr457-failure-reason-from-this-attempt-only.md",
+    "20261214-pr457-lookup-fail-only-when-unapprovable.md",
+    "20261214-pr457-reconcile-timestamps-notify-threshold.md",
+    "20261214-pr457-toss-approval-three-outcomes.md",
+    "20261214-pr457-toss-approve-read-timeout-by-caller.md",
+    "20261215-pr461-reconcile-every-10s-intervals-from-zero.md",
+    "20261215-pr461-refund-intervals-own-setting.md",
+    "20261215-pr461-resend-approval-while-awaiting.md",
+    "20261215-pr466-ci-before-prod-deploy.md",
+    "20261216-pr467-git-flow-semver-cd-tag.md",
+    "20261217-pr474-foreign-cancel-by-reason-prefix.md",
+    "20261217-pr474-operator-refund-claim.md",
+    "20261217-pr474-operator-refund-only-exit.md",
+    "20261217-pr474-operator-refund-refundable-amount.md",
+    "20261217-pr474-refund-batch-thread-pool.md",
+    "20261217-pr474-refund-hand-over-no-recheck.md",
+    "20261217-pr474-refund-key-from-last-answer.md",
+    "20261217-pr474-refund-policy-split.md",
+    "20261217-pr474-review-reason-from-code.md",
+    "20261218-pr475-idempotency-key-binary-collation.md",
+    "20261219-pr476-abandon-pre-payment-order.md",
+    "20261219-pr476-infra-unavailable-503.md",
+    "20261219-pr476-payment-answers-closeability.md",
+    "20261219-pr479-order-deadline-decides-payability.md",
+    "20261219-pr479-order-expiry-closes-payment.md",
+    "20261219-pr479-order-history-single-snapshot.md",
+    "20261219-pr479-order-history-status-at-query.md",
+    "20261219-pr479-refund-confirm-raises-payment-amount.md",
+    "20261219-pr479-refund-reason-enumerated.md",
+    "20261220-pr481-refund-batch-read-timeout.md",
+    "20261220-pr481-unknown-result-lookup-first.md",
+    "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+    "20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md",
+    "20261221-pr483-no-slack-rate-limit-handling.md",
+    "20261221-pr483-slack-webhook-check-in-properties-constructor.md",
+    "20261221-pr483-slack-webhook-url-format-in-prod.md",
+    "20261221-pr484-trace-id-server-generated.md",
+    "20261222-pr485-legacy-product-cleanup-migration.md",
+    "20261222-pr485-product-request-field-reasons.md",
+    "20261222-pr485-product-search-name-binary.md",
+    "20261222-pr485-product-write-row-lock.md",
+    "20261223-pr486-amount-64bit-without-cart-total.md",
+    "20261223-pr486-cart-conditional-sql-repeatable-read.md",
+    "20261223-pr486-cart-subtract-overlap-waits-lock.md",
+    "20261223-pr486-explicit-persistence-call-except-cart-sql.md",
+    "20261223-pr487-cancel-stock-restore-with-history.md",
+    "20261223-pr487-order-stock-decrease-with-history.md",
+    "20261223-pr487-stock-change-contention-redecide.md",
+    "20261223-pr487-stock-idempotency-key-on-history.md",
+    "20261223-pr487-stock-row-and-history-on-every-change.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "재고 복구 확인 안 됨 알림은 결제 모듈의 Slack 어댑터가 재고 복구 알림 port도 구현해 보낸다",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "재고 복구 알림 port는 결제의 Slack 어댑터가 함께 구현한다",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "`SlackNotificationAdapter`가 `NotificationPort`와 함께 구현해 수동 검토 webhook으로 보낸다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "새 알림 종류와 설정 키를 만들지 않는다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "채널을 바꿀 때는 `NotificationPort`와 재고 복구 알림 port를 함께 구현해야 한다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "결제 모듈의 infrastructure가 `outbox`의 application port에 의존한다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "다른 도메인이 알리게 됐으므로 Slack 알림을 공통 자리로 옮기는 일은 남아 있고, 옮길 때 이 구현도 함께 옮긴다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md",
+      "quote": "`NotificationPort`를 mock으로 바꾸는 통합 테스트는 `StockRestoreAlertPort`도 함께 mock으로 둬야 컨텍스트가 뜬다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed, common/alert/OpsAlertKind",
+      "by": "20261224-pr490-ops-alert-slack-address-per-kind.md"
+    },
+    {
+      "adr": "20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md",
+      "quote": "수동 검토 Slack 채널로 주문 식별자·이벤트 식별자·메시지 위치·예외 종류를 알린다.",
+      "code": "outbox/stock/infrastructure/notification/SlackStockRestoreAlertAdapter.notifyStockRestoreUnconfirmed",
+      "by": "20261224-pr490-stock-restore-retry-then-own-alert-address.md"
+    },
+    {
+      "adr": "20261205-pr446-slack-webhook-required-in-prod.md",
+      "quote": "운영 프로필에서 알림 종류(수동 검토, 대사 밀림) 중 주소가 비어 있는 것이 하나라도 있으면 기동하지 않는다.",
+      "code": "common/alert/slack/SlackAlertProperties 생성자",
+      "by": "20261224-pr490-slack-webhook-all-kinds-required-in-prod.md"
+    }
+  ],
+  "decisions": {
+    "20261220-pr482-stock-restore-alert-via-payment-slack-adapter.md": [
+      {
+        "quote": "재고 복구 확인 안 됨 알림은 결제 모듈의 Slack 어댑터가 재고 복구 알림 port도 구현해 보낸다",
+        "state": "gone"
+      },
+      {
+        "quote": "회원 취소의 환불은 접수 트랜잭션을 커밋한 뒤 그 흐름에서 토스로 보낸다. 취소 응답에는 그 결과를 담는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "받아들이지 않음 결제 시도의 환불은 `READY`로 두고 발송 배치가 처음 보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 요청 흐름의 호출은 승인 서킷을 거친다. 서킷이 막으면 환불을 `READY`로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`READY`는 발송 배치가 열린 지 10초 뒤부터, `UNKNOWN`과 보낸 지 90초가 지난 `IN_PROGRESS`는 환불 대사가 맡는다. 열린 지 1시간이 된 환불은 1시간 넘기기가 맡고, 넘긴 환불은 운영자 환불만 토스에 닿는다(\"1시간이 된 환불은 토스를 부르지 않고 넘기고 자동 흐름은 55분부터 새 취소를 멈추며, 넘긴 뒤에는 서버가 스스로 조회하지 않는다\", PR#474). 세 배치는 앞 차례가 끝나고 10초 뒤 다시 돈다.",
+        "state": "alive"
+      },
+      {
+        "quote": "토스를 부르기 전에 상태를 따로 커밋해 집고, 집기에 진 흐름은 부르지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "서킷이 결제사 장애 때 요청 스레드를 지키므로, 바로 보내도 다른 API가 느려지지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 port에 토스 취소(`cancel`)와 취소 내역 조회(`findRefundCancel`)를 두고, 환불 하나를 보내는 흐름(`SendRefundUseCase`), 발송 배치(`DispatchRefundUseCase`), 환불 대사(`ReconcileRefundUseCase`)를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불을 `READY` 뒤로 옮기는 전이는 `Refund`의 메서드로 한다. 결제사 취소로 완료하는 전이와 결제 행 반영은 PR#454 \"환불 성립은 결제 행의 돌려준 금액을 같은 트랜잭션에서 올리고, 금액 기록이 어긋나도 환불은 완료로 둔다\"가 정한다.",
+        "state": "alive",
+        "rewritten": "환불을 `READY` 뒤로 옮기는 전이는 `Refund`의 메서드로 한다. 결제사 취소로 완료하는 전이와 결제 행 반영은 PR#479 \"환불 성립은 결제 행의 돌려준 금액을 같은 트랜잭션에서 올리고, 금액 기록이 어긋나도 환불은 완료로 둔다\"가 정한다."
+      },
+      {
+        "quote": "환불 통지는 열린 지 1시간이 지난 `READY` 환불을 따로 알리지 않는다. 1시간이 되면 1시간 넘기기가 운영자 환불 대상으로 넘기고, 환불 통지는 넘어간 환불을 알린다.",
+        "state": "alive"
+      },
+      {
+        "quote": "PAID 주문 취소의 환불 의도를 주문 취소와 단일 tx로 영속화한다",
+        "state": "alive"
+      },
+      {
+        "quote": "사용자가 PAID 주문을 취소하면, 조율 service가 한 RDB tx 안에서 `READY 환불(환불 의도) 영속화 + order.cancel() + 재고 복구`를 함께 커밋한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "커밋 뒤 그 흐름에서 환불을 토스로 보낸다. 보내기가 예외로 끝나도 응답은 받아들인 취소의 결과이고, 환불은 그 상태로 배치가 맡는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "응답 DTO에 환불 진행 상태 필드를 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 조회는 환불 상태를 웹과 합의한 이름으로 내보낸다",
+        "state": "alive"
+      },
+      {
+        "quote": "**주문 조회는 계약의 이름을 쓴다.**",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 내역은 결제 시도의 상태를 내보내지 않는다. 무엇을 내보내는지는 PR#479 \"주문 내역의 구분과 환불 요약은 조회할 때 계산하고, 목록은 보일 만한 결제 시도가 있는 주문을 결제 테이블에서 골라 나눠 읽는다\"가 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "환불 상태는 `PENDING`·`SUCCEEDED`로 내보낸다. 운영자 환불 대상인 환불(`MANUAL_REVIEW`)도 회원이 할 일이 없어 `PENDING`이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 취소 응답의 환불 상태도 같은 이름 `PENDING`·`SUCCEEDED`로 내보낸다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사 호출의 출처는 부른 쪽이 넘기고, 회원 요청에서 부른 호출만 서킷을 거친다",
+        "state": "alive"
+      },
+      {
+        "quote": "승인과 결제 키 조회를 부르는 쪽이 출처(`PgCallSource`)를 넘긴다. 회원의 승인 요청은 `MEMBER_REQUEST`, 결제 대사는 `BATCH`를 넘긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "토스 취소와 취소 내역 조회도 부르는 쪽이 출처를 넘긴다. 회원 취소는 `MEMBER_REQUEST`, 환불 배치는 `BATCH`를 넘긴다. 운영자 환불은 `ADMIN_REQUEST`를 넘긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "출처를 결제 상태나 호출 스레드로 짐작하지 않는다. 같은 조회가 두 흐름에서 불리고, 어느 흐름인지는 부른 쪽만 안다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 요청의 승인 호출과 그 안의 결제 키 조회, 회원 취소 흐름의 토스 취소가 서킷 하나를 함께 쓴다. 대사의 결제 키 조회와 다시 보내는 승인은 서킷을 거치지 않고 배치용 클라이언트로 나간다. 환불 배치의 호출도 서킷을 거치지 않는다. 운영자 환불의 토스 조회와 취소도 서킷을 거치지 않고, 회원 요청과 같은 제한 시간(연결 3초, 읽기 10초)으로 나간다.",
+        "state": "alive"
+      },
+      {
+        "quote": "승인이나 결제 키 조회를 부르는 곳이 늘면 그쪽도 출처를 정해 넘겨야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 복구 알림 port는 결제의 Slack 어댑터가 함께 구현한다",
+        "state": "gone"
+      },
+      {
+        "quote": "재고 복구 알림 port는 `outbox.stock.application.port`에 두고,",
+        "state": "alive"
+      },
+      {
+        "quote": "`SlackNotificationAdapter`가 `NotificationPort`와 함께 구현해 수동 검토 webhook으로 보낸다.",
+        "state": "gone"
+      },
+      {
+        "quote": "새 알림 종류와 설정 키를 만들지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "port를 부르는 쪽은 재고 복구 소비자의 infrastructure recoverer다.",
+        "state": "alive"
+      },
+      {
+        "quote": "브로커 예외의 DLQ 처리는 adapter가 맡는다(`docs/conventions/package-structure.md` '메시지 브로커').",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 복구는 자기 모듈의 port만 보고,",
+        "state": "alive",
+        "rewritten": "재고 복구의 application은 자기 모듈의 port만 보고,"
+      },
+      {
+        "quote": "Slack 보내기·이스케이프·빈 주소일 때 WARN은 한 곳에 남는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 알림을 Slack webhook으로, 알림을 부른 스레드에서 동기로 보낸다",
+        "state": "alive",
+        "rewritten": "두 port의 알림은 Slack webhook으로, 알림을 부른 스레드에서 동기로 보낸다"
+      },
+      {
+        "quote": "결제의 운영자 알림은 application의 `NotificationPort`로, 재고 복구 확인 안 됨 알림은 `outbox.stock.application.port`의 `StockRestoreAlertPort`로 부르고, 채널은 그 구현으로 붙인다.",
+        "state": "alive"
+      },
+      {
+        "quote": "알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름과 환불 발송 배치·환불 대사, 토스 인증 실패 알림(`PgAuthFailureAlert`), 재고 복구 소비의 DLT 처리(`StockRestoreUnconfirmedAlertRecoverer`)에 두고,",
+        "state": "alive",
+        "rewritten": "두 port의 알림을 부르는 자리는 통지 배치·대사·다시 확인 흐름과 환불 발송 배치·환불 대사, 토스 인증 실패 알림(`PgAuthFailureAlert`), 재고 복구 소비의 DLT 처리(`StockRestoreUnconfirmedAlertRecoverer`)에 두고,"
+      },
+      {
+        "quote": "채널을 바꿀 때는 구현만 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "무엇이 맞는지는 결제·환불 상태가 정하고 알림은 부가 수단이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 알림은 트랜잭션을 커밋한 뒤에 부르고, 전송 실패가 트랜잭션을 막지 않는다. 통지 시각은 보내는 데 성공한 뒤에만 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "재고 복구 알림은 DLT로 보낸 뒤 부르고, 실패하면 ERROR 로그만 남긴다(PR#482 \"재고 복구 소비는 짧은 장애를 블로킹으로 2분 남짓 다시 시도하고, 다시 시도를 다 쓰면 DLT로 보낸 뒤 운영자에게 확인 안 된 복구로 알린다\").",
+        "state": "alive",
+        "rewritten": "재고 복구 알림은 DLT로 보낸 뒤 부르고, 실패하면 ERROR 로그만 남긴다(PR#490 \"재고 복구 소비는 다시 시도를 다 쓰면 DLT로 보낸 뒤 확인 안 된 복구를 전용 알림 주소로 알린다\")."
+      },
+      {
+        "quote": "Slack Incoming Webhook에 평문 메시지 한 건을 부른 스레드에서 동기로 보낸다. 연결 2초, 읽기 3초 제한 시간을 설정으로 둔다.",
+        "state": "alive",
+        "rewritten": "두 port의 알림은 Slack Incoming Webhook에 평문 메시지 한 건을 부른 스레드에서 동기로 보낸다. 연결 2초, 읽기 3초 제한 시간을 설정으로 둔다."
+      },
+      {
+        "quote": "실패하면 전용 예외 `SlackWebhookException`(PR#457 \"주문 취소의 동시 도착은 유일 제약으로 받고 경합에 지면 처음부터 다시 판정한다\"의 \"전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정하고, Slack 전송 실패만 기준 밖에서 전용 타입으로 던진다\" 절)을 던진다. 메시지에 webhook 주소를 싣지 않고 주소가 담긴 원래 예외를 cause로 붙이지 않는다.",
+        "state": "alive",
+        "rewritten": "실패하면 전용 예외 `SlackWebhookException`(PR#487 \"재고 늘리기·줄이기도 겹친 요청에 지면 처음부터 다시 판정한다\"의 \"전용 예외 타입이 필요한지와 무엇을 상속할지는 따로 정하고, Slack 전송 실패만 기준 밖에서 전용 타입으로 던진다\" 절)을 던진다. 메시지에 webhook 주소를 싣지 않고 주소가 담긴 원래 예외를 cause로 붙이지 않는다."
+      },
+      {
+        "quote": "같은 알림이 두 번 가는 것은 받아들인다. 실제 채널을 붙일 때 \"중복을 견디게 만든다\"는 약속(→ PR#305)을 이렇게 지킨다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자는 화면에서 결과를 기다리고, 토스 장애가 풀렸는지 확인하려고 누른다. 배치용 65초를 기다리게 하지 않고, 서킷이 그 확인을 막지 않게 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 취소의 환불은 접수를 커밋한 뒤 그 흐름에서 바로 토스로 보내고 취소 응답에 결과를 담는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "정상 건은 취소 응답에서 바로 `SUCCEEDED`가 보인다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제사가 느리면 취소 응답이 그만큼 늦다.",
+        "state": "alive"
+      },
+      {
+        "quote": "회원 취소의 환불은 접수를 커밋한 뒤 그 흐름에서 바로 토스로 보내고, 운영자 환불은 운영자 요청 출처로 서킷 없이 부른다",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자 환불이 몰려도 서킷이 막지 않는다. 운영자 요청은 드물다.",
+        "state": "alive"
+      },
+      {
+        "quote": "주문 조회와 주문 취소 응답의 환불 상태가 같은 두 값을 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제의 `NotificationPort`에 재고 복구 알림을 더하기: 재고 복구가 결제 모듈의 port에 기대게 된다.",
+        "state": "note"
+      },
+      {
+        "quote": "`outbox` 모듈에 Slack 어댑터를 따로 두기: 패키지 안에서만 보이는 Slack 보내기와 이스케이프를 꺼내거나 똑같이 다시 써야 한다.",
+        "state": "note"
+      },
+      {
+        "quote": "Slack 알림을 공통 모듈로 옮기기: 결제 알림 설정 키(`payment.notification.slack`)와 운영 환경 변수까지 함께 움직여 이 작업의 범위를 넘는다.",
+        "state": "note"
+      },
+      {
+        "quote": "채널을 바꿀 때는 `NotificationPort`와 재고 복구 알림 port를 함께 구현해야 한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 모듈의 infrastructure가 `outbox`의 application port에 의존한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "다른 도메인이 알리게 됐으므로 Slack 알림을 공통 자리로 옮기는 일은 남아 있고, 옮길 때 이 구현도 함께 옮긴다.",
+        "state": "gone"
+      },
+      {
+        "quote": "`NotificationPort`를 mock으로 바꾸는 통합 테스트는 `StockRestoreAlertPort`도 함께 mock으로 둬야 컨텍스트가 뜬다.",
+        "state": "gone"
+      }
+    ],
+    "20261220-pr482-stock-restore-retry-then-unconfirmed-alert.md": [
+      {
+        "quote": "재고 복구 소비는 짧은 장애를 블로킹으로 2분 남짓 다시 시도하고, 다시 시도를 다 쓰면 DLT로 보낸 뒤 운영자에게 확인 안 된 복구로 알린다",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 시도는 처음 시도를 포함해 9번, 기다림은 1초에서 두 배씩 늘려 30초를 넘지 않게 한다. 기다림의 합은 121초다. 예외 종류가 바뀌어도 횟수를 이어 센다.",
+        "state": "alive"
+      },
+      {
+        "quote": "형식이 깨진 메시지만 바로 DLT로 보내고, 그 밖의 예외는 모두 다시 시도한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "다시 시도를 다 쓰면 원인 예외를 ERROR와 stack으로 남기고 DLT로 보낸 뒤,",
+        "state": "alive"
+      },
+      {
+        "quote": "수동 검토 Slack 채널로 주문 식별자·이벤트 식별자·메시지 위치·예외 종류를 알린다.",
+        "state": "gone"
+      },
+      {
+        "quote": "알림은 재고가 돌아왔는지 확인되지 않은 주문이라는 뜻이고 손으로 맞추지 말라고 적는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "DLT로 보내기가 실패하면 원인 예외를 함께 담아 던지고, 알리지 않고 그 메시지를 다시 소비하게 둔다. 알림이 실패하면 ERROR 로그만 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "DLT로 간 복구를 다시 처리하는 장치는 이슈 #478에 남긴다. 그 주문의 재고는 그 다시 처리로만 돌아온다.",
+        "state": "alive"
+      },
+      {
+        "quote": "흔한 일시 장애(DB 재시작, 잠금 대기 시간 초과, 데드락)는 2분 안에 풀려 사람 손 없이 재고가 돌아온다. 기다림 한 번이 30초라 소비자가 poll하지 않는 시간이 `max.poll.interval.ms`(5분)에 닿지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "알림 실패를 소비자에게 돌려주면 Slack이 멈춘 동안 같은 메시지를 끝없이 다시 소비해 파티션의 다른 복구가 모두 멈춘다.",
+        "state": "alive"
+      },
+      {
+        "quote": "운영자가 손으로 재고를 맞추면, 커밋은 됐는데 서버가 결과를 받지 못한 경우 이미 돌아온 재고를 또 늘리고 손으로 맞춘 건을 나중에 가를 기록이 없다.",
+        "state": "alive"
+      },
+      {
+        "quote": "보낸 뒤 일정 시간 안에 처리 기록이 없으면 outbox에서 다시 보내기: 메시지가 사라진 것과 차례를 기다리는 것을 가르지 못해, 처리가 밀릴 때 같은 메시지를 또 보내 더 밀리게 만든다.",
+        "state": "note"
+      },
+      {
+        "quote": "소비자가 실패를 outbox 행에 `FAILED`로 되돌려 기존 재발행이 다시 보내게 하기: 소비자와 outbox가 같은 DB에 있다는 전제에 묶이고 `SENT`의 뜻이 바뀐다.",
+        "state": "note"
+      },
+      {
+        "quote": "DLT를 읽는 컨슈머나 단계별 retry 토픽으로 다시 처리하기: 마지막에는 결국 DLT에 남고 DLT 보관 기간을 함께 정해야 한다.",
+        "state": "note"
+      },
+      {
+        "quote": "일시 장애는 끝없이 다시 시도하고 영구 실패만 DLT로 보내기: 처음 보는 예외를 일시로 나누면 그 한 건이 고쳐질 때까지 파티션 전체가 멈춘다.",
+        "state": "note"
+      },
+      {
+        "quote": "다시 처리 장치는 그 사이 운영자가 실사로 맞춘 재고를 따져야 한다.",
+        "state": "alive"
+      }
+    ],
+    "20261205-pr446-slack-webhook-required-in-prod.md": [
+      {
+        "quote": "운영 프로필은 Slack webhook 주소 없이 기동하지 않고, 다른 프로필은 로그로 대신한다",
+        "state": "alive"
+      },
+      {
+        "quote": "운영 프로필에서 알림 종류(수동 검토, 대사 밀림) 중 주소가 비어 있는 것이 하나라도 있으면 기동하지 않는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "오류 메시지에는 키 이름만 싣는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`LogNotificationAdapter`를 지운다.",
+        "state": "note"
+      },
+      {
+        "quote": "다른 프로필에서 주소가 빈 키는 보내지 않고 문구를 WARN 로그로 남긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "빠뜨린 것이 배포 시점에 드러난다. 구현이 하나라 프로필별로 무엇이 뜨는지 따질 일이 없다.",
+        "state": "note"
+      },
+      {
+        "quote": "이 변경을 운영에 배포하기 전에 운영 서버 환경 변수에 두 주소를 먼저 넣어야 한다. 넣지 않으면 배포한 서버가 기동하지 않는다.",
+        "state": "note"
+      }
+    ]
+  }
+}

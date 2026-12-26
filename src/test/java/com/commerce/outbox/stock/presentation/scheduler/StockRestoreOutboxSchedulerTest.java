@@ -1,19 +1,31 @@
 package com.commerce.outbox.stock.presentation.scheduler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
+
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.Answer;
 
+import com.commerce.common.alert.OpsAlertKind;
+import com.commerce.common.alert.SustainedFailureAlert;
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.commerce.outbox.stock.application.usecase.StockRestoreOutboxRelayUseCase;
 import com.commerce.outbox.stock.application.dto.OutboxPublishResult;
 
@@ -29,7 +41,6 @@ class StockRestoreOutboxSchedulerTest {
 	@Mock
 	private StockRestoreOutboxRelayUseCase stockRestoreOutboxRelayUseCase;
 
-	@InjectMocks
 	private StockRestoreOutboxScheduler stockRestoreOutboxScheduler;
 
 	private Logger logger;
@@ -37,6 +48,8 @@ class StockRestoreOutboxSchedulerTest {
 
 	@BeforeEach
 	void setUp() {
+		stockRestoreOutboxScheduler = new StockRestoreOutboxScheduler(stockRestoreOutboxRelayUseCase,
+			new ScheduledJobRunner(mock(SustainedFailureAlert.class)));
 		logger = (Logger)LoggerFactory.getLogger(StockRestoreOutboxScheduler.class);
 		listAppender = new ListAppender<>();
 		listAppender.start();
@@ -159,5 +172,32 @@ class StockRestoreOutboxSchedulerTest {
 		// then
 		then(stockRestoreOutboxRelayUseCase).should().recoverStalePublishingEvents(any());
 		assertThat(listAppender.list).isEmpty();
+	}
+
+	@DisplayName("정기 작업이 실패하면 자기 작업 이름으로 기록하고 예외를 그대로 던진다")
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("scheduledJobs")
+	void scheduledMethods_whenUseCaseFails_recordFailureUnderJobNameAndRethrow(
+		String jobName, Consumer<StockRestoreOutboxScheduler> entryPoint
+	) {
+		IllegalStateException failure = new IllegalStateException();
+		SustainedFailureAlert alert = mock(SustainedFailureAlert.class);
+		Answer<Object> failing = invocation -> {
+			throw failure;
+		};
+		StockRestoreOutboxScheduler scheduler = new StockRestoreOutboxScheduler(
+			mock(StockRestoreOutboxRelayUseCase.class, failing),
+			new ScheduledJobRunner(alert));
+
+		assertThatThrownBy(() -> entryPoint.accept(scheduler)).isSameAs(failure);
+
+		then(alert).should().recordFailure(OpsAlertKind.SCHEDULED_JOB_FAILURE, jobName, failure);
+	}
+
+	static Stream<Arguments> scheduledJobs() {
+		return Stream.of(
+			arguments("재고 복구 메시지 보내기", (Consumer<StockRestoreOutboxScheduler>)StockRestoreOutboxScheduler::publishPendingEvents),
+			arguments("재고 복구 메시지 다시 보내기", (Consumer<StockRestoreOutboxScheduler>)StockRestoreOutboxScheduler::publishRetryableFailedEvents),
+			arguments("재고 복구 메시지 멈춘 것 되돌리기", (Consumer<StockRestoreOutboxScheduler>)StockRestoreOutboxScheduler::recoverStalePublishingEvents));
 	}
 }

@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.commerce.payment.application.usecase.DispatchRefundUseCase;
 import com.commerce.payment.application.usecase.HandOverOverdueRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcileRefundUseCase;
@@ -30,22 +31,23 @@ public class RefundBatchScheduler {
 	private final DispatchRefundUseCase dispatchRefundUseCase;
 	private final ReconcileRefundUseCase reconcileRefundUseCase;
 	private final HandOverOverdueRefundUseCase handOverOverdueRefundUseCase;
+	private final ScheduledJobRunner scheduledJobRunner;
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.REFUND_SCHEDULER_BEAN,
 		fixedDelay = DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
 	public void dispatch() {
-		dispatchRefundUseCase.dispatch();
+		scheduledJobRunner.run("환불 발송", dispatchRefundUseCase::dispatch);
 	}
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.REFUND_SCHEDULER_BEAN,
 		fixedDelay = DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
 	public void reconcile() {
-		reconcileRefundUseCase.reconcile();
+		scheduledJobRunner.run("환불 대사", reconcileRefundUseCase::reconcile);
 	}
 
 	@Scheduled(scheduler = PaymentSchedulerConfig.REFUND_HAND_OVER_SCHEDULER_BEAN,
 		fixedDelay = DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
 	public void handOver() {
-		handOverOverdueRefundUseCase.handOver();
+		scheduledJobRunner.run("환불 1시간 넘기기", handOverOverdueRefundUseCase::handOver);
 	}
 }

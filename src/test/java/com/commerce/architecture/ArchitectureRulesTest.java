@@ -1,10 +1,15 @@
 package com.commerce.architecture;
 
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -205,6 +210,23 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    @DisplayName("@Scheduled 메서드는 ScheduledJobRunner 를 거친다 (거치지 않으면 이어지는 실패가 알려지지 않는다)")
+    void scheduledMethodsGoThroughScheduledJobRunner() {
+        ArchRule rule = methods()
+                .that().areAnnotatedWith("org.springframework.scheduling.annotation.Scheduled")
+                .should(new ArchCondition<JavaMethod>("ScheduledJobRunner 를 부른다") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        boolean satisfied = method.getMethodCallsFromSelf().stream()
+                                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ScheduledJobRunner.class));
+                        events.add(new SimpleConditionEvent(method, satisfied,
+                                method.getFullName() + " 가 ScheduledJobRunner 를 부르지 않는다"));
+                    }
+                });
+        check(rule);
+    }
+
+    @Test
     @DisplayName("@KafkaListener 는 presentation.consumer 하위에만 둔다")
     void kafkaListenerOnlyInConsumer() {
         ArchRule rule = methods()
@@ -256,6 +278,15 @@ class ArchitectureRulesTest {
                         "Refund.confirmPgCancel",
                         target -> target.getOwner().getFullName().equals("com.commerce.payment.domain.Refund")
                                 && target.getName().equals("confirmPgCancel")));
+        check(rule);
+    }
+
+    @Test
+    @DisplayName("application·domain·presentation 은 운영자 알림 부품(common.alert)에 의존하지 않는다 (알림은 port 로만)")
+    void innerLayersAndPresentationDoNotDependOnOpsAlert() {
+        ArchRule rule = noClasses()
+                .that().resideInAnyPackage("..application..", "..domain..", "..presentation..")
+                .should().dependOnClassesThat().resideInAPackage("com.commerce.common.alert..");
         check(rule);
     }
 

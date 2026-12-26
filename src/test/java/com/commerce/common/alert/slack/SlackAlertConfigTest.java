@@ -1,4 +1,4 @@
-package com.commerce.payment.infrastructure.notification;
+package com.commerce.common.alert.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,18 +11,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import com.commerce.common.alert.OpsAlertKind;
+
 @DisplayName("Slack 알림 설정 등록")
-class SlackNotificationConfigTest {
+class SlackAlertConfigTest {
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
-		.withUserConfiguration(SlackNotificationConfig.class, SlackNotificationAdapter.class);
+		.withUserConfiguration(SlackAlertConfig.class, SlackAlertSender.class);
 
 	@DisplayName("제한 시간을 따로 주지 않으면 연결 2초, 읽기 3초다")
 	@Test
 	void bind_whenTimeoutUnset_usesTwoSecondConnectAndThreeSecondRead() {
 		runner.withInitializer(new ConfigDataApplicationContextInitializer())
 			.run(context -> {
-				SlackNotificationProperties.Timeout timeout = context.getBean(SlackNotificationProperties.class).timeout();
+				SlackAlertProperties.Timeout timeout = context.getBean(SlackAlertProperties.class).timeout();
 				assertThat(timeout.connect()).isEqualTo(Duration.ofSeconds(2));
 				assertThat(timeout.read()).isEqualTo(Duration.ofSeconds(3));
 			});
@@ -35,14 +37,14 @@ class SlackNotificationConfigTest {
 		try (FakeSlackWebhook webhook = new FakeSlackWebhook()) {
 			webhook.neverRespond();
 			runner.withPropertyValues(
-					"payment.notification.slack.webhooks.manual-review=" + webhook.url(),
-					"payment.notification.slack.timeout.read=" + readTimeout.toMillis() + "ms")
+					"ops-alert.slack.webhooks.manual-review=" + webhook.url(),
+					"ops-alert.slack.timeout.read=" + readTimeout.toMillis() + "ms")
 				.run(context -> {
-					SlackNotificationAdapter adapter = context.getBean(SlackNotificationAdapter.class);
-					Duration connectTimeout = context.getBean(SlackNotificationProperties.class).timeout().connect();
+					SlackAlertSender sender = context.getBean(SlackAlertSender.class);
+					Duration connectTimeout = context.getBean(SlackAlertProperties.class).timeout().connect();
 
 					long startedAt = System.nanoTime();
-					assertThatThrownBy(() -> adapter.notifyManualReviewRequired(10L, "P-1", "확인 중으로 1시간이 지났다"))
+					assertThatThrownBy(() -> sender.send(OpsAlertKind.MANUAL_REVIEW, "확인"))
 						.isInstanceOf(SlackWebhookException.class)
 						.hasMessageNotContaining(FakeSlackWebhook.SECRET);
 					Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);

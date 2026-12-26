@@ -34,6 +34,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.commerce.outbox.stock.application.port.StockRestoreAlertPort;
 import com.commerce.payment.application.port.FakePaymentGateway;
 import com.commerce.payment.application.port.FakePaymentGateway.CancelReply;
@@ -91,10 +92,11 @@ class RefundBatchSchedulingConcurrencyTest {
 		RefundBatchScheduler refundBatchScheduler(
 			DispatchRefundUseCase dispatchRefundUseCase,
 			ReconcileRefundUseCase reconcileRefundUseCase,
-			HandOverOverdueRefundUseCase handOverOverdueRefundUseCase
+			HandOverOverdueRefundUseCase handOverOverdueRefundUseCase,
+			ScheduledJobRunner scheduledJobRunner
 		) {
 			return new RefundBatchScheduler(dispatchRefundUseCase, reconcileRefundUseCase,
-				handOverOverdueRefundUseCase);
+				handOverOverdueRefundUseCase, scheduledJobRunner);
 		}
 	}
 

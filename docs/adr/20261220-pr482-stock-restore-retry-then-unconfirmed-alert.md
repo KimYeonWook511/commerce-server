@@ -1,6 +1,6 @@
 # 재고 복구 소비는 짧은 장애를 블로킹으로 2분 남짓 다시 시도하고, 다시 시도를 다 쓰면 DLT로 보낸 뒤 운영자에게 확인 안 된 복구로 알린다
 
-- Status: accepted
+- Status: superseded by [20261224-pr490-stock-restore-retry-then-own-alert-address](20261224-pr490-stock-restore-retry-then-own-alert-address.md)
 - Date: 2026-12-20
 
 ## Context

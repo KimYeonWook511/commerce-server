@@ -9,7 +9,9 @@
 ```
 src/main/java/com/commerce/
 ├── common/            # 공통 설정, 예외, JPA base entity, Kafka, 유틸
+│   ├── alert/         # 운영자 알림 종류, 서버 오류와 이어지는 실패 집계, Slack 보내기(slack/)
 │   ├── retry/         # 경합에 진 요청을 처음부터 다시 판정하는 헬퍼(ContentionRetry)
+│   ├── scheduling/    # 공용 스케줄러 풀, 정기 작업의 성공·실패를 기록하는 실행기(ScheduledJobRunner)
 │   ├── security/      # 인증/인가 웹 진입점(필터·인가 인터셉터·인증 컨텍스트·resolver) — leaf, 도메인·auth 무의존
 │   └── web/           # CORS 필터와 허용 origin 설정
 ├── auth/              # 인증 유스케이스 (회원가입·로그인·재발급·로그아웃), JWT 구현(토큰 인증 port 구현), 로그인 저장소(Redis)
@@ -59,7 +61,7 @@ src/main/java/com/commerce/
 - **메시징 방향이 위치를 가른다**: producer(보내기)는 outbound → `application/port/` + `infrastructure/messaging/`, consumer(받기)는 inbound → `presentation/consumer/`.
 - **외부 공급자(결제사 등)로 묶더라도 레이어가 바깥, 공급자가 안이다** — `infrastructure/pg/<결제사>/`(→ PR#305). 공급자 이름이 최상위 패키지가 되고 그 안에 네 레이어가 들어가면 레이어 경계가 무너진다. 예외는 **공급자가 규격을 정하는 진입점**뿐이다 — 승인 복귀 경로는 우리가 정할 수 없고 경로가 갈리면 받는 클래스도 갈리므로 `presentation/http/<결제사>/`에 이름이 남는다.
 - **`ApplicationEventPublisher`는 외부 브로커가 아닌 in-process 디커플링** → port로 감싸지 않고 application이 직접 발행하되, 리스너의 트랜잭션 시점(동기 / `@TransactionalEventListener(AFTER_COMMIT)` / `REQUIRES_NEW`)을 명시 관리한다. 프로세스 경계를 넘고 유실 불가한 이벤트는 in-process가 아닌 Outbox + Kafka 를 쓴다.
-- **도메인 예외는 `domain/exception/`**(엔티티 가드와 adapter 변환이 함께 던지고 모든 레이어가 의존). domain이 몰라야 할 인프라 기술 예외(`SlackWebhookException` 등)는 `infrastructure/`에 둔다.
+- **도메인 예외는 `domain/exception/`**(엔티티 가드와 adapter 변환이 함께 던지고 모든 레이어가 의존). Slack 전송 예외(`SlackWebhookException`)는 여러 도메인의 알림 adapter가 함께 쓰는 보내기 옆(`common.alert.slack`)에 두고, application·domain·presentation은 모른다.
 - **엔티티는 `domain/`에 두고 JPA 매핑 애너테이션(`@Entity`/`@Id`/`@Version` 등) 사용을 허용한다.** 순수 POJO 도메인 객체 + 별도 매핑 클래스(JpaEntity)와 변환 코드를 두는 비용이 현재 규모에서 비효율적이라 판단해, domain 은 "선언적 매핑 메타데이터"까지만 허용한다(Spring 생태계 관습 일관성, → PR#91). 단 동작하는 JPA 런타임(`EntityManager` 로 직접 쿼리·flush 등)은 domain 에 두지 않는다 — 이 경계는 ArchUnit 으로 강제한다(아래 "아키텍처 규칙 강제" 참고).
 
 ---
@@ -300,6 +302,11 @@ Port 인터페이스 설계 원칙:
 > 공통 원칙(모든 도메인에 적용, → PR#166): cross-aggregate 참조는 객체가 아니라 `Long` ID(또는 값)로 한다. same-aggregate 관계만 객체 참조를 유지한다. cross-aggregate FK는 제거됐고(운영 DB 적용은 별도 결정), 조회는 사용처별 batch composition 또는 컬럼 직접 사용으로 대체한다. 도메인별 적용 세부는 각 `docs/tasks/*-jpa-association-decouple/` 참조.
 
 - **`auth`** — 인증 유스케이스의 owner. 비밀번호 검증, JWT 발급·검증, 로그인 저장(가입·로그인마다 Redis 키 하나, 재발급마다 refresh token 교체). 회원 생성·조회와 이메일·이름 다듬기는 `member`에 위임한다. `common.security`가 정의한 토큰 인증 port를 JWT로 구현한다(auth → common 한 방향).
+- **`common.alert`** — 운영자에게 Slack Incoming Webhook으로 알린다. 도메인을 모르며, application·domain·presentation은 여기에 의존하지 않는다.
+  - 주소: 알림 종류 아홉(`OpsAlertKind`)마다 설정(`ops-alert.slack`)으로 받고, 같은 주소를 여러 종류에 넣으면 한 채널로 모인다. 운영 프로필은 주소가 비었거나 보낼 때 거절될 형식인 종류가 있으면 기동하지 않는다. 전송 실패는 주소를 뺀 예외로 던진다.
+  - 서버 오류: `ServerErrorAlertFilter`가 서버 오류로 끝난 요청을 넘기면 첫 건은 바로, 그 뒤는 10분마다 모아 보낸다. Spring이 4xx로 분류하는 예외와 회원이 연결을 끊어 난 예외는 세지 않는다.
+  - 이어지는 실패: 정기 작업, 재고 복구 메시지 보내기, 로그인 저장소의 실패가 성공 없이 3분 이어지면 보내고 1시간마다 다시 보낸다. 정기 작업은 모두 `common.scheduling`의 `ScheduledJobRunner`를 거쳐 성공·실패를 남긴다.
+  - 서버 오류와 이어지는 실패는 메모리에서 세고 전용 스레드 하나가 보내, 요청과 정기 작업이 Slack의 답을 기다리지 않는다. 서버를 다시 시작하면 세던 것이 사라진다.
 - **`common.security`** — HTTP 요청 인증/인가를 웹 진입점에 강제하는 authz shared kernel. 자기 웹 구성을 스스로 등록하는 **leaf**로, 도메인도 auth도 토큰 기술(JWT)도 모른다. "토큰 → 누구인가"라는 단 하나의 호출만 port로 뒤집어 auth가 구현한다. 인가 어휘(`Role`)를 소유하고 도메인·auth가 이를 위로 의존한다.
 - **`product`** — 구매자·관리자 상품 목록(검색·정렬·20개씩 나누기)과 상세 조회, 관리자 상품 등록·수정·soft delete. 등록은 수량 0인 재고 행까지 한 트랜잭션에서 만들어 `CreateProductService`가 맡고, 나머지는 상품 도메인 안에서 끝나 `ProductService` 한 클래스가 맡는다. 목록·상세는 상품 정보에 현재 재고를 조합해 품절로 보이는지를 싣고, 한 응답의 상품 수·상품·재고가 같은 때의 값이 되도록 `REPEATABLE_READ` 읽기 전용 트랜잭션에서 읽는다. 이름·가격·설명·대표 사진 주소의 규칙과 다듬기는 domain의 `ProductRules`에 두고 요청을 읽는 presentation과 `Product`가 같이 쓴다. 수정·삭제는 상품 행을 잠가 읽어, 먼저 커밋된 삭제 뒤의 수정은 없는 상품으로 답하고 겹친 수정끼리 값이 섞이지 않게 한다.
 - **`stock`** — 상품별 재고, 주문 경로의 차감·복구, 운영자의 조회·늘리기·줄이기, 변경 이력. `Product : Stock = 1:1`. `StockHistory`는 별도 aggregate이고 상품·운영자·주문을 번호로만 가리킨다(→ PR#487). 재고를 바꾸는 운영 코드는 모두 같은 트랜잭션에서 이력을 저장한다. 잠금 방식을 비교하는 실험용 코드는 이력을 남기지 않으며, API에서 부르지 않는다. 운영자의 조회와 변경은 `AdminStockService`가 맡고 상품과 회원은 읽기만 한다. 재고 조회와 이력 조회는 `REPEATABLE_READ` 읽기 전용 트랜잭션에서 읽는다. 변경 수량·메모·재고 멱등 키·재고 상한의 값은 domain의 `StockRules`에 두고 요청을 읽는 presentation과 `StockHistory`·`Stock`이 같이 쓴다.
@@ -315,8 +322,9 @@ Port 인터페이스 설계 원칙:
   - 후처리 정책: "언제 다시 보나·언제 알리나"를 판정하는 정책은 `domain/policy/`에 두고 외부 의존 없이 시각만 받아 **판정만** 한다. 실행은 대사·통지 유스케이스가 정한다. 결제사 취소 답과 조회 결과로 환불의 다음 행동(완료, 같은 키·새 키로 다시 보냄, 운영자 환불 대상으로 넘김, 그대로 둠)을 정하는 판정도 돈이 두 번 나가느냐가 걸려 같은 자리의 정책 하나에 모은다. 운영자 환불의 조회 결과 판정도 같은 정책에 있다. 운영 설정값을 받아야 해 빈 등록은 `application/config/`가 맡는다.
   - 대사: `@Scheduled` 진입점(presentation/scheduler)이 결제 대사와 결제·환불 통지를 깨운다. 결과를 모르는 건은 결제 키 조회로 확정하고, 결제사가 아직 승인 전이라고 답하면 승인 요청 시각부터 10분까지 같은 멱등키로 승인을 다시 보낸다. 회수를 멈추지 않는다 — 멈추면 승인이 활성 슬롯을 쥔 채 남아 그 주문을 영영 결제할 수 없다. 한 주기의 대상은 개수로 자르지 않고 다 처리하며, 대상이 임계를 넘으면 밀렸다는 것을 알린다 — 자르면 남은 건이 다음 주기로 밀릴 뿐이고 얼마나 밀렸는지가 아무 데도 남지 않는다. 집었다는 기록은 결제사를 부르기 전에 따로 커밋하고, 다른 주기가 이미 집었는지는 집을 때 본 회차를 다시 확인하는 것과 낙관 락이 함께 가린다 — 앞선 갱신이 커밋된 뒤와 커밋되기 전이라는 서로 다른 창을 각자 막는다. 같은 주기에 조금 늦게 시작한 서버가 막 집힌 건을 오른 횟수로 보고 다시 집는 것은 간격표의 둘째 값이 막는다. 운영자 통지는 `NotificationPort`로 나가고 보낸 뒤에 시각을 남긴다. 결제 통지는 승인 요청 시각부터 1시간이 넘은 확인 중 시도를 알린다. 환불 통지는 운영자 환불 대상을 그 상태가 이어지는 동안 간격마다 관리자 화면에서 운영자 환불하라는 안내와 이유·거절 사유로 알리고, 결제사에서 두 번 취소된 완료 환불은 보내는 데 성공할 때까지 알린다. 보내기 직전에 환불을 다시 읽어 고를 때와 달라졌으면 보내지 않는다. 이 진입점들은 결제 후처리 전용 스레드 풀에서 돈다 — 이 도메인만 결제사를 부르므로, 공용 풀에 두면 결제사가 느려질 때 주문 만료와 재고 복구까지 함께 멈춘다. 대사만 다시 떼어 대사 전용 풀에서 돈다 — 대사는 한 주기에 대상을 다 처리해 밀린 만큼 스레드를 오래 잡기 때문이다.
   - 환불 배치: 결제사를 부르는 둘(발송·환불 대사)은 환불 전용 풀(스레드 2개)에서, 1시간 넘기기는 그 풀과도 떨어진 스레드 하나에서 돈다. 진입점은 `presentation/scheduler/`에 있고, 세 배치 모두 앞 차례가 끝난 뒤 10초 쉬고 다시 돈다. 결제사가 답하지 않아 환불 배치가 스레드를 오래 잡아도 통지·결제 대사가 자기 주기에 돌고, 1시간 넘기기는 결제사 대기에 밀리지 않는다. 그래서 배치가 결제사에 동시에 내는 호출은 많아야 결제 대사 1, 환불 2다. 결제사 인증 실패는 배치든 회원 흐름이든 바로 알리고 이어지는 동안 1시간마다 다시 알리며, 결제사 호출이 한 번 인증을 통과하면 인증 실패가 끝난 것으로 본다.
-  - 운영자 알림: `NotificationPort`의 구현(`infrastructure/notification/`)이 Slack Incoming Webhook으로 부른 스레드에서 동기로 보낸다. 주소는 알림 종류(수동 검토, 대사 밀림)마다 설정으로 받고(환불 완료와 결제사 인증 실패 알림은 수동 검토 주소로 보낸다), 운영 프로필은 주소가 비었거나 보낼 때 거절될 형식인 종류가 있으면 기동하지 않는다(→ PR#483). 실패는 주소를 뺀 예외로 던져 부른 쪽이 통지 시각을 남기지 않게 한다(→ PR#446). 결제 아래에 두었고, 재고 복구 확인 안 됨 알림 port(`outbox.stock.application.port`)도 이 구현이 함께 구현해 수동 검토 주소로 보낸다(→ PR#482). 다른 도메인도 알리게 됐으므로 공통 자리로 옮기는 일이 남아 있다.
+  - 운영자 알림: `NotificationPort`의 구현(`infrastructure/notification/`)이 `common.alert`의 Slack 보내기로 부른 스레드에서 동기로 보낸다. 수동 검토, 두 번 취소된 환불, 결제사 인증 실패, 대사 밀림을 각자의 주소로 보내고, 실패는 그대로 던져 부른 쪽이 통지 시각을 남기지 않게 한다.
 - **`outbox`** — 재고 복구 이벤트를 Outbox 패턴으로 처리(생성·Kafka 릴레이·소비를 분리).
+  - 운영자 알림: 재고 복구 확인 안 됨 알림은 `outbox.stock.application.port`의 port를 자기 Slack adapter(`infrastructure/notification/`)가 구현해 부른 스레드에서 보낸다. Kafka로 보내는 producer는 보내기의 성공·실패를 이어지는 실패 알림에 넘긴다.
   - 재고 복구 소비: 실패하면 처음 시도를 포함해 9번, 1초부터 두 배씩 늘려 30초를 넘지 않게 기다리며 같은 소비자 스레드에서 다시 시도하고, 예외 종류가 바뀌어도 횟수를 이어 센다. 형식이 깨진 메시지(주문 번호가 없는 것 포함)만 기다리지 않고 바로 DLT(처리에 실패한 메시지를 따로 모아 두는 Kafka 토픽)로 보낸다. 다시 시도를 다 쓰면 원인 예외를 ERROR로 남기고 DLT로 보낸 뒤 운영자에게 재고 복구 확인 안 됨을 알린다. DLT로 보내기가 실패하면 던져 그 메시지를 다시 소비하게 하고, 알림이 실패하면 로그만 남긴다. DLT로 간 복구를 다시 처리하는 장치는 아직 없다(→ PR#482).
 
 ---
@@ -364,9 +372,10 @@ application Filter는 `FilterRegistrationBean`으로 명시 등록하고 `Ordere
 |---|---|---|
 | 1 | `ReissueArrivalFilter` | `/auth/reissue`에만 걸려 요청이 닿은 때를 요청 속성에 둔다. MDC·로그를 건드리지 않고 거부하지 않는다 |
 | 2 | `TraceIdFilter` | 모든 요청에 UUID traceId 발급 → MDC push, 응답 헤더 `X-Trace-Id` 부착 |
-| 3 | `AccessLogFilter` | 모든 요청에 시작/종료 접근 로그 |
-| 4 | `CorsFilter` | 허용 origin(`cors.allowed-origins`)의 CORS 요청 처리. 목록 밖 Origin은 403 |
-| 5 | `TokenAuthenticationFilter` | 인증 필요 경로의 Bearer 토큰 검증 → 인증 컨텍스트 저장 |
+| 3 | `ServerErrorAlertFilter` | 서버 오류로 끝난 요청을 운영자 알림에 넘긴다. 응답과 전파되는 예외를 바꾸지 않는다 |
+| 4 | `AccessLogFilter` | 모든 요청에 시작/종료 접근 로그 |
+| 5 | `CorsFilter` | 허용 origin(`cors.allowed-origins`)의 CORS 요청 처리. 목록 밖 Origin은 403 |
+| 6 | `TokenAuthenticationFilter` | 인증 필요 경로의 Bearer 토큰 검증 → 인증 컨텍스트 저장 |
 
 순서가 구조적으로 중요하다: `TraceIdFilter`·`AccessLogFilter`가 `TokenAuthenticationFilter`보다 바깥(먼저)에 있어, 인증 실패(401) 요청에도 traceId와 접근 로그가 남는다. `CorsFilter`도 인증 필터보다 앞이라 preflight가 인증에 막히지 않고 401 응답에도 CORS 헤더가 실린다.
 
@@ -406,7 +415,8 @@ Bean Validation을 거치지 않고 요청 값을 직접 읽는 곳은 틀린 �
 - 트랜잭션 경계: `@Transactional`은 `application.service` 패키지에만 둔다. `application.usecase`·`presentation`에는 두지 않는다(usecase의 private skip 메서드도 tx를 열지 않는다).
 - 예외 노출 경계: 구현체에 묶인 구체 예외(`org.springframework.orm`·`org.hibernate`·`jakarta.persistence` 예외)는 `application`·`domain`·`presentation`에서 참조하지 않는다. 특정 구현에 묶이지 않은 DAO 추상 예외(`org.springframework.dao`)는 application이 다뤄도 되나 `domain`은 그조차 참조하지 않는다. presentation은 낙관 락 충돌 예외 계층을 catch하지 않고 전파한다.
 - flush 경로: `saveAndFlush` 호출은 `infrastructure.persistence` adapter에서만 한다.
-- 진입점 격리: `@Scheduled`·`@KafkaListener`·Spring Batch Job 정의는 `presentation` 하위에만 둔다(application Service에 직접 달지 않는다).
+- 진입점 격리: `@Scheduled`·`@KafkaListener`·Spring Batch Job 정의는 `presentation` 하위에만 둔다(application Service에 직접 달지 않는다). `@Scheduled` 메서드는 `ScheduledJobRunner`를 거친다.
+- 운영자 알림: `application`·`domain`·`presentation`은 `common.alert`에 의존하지 않는다.
 - 기술 누수 차단: `application`은 `KafkaTemplate`·Redis 클라이언트 등 기술 타입을 직접 참조하지 않는다(`application.port` 인터페이스로만).
 
 규칙 본문(정확한 패키지 매칭·예외 허용 목록)은 테스트 코드가, 각 규칙의 근거는 관련 ADR이 단일 출처다.

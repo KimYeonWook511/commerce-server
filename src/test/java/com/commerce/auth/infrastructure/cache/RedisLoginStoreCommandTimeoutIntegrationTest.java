@@ -22,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.auth.application.port.vo.LoginRotation;
 import com.commerce.auth.application.port.vo.LoginRotation.Outcome;
+import com.commerce.common.alert.SustainedFailureAlert;
 import com.commerce.common.time.ClockConfig;
 import com.commerce.support.TestcontainersSupport;
 
@@ -46,6 +47,9 @@ class RedisLoginStoreCommandTimeoutIntegrationTest {
 
 	@MockitoBean
 	private Clock clock;
+
+	@MockitoBean
+	private SustainedFailureAlert sustainedFailureAlert;
 
 	@DisplayName("제한 시간이 500ms면 바로 직전 토큰은 교체를 보낸 때부터 10,499ms면 보류, 10,500ms면 끝냄이다")
 	@Test

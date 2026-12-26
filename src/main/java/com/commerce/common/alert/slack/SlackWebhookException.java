@@ -1,4 +1,4 @@
-package com.commerce.payment.infrastructure.notification;
+package com.commerce.common.alert.slack;
 
 /**
  * Slack으로 알림을 보내지 못했다. 로그에서 타입 이름만으로 Slack 전송 실패를 가려내려고 따로 둔다.

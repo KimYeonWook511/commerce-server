@@ -52,11 +52,19 @@ payment:
   pg:
     toss:
       secret-key: ${LOCAL_TOSSPAYMENTS_SECRET_KEY}
-  notification:
-    slack:
-      webhooks:
-        manual-review: ${LOCAL_SLACK_WEBHOOK_MANUAL_REVIEW:}
-        reconcile-backlog: ${LOCAL_SLACK_WEBHOOK_RECONCILE_BACKLOG:}
+
+ops-alert:
+  slack:
+    webhooks:
+      manual-review: ${LOCAL_SLACK_WEBHOOK_MANUAL_REVIEW:}
+      refund-double-canceled: ${LOCAL_SLACK_WEBHOOK_REFUND_DOUBLE_CANCELED:}
+      pg-auth-failure: ${LOCAL_SLACK_WEBHOOK_PG_AUTH_FAILURE:}
+      reconcile-backlog: ${LOCAL_SLACK_WEBHOOK_RECONCILE_BACKLOG:}
+      stock-restore-unconfirmed: ${LOCAL_SLACK_WEBHOOK_STOCK_RESTORE_UNCONFIRMED:}
+      stock-restore-publish-failure: ${LOCAL_SLACK_WEBHOOK_STOCK_RESTORE_PUBLISH_FAILURE:}
+      server-error: ${LOCAL_SLACK_WEBHOOK_SERVER_ERROR:}
+      scheduled-job-failure: ${LOCAL_SLACK_WEBHOOK_SCHEDULED_JOB_FAILURE:}
+      login-store-failure: ${LOCAL_SLACK_WEBHOOK_LOGIN_STORE_FAILURE:}
 
 order:
   expiration:

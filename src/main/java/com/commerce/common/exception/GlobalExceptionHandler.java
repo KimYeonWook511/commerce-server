@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import com.commerce.common.ApiResponse;
+import com.commerce.common.alert.ServerErrorAlertFilter;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
@@ -26,21 +28,26 @@ public class GlobalExceptionHandler {
 		return ErrorCategoryHttpStatus.of(errorCode.getCategory());
 	}
 
-	private ResponseEntity<ApiResponse<Void>> internalError(String message, CommonErrorCode cause, Exception ex) {
+	private ResponseEntity<ApiResponse<Void>> internalError(
+		String message, CommonErrorCode cause, Exception ex, HttpServletRequest request
+	) {
 		log.error("{} cause={}", message, cause.name(), ex);
+		ServerErrorAlertFilter.markServerError(request, ex);
 		return ResponseEntity.status(statusOf(cause))
 			.body(ApiResponse.error(cause));
 	}
 
 	@ExceptionHandler(CustomException.class)
 	public ResponseEntity<ApiResponse<Void>> handleCustomException(
-		CustomException ex
+		CustomException ex,
+		HttpServletRequest request
 	) {
 		ErrorCode errorCode = ex.getErrorCode();
 		// 503은 코드가 일부러 던지는 예상된 상황이다. 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다.
 		if (statusOf(errorCode).is5xxServerError()
 			&& errorCode.getCategory() != ErrorCategory.UNAVAILABLE) {
 			log.error("커스텀 예외 발생 code={} cause={}", errorCode.getCode(), errorCode, ex);
+			ServerErrorAlertFilter.markServerError(request, ex);
 		}
 		return ResponseEntity.status(statusOf(errorCode))
 			.body(ApiResponse.error(errorCode));
@@ -48,9 +55,10 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiResponse<Void>> handleException(
-		Exception ex
+		Exception ex,
+		HttpServletRequest request
 	) {
-		return internalError("처리되지 않은 예외 발생", CommonErrorCode.INTERNAL_ERROR, ex);
+		return internalError("처리되지 않은 예외 발생", CommonErrorCode.INTERNAL_ERROR, ex, request);
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
@@ -93,9 +101,10 @@ public class GlobalExceptionHandler {
 	// 도달 시 코드 버그를 의미하므로 500으로 응답하고 stack trace를 기록한다.
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolationException(
-		DataIntegrityViolationException ex
+		DataIntegrityViolationException ex,
+		HttpServletRequest request
 	) {
-		return internalError("데이터 무결성 위반 (안전망)", CommonErrorCode.DATA_INTEGRITY_VIOLATION, ex);
+		return internalError("데이터 무결성 위반 (안전망)", CommonErrorCode.DATA_INTEGRITY_VIOLATION, ex, request);
 	}
 
 	// 락 대기 타임아웃과 데드락을 일반 DB 오류와 갈라 로그에 남긴다. 재고 복구가 주문 취소와 같은 트랜잭션에
@@ -103,9 +112,10 @@ public class GlobalExceptionHandler {
 	// 삼키지 않는다 — 구분해 남길 뿐이고 롤백은 그대로 일어난다.
 	@ExceptionHandler(PessimisticLockingFailureException.class)
 	public ResponseEntity<ApiResponse<Void>> handlePessimisticLockingFailureException(
-		PessimisticLockingFailureException ex
+		PessimisticLockingFailureException ex,
+		HttpServletRequest request
 	) {
-		return internalError("락 획득 실패 (안전망)", CommonErrorCode.LOCK_ACQUISITION_FAILED, ex);
+		return internalError("락 획득 실패 (안전망)", CommonErrorCode.LOCK_ACQUISITION_FAILED, ex, request);
 	}
 
 	// 안전망: 위 구체 DAO 핸들러(DataIntegrityViolationException, OptimisticLockingFailureException,
@@ -113,8 +123,9 @@ public class GlobalExceptionHandler {
 	// stack trace 와 함께 500 으로 응답하고, 로그의 cause로 DAO 카테고리가 갈린다.
 	@ExceptionHandler(DataAccessException.class)
 	public ResponseEntity<ApiResponse<Void>> handleDataAccessException(
-		DataAccessException ex
+		DataAccessException ex,
+		HttpServletRequest request
 	) {
-		return internalError("DAO 예외 (안전망)", CommonErrorCode.DATA_ACCESS_ERROR, ex);
+		return internalError("DAO 예외 (안전망)", CommonErrorCode.DATA_ACCESS_ERROR, ex, request);
 	}
 }

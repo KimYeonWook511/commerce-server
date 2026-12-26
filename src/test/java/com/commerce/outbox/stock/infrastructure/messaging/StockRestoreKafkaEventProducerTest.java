@@ -23,6 +23,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.commerce.common.alert.SustainedFailureAlert;
 import com.commerce.outbox.domain.OutboxAggregateType;
 import com.commerce.outbox.domain.OutboxEventType;
 import com.commerce.outbox.domain.OutboxPublishTarget;
@@ -38,6 +39,9 @@ class StockRestoreKafkaEventProducerTest {
 
 	@Mock
 	private ObjectMapper objectMapper;
+
+	@Mock
+	private SustainedFailureAlert sustainedFailureAlert;
 
 	@InjectMocks
 	private StockRestoreKafkaEventProducer stockRestoreKafkaEventProducer;

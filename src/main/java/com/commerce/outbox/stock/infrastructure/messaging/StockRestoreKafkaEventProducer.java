@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import com.commerce.common.alert.OpsAlertKind;
+import com.commerce.common.alert.SustainedFailureAlert;
 import com.commerce.outbox.domain.OutboxPublishTarget;
 import com.commerce.outbox.infrastructure.messaging.OutboxRelayMessage;
 import com.commerce.outbox.stock.application.port.StockRestoreEventPublisher;
@@ -18,8 +20,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StockRestoreKafkaEventProducer implements StockRestoreEventPublisher {
 
+	private static final String ALERT_NAME = "재고 복구 메시지 보내기";
+
 	private final KafkaTemplate<String, String> kafkaTemplate;
 	private final ObjectMapper objectMapper;
+	private final SustainedFailureAlert sustainedFailureAlert;
 
 	@Value("${outbox.stock-restore.relay.topic:stock-restore-events}")
 	private String topic;
@@ -35,8 +40,10 @@ public class StockRestoreKafkaEventProducer implements StockRestoreEventPublishe
 			kafkaTemplate.send(topic, relayMessage.getEventId(), message)
 				.get(sendTimeoutMillis, TimeUnit.MILLISECONDS);
 		} catch (Exception ex) {
+			sustainedFailureAlert.recordFailure(OpsAlertKind.STOCK_RESTORE_PUBLISH_FAILURE, ALERT_NAME, ex);
 			throw new IllegalStateException("Failed to publish outbox event", ex);
 		}
+		sustainedFailureAlert.recordSuccess(OpsAlertKind.STOCK_RESTORE_PUBLISH_FAILURE, ALERT_NAME);
 	}
 
 	private OutboxRelayMessage toRelayMessage(OutboxPublishTarget target) {

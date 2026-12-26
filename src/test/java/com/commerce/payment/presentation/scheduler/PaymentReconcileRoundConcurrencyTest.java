@@ -25,6 +25,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import com.commerce.common.alert.SustainedFailureAlert;
+import com.commerce.common.scheduling.ScheduledJobRunner;
 import com.commerce.payment.application.usecase.NotifyPaymentUseCase;
 import com.commerce.payment.application.usecase.NotifyRefundUseCase;
 import com.commerce.payment.application.usecase.ReconcilePaymentUseCase;
@@ -47,7 +49,7 @@ class PaymentReconcileRoundConcurrencyTest {
 		@Bean
 		PaymentPostProcessScheduler paymentPostProcessScheduler(ReconcilePaymentUseCase reconcilePaymentUseCase) {
 			return new PaymentPostProcessScheduler(reconcilePaymentUseCase, mock(NotifyPaymentUseCase.class),
-				mock(NotifyRefundUseCase.class));
+				mock(NotifyRefundUseCase.class), new ScheduledJobRunner(mock(SustainedFailureAlert.class)));
 		}
 	}
 

@@ -26,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.commerce.auth.application.port.vo.LoginRotation;
 import com.commerce.auth.application.port.vo.LoginRotation.Outcome;
+import com.commerce.common.alert.SustainedFailureAlert;
 import com.commerce.common.time.ClockConfig;
 import com.commerce.support.TestcontainersSupport;
 
@@ -54,6 +55,9 @@ class RedisLoginStoreIntegrationTest {
 
 	@MockitoBean
 	private Clock clock;
+
+	@MockitoBean
+	private SustainedFailureAlert sustainedFailureAlert;
 
 	@DisplayName("create 직후 키에는 토큰 번호만 있고 만료 시각이 exp다")
 	@Test

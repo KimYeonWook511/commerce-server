@@ -25,6 +25,7 @@ import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.StepExecution;
+import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.batch.test.JobLauncherTestUtils;
 import org.springframework.batch.test.context.SpringBatchTest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.commerce.common.alert.ManualOpsAlertExecutor;
+import com.commerce.common.alert.OpsAlertKind;
+import com.commerce.common.alert.SustainedFailureAlert;
+import com.commerce.common.alert.slack.FakeSlackChannels;
+import com.commerce.common.scheduling.ScheduledJobRunner;
+import com.commerce.order.presentation.scheduler.OrderExpirationJobScheduler;
 import com.commerce.payment.domain.Payment;
 import com.commerce.payment.domain.PaymentCloseCode;
 import com.commerce.payment.domain.PaymentPg;
@@ -70,6 +77,9 @@ class OrderExpirationBatchTest {
 
 	@Autowired
 	private Job orderExpirationJob;
+
+	@Autowired
+	private JobLauncher jobLauncher;
 
 	@Autowired
 	private PersistenceCleanupTestSupport persistenceCleanup;
@@ -527,6 +537,36 @@ class OrderExpirationBatchTest {
 		StepExecution stepExecution = execution.getStepExecutions().iterator().next();
 		assertThat(stepExecution.getExitStatus().getExitDescription())
 			.contains("Non-skippable exception during read");
+	}
+
+	@DisplayName("만료 배치가 실패 상태로 두 번 이어서 끝나면 예외 메시지 없이 예외 종류를 정기 작업 실패로 알린다")
+	@Test
+	void scheduledRun_whenJobKeepsFailing_alertsWithoutExceptionMessage() throws Exception {
+		// given
+		Order order = orderPersistence.save(
+			createOrder(memberPersistence.save(createMember()), productPersistence.save(createProduct())));
+		orderPersistence.moveCreatedAt(order.getId(), LocalDateTime.now().minusDays(1));
+		doThrow(new IllegalStateException("Duplicate entry 'a@b.com' for key"))
+			.when(stockRestoreOutboxCreateService)
+			.createOutboxEvent(any(StockRestoreOutboxCreateCommand.class));
+		ManualOpsAlertExecutor executor = new ManualOpsAlertExecutor(LocalDateTime.parse("2026-12-23T10:00:00"));
+		try (FakeSlackChannels channels = new FakeSlackChannels()) {
+			OrderExpirationJobScheduler scheduler = new OrderExpirationJobScheduler(jobLauncher, orderExpirationJob,
+				new ScheduledJobRunner(new SustainedFailureAlert(executor.clock(), executor, channels.sender())));
+
+			// when
+			scheduler.run();
+			executor.advanceTo(LocalDateTime.parse("2026-12-23T10:05:00"));
+			channels.assertNothingSent();
+			scheduler.run();
+			executor.runPending();
+
+			// then
+			assertThat(channels.onlyTextSentTo(OpsAlertKind.SCHEDULED_JOB_FAILURE))
+				.startsWith("정기 작업이 계속 실패한다\n- 주문 만료: 2026-12-23 10:00:00부터, 마지막 예외 ")
+				.contains("IllegalStateException")
+				.doesNotContain("a@b.com", "Duplicate");
+		}
 	}
 
 	private JobParameters jobParameters(LocalDateTime now) {

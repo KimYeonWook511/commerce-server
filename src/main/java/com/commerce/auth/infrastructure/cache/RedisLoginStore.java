@@ -15,6 +15,8 @@ import com.commerce.auth.application.port.LoginStore;
 import com.commerce.auth.application.port.vo.LoginRotation;
 import com.commerce.auth.domain.exception.AuthErrorCode;
 import com.commerce.auth.domain.exception.AuthException;
+import com.commerce.common.alert.OpsAlertKind;
+import com.commerce.common.alert.SustainedFailureAlert;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 public class RedisLoginStore implements LoginStore {
 
 	private static final String KEY_PREFIX = "auth:login:";
+	private static final String ALERT_NAME = "로그인 저장소";
 
 	/** 바로 직전 refresh token이 이 시간 안에 닿으면 탭들의 겹친 재발급으로 보고 로그인을 끝내지 않는다 */
 	private static final Duration PREVIOUS_TOKEN_GRACE = Duration.ofSeconds(10);
@@ -70,15 +73,18 @@ public class RedisLoginStore implements LoginStore {
 
 	private final StringRedisTemplate redisTemplate;
 	private final Clock clock;
+	private final SustainedFailureAlert sustainedFailureAlert;
 	private final Duration commandTimeout;
 
 	public RedisLoginStore(
 		StringRedisTemplate redisTemplate,
 		Clock clock,
+		SustainedFailureAlert sustainedFailureAlert,
 		@Value("${spring.data.redis.timeout}") Duration commandTimeout
 	) {
 		this.redisTemplate = redisTemplate;
 		this.clock = clock;
+		this.sustainedFailureAlert = sustainedFailureAlert;
 		this.commandTimeout = commandTimeout;
 	}
 
@@ -89,6 +95,7 @@ public class RedisLoginStore implements LoginStore {
 		} catch (DataAccessException e) {
 			throw unavailable("만들기", sid, e);
 		}
+		recordAnswered();
 	}
 
 	@Override
@@ -110,6 +117,7 @@ public class RedisLoginStore implements LoginStore {
 		} catch (DataAccessException e) {
 			throw unavailable("재발급", sid, e);
 		}
+		recordAnswered();
 		return toRotation(reply);
 	}
 
@@ -120,6 +128,7 @@ public class RedisLoginStore implements LoginStore {
 		} catch (DataAccessException e) {
 			throw unavailable("끝내기", sid, e);
 		}
+		recordAnswered();
 	}
 
 	private LoginRotation toRotation(List<?> reply) {
@@ -132,8 +141,14 @@ public class RedisLoginStore implements LoginStore {
 		};
 	}
 
+	/** 재발급을 거절한 답도 저장소에 닿은 것이라 성공으로 센다 */
+	private void recordAnswered() {
+		sustainedFailureAlert.recordSuccess(OpsAlertKind.LOGIN_STORE_FAILURE, ALERT_NAME);
+	}
+
 	private AuthException unavailable(String operation, String sid, DataAccessException e) {
 		log.warn("로그인 {} 실패: sid={}, error={}", operation, sid, e.getMessage());
+		sustainedFailureAlert.recordFailure(OpsAlertKind.LOGIN_STORE_FAILURE, ALERT_NAME, e);
 		return new AuthException(AuthErrorCode.LOGIN_UNAVAILABLE, e);
 	}
 

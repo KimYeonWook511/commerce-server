@@ -1,20 +1,36 @@
 package com.commerce.payment.presentation.scheduler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.stubbing.Answer;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
+
+import com.commerce.common.alert.OpsAlertKind;
+import com.commerce.common.alert.SustainedFailureAlert;
+import com.commerce.common.scheduling.ScheduledJobRunner;
+import com.commerce.payment.application.usecase.NotifyPaymentUseCase;
+import com.commerce.payment.application.usecase.NotifyRefundUseCase;
+import com.commerce.payment.application.usecase.ReconcilePaymentUseCase;
 
 class PaymentPostProcessSchedulerTest {
 
@@ -64,6 +80,35 @@ class PaymentPostProcessSchedulerTest {
 				assertThat(Stream.iterate(schedule.next(noon.plusSeconds(3)), schedule::next).limit(3))
 					.containsExactly(noon.plusSeconds(10), noon.plusSeconds(20), noon.plusSeconds(30));
 			});
+	}
+
+	@DisplayName("정기 작업이 실패하면 자기 작업 이름으로 기록하고 예외를 그대로 던진다")
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("scheduledJobs")
+	void scheduledMethods_whenUseCaseFails_recordFailureUnderJobNameAndRethrow(
+		String jobName, Consumer<PaymentPostProcessScheduler> entryPoint
+	) {
+		IllegalStateException failure = new IllegalStateException();
+		SustainedFailureAlert alert = mock(SustainedFailureAlert.class);
+		Answer<Object> failing = invocation -> {
+			throw failure;
+		};
+		PaymentPostProcessScheduler scheduler = new PaymentPostProcessScheduler(
+			mock(ReconcilePaymentUseCase.class, failing),
+			mock(NotifyPaymentUseCase.class, failing),
+			mock(NotifyRefundUseCase.class, failing),
+			new ScheduledJobRunner(alert));
+
+		assertThatThrownBy(() -> entryPoint.accept(scheduler)).isSameAs(failure);
+
+		then(alert).should().recordFailure(OpsAlertKind.SCHEDULED_JOB_FAILURE, jobName, failure);
+	}
+
+	static Stream<Arguments> scheduledJobs() {
+		return Stream.of(
+			arguments("결제 대사", (Consumer<PaymentPostProcessScheduler>)PaymentPostProcessScheduler::reconcile),
+			arguments("결제 통지", (Consumer<PaymentPostProcessScheduler>)PaymentPostProcessScheduler::notifyStalled),
+			arguments("환불 통지", (Consumer<PaymentPostProcessScheduler>)PaymentPostProcessScheduler::notifyStalledRefunds));
 	}
 
 	private static List<Method> scheduledMethods() {
