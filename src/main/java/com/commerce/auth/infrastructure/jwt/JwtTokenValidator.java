@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import javax.crypto.SecretKey;
 
+import org.slf4j.event.Level;
 import org.springframework.stereotype.Component;
 
 import com.commerce.auth.application.port.RefreshTokenValidator;
@@ -31,7 +32,7 @@ import lombok.extern.slf4j.Slf4j;
  * 해석한다. 두 port가 JWT 파싱을 함께 쓰므로 한 adapter가 구현한다. 만료는 {@link Clock}으로 본다.
  *
  * <p>응답 코드로는 원인을 가를 수 없고 필터의 401은 예외 처리기에 닿지 않으며 로그아웃은 실패를 삼키므로,
- * 검증 실패마다 원인을 WARN 하나로 여기서 남긴다. 토큰은 싣지 않는다.
+ * 검증 실패마다 원인을 로그 하나로 여기서 남긴다. 만료는 정상으로 일어나므로 INFO, 나머지는 WARN이다. 토큰은 싣지 않는다.
  */
 @Slf4j
 @Component
@@ -47,7 +48,7 @@ public class JwtTokenValidator implements TokenValidator, RefreshTokenValidator 
 			Claims claims = read(accessToken, jwtProperties.getAccessSecretKey(), JwtType.ACCESS_TOKEN, false);
 			return new AuthenticationContext(memberId(claims), role(claims));
 		} catch (InvalidTokenException e) {
-			warn(JwtType.ACCESS_TOKEN, e.reason);
+			logFailure(JwtType.ACCESS_TOKEN, e.reason);
 			throw new SecurityException(SecurityErrorCode.UNAUTHORIZED);
 		}
 	}
@@ -58,7 +59,7 @@ public class JwtTokenValidator implements TokenValidator, RefreshTokenValidator 
 			Claims claims = read(refreshToken, jwtProperties.getRefreshSecretKey(), JwtType.REFRESH_TOKEN, false);
 			return new RefreshTokenClaims(memberId(claims), sid(claims), jti(claims));
 		} catch (InvalidTokenException e) {
-			warn(JwtType.REFRESH_TOKEN, e.reason);
+			logFailure(JwtType.REFRESH_TOKEN, e.reason);
 			throw new AuthException(AuthErrorCode.REFRESH_TOKEN_REJECTED);
 		}
 	}
@@ -69,7 +70,7 @@ public class JwtTokenValidator implements TokenValidator, RefreshTokenValidator 
 			Claims claims = read(refreshToken, jwtProperties.getRefreshSecretKey(), JwtType.REFRESH_TOKEN, true);
 			return Optional.of(sid(claims));
 		} catch (InvalidTokenException e) {
-			warn(JwtType.REFRESH_TOKEN, e.reason);
+			logFailure(JwtType.REFRESH_TOKEN, e.reason);
 			return Optional.empty();
 		}
 	}
@@ -144,8 +145,9 @@ public class JwtTokenValidator implements TokenValidator, RefreshTokenValidator 
 		throw new InvalidTokenException(reason);
 	}
 
-	private void warn(JwtType tokenType, Reason reason) {
-		log.warn("토큰 검증 실패 tokenType={} reason={}", tokenType, reason);
+	private void logFailure(JwtType tokenType, Reason reason) {
+		Level level = reason == Reason.EXPIRED ? Level.INFO : Level.WARN;
+		log.atLevel(level).log("토큰 검증 실패 tokenType={} reason={}", tokenType, reason);
 	}
 
 	enum Reason {
@@ -159,7 +161,7 @@ public class JwtTokenValidator implements TokenValidator, RefreshTokenValidator 
 		JTI
 	}
 
-	/** 원인을 WARN 하나로 남길 자리까지 나르는 내부 신호다. 밖으로 나가지 않는다 */
+	/** 원인을 로그로 남길 자리까지 나르는 내부 신호다. 밖으로 나가지 않는다 */
 	private static final class InvalidTokenException extends RuntimeException {
 
 		private final Reason reason;
