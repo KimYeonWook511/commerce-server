@@ -39,7 +39,7 @@ spring:
 
 cors:
   allowed-origins:
-    - https://kyw511.ddns.net
+    - https://yeonux.com
 
 jwt:
   access:
