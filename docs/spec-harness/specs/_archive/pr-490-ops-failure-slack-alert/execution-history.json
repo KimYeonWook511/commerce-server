@@ -1,0 +1,126 @@
+{
+  "spec": "ops-failure-slack-alert",
+  "exported_at": "2026-12-27T00:01:57.511069+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-24T01:05:23.113721+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "slack-address-per-alert-kind",
+          "status": "completed",
+          "summary": "Slack 보내기를 common.alert(OpsAlertKind)와 common.alert.slack(SlackAlertProperties·SlackAlertConfig·SlackWebhookClient·SlackWebhookException·SlackAlertSender)으로 옮기고, 설정 접두사 ops-alert.slack으로 알림 종류 아홉마다 주소를 받는다. 결제 알림 넷은 SlackNotificationAdapter가, 재고 복구 확인 안 됨 알림은 새 outbox.stock.infrastructure.notification.SlackStockRestoreAlertAdapter가 SlackAlertSender.send(kind, text)로 각자의 종류에 보낸다. 테스트용 FakeSlackWebhook·FakeSlackChannels(종류마다 가짜 서버 하나)는 src/test의 common.alert.slack에 public으로 있어 다음 step이 쓸 수 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:33:30.322020+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. 문서가 정하지 않아 정한 것: (1) 새 adapter 이름은 SlackStockRestoreAlertAdapter, 설정 등록 클래스 이름은 SlackAlertConfig로 했다. (2) package-structure.md의 ’인프라 기술 예외(SlackWebhookException 등) → infrastructure/’ 행은 저장소에서 그 예가 Slack 예외 하나뿐이라 행을 더하지 않고 ’Slack 전송 예외 → common.alert.slack’으로 바꿨다. (3) 루트 docs/archi…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "server-error-alert",
+          "status": "completed",
+          "summary": "서버 오류로 끝난 요청의 첫 건을 바로, 그 뒤는 10분마다 묶어 server-error 주소로 알린다: common.alert에 OpsAlertExecutor(데몬 스레드 하나, execute/schedule), ServerErrorAlert(집계·묶음·실패 시 되돌려 합치기), ServerErrorAlertFilter와 ServerErrorAlertFilterConfig(TraceIdFilter와 AccessLogFilter 사이), ExceptionKind(예외 종류 문구, package-private)를 두고 GlobalExceptionHandler가 ERROR를 남기는 자리에서 ServerErrorAlertFilter.markServerError로 예외를 요청 속성에 담는다. 시각을 손으로 움직이는 테스트용 ManualOpsAlertExecutor(clock()·runPending()·advanceTo())는 src/test의 common.alert에 public으로 있어 다음 step이 쓸 수 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:48:50.809591+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌은 없다. 판단한 것: (1) GlobalExceptionHandler의 처리 메서드 다섯에 HttpServletRequest 인자를 더해, 메서드를 직접 부르던 GlobalExceptionHandlerTest의 호출도 함께 고쳤다. 단언은 바꾸지 않았다. (2) 예외 처리기가 답을 쓰지 못해 같은 예외가 필터까지 전파되는 경우가 있어, 요청 속성에 담긴 예외를 우선해 한 요청을 한 번만 센다. (3) 설계 표에 없던 ServerErrorAlertFilterConfig와 ExceptionKind를 만들고 spec 폴더의 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "scheduled-job-failure-alert",
+          "status": "completed",
+          "summary": "성공 없이 3분 이어진 실패를 종류별 Slack 주소로 알리고 1시간마다(전송이 실패하면 1분 뒤부터) 다시 알리는 common.alert.SustainedFailureAlert를 두고, @Scheduled 메서드 열 개가 common.scheduling.ScheduledJobRunner(run, 실패를 ScheduledJobResult로 돌려주는 runWithResult)를 거쳐 회차의 성공·실패를 기록한다. SustainedFailureAlert.recordFailure(kind, name, Throwable 또는 예외 종류·종료 코드 문자열)와 recordSuccess(kind, name)는 STOCK_RESTORE_PUBLISH_FAILURE·LOGIN_STORE_FAILURE의 문구까지 이미 갖춰 다음 step은 부르기만 하면 된다(이 두 종류는 이름을 알림에 싣지 않는다). 테스트에는 src/test의 ManualOpsAlertExecutor와 FakeSlackChannels(senderWithReadTimeout 추가)를 쓴다. ArchitectureRulesTest에 scheduledMethodsGoThroughScheduledJobRunner 규칙이 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:57:24.507370+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 막힌 지점은 없다. 스스로 정한 것: (1) presentation은 common.alert에 의존할 수 없고 주문 만료는 예외 없이 종료 코드만 있을 수 있어, 실패를 예외 종류 문자열로 담는 common.scheduling.ScheduledJobResult를 두고 SustainedFailureAlert에 문자열을 받는 recordFailure를 더했다. 이를 위해 ExceptionKind를 public으로 바꿨고, spec 폴더의 architecture.md에 ScheduledJobResult와 문자열 record…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "publish-and-login-store-failure-alert",
+          "status": "completed",
+          "summary": "StockRestoreKafkaEventProducer가 Kafka 보내기의 성공·실패를, RedisLoginStore의 세 동작이 저장소의 답·DataAccessException을 SustainedFailureAlert에 종류마다 이름 하나로 기록해 3분 이어지면 각자의 Slack 주소로 알린다. 던지는 예외·WARN 로그·저장소 호출 순서는 그대로다. 실제 알림 부품으로 시각 경계를 보는 StockRestorePublishFailureAlertTest·RedisLoginStoreFailureAlertTest를 더하고, docs/conventions/logging.md에 '로그 수준과 운영자 알림' 절을 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T01:05:17.536391+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌이나 spec에 없는 예외 상황은 없었다(common-handling-checks.md는 고치지 않았다). (1) SustainedFailureAlert.recordSuccess는 시계를 쓰지 않아 고장 난 시계로는 성공 기록 중의 예외를 만들 수 없다. 그래서 ’세다 예외가 나도 원래 일은 그대로 끝난다’ 테스트 둘은 ReflectionTestUtils로 private 필드 ongoingFailures를 예외를 던지는 Map으로 바꾼다. 필드 이름이 바뀌면 이 테스트도 고쳐야 한다. (2) 로그인 저장소 알림 테스트는 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
