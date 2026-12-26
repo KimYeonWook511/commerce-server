@@ -11,6 +11,13 @@ services:
       # DB 정보는 .env.prod 에서 주입
     env_file:
       - .env.prod
+    volumes:
+      - ./logs:/app/logs # 이 연결이 없으면 배포가 컨테이너를 지울 때 파일 로그도 함께 지워진다
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - commerce-network
 
