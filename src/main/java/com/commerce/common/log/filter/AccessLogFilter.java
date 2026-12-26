@@ -31,7 +31,8 @@ public class AccessLogFilter extends OncePerRequestFilter {
 			status = response.getStatus();
 		} finally {
 			long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-			log.info("요청 종료 status={} latency={}ms", status, durationMs);
+			log.info("요청 종료 method={} path={} status={} latency={}ms",
+				request.getMethod(), request.getRequestURI(), status, durationMs);
 		}
 	}
 }
