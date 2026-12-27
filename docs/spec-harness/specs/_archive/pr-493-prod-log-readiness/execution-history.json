@@ -1,0 +1,126 @@
+{
+  "spec": "prod-log-readiness",
+  "exported_at": "2026-12-27T15:29:50.650228+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-27T03:04:05.683228+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "keep-logs-across-deploy",
+          "status": "completed",
+          "summary": "docker-compose.prod.yml의 app 서비스가 배포 폴더의 ./logs를 /app/logs에 연결하고, 콘솔 로그를 json-file 드라이버의 10MB 파일 세 개로 제한한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T02:58:49.987152+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": null
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "silence-db-error-logger",
+          "status": "completed",
+          "summary": "logback-spring.xml의 prod 프로필이 Hibernate DB 오류 로거(org.hibernate.engine.jdbc.spi.SqlExceptionHelper)를 끄고, 새 MySQL 통합 테스트 MemberSaveProdLogIntegrationTest가 prod 프로필의 로거 수준을 읽어 적용해 겹친 가입 로그에 이메일이 없는 것과 처리하지 않은 DB 오류가 DB 문구를 실은 ERROR 하나로 남는 것을 확인한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T03:01:31.651354+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. 설정을 바꾸기 전에 새 테스트 두 개가 모두 실패하는 것을 먼저 확인했다. 판단 하나: ERROR가 하나인지 셀 때는 테스트 스레드가 남긴 로그만 센다. 루트 로거에 appender를 붙여, 같은 JVM에 남은 다른 테스트 컨텍스트의 배경 스레드 ERROR가 섞일 수 있어서다. 이메일이 없는지는 스레드를 가리지 않고 모은 로그 전체에서 본다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "expired-token-info",
+          "status": "completed",
+          "summary": "JwtTokenValidator가 만료(EXPIRED)로 실패한 토큰 검증은 INFO로, 나머지 원인은 WARN으로 같은 메시지를 남기고, JwtTokenValidatorTest가 만료된 access·refresh token은 INFO 하나, 그 밖의 원인은 WARN 하나인 것을 확인한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T03:02:54.554235+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "logback-spring.xml의 한 프로필은 루트 수준이 WARN이라, 같은 JVM에서 Spring 테스트가 먼저 돌면 INFO 로그가 잡히지 않을 수 있다. 실제로 실패를 본 것은 아니고 미리 막으려고, JwtTokenValidatorTest가 검증기 로거의 수준을 INFO로 정하고 끝나면 되돌리게 했다. docs/conventions/logging.md에는 토큰 검증 실패를 WARN으로 적은 자리가 남아 있다. plan.md가 Root Sync에서 고치기로 해서 건드리지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "access-log-end-line",
+          "status": "completed",
+          "summary": "AccessLogFilter의 요청 종료 로그가 method={} path={} status={} latency={}ms를 쿼리 문자열 없이 남기고, AccessLogFilterTest가 쿼리가 붙은 정상 요청과 처리 중 예외가 난 요청의 종료 줄을 확인한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T03:03:56.745205+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": null
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
