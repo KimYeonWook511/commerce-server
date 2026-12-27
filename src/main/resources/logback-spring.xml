@@ -124,6 +124,8 @@
         <logger name="org.springframework" level="WARN"/>
         <logger name="org.hibernate" level="WARN"/>
         <logger name="org.hibernate.SQL" level="OFF"/>
+        <!-- 유니크 제약 위반의 DB 문구에 이메일이 실려 끈다 -->
+        <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
         <logger name="io.netty" level="WARN"/>
         <logger name="org.apache.kafka" level="WARN"/>
         <logger name="org.apache.tomcat" level="WARN"/>

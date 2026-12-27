@@ -2,8 +2,9 @@
 
 백엔드 application 로그(`com.commerce.*`)를 쓰고 운영하는 규칙이다. `logback-spring.xml`과 MDC 처리 코드는 이 규칙을 따른다.
 
-- 환경별 ROOT 레벨·appender·파일 롤링 같은 구체 설정값은 `logback-spring.xml`이 정본이다. local·test는 더 상세하게, prod는 더 조용하게 두고, noisy logger(`org.hibernate.SQL`, `io.netty`, Kafka consumer 등)는 운영에서 침묵시킨다.
-- Tomcat access log, Hibernate SQL 출력, Spring 시작 로그 같은 framework 로그와 중앙 로그 수집 인프라는 다루지 않는다. 로그는 무기한 보관하지 않는다. 구체 기간은 아직 정하지 않았다.
+- 환경별 ROOT 레벨·appender·파일 롤링 같은 구체 설정값은 `logback-spring.xml`이 정본이다. local·test는 더 상세하게, prod는 더 조용하게 두고, noisy logger(`org.hibernate.SQL`, `io.netty`, Kafka consumer 등)는 운영에서 침묵시킨다. DB 오류 문구를 남기는 Hibernate의 `SqlExceptionHelper`도 문구에 이메일이 실려 운영에서 끈다.
+- Tomcat access log, Hibernate SQL 출력, Spring 시작 로그 같은 framework 로그와 중앙 로그 수집 인프라는 다루지 않는다.
+- 운영의 파일 로그는 서버의 배포 폴더 아래 `logs`에 쌓이고 배포해도 남는다. 30일까지, 모두 합쳐 3GB까지 보관한다. 콘솔 로그는 `docker-compose.prod.yml`의 설정대로 10MB 파일 세 개까지만 남는다.
 
 ---
 
@@ -22,7 +23,7 @@
 
 - 인증·인가 반복 실패(401·403 연속) — 부정 의심
 - 결제 검증·서명 실패 — PG 연동 이슈 추적
-- access·refresh token 검증 실패 — JWT 검증기가 원인마다 하나 남긴다. 필터의 401은 예외 처리기에 닿지 않고, 로그아웃은 실패를 삼키며, 응답 코드로는 원인을 가를 수 없어서다. 필터·usecase·예외 처리기는 다시 남기지 않는다
+- access·refresh token 검증 실패 — JWT 검증기가 원인마다 하나 남긴다. 만료는 정상으로 일어나 WARN이 아니라 INFO다. 필터의 401은 예외 처리기에 닿지 않고, 로그아웃은 실패를 삼키며, 응답 코드로는 원인을 가를 수 없어서다. 필터·usecase·예외 처리기는 다시 남기지 않는다
 - 이미 바뀐 refresh token의 재발급으로 끝낸 로그인 — 재발급 usecase가 남긴다. 응답이 다른 거부와 같아 이 로그로만 안다
 
 ---
@@ -46,11 +47,11 @@
 
 | 레이어 | 로그 책임 | 예시 |
 |--------|----------|------|
-| **Filter/Interceptor** | HTTP 메타데이터 일괄(method, path, status, latency, traceId, memberId). body는 안 남김(마스킹·메모리 부담) | `REQUEST POST /api/orders traceId=abc memberId=42` / `RESPONSE 201 latency=88ms` |
+| **Filter/Interceptor** | HTTP 메타데이터 일괄(method, path, status, latency, traceId, memberId). 쿼리 문자열과 body는 안 남김(마스킹·메모리 부담) | `요청 시작 method=POST path=/orders` / `요청 종료 method=POST path=/orders status=201 latency=88ms` |
 | **Presentation (Controller)** | 직접 로그 남기지 않음 (얇은 위임 레이어) | — |
 | **Application (Service)** | 유스케이스 시작·완료의 도메인 이벤트 INFO. 핵심 파라미터를 의미 있는 필드로 표현. 재사용으로 끝낸 로그인 WARN(위 "4xx") | `log.info("주문 생성 orderId={} memberId={} itemCount={}", ...)` |
 | **Domain** | 로그 없음 (순수 도메인 보호, SLF4J 의존 금지) | — |
-| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG. 외부 대상이 죽어 503(`UNAVAILABLE`)으로 답할 때 예외 처리기는 ERROR로 남기지 않고, 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다. 장애 동안 요청마다 같은 원인이라 이 WARN은 stack trace 없이 예외 메시지만 싣는다. 외부 호출을 막는 장치(서킷)의 상태 전환은 열림 WARN, 반열림·닫힘 INFO다. 토큰 검증 실패 WARN(위 "4xx") | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` / `log.warn("로그인 {} 실패: sid={}, error={}", operation, sid, e.getMessage())` / `log.warn("결제사 서킷 열림 from={} failureRate={}", ...)` |
+| **Infrastructure** | 외부 호출(HTTP/DB/Kafka/Redis)의 실패·retry. 본문 디버깅은 DEBUG. 외부 대상이 죽어 503(`UNAVAILABLE`)으로 답할 때 예외 처리기는 ERROR로 남기지 않고, 무엇이 죽었는지는 그것을 알아챈 자리가 WARN으로 남긴다. 장애 동안 요청마다 같은 원인이라 이 WARN은 stack trace 없이 예외 메시지만 싣는다. 외부 호출을 막는 장치(서킷)의 상태 전환은 열림 WARN, 반열림·닫힘 INFO다. 토큰 검증 실패 WARN, 만료는 INFO(위 "4xx") | `log.warn("결제사 호출 5xx 재시도 attempt={}", ...)` / `log.warn("로그인 {} 실패: sid={}, error={}", operation, sid, e.getMessage())` / `log.warn("결제사 서킷 열림 from={} failureRate={}", ...)` |
 
 운영 액세스 로그에는 요청·응답 body를 남기지 않는다. 디버깅이 필요하면 Filter 옵션으로 DEBUG에서 켤 수 있게 한다(운영 OFF, 로컬 ON).
 
@@ -76,7 +77,7 @@
 | 보상 1차 예외 | ERROR | ✅ 전체 | message, traceId, stack |
 | Composite Exception (치명적 2차) | ERROR | ✅ 전체 + `suppressed[]` | message, suppressed traces |
 | 운영 주목 4xx (WARN 대상) | WARN | ❌ | code, message, traceId, memberId, 핵심 컨텍스트 |
-| 토큰 검증 실패 | WARN | ❌ | tokenType, reason, traceId |
+| 토큰 검증 실패 | WARN(만료는 INFO) | ❌ | tokenType, reason, traceId |
 | 재사용으로 끝낸 로그인 | WARN | ❌ | memberId, sid, elapsedMillis(바뀐 뒤 지난 밀리초), traceId |
 | 보상 2차 예외 (덜 중요) | WARN | ❌ | message, traceId |
 | 외부 호출 retry | WARN | ❌ | attempt, target, message |

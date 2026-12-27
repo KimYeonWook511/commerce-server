@@ -64,6 +64,22 @@ class AccessLogFilterTest {
 		assertThat(logs.get(1).getFormattedMessage()).contains("요청 종료").contains("status=200").contains("latency=");
 	}
 
+	@DisplayName("요청 종료 로그에 method·주소·상태·걸린 시간이 있고 쿼리 문자열은 없다")
+	@Test
+	void endLog_requestWithQueryString_containsRequestWithoutQueryString() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/products");
+		request.setQueryString("keyword=shoes");
+		request.setParameter("keyword", "shoes");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(listAppender.list.get(1).getFormattedMessage())
+			.matches("요청 종료 method=GET path=/products status=200 latency=\\d+ms")
+			.doesNotContain("keyword");
+	}
+
 	@DisplayName("4xx 응답 시 요청 종료 메시지에 status=404가 포함된다")
 	@Test
 	void request_404Response_statusInLog() throws Exception {
@@ -96,22 +112,25 @@ class AccessLogFilterTest {
 		assertThat(logs.get(1).getFormattedMessage()).contains("status=500");
 	}
 
-	@DisplayName("chain.doFilter에서 RuntimeException이 발생해도 요청 종료 로그가 남는다")
+	@DisplayName("chain.doFilter에서 예외가 나도 그대로 전파되고 요청 종료 로그에 method와 주소가 남는다")
 	@Test
 	void exceptionInChain_endLogIsStillWritten() throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/error");
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/products/1");
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
 		FilterChain chain = mock(FilterChain.class);
-		doThrow(new ServletException("테스트 예외")).when(chain).doFilter(any(), any());
+		ServletException exception = new ServletException("테스트 예외");
+		doThrow(exception).when(chain).doFilter(any(), any());
 
 		assertThatThrownBy(() -> filter.doFilter(request, response, chain))
-			.isInstanceOf(ServletException.class);
+			.isSameAs(exception);
 
 		List<ILoggingEvent> logs = listAppender.list;
 		assertThat(logs).hasSize(2);
 		assertThat(logs.get(0).getFormattedMessage()).contains("요청 시작");
-		assertThat(logs.get(1).getFormattedMessage()).contains("요청 종료").contains("status=500");
+		assertThat(logs.get(1).getFormattedMessage())
+			.contains("요청 종료")
+			.contains("method=GET path=/products/1 status=500");
 	}
 
 	@DisplayName("요청 종료 로그에 latency 값이 포함된다")

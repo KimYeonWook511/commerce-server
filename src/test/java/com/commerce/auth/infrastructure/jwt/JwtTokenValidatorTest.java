@@ -64,12 +64,15 @@ class JwtTokenValidatorTest {
 	void captureLogs() {
 		logs.list.clear();
 		logs.start();
+		// 같은 JVM에서 먼저 돈 Spring 테스트가 루트 수준을 WARN으로 바꿔 두면 INFO가 잡히지 않는다
+		validatorLogger.setLevel(Level.INFO);
 		validatorLogger.addAppender(logs);
 	}
 
 	@AfterEach
 	void detachLogs() {
 		validatorLogger.detachAppender(logs);
+		validatorLogger.setLevel(null);
 	}
 
 	// ── access (TokenValidator) ──
@@ -89,14 +92,24 @@ class JwtTokenValidatorTest {
 		assertThat(logs.list).isEmpty();
 	}
 
-	@DisplayName("거부된 access token은 UNAUTHORIZED이고 원인을 가르는 WARN 하나를 토큰 없이 남긴다")
+	@DisplayName("만료된 access token은 UNAUTHORIZED이고 INFO 하나를 토큰 없이 남긴다")
+	@Test
+	void validate_whenAccessTokenExpired_logsInfoOnce() {
+		// given
+		String token = new JwtTokenIssuer(jwtProperties, clockAt(NOW.minusSeconds(1801)))
+			.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER)).value();
+
+		// when & then
+		assertUnauthorized(() -> jwtTokenValidator.validate(token));
+		expectSingleLog(Level.INFO, "ACCESS_TOKEN", "EXPIRED", token);
+	}
+
+	@DisplayName("만료가 아닌 원인으로 거부된 access token은 UNAUTHORIZED이고 원인을 가르는 WARN 하나를 토큰 없이 남긴다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("rejectedAccessTokens")
 	void validate_whenAccessTokenRejected_warnsReasonOnce(String reason, String token) {
 		// when & then
-		assertThatThrownBy(() -> jwtTokenValidator.validate(token))
-			.isInstanceOf(SecurityException.class)
-			.satisfies(e -> assertThat(((SecurityException)e).getErrorCode()).isEqualTo(SecurityErrorCode.UNAUTHORIZED));
+		assertUnauthorized(() -> jwtTokenValidator.validate(token));
 		expectSingleWarn("ACCESS_TOKEN", reason, token);
 	}
 
@@ -106,8 +119,6 @@ class JwtTokenValidatorTest {
 			Arguments.of("SIGNATURE_OR_FORMAT", token(Map.of("sub", "1", "type", "ACCESS_TOKEN", "role", "ROLE_USER"), WRONG_KEY)),
 			Arguments.of("SIGNATURE_OR_FORMAT", tamperedAccessToken()),
 			Arguments.of("SIGNATURE_OR_FORMAT", "not-a-jwt"),
-			Arguments.of("EXPIRED", new JwtTokenIssuer(jwtProperties, clockAt(NOW.minusSeconds(1801)))
-				.createAccessToken(TokenClaims.of(1L, MemberRole.ROLE_USER)).value()),
 			Arguments.of("EMPTY", ""),
 			Arguments.of("SIGNATURE_OR_FORMAT", jwtTokenIssuer.createRefreshToken(1L, "sid-1", "jti-1").value()),
 			Arguments.of("TYPE", token(Map.of("sub", "1", "type", "REFRESH_TOKEN", "role", "ROLE_USER"), key)),
@@ -133,9 +144,9 @@ class JwtTokenValidatorTest {
 		assertThat(logs.list).isEmpty();
 	}
 
-	@DisplayName("발급하고 7일이 된 refresh token은 REFRESH_TOKEN_REJECTED이고 만료는 Clock으로 본다")
+	@DisplayName("발급하고 7일이 된 refresh token은 REFRESH_TOKEN_REJECTED이고 INFO 하나를 토큰 없이 남기며 만료는 Clock으로 본다")
 	@Test
-	void validateRefreshToken_whenSevenDaysPassed_rejects() {
+	void validateRefreshToken_whenSevenDaysPassed_rejectsAndLogsInfoOnce() {
 		// given
 		String token = jwtTokenIssuer.createRefreshToken(1L, "sid-1", "jti-1").value();
 		Instant exp = NOW.plus(Duration.ofDays(7));
@@ -145,10 +156,10 @@ class JwtTokenValidatorTest {
 		// when & then
 		assertThat(justBefore.validateRefreshToken(token).sid()).isEqualTo("sid-1");
 		assertRejected(() -> sevenDaysLater.validateRefreshToken(token));
-		expectSingleWarn("REFRESH_TOKEN", "EXPIRED", token);
+		expectSingleLog(Level.INFO, "REFRESH_TOKEN", "EXPIRED", token);
 	}
 
-	@DisplayName("거부된 refresh token은 REFRESH_TOKEN_REJECTED이고 원인을 가르는 WARN 하나를 토큰 없이 남긴다")
+	@DisplayName("만료가 아닌 원인으로 거부된 refresh token은 REFRESH_TOKEN_REJECTED이고 원인을 가르는 WARN 하나를 토큰 없이 남긴다")
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("rejectedRefreshTokens")
 	void validateRefreshToken_whenRejected_warnsReasonOnce(String reason, String token) {
@@ -240,6 +251,12 @@ class JwtTokenValidatorTest {
 		return parts[0] + "." + tamperedPayload + "." + parts[2];
 	}
 
+	private void assertUnauthorized(ThrowingCallable callable) {
+		assertThatThrownBy(callable)
+			.isInstanceOf(SecurityException.class)
+			.satisfies(e -> assertThat(((SecurityException)e).getErrorCode()).isEqualTo(SecurityErrorCode.UNAUTHORIZED));
+	}
+
 	private void assertRejected(ThrowingCallable callable) {
 		assertThatThrownBy(callable)
 			.isInstanceOf(AuthException.class)
@@ -247,8 +264,12 @@ class JwtTokenValidatorTest {
 	}
 
 	private void expectSingleWarn(String tokenType, String reason, String token) {
+		expectSingleLog(Level.WARN, tokenType, reason, token);
+	}
+
+	private void expectSingleLog(Level level, String tokenType, String reason, String token) {
 		assertThat(logs.list).singleElement().satisfies(event -> {
-			assertThat(event.getLevel()).isEqualTo(Level.WARN);
+			assertThat(event.getLevel()).isEqualTo(level);
 			assertThat(event.getFormattedMessage())
 				.contains("tokenType=" + tokenType, "reason=" + reason);
 			if (!token.isBlank()) {

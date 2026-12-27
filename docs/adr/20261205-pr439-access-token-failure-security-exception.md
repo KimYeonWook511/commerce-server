@@ -1,6 +1,6 @@
 # 인증/인가 진입점은 common.security leaf가 소유하고, access token 검증 실패는 JWT 검증기가 common.security의 예외로 던진다
 
-- Status: accepted
+- Status: superseded by [20261227-pr493-expired-token-info-log](20261227-pr493-expired-token-info-log.md)
 - Date: 2026-12-05
 
 ## Context
